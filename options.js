@@ -17,17 +17,8 @@ const readerTokenInput = document.getElementById("reader-token");
 const saveTokenButton = document.getElementById("save-token");
 const status = document.getElementById("status");
 
-const DEFAULT_ADJUSTMENT_STEP = 0.1;
-const DEFAULT_OVERLAY_IDLE_HIDE_DELAY = 2;
-const DEFAULT_HOVER_CENTER_WIDTH_PERCENT = 20;
-const DEFAULT_HOVER_CENTER_SPEED = 1;
-const DEFAULT_HOVER_MIDDLE_WIDTH_PERCENT = 10;
-const DEFAULT_HOVER_MIDDLE_SPEED = 1.5;
-const DEFAULT_HOVER_OUTER_WIDTH_PERCENT = 10;
-const DEFAULT_HOVER_OUTER_SPEED = 2;
-const DEFAULT_SHOW_HOVER_SLOW_ZONE_HINT = false;
-const DEFAULT_SHOW_DOWNIE = true;
-const DEFAULT_SHOW_READER = true;
+const hoverEnabledInput = document.getElementById("hover-preview-enabled");
+const hoverSettings = document.getElementById("hover-settings");
 const DEFAULT_FEED_REVEAL_DAY_END_MINUTES = 2 * 60;
 const FEED_REVEAL_DAY_END_MINUTES_KEY = "ytListsFeedRevealDayEndMinutes";
 const HIDE_FEED_VIDEOS_KEY = "ytListsHideFeedVideos";
@@ -40,19 +31,7 @@ const normalizeFeedRevealDailyLimit = (value) => {
 };
 
 const readFeedRevealDailyLimitInput = () => normalizeFeedRevealDailyLimit(feedRevealDailyLimitInput.valueAsNumber);
-const PRECISION = 2;
-
-const roundToPrecision = (value) => {
-  const factor = 10 ** PRECISION;
-  return Math.round(value * factor) / factor;
-};
-
-const formatValue = (value) => roundToPrecision(value).toFixed(PRECISION);
-
-const clampValue = (value, min, max) => {
-  const rounded = roundToPrecision(value);
-  return Math.min(max, Math.max(min, rounded));
-};
+const formatValue = value => value.toFixed(2);
 
 const showStatus = (message) => {
   const storageError = chrome.runtime.lastError;
@@ -68,10 +47,7 @@ const syncInput = (input, value) => {
   input.value = formatValue(value);
 };
 
-const formatDisplayValue = (value) => {
-  const rounded = roundToPrecision(value);
-  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(PRECISION).replace(/\.?0+$/, "");
-};
+const formatDisplayValue = value => String(Math.round(value * 100) / 100);
 
 const normalizeMinuteOfDay = (value, fallback = DEFAULT_FEED_REVEAL_DAY_END_MINUTES) => {
   const minutes = Math.round(Number(value));
@@ -104,94 +80,27 @@ const parseTimeInputValue = (value) => {
 };
 
 const numericSettings = {
-  adjustmentStep: {
-    input: adjustmentStepInput,
-    defaultValue: DEFAULT_ADJUSTMENT_STEP,
-    min: 0.01,
-    max: 16,
-    status: () => "Step saved"
-  },
-  overlayIdleHideDelay: {
-    input: overlayIdleHideDelayInput,
-    defaultValue: DEFAULT_OVERLAY_IDLE_HIDE_DELAY,
-    min: 0,
-    max: 60,
-    status: (value) => (value === 0 ? "Overlay idle hide off" : "Overlay timeout saved")
-  },
-  hoverCenterWidthPercent: {
-    input: hoverCenterWidthInput,
-    defaultValue: DEFAULT_HOVER_CENTER_WIDTH_PERCENT,
-    min: 0,
-    max: 100,
-    status: () => "Saved"
-  },
-  hoverCenterSpeed: {
-    input: hoverCenterSpeedInput,
-    defaultValue: DEFAULT_HOVER_CENTER_SPEED,
-    min: 0,
-    max: 16,
-    status: () => "Saved"
-  },
-  hoverMiddleWidthPercent: {
-    input: hoverMiddleWidthInput,
-    defaultValue: DEFAULT_HOVER_MIDDLE_WIDTH_PERCENT,
-    min: 0,
-    max: 100,
-    status: () => "Saved"
-  },
-  hoverMiddleSpeed: {
-    input: hoverMiddleSpeedInput,
-    defaultValue: DEFAULT_HOVER_MIDDLE_SPEED,
-    min: 0,
-    max: 16,
-    status: () => "Saved"
-  },
-  hoverOuterWidthPercent: {
-    input: hoverOuterWidthInput,
-    defaultValue: DEFAULT_HOVER_OUTER_WIDTH_PERCENT,
-    min: 0,
-    max: 100,
-    status: () => "Saved"
-  },
-  hoverOuterSpeed: {
-    input: hoverOuterSpeedInput,
-    defaultValue: DEFAULT_HOVER_OUTER_SPEED,
-    min: 0,
-    max: 16,
-    status: () => "Saved"
-  }
+  adjustmentStep: adjustmentStepInput,
+  overlayIdleHideDelay: overlayIdleHideDelayInput,
+  hoverCenterWidthPercent: hoverCenterWidthInput,
+  hoverCenterSpeed: hoverCenterSpeedInput,
+  hoverMiddleWidthPercent: hoverMiddleWidthInput,
+  hoverMiddleSpeed: hoverMiddleSpeedInput,
+  hoverOuterWidthPercent: hoverOuterWidthInput,
+  hoverOuterSpeed: hoverOuterSpeedInput
 };
-
-const normalizeSettingValue = (settingName, value, fallback = numericSettings[settingName].defaultValue) => {
-  if (!Number.isFinite(value)) {
-    return fallback;
-  }
-
-  const config = numericSettings[settingName];
-  return clampValue(value, config.min, config.max);
-};
-
-const getCurrentNumericSettingValue = (settingName) => {
-  const config = numericSettings[settingName];
-  return normalizeSettingValue(settingName, Number(config.input.value), config.defaultValue);
-};
-
+const savedNumbers = MVSPlayback.settings();
 const updateHoverBandSummary = () => {
-  const centerWidth = getCurrentNumericSettingValue("hoverCenterWidthPercent");
-  const centerSpeed = getCurrentNumericSettingValue("hoverCenterSpeed");
-  // Match the video overlay: each side stops at the edge, even if the configured
-  // widths add up to more than 100%. A zero speed leaves its space at saved speed.
-  const middleWidth = Math.min(getCurrentNumericSettingValue("hoverMiddleWidthPercent"), (100 - centerWidth) / 2);
-  const middleSpeed = getCurrentNumericSettingValue("hoverMiddleSpeed");
-  const outerWidth = Math.min(getCurrentNumericSettingValue("hoverOuterWidthPercent"), (100 - centerWidth) / 2 - middleWidth);
-  const outerSpeed = getCurrentNumericSettingValue("hoverOuterSpeed");
-  const segments = [];
-
-  window.MVSOptionsUI?.updateHoverPreview({
-    center: { width: centerWidth, speed: centerSpeed },
+  const values = {};
+  for (const [name, input] of Object.entries(numericSettings)) {
+    values[name] = MVSPlayback.normalize(name, input.value === "" ? savedNumbers[name] : input.value);
+  }
+  const layout = MVSPlayback.bands(values);
+  const { center: { width: centerWidth, speed: centerSpeed },
     middle: { width: middleWidth, speed: middleSpeed },
-    outer: { width: outerWidth, speed: outerSpeed }
-  });
+    outer: { width: outerWidth, speed: outerSpeed } } = layout;
+  const segments = [];
+  window.MVSOptionsUI?.updateHoverPreview(layout);
 
   if (centerWidth > 0 && centerSpeed > 0) {
     segments.push(`Centre ${formatDisplayValue(centerWidth)}% at ${formatDisplayValue(centerSpeed)}×`);
@@ -210,62 +119,57 @@ const updateHoverBandSummary = () => {
     : "Hover preview disabled. Everywhere uses the saved speed.";
 };
 
-const saveNumericSetting = (settingName, value) => {
-  const config = numericSettings[settingName];
-  const nextValue = normalizeSettingValue(settingName, value);
-
-  chrome.storage.local.set({ [settingName]: nextValue }, () => {
-    syncInput(config.input, nextValue);
-    updateHoverBandSummary();
-    showStatus(config.status(nextValue));
+const saveNumericSetting = (name, value) => {
+  const input = numericSettings[name];
+  const next = MVSPlayback.normalize(name, value);
+  syncInput(input, next);
+  updateHoverBandSummary();
+  chrome.storage.local.set({ [name]: next }, () => {
+    if (!chrome.runtime.lastError) savedNumbers[name] = next;
+    else if (input.valueAsNumber === next) {
+      syncInput(input, savedNumbers[name]);
+      updateHoverBandSummary();
+    }
+    showStatus(name === "overlayIdleHideDelay" && !next ? "Overlay idle hide off" : "Saved");
   });
 };
 
+const setHoverEnabled = enabled => {
+  hoverEnabledInput.checked = enabled;
+  hoverSettings.hidden = !enabled;
+  showHoverSlowZoneHintInput.disabled = !enabled;
+};
+hoverEnabledInput.addEventListener("change", () => {
+  const enabled = hoverEnabledInput.checked;
+  setHoverEnabled(enabled);
+  chrome.storage.local.set({ hoverPreviewEnabled: enabled }, () => {
+    if (chrome.runtime.lastError) setHoverEnabled(!enabled);
+    showStatus(enabled ? "Hover preview on" : "Hover preview off");
+  });
+});
+
 chrome.storage.local.get(
   [
-    "hoverSpeed",
-    ...Object.keys(numericSettings),
-    "showHoverSlowZoneHint",
-    "showDownie",
-    "showReader",
+    ...MVSPlayback.keys,
     FEED_REVEAL_DAY_END_MINUTES_KEY,
     HIDE_FEED_VIDEOS_KEY,
     FEED_REVEAL_DAILY_LIMIT_KEY,
     "readerToken"
   ],
   (result) => {
-    const legacyHoverSpeed = Number(result.hoverSpeed);
-    const hasSavedHoverBandSettings =
-      result.hoverCenterSpeed !== undefined ||
-      result.hoverCenterWidthPercent !== undefined ||
-      result.hoverMiddleSpeed !== undefined ||
-      result.hoverMiddleWidthPercent !== undefined ||
-      result.hoverOuterSpeed !== undefined ||
-      result.hoverOuterWidthPercent !== undefined;
-
-    Object.entries(numericSettings).forEach(([settingName, config]) => {
-      const rawValue =
-        settingName === "hoverCenterSpeed" && result.hoverCenterSpeed === undefined
-          ? legacyHoverSpeed
-          : !hasSavedHoverBandSettings &&
-              legacyHoverSpeed === 0 &&
-              (settingName === "hoverMiddleSpeed" || settingName === "hoverOuterSpeed")
-            ? 0
-          : Number(result[settingName]);
-      syncInput(
-        config.input,
-        normalizeSettingValue(settingName, rawValue, config.defaultValue)
-      );
-    });
-
-    showHoverSlowZoneHintInput.checked =
-      typeof result.showHoverSlowZoneHint === "boolean"
-        ? result.showHoverSlowZoneHint
-        : DEFAULT_SHOW_HOVER_SLOW_ZONE_HINT;
-    showDownieInput.checked =
-      typeof result.showDownie === "boolean" ? result.showDownie : DEFAULT_SHOW_DOWNIE;
-    showReaderInput.checked =
-      typeof result.showReader === "boolean" ? result.showReader : DEFAULT_SHOW_READER;
+    if (chrome.runtime.lastError || !result) {
+      showStatus("Could not load settings. Reload this page to try again.");
+      return;
+    }
+    const playback = MVSPlayback.settings(result);
+    for (const [name, input] of Object.entries(numericSettings)) {
+      savedNumbers[name] = playback[name];
+      syncInput(input, playback[name]);
+    }
+    setHoverEnabled(playback.hoverPreviewEnabled);
+    showHoverSlowZoneHintInput.checked = playback.showHoverSlowZoneHint;
+    showDownieInput.checked = playback.showDownie;
+    showReaderInput.checked = playback.showReader;
     feedRevealDayEndInput.value = formatTimeInputValue(
       normalizeMinuteOfDay(
         result[FEED_REVEAL_DAY_END_MINUTES_KEY],
@@ -286,35 +190,25 @@ chrome.storage.local.get(
   }
 );
 
-Object.entries(numericSettings).forEach(([settingName, config]) => {
-  config.input.addEventListener("change", () => {
-    saveNumericSetting(settingName, Number(config.input.value));
+for (const [name, input] of Object.entries(numericSettings)) {
+  input.addEventListener("change", () => {
+    if (Number.isFinite(input.valueAsNumber)) saveNumericSetting(name, input.valueAsNumber);
+    else syncInput(input, savedNumbers[name]);
   });
-
-  config.input.addEventListener("blur", () => {
-    syncInput(
-      config.input,
-      normalizeSettingValue(settingName, Number(config.input.value), config.defaultValue)
-    );
+  input.addEventListener("blur", () => {
+    if (!Number.isFinite(input.valueAsNumber)) syncInput(input, savedNumbers[name]);
     updateHoverBandSummary();
   });
+  input.addEventListener("input", updateHoverBandSummary);
+}
 
-  config.input.addEventListener("input", () => {
-    updateHoverBandSummary();
-  });
-});
-
-document.querySelectorAll(".stepper[data-setting]").forEach((button) => {
+document.querySelectorAll(".stepper[data-setting]").forEach(button => {
   button.addEventListener("click", () => {
-    const settingName = button.dataset.setting;
+    const name = button.dataset.setting;
     const delta = Number(button.dataset.delta);
-    const config = numericSettings[settingName];
-
-    if (!config || !Number.isFinite(delta)) {
-      return;
+    if (numericSettings[name] && Number.isFinite(delta)) {
+      saveNumericSetting(name, numericSettings[name].valueAsNumber + delta);
     }
-
-    saveNumericSetting(settingName, Number(config.input.value) + delta);
   });
 });
 
@@ -393,6 +287,15 @@ document.querySelectorAll("[data-feed-reveal-delta]").forEach((button) => {
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
+  if (changes.hoverPreviewEnabled) setHoverEnabled(changes.hoverPreviewEnabled.newValue !== false);
+  let refreshBands = false;
+  for (const [name, input] of Object.entries(numericSettings)) {
+    if (!changes[name]) continue;
+    savedNumbers[name] = MVSPlayback.normalize(name, changes[name].newValue);
+    if (input !== document.activeElement) syncInput(input, savedNumbers[name]);
+    refreshBands = true;
+  }
+  if (refreshBands) updateHoverBandSummary();
   if (changes[HIDE_FEED_VIDEOS_KEY]) {
     hideFeedVideosInput.checked = changes[HIDE_FEED_VIDEOS_KEY].newValue === true;
   }

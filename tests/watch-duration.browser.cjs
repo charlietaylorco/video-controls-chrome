@@ -5,7 +5,7 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), http = require('node:http');
 const { execFileSync } = require('node:child_process');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const root = path.resolve(__dirname, '..'), output = path.join(root, 'output/playwright/durations'), fixtureDir = path.join(output, 'fixture');
+const root = path.resolve(__dirname, '..'), output = path.join(process.env.MVS_TEST_OUTPUT || path.join(root, 'output/playwright'), 'durations'), fixtureDir = path.join(output, 'fixture');
 let browser, server, origin;
 before(async () => {
   fs.mkdirSync(output, { recursive: true });

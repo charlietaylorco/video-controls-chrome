@@ -114,10 +114,21 @@ select { width: 142px; flex-shrink: 0; }
 .number-control input:focus-visible { outline-offset: -2px; }
 #watch-timer-default-minutes { scroll-margin-top: 100px; }
 
+.hover-switch { padding-inline: 24px; }
+#hover-settings { border-top: 1px solid var(--line); }
+.hover-layout { position: relative; cursor: crosshair; touch-action: pan-y; }
+.hover-layout:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.hover-layout[data-sampling]::after {
+  content: ""; position: absolute; inset-block: 0; left: clamp(0px, var(--sample), 100% - 2px);
+  width: 2px; pointer-events: none;
+  background: linear-gradient(var(--accent) calc(50% - 10px), transparent 0 calc(50% + 10px), var(--accent) 0);
+}
+#hover-sample { font-weight: 550; color: var(--accent); font-variant-numeric: tabular-nums; }
 .hover-visual { padding: 22px 24px 18px; }
 .hover-axis { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 9px; color: var(--muted); font-size: 10px; }
 .hover-layout { display: flex; height: 68px; overflow: hidden; border-radius: 8px; background: var(--bg); }
-.preview-band { display: grid; place-items: center; flex: 0 0 auto; min-width: 0; overflow: hidden; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.preview-band { container-type: inline-size; display: grid; place-items: center; flex: 0 0 auto; min-width: 0; overflow: hidden; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+@container (width < 40px) { .preview-band span { visibility: hidden; } }
 .preview-band + .preview-band { border-left: 1px solid var(--surface); }
 .preview-band span { max-width: 100%; overflow: hidden; white-space: nowrap; padding: 0 4px; }
 .preview-band[data-band="center"][data-enabled="true"] { background: color-mix(in srgb, var(--accent) 24%, var(--surface)); color: var(--text); }

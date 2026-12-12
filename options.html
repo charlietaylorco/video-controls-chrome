@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Settings · Minimal Video Speed</title>
     <link rel="stylesheet" href="options.css">
+    <script src="playback-core.js" defer></script>
     <script src="options-ui.js" defer></script>
     <script src="recent-saves-cloud.js" defer></script>
     <script src="options.js" defer></script>
@@ -69,97 +70,123 @@
         <section class="settings-section" id="hover-preview" aria-labelledby="hover-heading" tabindex="-1">
 <div class="section-heading">
           <h2 id="hover-heading">Hover preview</h2>
-          <p>Set the width and playback speed for each horizontal video band.</p>
-        </div><div class="settings-card "><div class="hover-visual" aria-hidden="true"><div class="hover-axis"><span>Left edge</span><span>Your video</span><span>Right edge</span></div><div class="hover-layout"><div class="preview-band" data-band="outside"><span></span></div><div class="preview-band" data-band="outer"><span></span></div><div class="preview-band" data-band="middle"><span></span></div><div class="preview-band" data-band="center"><span></span></div><div class="preview-band" data-band="middle"><span></span></div><div class="preview-band" data-band="outer"><span></span></div><div class="preview-band" data-band="outside"><span></span></div></div></div><div class="hover-band-list">
-          <article class="hover-band">
-            <h3 class="hover-band-title"><span class="band-dot" aria-hidden="true"></span>Centre</h3>
-            <p class="hover-band-copy">The full width of the centre band.</p>
-            <div class="hover-band-controls">
-              <div class="band-field">
-                <label for="hover-center-width">Width</label>
-                <div class="stepper-control compact">
-                  <button class="stepper" data-setting="hoverCenterWidthPercent" data-delta="-1" type="button" aria-label="Decrease center hover width by 1 percent">−</button>
-                  <div class="value-wrap">
-                    <input id="hover-center-width" type="number" min="0" max="100" step="0.01" inputmode="decimal" aria-label="Centre band width">
-                  </div>
-                  <span class="suffix">%</span>
-                  <button class="stepper" data-setting="hoverCenterWidthPercent" data-delta="1" type="button" aria-label="Increase center hover width by 1 percent">+</button>
-                </div>
-              </div>
-              <div class="band-field">
-                <label for="hover-center-speed">Speed</label>
-                <div class="stepper-control compact">
-                  <button class="stepper" data-setting="hoverCenterSpeed" data-delta="-0.25" type="button" aria-label="Decrease center hover speed by 0.25">−</button>
-                  <div class="value-wrap">
-                    <input id="hover-center-speed" type="number" min="0" max="16" step="0.01" inputmode="decimal" aria-label="Centre band speed">
-                  </div>
-                  <span class="suffix">×</span>
-                  <button class="stepper" data-setting="hoverCenterSpeed" data-delta="0.25" type="button" aria-label="Increase center hover speed by 0.25">+</button>
-                </div>
-              </div>
-            </div>
-          </article>
-
-          <article class="hover-band">
-            <h3 class="hover-band-title"><span class="band-dot" aria-hidden="true"></span>Middle</h3>
-            <p class="hover-band-copy">On each side of the centre band.</p>
-            <div class="hover-band-controls">
-              <div class="band-field">
-                <label for="hover-middle-width">Width per side</label>
-                <div class="stepper-control compact">
-                  <button class="stepper" data-setting="hoverMiddleWidthPercent" data-delta="-1" type="button" aria-label="Decrease middle hover width by 1 percent">−</button>
-                  <div class="value-wrap">
-                    <input id="hover-middle-width" type="number" min="0" max="100" step="0.01" inputmode="decimal" aria-label="Middle band width per side">
-                  </div>
-                  <span class="suffix">%</span>
-                  <button class="stepper" data-setting="hoverMiddleWidthPercent" data-delta="1" type="button" aria-label="Increase middle hover width by 1 percent">+</button>
-                </div>
-              </div>
-              <div class="band-field">
-                <label for="hover-middle-speed">Speed</label>
-                <div class="stepper-control compact">
-                  <button class="stepper" data-setting="hoverMiddleSpeed" data-delta="-0.25" type="button" aria-label="Decrease middle hover speed by 0.25">−</button>
-                  <div class="value-wrap">
-                    <input id="hover-middle-speed" type="number" min="0" max="16" step="0.01" inputmode="decimal" aria-label="Middle band speed">
-                  </div>
-                  <span class="suffix">×</span>
-                  <button class="stepper" data-setting="hoverMiddleSpeed" data-delta="0.25" type="button" aria-label="Increase middle hover speed by 0.25">+</button>
-                </div>
-              </div>
-            </div>
-          </article>
-
-          <article class="hover-band">
-            <h3 class="hover-band-title"><span class="band-dot" aria-hidden="true"></span>Outer</h3>
-            <p class="hover-band-copy">On each side of the middle band.</p>
-            <div class="hover-band-controls">
-              <div class="band-field">
-                <label for="hover-outer-width">Width per side</label>
-                <div class="stepper-control compact">
-                  <button class="stepper" data-setting="hoverOuterWidthPercent" data-delta="-1" type="button" aria-label="Decrease outer hover width by 1 percent">−</button>
-                  <div class="value-wrap">
-                    <input id="hover-outer-width" type="number" min="0" max="100" step="0.01" inputmode="decimal" aria-label="Outer band width per side">
-                  </div>
-                  <span class="suffix">%</span>
-                  <button class="stepper" data-setting="hoverOuterWidthPercent" data-delta="1" type="button" aria-label="Increase outer hover width by 1 percent">+</button>
-                </div>
-              </div>
-              <div class="band-field">
-                <label for="hover-outer-speed">Speed</label>
-                <div class="stepper-control compact">
-                  <button class="stepper" data-setting="hoverOuterSpeed" data-delta="-0.25" type="button" aria-label="Decrease outer hover speed by 0.25">−</button>
-                  <div class="value-wrap">
-                    <input id="hover-outer-speed" type="number" min="0" max="16" step="0.01" inputmode="decimal" aria-label="Outer band speed">
-                  </div>
-                  <span class="suffix">×</span>
-                  <button class="stepper" data-setting="hoverOuterSpeed" data-delta="0.25" type="button" aria-label="Increase outer hover speed by 0.25">+</button>
-                </div>
-              </div>
-            </div>
-          </article>
         </div>
-        <div class="hover-band-summary"><p id="hover-band-summary" aria-live="polite" aria-atomic="true"></p></div></div>
-<p class="hint">Set a width or speed to 0 to disable that band. Outside the bands, videos use their normal saved speed.</p></section>
+        <div class="settings-card">
+          <label class="toggle-item hover-switch">
+            <span class="setting-copy">
+              <span class="setting-title">Change speed on hover</span>
+              <span class="setting-hint">Move across a video to preview different speeds. Switch off to pause previews without losing your settings.</span>
+            </span>
+            <input class="toggle-input" id="hover-preview-enabled" type="checkbox" aria-controls="hover-settings" checked>
+          </label>
+          <div id="hover-settings">
+            <div class="hover-visual">
+              <div class="hover-axis" aria-hidden="true"><span>Left</span><span id="hover-sample">Move here to try</span><span>Right</span></div>
+              <div class="hover-layout" tabindex="0" role="slider" aria-label="Test speed across the video" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+                <div class="preview-band" data-band="outside"><span></span></div>
+                <div class="preview-band" data-band="outer"><span></span></div>
+                <div class="preview-band" data-band="middle"><span></span></div>
+                <div class="preview-band" data-band="center"><span></span></div>
+                <div class="preview-band" data-band="middle"><span></span></div>
+                <div class="preview-band" data-band="outer"><span></span></div>
+                <div class="preview-band" data-band="outside"><span></span></div>
+              </div>
+            </div>
+            <div class="hover-band-list">
+              <article class="hover-band">
+                <h3 class="hover-band-title"><span class="band-dot" aria-hidden="true"></span>Centre</h3>
+                <p class="hover-band-copy">The full width of the centre band.</p>
+                <div class="hover-band-controls">
+                  <div class="band-field">
+                    <label for="hover-center-width">Width</label>
+                    <div class="stepper-control compact">
+                      <button class="stepper" data-setting="hoverCenterWidthPercent" data-delta="-1" type="button" aria-label="Decrease center hover width by 1 percent">−</button>
+                      <div class="value-wrap">
+                        <input id="hover-center-width" type="number" min="0" max="100" step="0.01" inputmode="decimal" aria-label="Centre band width">
+                      </div>
+                      <span class="suffix">%</span>
+                      <button class="stepper" data-setting="hoverCenterWidthPercent" data-delta="1" type="button" aria-label="Increase center hover width by 1 percent">+</button>
+                    </div>
+                  </div>
+                  <div class="band-field">
+                    <label for="hover-center-speed">Speed</label>
+                    <div class="stepper-control compact">
+                      <button class="stepper" data-setting="hoverCenterSpeed" data-delta="-0.25" type="button" aria-label="Decrease center hover speed by 0.25">−</button>
+                      <div class="value-wrap">
+                        <input id="hover-center-speed" type="number" min="0" max="16" step="0.01" inputmode="decimal" aria-label="Centre band speed">
+                      </div>
+                      <span class="suffix">×</span>
+                      <button class="stepper" data-setting="hoverCenterSpeed" data-delta="0.25" type="button" aria-label="Increase center hover speed by 0.25">+</button>
+                    </div>
+                  </div>
+                </div>
+              </article>
+
+              <article class="hover-band">
+                <h3 class="hover-band-title"><span class="band-dot" aria-hidden="true"></span>Middle</h3>
+                <p class="hover-band-copy">On each side of the centre band.</p>
+                <div class="hover-band-controls">
+                  <div class="band-field">
+                    <label for="hover-middle-width">Width per side</label>
+                    <div class="stepper-control compact">
+                      <button class="stepper" data-setting="hoverMiddleWidthPercent" data-delta="-1" type="button" aria-label="Decrease middle hover width by 1 percent">−</button>
+                      <div class="value-wrap">
+                        <input id="hover-middle-width" type="number" min="0" max="100" step="0.01" inputmode="decimal" aria-label="Middle band width per side">
+                      </div>
+                      <span class="suffix">%</span>
+                      <button class="stepper" data-setting="hoverMiddleWidthPercent" data-delta="1" type="button" aria-label="Increase middle hover width by 1 percent">+</button>
+                    </div>
+                  </div>
+                  <div class="band-field">
+                    <label for="hover-middle-speed">Speed</label>
+                    <div class="stepper-control compact">
+                      <button class="stepper" data-setting="hoverMiddleSpeed" data-delta="-0.25" type="button" aria-label="Decrease middle hover speed by 0.25">−</button>
+                      <div class="value-wrap">
+                        <input id="hover-middle-speed" type="number" min="0" max="16" step="0.01" inputmode="decimal" aria-label="Middle band speed">
+                      </div>
+                      <span class="suffix">×</span>
+                      <button class="stepper" data-setting="hoverMiddleSpeed" data-delta="0.25" type="button" aria-label="Increase middle hover speed by 0.25">+</button>
+                    </div>
+                  </div>
+                </div>
+              </article>
+
+              <article class="hover-band">
+                <h3 class="hover-band-title"><span class="band-dot" aria-hidden="true"></span>Outer</h3>
+                <p class="hover-band-copy">On each side of the middle band.</p>
+                <div class="hover-band-controls">
+                  <div class="band-field">
+                    <label for="hover-outer-width">Width per side</label>
+                    <div class="stepper-control compact">
+                      <button class="stepper" data-setting="hoverOuterWidthPercent" data-delta="-1" type="button" aria-label="Decrease outer hover width by 1 percent">−</button>
+                      <div class="value-wrap">
+                        <input id="hover-outer-width" type="number" min="0" max="100" step="0.01" inputmode="decimal" aria-label="Outer band width per side">
+                      </div>
+                      <span class="suffix">%</span>
+                      <button class="stepper" data-setting="hoverOuterWidthPercent" data-delta="1" type="button" aria-label="Increase outer hover width by 1 percent">+</button>
+                    </div>
+                  </div>
+                  <div class="band-field">
+                    <label for="hover-outer-speed">Speed</label>
+                    <div class="stepper-control compact">
+                      <button class="stepper" data-setting="hoverOuterSpeed" data-delta="-0.25" type="button" aria-label="Decrease outer hover speed by 0.25">−</button>
+                      <div class="value-wrap">
+                        <input id="hover-outer-speed" type="number" min="0" max="16" step="0.01" inputmode="decimal" aria-label="Outer band speed">
+                      </div>
+                      <span class="suffix">×</span>
+                      <button class="stepper" data-setting="hoverOuterSpeed" data-delta="0.25" type="button" aria-label="Increase outer hover speed by 0.25">+</button>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            </div>
+            <div class="hover-band-summary">
+              <p id="hover-band-summary" aria-live="polite" aria-atomic="true"></p>
+              <p>A width of 0 removes a band. A speed of 0 keeps its space at your saved speed.</p>
+            </div>
+          </div>
+        </div>
+        </section>
         <section class="settings-section" id="overlay" aria-labelledby="overlay-heading" tabindex="-1">
 <div class="section-heading">
           <h2 id="overlay-heading">Overlay</h2>

@@ -94,6 +94,7 @@
         "reader-duration.js",
         "reader-card-preview.js",
         "reader-description.js",
+        "playback-core.js",
         "content.js"
       ],
       "match_about_blank": true,

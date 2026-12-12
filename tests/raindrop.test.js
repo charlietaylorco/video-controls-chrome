@@ -112,3 +112,10 @@ test('Raindrop saved state persists across equivalent URLs and leaves other vide
   await failed.save(watch);
   assert.equal((await failed.state(watch)).saved, false);
 });
+
+test('simultaneous saves keep every saved flag', async () => {
+  const app = background();
+  const urls = ['first', 'second', 'third'].map(id => 'https://www.youtube.com/watch?v=' + id);
+  await Promise.all(urls.map(app.save));
+  for (const url of urls) assert.equal((await app.state(url)).saved, true, url);
+});

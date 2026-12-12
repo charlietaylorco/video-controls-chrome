@@ -671,7 +671,7 @@ test('a newer save during DELETE keeps its mapping and timestamp flags', async (
       await new Promise(r => { release = r; }); return { status: 204 };
     } });
   const deleting = app.delete(); await new Promise(setImmediate);
-  await app.service.remember(A, 'replacement', () => { app.data.readerSavedUrls = { [A]: 200 }; });
+  await app.service.remember(A, 'replacement', () => ({ [A]: 200 }));
   release(); assert.equal((await deleting).ok, true);
   assert.equal(app.data.readerDocuments[A].id, 'replacement'); assert.equal(app.data.readerSavedUrls[A], 200);
 });
@@ -777,4 +777,26 @@ test('successful 201 save schedules delay before publishing its saved identity; 
     } else assert.equal(app.data.readerSummaryJobs, undefined);
     assert.equal(app.requests.filter(request => request.url.includes('/list/')).length, 0);
   }
+});
+
+test('Reader publishes saved flags and identity in one write and never retries outside the queue', async () => {
+  const app = harness({ responder: () => ({ status: 201, id: 'doc-a' }) });
+  const storage = app.context.chrome.storage.local;
+  const original = storage.set;
+  const writes = [];
+  storage.set = (patch, cb) => {
+    if (!patch.readerSavedUrls) return original(patch, cb);
+    writes.push(patch);
+    app.context.chrome.runtime.lastError = { message: 'quota' };
+    cb();
+    app.context.chrome.runtime.lastError = null;
+  };
+  const reply = await app.message({ type: 'save-to-reader', pageUrl: A, title: 'Title', author: 'Author' });
+  assert.equal(reply.ok, true);
+  assert.equal(reply.stateWarning, true);
+  assert.equal(writes.length, 1);
+  assert.ok(writes[0].readerSavedUrls[A]);
+  assert.equal(writes[0].readerDocuments[A].id, 'doc-a');
+  assert.deepEqual(Object.keys(writes[0].readerDeletedVideos), []);
+  assert.equal(app.requests.filter(r => r.method === 'POST').length, 1);
 });

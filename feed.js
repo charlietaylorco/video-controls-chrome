@@ -467,6 +467,7 @@ function getFallbackListId(excludedId = '') {
   return state.lists[0]?.id || 'all';
 }
 
+// Immediate UI feedback only. The worker persists these flags.
 function markLocalUrlState(key, url) {
   if (!url) return;
   const savedAt = Date.now();
@@ -474,7 +475,6 @@ function markLocalUrlState(key, url) {
   getSavedUrlKeys(url).forEach((entry) => {
     target[entry] = savedAt;
   });
-  setStorage(key, target);
 }
 
 function sendRuntimeMessage(message) {
@@ -2118,20 +2118,18 @@ async function saveToReadwise(item) {
     return { status: 'error', message: error };
   }
 
-  if (response?.ok && !response.alreadyExists) {
+  if (response?.ok) {
     markLocalUrlState(READER_SAVED_URLS_KEY, item.link);
     markLocalUrlState(READER_SAVED_URLS_KEY, response.url);
-    return { status: 'saved', historyWarning: response.historyWarning };
-  }
-
-  if (response?.ok && response.alreadyExists) {
-    markLocalUrlState(READER_SAVED_URLS_KEY, item.link);
-    markLocalUrlState(READER_SAVED_URLS_KEY, response.url);
-    return { status: 'exists', historyWarning: response.historyWarning };
+    return { status: response.alreadyExists ? 'exists' : 'saved', historyWarning: response.historyWarning, stateWarning: response.stateWarning };
   }
 
   if (response?.code === 'missing_token') {
     return { status: 'needs-key' };
+  }
+
+  if (response?.code === 'network_error') {
+    return { status: 'error', message: 'Save unconfirmed. Check Reader before retrying.' };
   }
 
   if (response?.status === 401) {
@@ -2177,18 +2175,12 @@ async function handleSaveToReadwise(item, button) {
       return;
     }
 
-    if (result.status === 'saved') {
-      setReaderButtonState(button, 'saved');
-      showToast(result.historyWarning ? 'Saved to Reader, but Recent saves storage could not be updated.' : `Saved "${item.title}" to Reader.`);
-      item.isSavedToReader = true;
-      scheduleReaderButtonReset(button);
-      renderLists();
-      return;
-    }
-
-    if (result.status === 'exists') {
-      setReaderButtonState(button, 'exists');
-      showToast(result.historyWarning ? 'Already in Reader, but Recent saves storage could not be updated.' : 'This video is already in Reader.');
+    if (result.status === 'saved' || result.status === 'exists') {
+      setReaderButtonState(button, result.status);
+      const message = result.status === 'saved' ? `Saved "${item.title}" to Reader.` : 'This video is already in Reader.';
+      if (result.historyWarning) showToast(message + ' Recent saves could not be updated.');
+      else if (result.stateWarning) showToast(message + ' Local status could not be saved.');
+      else showToast(message);
       item.isSavedToReader = true;
       scheduleReaderButtonReset(button);
       renderLists();
@@ -2235,7 +2227,7 @@ async function handleSendToDownie(item, button) {
     markLocalUrlState(DOWNIE_SENT_URLS_KEY, response.url);
     item.isSentToDownie = true;
     setDownieButtonState(button, 'saved');
-    showToast(`Sent "${item.title}" to Downie.`);
+    showToast(response.stateWarning ? "Sent to Downie. Local status could not be saved." : `Sent "${item.title}" to Downie.`);
     renderLists();
     return;
   }
