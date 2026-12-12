@@ -19,7 +19,7 @@ function fixture({ token = 'fake-token', status = 200, offline = false, tabError
   vm.runInContext(fs.readFileSync(path.join(root, 'reader-core.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(root, 'background.js'), 'utf8'), context);
   const send = (message, sender = { id: 'extension', url: own, frameId: 0, tab: { id: 2, windowId: 3 } }) => new Promise(resolve => listener(message, sender, resolve));
-  return { data, requests, created, updated, send, action: (action, pageUrl = video, sender) => send({ type: 'watch-card-action', action, pageUrl }, sender) };
+  return { chrome, data, requests, created, updated, send, action: (action, pageUrl = video, sender) => send({ type: 'watch-card-action', action, pageUrl }, sender) };
 }
 test('Recent saves Raindrop action reuses canonical URL, Unsorted request and saved flags without Reader calls', async () => {
   const f = fixture(); assert.equal((await f.action('raindrop', 'https://youtu.be/alpha?t=4')).ok, true);
@@ -57,4 +57,48 @@ test('existing content-script Downie dispatch still updates its sender tab using
   const f = fixture(); const reply = await f.send({ type: 'open-in-downie', pageUrl: video }, { url: video, tab: { id: 5 } });
   assert.equal(reply.ok, true); assert.equal(f.created.length, 0); assert.equal(f.updated[0].id, 5);
   assert.equal(f.updated[0].url, 'downie://XUOpenLink?url=https://www.youtube.com/watch?v=alpha');
+});
+
+test('parallel Downie handoffs retain all flags without sharing local snapshots', async () => {
+  const f = fixture();
+  const urls = [video, video + '2', video + '3'];
+  await Promise.all(urls.map(url => f.action('downie', url)));
+  assert.deepEqual(Object.keys(f.data.downieSentUrls).sort(), urls);
+  assert.equal(f.created.length, 3);
+});
+
+test('local flag failures warn after success, never repeat the action and do not poison the queue', async () => {
+  for (const action of ['raindrop', 'downie']) {
+    const f = fixture();
+    const storage = f.chrome.storage.local;
+    const original = storage.set;
+    storage.set = (_values, callback) => {
+      f.chrome.runtime.lastError = { message: 'quota' };
+      callback();
+      f.chrome.runtime.lastError = null;
+    };
+    const reply = await f.action(action);
+    assert.equal(reply.ok, true);
+    assert.equal(reply.stateWarning, true);
+    assert.equal(f.requests.length + f.created.length, 1);
+    storage.set = original;
+    assert.equal((await f.action(action, video + '2')).ok, true);
+    const flags = action === 'raindrop' ? f.data.raindropSavedUrls : f.data.downieSentUrls;
+    assert.deepEqual(Object.keys(flags), [video + '2']);
+  }
+});
+
+test('a failed local read neither overwrites older flags nor reports a negative lookup', async () => {
+  const f = fixture();
+  await f.action('raindrop');
+  const original = f.chrome.storage.local.get;
+  f.chrome.storage.local.get = (keys, callback) => {
+    if (!keys.raindropSavedUrls) return original(keys, callback);
+    f.chrome.runtime.lastError = { message: 'storage unavailable' };
+    callback();
+    f.chrome.runtime.lastError = null;
+  };
+  assert.equal((await f.action('raindrop', video + '2')).stateWarning, true);
+  assert.deepEqual(Object.keys(f.data.raindropSavedUrls), [video]);
+  assert.equal((await f.send({ type: 'get-raindrop-save-state', pageUrl: video })).code, 'storage_error');
 });

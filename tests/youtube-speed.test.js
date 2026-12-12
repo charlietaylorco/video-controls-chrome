@@ -5,12 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const root = path.resolve(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'content.js'), 'utf8');
-function helper(name) {
-  const start = source.indexOf(`  const ${name} =`);
-  const end = source.indexOf('\n  const ', start + 1);
-  return source.slice(start, end);
-}
-
+const { createController } = require('../playback-core.js');
 function fixture() {
   const listeners = new Map();
   class Element {
@@ -29,14 +24,10 @@ function fixture() {
     addEventListener(type, fn, capture) { listeners.set(type, fn); if (type === 'keydown') assert.equal(capture, true); } };
   window.top = window;
   const context = { window, document, Element, HTMLVideoElement, URL, Set, DOMException,
-    RATE_PRECISION: 2, previewVideo: null, activeVideo: video, isApplyingRate: false,
-    videoState: new WeakMap(), updateUi() {} };
+    playback: createController(), activeVideo: video, updateUi() {}, panel: { dataset: {} } };
   vm.runInNewContext(fs.readFileSync(path.join(root, 'youtube-speed-keys.js'), 'utf8'), context);
-  vm.runInNewContext([
-    ...['roundRate', 'clampRate', 'getState', 'getBaseRate', 'setPlaybackRate', 'applyRate', 'isHandledBrowserDomException'].map(helper),
-    source.match(/  window.MVSYouTubeSpeedKeys\?\.setStepHandler\([\s\S]*?\n  \}\);/)[0],
-    'globalThis.state = getState;'
-  ].join('\n'), context);
+  const controller = source.slice(source.indexOf('  const applyRate ='), source.indexOf('  const isPointInsideRect'));
+  vm.runInNewContext('const getBaseRate = playback.base;\n' + controller, context);
   return { video, player, window, document, context,
     fire(type = 'keydown', overrides = {}) {
       const event = { key: '>', code: 'Period', keyCode: 190, shiftKey: true,
@@ -62,11 +53,11 @@ test('real rate helpers cross 2x in both directions and repeat in quarter steps 
 });
 
 test('keyboard uses saved hover rate, live menu rate and existing clamp/rounding without overlay settings', () => {
-  const f = fixture(); f.context.previewVideo = f.video; f.context.state(f.video).baseRate = 3;
-  f.video.playbackRate = 1; f.fire(); assert.equal(f.video.playbackRate, 3.25);
-  f.context.previewVideo = null; f.video.playbackRate = 1.33;
+  const f = fixture(); f.video.playbackRate = 3; f.context.playback.start(f.video, 1);
+  assert.equal(f.video.playbackRate, 1); f.fire(); assert.equal(f.video.playbackRate, 3.25);
+  f.context.playback.stop(); assert.equal(f.video.playbackRate, 3.25); f.video.playbackRate = 1.33;
   f.fire(); assert.equal(f.video.playbackRate, 1.58);
-  assert.equal(f.context.state(f.video).baseRate, 1.58);
+  assert.equal(f.context.playback.base(f.video), 1.58);
 });
 
 test('a browser-rejected rate retains the saved rate and still suppresses native fallback', () => {
@@ -74,7 +65,7 @@ test('a browser-rejected rate retains the saved rate and still suppresses native
   Object.defineProperty(f.video, 'playbackRate', { get: () => .0625,
     set() { throw new DOMException('Rate is unsupported', 'NotSupportedError'); } });
   assert.equal(f.fire('keydown', {key:'<'}).stopped, true);
-  assert.equal(f.context.state(f.video).baseRate, .0625);
+  assert.equal(f.context.playback.base(f.video), .0625);
 });
 
 test('punctuation variants work while unrelated keys/modifiers/composition stay untouched', () => {

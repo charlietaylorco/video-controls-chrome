@@ -644,3 +644,18 @@ test('watched failures and ignored updates never report success or retry', async
   assert.equal((await limited.call('watch-list-mark-watched', { videoUrl: A, id: 'doc-a' })).code, 'rate_limited');
   assert.equal(limited.requests.length, 0, 'capacity is checked before beginning a write flow');
 });
+
+test('successful Reader responses without an ID retain a usable unlinked history entry', async () => {
+  const a = app({ responder: () => ({ status: 201 }) });
+  a.loadBackground();
+  const reply = await a.message({ type: 'save-to-reader', pageUrl: A, title: 'Saved title', author: 'Saved author' },
+    { id: 'extension', frameId: 0, url: A, tab: { id: 1, url: A } });
+  assert.equal(reply.ok, true);
+  assert.equal(reply.historyWarning, false);
+  assert.ok(a.data.readerSavedUrls[A]);
+  const entry = await a.store.get(A);
+  assert.equal(entry.readerId, null);
+  assert.equal(entry.title, 'Saved title');
+  assert.equal(await a.store.cachedSummary(A, undefined), null);
+  assert.equal(a.requests.length, 1);
+});

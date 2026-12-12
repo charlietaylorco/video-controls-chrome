@@ -21,11 +21,9 @@ const DOWNIE_PREFIX = "downie://XUOpenLink?url=";
 const READER_SAVE_URL = "https://readwise.io/api/v3/save/";
 const READER_SOURCE = "minimal-video-speed";
 const RAINDROP_SAVED_URLS_KEY = "raindropSavedUrls";
-const MAX_RAINDROP_SAVED_URLS = 2000;
+const MAX_URL_FLAGS = 2000;
 const READER_SAVED_URLS_KEY = "readerSavedUrls";
-const MAX_READER_SAVED_URLS = 2000;
 const DOWNIE_SENT_URLS_KEY = "downieSentUrls";
-const MAX_DOWNIE_SENT_URLS = 2000;
 const FEED_URL = chrome.runtime.getURL("feed.html");
 const WATCH_URL = chrome.runtime.getURL("watch.html");
 let viewingTimerService;
@@ -386,151 +384,58 @@ const getSavedUrlKeys = (value) => {
   return Array.from(keys);
 };
 
-const getReaderSavedUrls = () =>
-  new Promise((resolve) => {
-    chrome.storage.local.get({ [READER_SAVED_URLS_KEY]: {} }, (result) => {
-      const savedUrls = result[READER_SAVED_URLS_KEY];
-      resolve(savedUrls && typeof savedUrls === "object" && !Array.isArray(savedUrls) ? savedUrls : {});
-    });
+// Only the worker writes URL flags. Serialize each destination's local
+// read/modify/write cycle without blocking parallel network requests.
+const readFlags = key => new Promise((resolve, reject) => {
+  chrome.storage.local.get({ [key]: {} }, data => {
+    if (chrome.runtime.lastError) return reject(new Error("storage_error"));
+    const flags = data[key];
+    resolve(flags && typeof flags === "object" && !Array.isArray(flags) ? flags : {});
   });
+});
 
-const setReaderSavedUrls = (savedUrls) =>
-  new Promise((resolve) => {
-    chrome.storage.local.set({ [READER_SAVED_URLS_KEY]: savedUrls }, resolve);
-  });
-
-const pruneReaderSavedUrls = (savedUrls) => {
-  const entries = Object.entries(savedUrls)
-    .filter(([url, savedAt]) => isHttpUrl(url) && Number.isFinite(Number(savedAt)))
+const updatedFlags = async (key, ...urls) => {
+  const now = Date.now();
+  const added = Object.fromEntries(urls.flatMap(getSavedUrlKeys).map(url => [url, now]));
+  const previous = await readFlags(key);
+  const entries = Object.entries(previous)
+    .filter(([url, at]) => !Object.hasOwn(added, url) && isHttpUrl(url) && Number.isFinite(Number(at)))
     .sort((a, b) => Number(b[1]) - Number(a[1]));
-
-  return Object.fromEntries(entries.slice(0, MAX_READER_SAVED_URLS));
+  return { ...added, ...Object.fromEntries(entries.slice(0, MAX_URL_FLAGS - Object.keys(added).length)) };
 };
 
-const markReaderUrlSaved = async (targetUrl, extraUrl = null) => {
-  const keys = [...getSavedUrlKeys(targetUrl), ...getSavedUrlKeys(extraUrl)];
-
-  if (keys.length === 0) {
-    return;
-  }
-
-  const savedUrls = await getReaderSavedUrls();
-  const savedAt = Date.now();
-
-  for (const key of keys) {
-    savedUrls[key] = savedAt;
-  }
-
-  await setReaderSavedUrls(pruneReaderSavedUrls(savedUrls));
-};
-
-const isReaderUrlSaved = async (targetUrl) => {
-  const keys = getSavedUrlKeys(targetUrl);
-
-  if (keys.length === 0) {
-    return false;
-  }
-
-  const savedUrls = await getReaderSavedUrls();
-  return keys.some((key) => Boolean(savedUrls[key]));
-};
-
-const getRaindropSavedUrls = () =>
-  new Promise((resolve) => {
-    chrome.storage.local.get({ [RAINDROP_SAVED_URLS_KEY]: {} }, (result) => {
-      const savedUrls = result[RAINDROP_SAVED_URLS_KEY];
-      resolve(savedUrls && typeof savedUrls === "object" && !Array.isArray(savedUrls) ? savedUrls : {});
+const destinationFlags = key => {
+  let pending = Promise.resolve();
+  const mark = url => {
+    const write = pending.then(async () => {
+      const flags = await updatedFlags(key, url);
+      await new Promise((resolve, reject) => chrome.storage.local.set({ [key]: flags }, () => {
+        if (chrome.runtime.lastError) reject(new Error("storage_error"));
+        else resolve();
+      }));
     });
-  });
-
-const setRaindropSavedUrls = (savedUrls) =>
-  new Promise((resolve) => {
-    chrome.storage.local.set({ [RAINDROP_SAVED_URLS_KEY]: savedUrls }, resolve);
-  });
-
-const pruneRaindropSavedUrls = (savedUrls) => {
-  const entries = Object.entries(savedUrls)
-    .filter(([url, savedAt]) => isHttpUrl(url) && Number.isFinite(Number(savedAt)))
-    .sort((a, b) => Number(b[1]) - Number(a[1]));
-
-  return Object.fromEntries(entries.slice(0, MAX_RAINDROP_SAVED_URLS));
+    pending = write.catch(() => {});
+    return write;
+  };
+  const has = async url => {
+    await pending;
+    const flags = await readFlags(key);
+    return getSavedUrlKeys(url).some(entry => Boolean(flags[entry]));
+  };
+  return { mark, has };
 };
 
-const markRaindropUrlSaved = async (targetUrl, extraUrl = null) => {
-  const keys = [...getSavedUrlKeys(targetUrl), ...getSavedUrlKeys(extraUrl)];
+const raindropFlags = destinationFlags(RAINDROP_SAVED_URLS_KEY);
+const downieFlags = destinationFlags(DOWNIE_SENT_URLS_KEY);
 
-  if (keys.length === 0) {
-    return;
+// A failed local indicator must never invite a second remote save or handoff.
+const confirmDestination = async (flags, url, sendResponse) => {
+  try {
+    await flags.mark(url);
+    sendResponse({ ok: true, url });
+  } catch {
+    sendResponse({ ok: true, url, stateWarning: true });
   }
-
-  const savedUrls = await getRaindropSavedUrls();
-  const savedAt = Date.now();
-
-  for (const key of keys) {
-    savedUrls[key] = savedAt;
-  }
-
-  await setRaindropSavedUrls(pruneRaindropSavedUrls(savedUrls));
-};
-
-const isRaindropUrlSaved = async (targetUrl) => {
-  const keys = getSavedUrlKeys(targetUrl);
-
-  if (keys.length === 0) {
-    return false;
-  }
-
-  const savedUrls = await getRaindropSavedUrls();
-  return keys.some((key) => Boolean(savedUrls[key]));
-};
-
-const getDownieSentUrls = () =>
-  new Promise((resolve) => {
-    chrome.storage.local.get({ [DOWNIE_SENT_URLS_KEY]: {} }, (result) => {
-      const sentUrls = result[DOWNIE_SENT_URLS_KEY];
-      resolve(sentUrls && typeof sentUrls === "object" && !Array.isArray(sentUrls) ? sentUrls : {});
-    });
-  });
-
-const setDownieSentUrls = (sentUrls) =>
-  new Promise((resolve) => {
-    chrome.storage.local.set({ [DOWNIE_SENT_URLS_KEY]: sentUrls }, resolve);
-  });
-
-const pruneDownieSentUrls = (sentUrls) => {
-  const entries = Object.entries(sentUrls)
-    .filter(([url, sentAt]) => isHttpUrl(url) && Number.isFinite(Number(sentAt)))
-    .sort((a, b) => Number(b[1]) - Number(a[1]));
-
-  return Object.fromEntries(entries.slice(0, MAX_DOWNIE_SENT_URLS));
-};
-
-const markDownieUrlSent = async (targetUrl) => {
-  const keys = getSavedUrlKeys(targetUrl);
-
-  if (keys.length === 0) {
-    return;
-  }
-
-  const sentUrls = await getDownieSentUrls();
-  const sentAt = Date.now();
-
-  for (const key of keys) {
-    sentUrls[key] = sentAt;
-  }
-
-  await setDownieSentUrls(pruneDownieSentUrls(sentUrls));
-};
-
-const isDownieUrlSent = async (targetUrl) => {
-  const keys = getSavedUrlKeys(targetUrl);
-
-  if (keys.length === 0) {
-    return false;
-  }
-
-  const sentUrls = await getDownieSentUrls();
-  return keys.some((key) => Boolean(sentUrls[key]));
 };
 
 const pickTargetUrl = (message, sender) => {
@@ -694,7 +599,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message?.type === "get-raindrop-save-state") {
     const targetUrl = normalizeTargetUrl(message?.pageUrl);
-    isRaindropUrlSaved(targetUrl).then((saved) => sendResponse({ ok: true, saved, url: targetUrl }));
+    raindropFlags.has(targetUrl).then(saved => sendResponse({ ok: true, saved, url: targetUrl }),
+      () => sendResponse({ ok: false, code: "storage_error" }));
     return true;
   }
 
@@ -704,11 +610,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse({ ok: false, code: "invalid_url" });
       return undefined;
     }
-    chrome.storage.local.get({ raindropToken: "", raindropTags: [], raindropCollectionId: -1 }, async ({ raindropToken, raindropTags, raindropCollectionId }) => {
+    chrome.storage.local.get({ raindropToken: "", raindropTags: [], raindropCollectionId: -1 }, async (config) => {
       if (chrome.runtime.lastError) {
         sendResponse({ ok: false, code: "save_failed" });
         return;
       }
+      const { raindropToken, raindropTags, raindropCollectionId } = config;
       if (typeof raindropToken !== "string" || !raindropToken.trim()) {
         sendResponse({ ok: false, code: "missing_token" });
         return;
@@ -729,10 +636,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           return;
         }
         const data = await response.json();
-        if (data.result === true) await markRaindropUrlSaved(targetUrl);
-        sendResponse({ ok: data.result === true, url: targetUrl });
+        if (data.result === true) await confirmDestination(raindropFlags, targetUrl, sendResponse);
+        else sendResponse({ ok: false, url: targetUrl });
       } catch {
-        sendResponse({ ok: false, code: "save_failed" });
+        sendResponse({ ok: false, code: "save_failed", uncertain: true });
       }
     });
     return true;
@@ -751,8 +658,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       try {
         chrome.tabs.create(options, async tab => {
           if (chrome.runtime.lastError || !tab) { sendResponse({ ok: false, code: "launch_failed" }); return; }
-          try { await markDownieUrlSent(targetUrl); sendResponse({ ok: true, url: targetUrl }); }
-          catch { sendResponse({ ok: true, url: targetUrl, stateWarning: true }); }
+          await confirmDestination(downieFlags, targetUrl, sendResponse);
         });
       } catch { sendResponse({ ok: false, code: "launch_failed" }); }
       return true;
@@ -769,8 +675,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
 
-      await markDownieUrlSent(targetUrl);
-      sendResponse({ ok: true, url: targetUrl });
+      await confirmDestination(downieFlags, targetUrl, sendResponse);
     });
 
     return true;
@@ -789,13 +694,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.type === "get-downie-sent-state") {
       const targetUrl = pickTargetUrl(message, sender);
 
-      isDownieUrlSent(targetUrl).then((sent) => {
-        sendResponse({
-          ok: true,
-          sent,
-          url: targetUrl
-        });
-      });
+      downieFlags.has(targetUrl).then(sent => sendResponse({ ok: true, sent, url: targetUrl }),
+        () => sendResponse({ ok: false, code: "storage_error" }));
 
       return true;
     }
@@ -809,7 +709,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   const targetUrl = normalizeTargetUrl(message?.pageUrl || sender?.tab?.url);
 
-  chrome.storage.local.get({ readerToken: "" }, async ({ readerToken }) => {
+  chrome.storage.local.get({ readerToken: "" }, async (config) => {
+    if (chrome.runtime.lastError) {
+      sendResponse({ ok: false, code: "storage_error" });
+      return;
+    }
+    const { readerToken } = config;
     if (!targetUrl || !isHttpUrl(targetUrl) || !isYouTubeVideoPageUrl(targetUrl)) {
       sendResponse({ ok: false, code: "invalid_url" });
       return;
@@ -873,10 +778,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       let existingSummary = false;
       try { existingSummary = Boolean(await getReaderWatchStore().cachedSummary(MVSReaderCore.canonical(targetUrl), result?.id)); } catch { /* optional cache */ }
       try { await getReaderPanelService().recordSave(targetUrl, result?.id, { alreadyExists: response.status === 200, existingSummary }); } catch { /* optional summary refresh */ }
-      // Serialize flags with panel deletion invalidation. Saving stays successful
-      // if the optional document index is unavailable.
-      try { await getReaderPanelService().remember(targetUrl, result?.id, () => markReaderUrlSaved(targetUrl, result?.url)); }
-      catch { await markReaderUrlSaved(targetUrl, result?.url); }
+      // Publish the saved flag, identity and cleared deletion marker together.
+      // Never retry a failed local write outside Reader's deletion queue.
+      let stateWarning = false;
+      try {
+        await getReaderPanelService().remember(targetUrl, result?.id,
+          () => updatedFlags(READER_SAVED_URLS_KEY, targetUrl, result?.url));
+      } catch { stateWarning = true; }
       let historyWarning = false;
       try { await getReaderWatchStore().recordSave(MVSReaderCore.canonical(targetUrl), result?.id, metadata, { openExisting: message.openExisting === true }); }
       catch { historyWarning = true; }
@@ -885,7 +793,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         ok: true,
         url: result?.url || targetUrl,
         alreadyExists: response.status === 200,
-        historyWarning
+        historyWarning,
+        stateWarning
       });
     } catch (error) {
       sendResponse({ ok: false, code: "network_error", error: String(error) });

@@ -40,7 +40,7 @@
       renderAll();
     });
     const failure = (action, reply) => {
-      if (reply.code === 'request_uncertain') return 'The request could not be confirmed. Check ' + (action === 'raindrop' ? 'Raindrop' : 'Downie') + ' before trying again.';
+      if (reply.code === 'request_uncertain' || reply.uncertain) return 'The request could not be confirmed. Check ' + (action === 'raindrop' ? 'Raindrop' : 'Downie') + ' before trying again.';
       if (reply.code === 'runtime_error') return 'The extension is unavailable. Reopen Recent saves after reloading the extension.';
       if (action === 'raindrop') return reply.code === 'missing_token' ? 'Add your Raindrop token in extension Options.'
         : reply.code === 'unauthorized' ? 'Check your Raindrop token in extension Options.' : 'Raindrop save failed. Try again.';
@@ -61,7 +61,7 @@
       }
       renderAll();
       if (hadFocus && rows.has(row) && row.group.isConnected && !origin.disabled && !origin.hidden && document.activeElement === document.body) origin.focus({ preventScroll: true });
-      announce(reply.ok ? (action === 'raindrop' ? 'Saved to Raindrop.' : 'Sent to Downie.') + (reply.stateWarning ? ' Local sent status could not be stored.' : '') : failure(action, reply), !reply.ok || Boolean(reply.stateWarning));
+      announce(reply.ok ? (action === 'raindrop' ? 'Saved to Raindrop.' : 'Sent to Downie.') + (reply.stateWarning ? ' Local status could not be saved.' : '') : failure(action, reply), !reply.ok || Boolean(reply.stateWarning));
     };
     const attach = (parent, url) => {
       const group = document.createElement('div'); group.className = 'card-destination-actions'; group.setAttribute('role', 'group'); group.setAttribute('aria-label', 'Raindrop and Downie'); parent.append(group);

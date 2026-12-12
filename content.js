@@ -5,21 +5,13 @@
 
   window.__minimalVideoSpeedInitialized = true;
 
-  const videoState = new WeakMap();
-  const settings = {
-    hoverCenterSpeed: 1,
-    hoverCenterWidthPercent: 20,
-    hoverMiddleSpeed: 1.5,
-    hoverMiddleWidthPercent: 10,
-    hoverOuterSpeed: 2,
-    hoverOuterWidthPercent: 10,
-    adjustmentStep: 0.1,
-    overlayIdleHideDelay: 2,
-    showHoverSlowZoneHint: false,
-    showDownie: true,
-    showReader: true,
-    showRaindrop: true
-  };
+  const playback = MVSPlayback.createController();
+  const rawSettings = {};
+  let settings = MVSPlayback.settings();
+  let bands = MVSPlayback.bands(settings);
+  let activePageUrl = null;
+  let activeMediaUrl = null;
+  let activeLocation = null;
   let activeVideo = null;
   let activeTarget = null;
   let activeAnchor = null;
@@ -27,15 +19,12 @@
   let activeMode = "player";
   let hoveredVideo = null;
   let hoveredTarget = null;
-  let hoveredPreviewRate = null;
   let hoverPointerClientX = null;
   let hoverPointerClientY = null;
   let activePanel = false;
-  let isApplyingRate = false;
   let hideTimer = 0;
   let idleHideTimer = 0;
   let hintedVideo = null;
-  let previewVideo = null;
   const extensionApi =
     typeof chrome !== "undefined"
       ? chrome
@@ -45,7 +34,6 @@
   const runtimeApi = extensionApi?.runtime ?? null;
   const storageApi = extensionApi?.storage ?? null;
   const RATE_PRECISION = 2;
-  const RATE_EPSILON = 0.005;
   const HOST_Z_INDEX = "1000";
   const isXDownloadPage = window.top === window && window.location.protocol === "https:" &&
     ["x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"].includes(window.location.hostname);
@@ -135,62 +123,6 @@
     }
   };
 
-  const clampRate = (value) => {
-    const rounded = roundRate(value);
-    return Math.min(16, Math.max(0.01, rounded));
-  };
-
-  const normalizeAdjustmentStep = (value) => {
-    if (!Number.isFinite(value)) {
-      return settings.adjustmentStep;
-    }
-
-    const rounded = roundRate(value);
-    return Math.min(16, Math.max(0.01, rounded));
-  };
-
-  const normalizeOverlayIdleHideDelay = (value) => {
-    if (!Number.isFinite(value)) {
-      return settings.overlayIdleHideDelay;
-    }
-
-    const rounded = roundRate(value);
-    return Math.min(60, Math.max(0, rounded));
-  };
-
-  const normalizeHoverPreviewSpeed = (value, fallback) => {
-    if (!Number.isFinite(value)) {
-      return fallback;
-    }
-
-    const rounded = roundRate(value);
-    return Math.min(16, Math.max(0, rounded));
-  };
-
-  const normalizeHoverPreviewWidthPercent = (value, fallback) => {
-    if (!Number.isFinite(value)) {
-      return fallback;
-    }
-
-    const rounded = roundRate(value);
-    return Math.min(100, Math.max(0, rounded));
-  };
-
-  const getState = (video) => {
-    if (!(video instanceof HTMLVideoElement)) {
-      return { closed: false };
-    }
-
-    let state = videoState.get(video);
-
-    if (!state) {
-      state = { closed: false };
-      videoState.set(video, state);
-    }
-
-    return state;
-  };
-
   const host = document.createElement("div");
   host.id = "minimal-video-speed-root";
   Object.assign(host.style, {
@@ -228,6 +160,7 @@
         top: 0;
         left: 0;
         display: inline-flex;
+        max-width: calc(100vw - 30px);
         flex-direction: column;
         align-items: flex-start;
         gap: 6px;
@@ -296,6 +229,8 @@
         display: inline-flex;
         align-items: center;
         gap: 4px;
+        max-width: 100%;
+        flex-wrap: wrap;
       }
 
       .drag-handle {
@@ -322,6 +257,33 @@
         background: rgba(255, 255, 255, 0.16);
         color: rgba(245, 241, 232, 0.94);
         transform: none;
+      }
+
+      .preview-speed {
+        position: absolute;
+        top: calc(100% + 4px);
+        left: 0;
+        padding: 4px 8px;
+        border-radius: 6px;
+        color: #d5ffe4;
+        background: rgba(12, 12, 12, 0.88);
+        font-size: 11px;
+        white-space: nowrap;
+        pointer-events: none;
+      }
+
+      .preview-speed:empty, .panel[data-mode="card"] .preview-speed { display: none; }
+
+      .panel .controls button:focus-visible {
+        outline: 2px solid #b9e9c7;
+        outline-offset: 1px;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .panel, .panel[data-visible], .hover-zone-hint[data-visible], .controls button {
+          transition: none;
+        }
+        .controls .icon-button[data-status="loading"] { animation: none; }
       }
 
       .panel[data-mode="card"] .controls {
@@ -531,6 +493,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19h12a4 4 0 0 0 .7-7.94A7 7 0 0 0 5.2 9.1 5 5 0 0 0 6 19Z"></path></svg>
         </button>
       </div>
+      <span class="preview-speed"></span>
       <div class="feedback" aria-live="polite" data-visible="false">
         <span class="feedback-text"></span>
         <a class="feedback-link" href="" target="_blank" rel="noreferrer" hidden>Open</a>
@@ -541,6 +504,7 @@
   const panel = shadowRoot.querySelector(".panel");
   const hoverZoneHint = shadowRoot.querySelector(".hover-zone-hint");
   const presetButtons = Array.from(shadowRoot.querySelectorAll(".preset"));
+  const previewSpeed = shadowRoot.querySelector(".preview-speed");
   const feedback = shadowRoot.querySelector(".feedback");
   const feedbackText = shadowRoot.querySelector(".feedback-text");
   const feedbackLink = shadowRoot.querySelector(".feedback-link");
@@ -593,58 +557,19 @@
     }
   };
 
-  const getBaseRate = (video) => {
-    const state = getState(video);
-    return Number.isFinite(state.baseRate) ? state.baseRate : clampRate(video.playbackRate || 1);
+  const getBaseRate = playback.base;
+  const displayPreview = () => {
+    const preview = activeVideo && playback.current(activeVideo);
+    const label = preview ? `Preview ${formatRate(preview.rate)}×` : "";
+    if (previewSpeed.textContent !== label) previewSpeed.textContent = label;
   };
-
-  const setPlaybackRate = (video, rate) => {
-    isApplyingRate = true;
-    try {
-      video.playbackRate = rate;
-      video.defaultPlaybackRate = rate;
-    } finally {
-      isApplyingRate = false;
-    }
-  };
-
   const stopPreview = () => {
-    if (!previewVideo || !previewVideo.isConnected) {
-      previewVideo = null;
-      return;
-    }
-
-    const video = previewVideo;
-    const baseRate = getBaseRate(video);
-    previewVideo = null;
-    setPlaybackRate(video, baseRate);
-
-    if (video === activeVideo) {
-      updateUi(video);
-    }
+    playback.stop();
+    if (previewSpeed.firstChild) previewSpeed.textContent = "";
   };
-
   const startPreview = (video, rate) => {
-    if (!video || !Number.isFinite(rate) || rate <= 0) {
-      stopPreview();
-      return;
-    }
-
-    if (previewVideo && previewVideo !== video) {
-      stopPreview();
-    }
-
-    const previewRate = clampRate(rate);
-    const baseRate = getBaseRate(video);
-    getState(video).baseRate = baseRate;
-
-    previewVideo = video;
-
-    if (Math.abs(video.playbackRate - previewRate) < RATE_EPSILON) {
-      return;
-    }
-
-    setPlaybackRate(video, previewRate);
+    playback.start(video, rate);
+    displayPreview();
   };
 
   const clearTransientButtonStatuses = () => {
@@ -657,12 +582,11 @@
   };
 
   const hidePanel = () => {
+    anchorObserver.disconnect();
     readerCardPreview?.close();
     clearHideTimer();
     clearIdleHideTimer();
-    hintedVideo = null;
-    hoverZoneHint.dataset.visible = "false";
-    hoverZoneHint.setAttribute("aria-hidden", "true");
+    hideHoverZoneHint();
     stopPreview();
     clearFeedback();
     clearTransientButtonStatuses();
@@ -675,6 +599,7 @@
     panel.dataset.visible = "false";
     panel.setAttribute("aria-hidden", "true");
     activeVideo = null;
+    activeLocation = activePageUrl = activeMediaUrl = null;
     activeTarget = null;
     activeAnchor = null;
     activeMetadataTarget = null;
@@ -705,13 +630,15 @@
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
   const hideHoverZoneHint = () => {
+    if (!hintedVideo) return;
     hintedVideo = null;
     hoverZoneHint.dataset.visible = "false";
     hoverZoneHint.setAttribute("aria-hidden", "true");
   };
 
   const updateHoverZoneHintPosition = () => {
-    if (!(hintedVideo instanceof HTMLVideoElement) || !hintedVideo.isConnected) {
+    if (!hintedVideo) return;
+    if (!hintedVideo.isConnected) {
       hideHoverZoneHint();
       return;
     }
@@ -764,8 +691,7 @@
     showHoverZoneHint(hoveredVideo);
   };
 
-  const getRelativePanelOffset = (anchorRect) => {
-    const { width: panelWidth, height: panelHeight } = getPanelBounds();
+  const getRelativePanelOffset = (anchorRect, panelWidth, panelHeight) => {
     const maxLeft = Math.max(0, anchorRect.width - panelWidth);
     const maxTop = Math.max(0, anchorRect.height - panelHeight);
 
@@ -784,9 +710,9 @@
 
   const positionPanelWithinAnchor = (anchorRect) => {
     const { width: panelWidth, height: panelHeight } = getPanelBounds();
-    const { left: relativeLeft, top: relativeTop } = getRelativePanelOffset(anchorRect);
-    const minLeft = Math.max(VIEWPORT_MARGIN, anchorRect.left);
-    const minTop = Math.max(VIEWPORT_MARGIN, anchorRect.top);
+    const { left: relativeLeft, top: relativeTop } = getRelativePanelOffset(anchorRect, panelWidth, panelHeight);
+    const minLeft = Math.max(VIEWPORT_MARGIN, Math.min(anchorRect.left, window.innerWidth - panelWidth - VIEWPORT_MARGIN));
+    const minTop = Math.max(VIEWPORT_MARGIN, Math.min(anchorRect.top, window.innerHeight - panelHeight - VIEWPORT_MARGIN));
     const maxLeft = Math.max(minLeft, Math.min(anchorRect.right - panelWidth, window.innerWidth - panelWidth - VIEWPORT_MARGIN));
     const maxTop = Math.max(minTop, Math.min(anchorRect.bottom - panelHeight, window.innerHeight - panelHeight - VIEWPORT_MARGIN));
 
@@ -795,6 +721,7 @@
   };
 
   const syncPanelPosition = () => {
+    if (!activeTarget) return;
     ensureHostMountTarget();
     updateHoverZoneHintPosition();
 
@@ -807,19 +734,28 @@
 
     const rect = anchor.getBoundingClientRect();
 
-    if (rect.width < 40 || rect.height < 40 || rect.bottom <= 0 || rect.right <= 0) {
+    if (rect.width < 40 || rect.height < 40 || !isRectVisible(rect)) {
       hidePanel();
       return;
     }
 
     positionPanelWithinAnchor(rect);
+    if (activeVideo && !activePanel && Number.isFinite(hoverPointerClientX)) {
+      if (!isPointInsideRect(activeVideo.getBoundingClientRect(), hoverPointerClientX, hoverPointerClientY)) {
+        stopPreview();
+        scheduleHide();
+      }
+    }
   };
+
+  const anchorObserver = new ResizeObserver(syncPanelPosition);
 
   const updateUi = (video) => {
     if (!video) {
       return;
     }
 
+    displayPreview();
     const currentRate = getBaseRate(video);
     const activePresetRate = currentRate >= 3 ? 3 : currentRate >= 2 ? 2 : 1;
 
@@ -869,10 +805,9 @@
     pipButton.hidden = !isAvailable;
   };
 
-  const updateIntegrationVisibility = () => {
+  const updateIntegrationVisibility = (pageUrl = getAssociatedPageUrl(getCurrentContextSource())) => {
     xDownloadButton.hidden = !isXDownloadPage || !activeVideo || activeMode === "card";
     downieButton.hidden = !settings.showDownie;
-    const pageUrl = getAssociatedPageUrl(getCurrentContextSource());
     raindropButton.hidden = !settings.showRaindrop || !isYouTubeReaderSaveUrl(pageUrl);
     readerButton.hidden = !settings.showReader || !isYouTubeReaderSaveUrl(pageUrl);
   };
@@ -884,13 +819,13 @@
     downieButton.setAttribute("aria-label", label);
   };
 
-  const refreshDownieSentState = () => {
+  const refreshDownieSentState = (pageUrl) => {
     if (!settings.showDownie || panel.dataset.visible !== "true") {
       return;
     }
 
     const source = getCurrentContextSource();
-    const pageUrl = getAssociatedPageUrl(source);
+    if (pageUrl === undefined) pageUrl = getAssociatedPageUrl(source);
     const directVideoUrl = getDirectVideoUrl(activeVideo);
     const cacheKey = normalizeYouTubeStateUrl(pageUrl || directVideoUrl);
     const token = ++downieSentStateToken;
@@ -913,9 +848,9 @@
       pageUrl
     }).then(({ response, error }) => {
       if (
-        token !== downieSentStateToken ||
-        error ||
-        getCurrentContextSource() !== source
+        token !== downieSentStateToken || error || !response?.ok ||
+        getCurrentContextSource() !== source || getAssociatedPageUrl(source) !== pageUrl ||
+        getDirectVideoUrl(activeVideo) !== directVideoUrl
       ) {
         return;
       }
@@ -941,13 +876,13 @@
     readerCardPreview?.update();
   };
 
-  const refreshReaderSavedState = () => {
+  const refreshReaderSavedState = (pageUrl) => {
     if (!settings.showReader || panel.dataset.visible !== "true") {
       return;
     }
 
     const source = getCurrentContextSource();
-    const pageUrl = getAssociatedPageUrl(source);
+    if (pageUrl === undefined) pageUrl = getAssociatedPageUrl(source);
     const cacheKey = readerStateKey(pageUrl);
     const token = ++readerSavedStateToken;
 
@@ -997,13 +932,13 @@
     raindropButton.setAttribute("aria-label", label);
   };
 
-  const refreshRaindropSavedState = () => {
+  const refreshRaindropSavedState = (pageUrl) => {
     if (!settings.showRaindrop || panel.dataset.visible !== "true") {
       return;
     }
 
     const source = getCurrentContextSource();
-    const pageUrl = getAssociatedPageUrl(source);
+    if (pageUrl === undefined) pageUrl = getAssociatedPageUrl(source);
     const cacheKey = normalizeYouTubeStateUrl(pageUrl);
     const token = ++raindropSavedStateToken;
 
@@ -1024,9 +959,8 @@
       pageUrl
     }).then(({ response, error }) => {
       if (
-        token !== raindropSavedStateToken ||
-        error ||
-        getCurrentContextSource() !== source
+        token !== raindropSavedStateToken || error || !response?.ok ||
+        getCurrentContextSource() !== source || normalizeYouTubeStateUrl(getAssociatedPageUrl(source)) !== cacheKey
       ) {
         return;
       }
@@ -1095,22 +1029,43 @@
       return;
     }
 
-    if (video && getState(video).closed) {
+    clearHideTimer();
+    const mediaUrl = getDirectVideoUrl(video);
+    const sameTarget = activeTarget === target && activeAnchor === anchor && activeVideo === video &&
+      activeMetadataTarget === metadataTarget && activeMode === mode && activeMediaUrl === mediaUrl &&
+      activeLocation === location.href && panel.dataset.visible === "true";
+    // Cards can be recycled in place. For a steady player, avoid walking its
+    // ancestors for metadata on every pixel. Actions always resolve afresh.
+    const pageUrl = sameTarget && mode === "player" ? activePageUrl : getAssociatedPageUrl(metadataTarget || target);
+    if (sameTarget && activePageUrl === pageUrl) {
+      const pipDisabled = !canTogglePictureInPicture(video);
+      if (pipButton.disabled !== pipDisabled) pipButton.disabled = pipDisabled;
+      if (!hintedVideo && settings.showHoverSlowZoneHint) refreshHoverZoneHint();
       return;
     }
 
-    clearHideTimer();
+    if (activePageUrl !== pageUrl || activeMediaUrl !== mediaUrl) {
+      clearFeedback();
+      clearTransientButtonStatuses();
+    }
+    activeLocation = location.href;
+    activePageUrl = pageUrl;
+    activeMediaUrl = mediaUrl;
     hideHoverZoneHint();
     loadOverlayPositionForTarget(target);
     activeVideo = video;
     activeTarget = target;
     activeAnchor = anchor || target || video;
+    anchorObserver.disconnect();
+    anchorObserver.observe(activeAnchor);
+    anchorObserver.observe(panel);
     activeMetadataTarget = metadataTarget || target || video;
     activeMode = mode === "card" ? "card" : "player";
     activeCardBounds = activeMode === "card" ? target.getBoundingClientRect() : null;
     panel.dataset.mode = resolvePanelMode(activeMode);
     updateControlsAvailability(video);
-    updateIntegrationVisibility();
+    updateIntegrationVisibility(pageUrl);
+    updatePendingSaves(pageUrl);
 
     if (video) {
       updateUi(video);
@@ -1127,11 +1082,12 @@
     }
 
     syncPanelPosition();
+    if (!activeTarget) return;
     panel.dataset.visible = "true";
     panel.setAttribute("aria-hidden", "false");
-    refreshDownieSentState();
-    refreshReaderSavedState();
-    refreshRaindropSavedState();
+    refreshDownieSentState(pageUrl);
+    refreshReaderSavedState(pageUrl);
+    refreshRaindropSavedState(pageUrl);
     refreshHoverZoneHint();
   };
 
@@ -1181,9 +1137,10 @@
   };
 
   const scheduleHide = () => {
-    clearHideTimer();
+    if (!activeTarget || hideTimer) return;
     clearIdleHideTimer();
     hideTimer = window.setTimeout(() => {
+      hideTimer = 0;
       if (activePanel || shadowRoot.activeElement || readerCardPreview?.isActive()) {
         return;
       }
@@ -1218,7 +1175,7 @@
   const scheduleIdleHide = () => {
     clearIdleHideTimer();
 
-    const delayMs = normalizeOverlayIdleHideDelay(settings.overlayIdleHideDelay) * 1000;
+    const delayMs = settings.overlayIdleHideDelay * 1000;
 
     if (
       delayMs <= 0 ||
@@ -1246,24 +1203,15 @@
       return;
     }
 
-    const clampedRate = clampRate(nextRate);
-    getState(video).baseRate = clampedRate;
-    setPlaybackRate(video, clampedRate);
-    if (video === activeVideo) updateUi(video);
+    const applied = playback.apply(video, nextRate);
+    if (video === activeVideo) {
+      updateUi(video);
+      if (!applied && panel.dataset.visible === "true") showFeedback("error", "Speed unavailable in this player");
+    }
   };
 
   window.MVSYouTubeSpeedKeys?.setStepHandler((video, step) => {
-    // A hover preview is temporary. Keyboard changes adjust its saved rate;
-    // otherwise read the live rate so rapid repeats and native menu changes agree.
-    const rate = previewVideo === video ? getBaseRate(video) : video.playbackRate;
-    try {
-      applyRate(video, rate + step);
-    } catch (error) {
-      // Chromium rejects some rates inside the extension's bounds (notably
-      // below 0.0625x). Keep the saved rate honest and still own this keystroke.
-      getState(video).baseRate = rate;
-      if (!isHandledBrowserDomException(error)) throw error;
-    }
+    applyRate(video, getBaseRate(video) + step);
   });
 
   const isPointInsideRect = (rect, clientX, clientY) =>
@@ -1272,57 +1220,29 @@
     clientY >= rect.top &&
     clientY <= rect.bottom;
 
-  const getHoverPreviewBandBoundaries = () => {
-    const centerHalfRatio = Math.min(0.5, settings.hoverCenterWidthPercent / 200);
-    const middleBoundaryRatio = Math.min(
-      0.5,
-      centerHalfRatio + settings.hoverMiddleWidthPercent / 100
-    );
-    const outerBoundaryRatio = Math.min(
-      0.5,
-      middleBoundaryRatio + settings.hoverOuterWidthPercent / 100
-    );
-
-    return {
-      centerHalfRatio,
-      middleBoundaryRatio,
-      outerBoundaryRatio
-    };
-  };
-
-  const hasActiveHoverPreviewBand = () => {
-    const { centerHalfRatio, middleBoundaryRatio, outerBoundaryRatio } =
-      getHoverPreviewBandBoundaries();
-
-    return (
-      (settings.hoverCenterSpeed > 0 && centerHalfRatio > 0) ||
-      (settings.hoverMiddleSpeed > 0 && middleBoundaryRatio > centerHalfRatio) ||
-      (settings.hoverOuterSpeed > 0 && outerBoundaryRatio > middleBoundaryRatio)
-    );
-  };
+  const hasActiveHoverPreviewBand = () => settings.hoverPreviewEnabled &&
+    Object.values(bands).some(band => band.width > 0 && band.speed > 0);
 
   const formatGradientStop = (value) => `${Math.min(100, Math.max(0, value)).toFixed(4)}%`;
 
   const buildHoverZoneHintGradient = () => {
-    const { centerHalfRatio, middleBoundaryRatio, outerBoundaryRatio } =
-      getHoverPreviewBandBoundaries();
-    const centerLeft = 50 - centerHalfRatio * 100;
-    const centerRight = 50 + centerHalfRatio * 100;
-    const middleLeft = 50 - middleBoundaryRatio * 100;
-    const middleRight = 50 + middleBoundaryRatio * 100;
-    const outerLeft = 50 - outerBoundaryRatio * 100;
-    const outerRight = 50 + outerBoundaryRatio * 100;
+    const centerLeft = 50 - bands.center.edge;
+    const centerRight = 50 + bands.center.edge;
+    const middleLeft = 50 - bands.middle.edge;
+    const middleRight = 50 + bands.middle.edge;
+    const outerLeft = 50 - bands.outer.edge;
+    const outerRight = 50 + bands.outer.edge;
     const transparent = "rgba(255, 255, 255, 0)";
     const outerColor =
-      settings.hoverOuterSpeed > 0 && outerBoundaryRatio > middleBoundaryRatio
+      settings.hoverOuterSpeed > 0 && bands.outer.width > 0
         ? "rgba(255, 255, 255, 0.035)"
         : transparent;
     const middleColor =
-      settings.hoverMiddleSpeed > 0 && middleBoundaryRatio > centerHalfRatio
+      settings.hoverMiddleSpeed > 0 && bands.middle.width > 0
         ? "rgba(255, 255, 255, 0.055)"
         : transparent;
     const centerColor =
-      settings.hoverCenterSpeed > 0 && centerHalfRatio > 0
+      settings.hoverCenterSpeed > 0 && bands.center.width > 0
         ? "rgba(255, 255, 255, 0.075)"
         : transparent;
 
@@ -1346,7 +1266,7 @@
   };
 
   const getHoverPreviewRateAtPoint = (video, clientX, clientY) => {
-    if (!(video instanceof HTMLVideoElement)) {
+    if (!settings.hoverPreviewEnabled || !(video instanceof HTMLVideoElement)) {
       return null;
     }
 
@@ -1364,47 +1284,7 @@
       return null;
     }
 
-    const { centerHalfRatio, middleBoundaryRatio, outerBoundaryRatio } =
-      getHoverPreviewBandBoundaries();
-    const distanceFromCenterRatio = Math.abs((clientX - rect.left) / rect.width - 0.5);
-
-    if (distanceFromCenterRatio <= centerHalfRatio) {
-      return settings.hoverCenterSpeed > 0 && centerHalfRatio > 0
-        ? clampRate(settings.hoverCenterSpeed)
-        : null;
-    }
-
-    if (distanceFromCenterRatio <= middleBoundaryRatio) {
-      return settings.hoverMiddleSpeed > 0 && middleBoundaryRatio > centerHalfRatio
-        ? clampRate(settings.hoverMiddleSpeed)
-        : null;
-    }
-
-    if (distanceFromCenterRatio <= outerBoundaryRatio) {
-      return settings.hoverOuterSpeed > 0 && outerBoundaryRatio > middleBoundaryRatio
-        ? clampRate(settings.hoverOuterSpeed)
-        : null;
-    }
-
-    return null;
-  };
-
-  const getVideosFromNode = (node) => {
-    if (!node) {
-      return [];
-    }
-
-    if (node instanceof HTMLVideoElement) {
-      return [node];
-    }
-
-    if (!(node instanceof Element)) {
-      return [];
-    }
-
-    const videos = Array.from(node.querySelectorAll("video"));
-    const shadowVideos = Array.from(node.shadowRoot?.querySelectorAll?.("video") || []);
-    return [...videos, ...shadowVideos];
+    return MVSPlayback.rateAt(bands, (clientX - rect.left) / rect.width);
   };
 
   const CARD_CONTAINER_SELECTORS = [
@@ -1490,16 +1370,8 @@
     return ancestors;
   };
 
-  const isDailymotionPage = () => {
-    try {
-      const url = new URL(window.location.href);
-      return ["dailymotion.com", "www.dailymotion.com"].includes(url.hostname);
-    } catch {
-      return false;
-    }
-  };
-
-  const isCardHoverEnabledPage = () => isYouTubePage() || isDailymotionPage();
+  const youtubePage = ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"].includes(location.hostname);
+  const cardsEnabled = youtubePage || ["dailymotion.com", "www.dailymotion.com"].includes(location.hostname);
 
   const isRectVisible = (rect) =>
     rect.width > 0 &&
@@ -1516,64 +1388,18 @@
     return Math.hypot(dx, dy);
   };
 
-  const getCardSourceCandidatesFromNode = (node) => {
-    if (!isCardHoverEnabledPage() || !(node instanceof Element)) {
-      return [];
-    }
-
-    const candidates = [];
-
-    for (const ancestor of getAncestorElements(node).slice(0, 12)) {
-      if (
-        ancestor === document.body ||
-        ancestor === document.documentElement ||
-        ancestor === host
-      ) {
-        continue;
-      }
-
-      candidates.push(ancestor);
-    }
-
-    return candidates;
-  };
-
-  const getYouTubeCardCandidatesFromNode = (node) => {
-    if (!isYouTubePage() || !(node instanceof Element)) {
-      return [];
-    }
-
-    const candidates = [];
-
-    for (const ancestor of getAncestorElements(node).slice(0, 12)) {
-      if (ancestor === document.body || ancestor === document.documentElement || ancestor === host) {
-        continue;
-      }
-
-      if (ancestor.matches?.(CARD_CONTAINER_SELECTORS)) {
-        candidates.push({ source: ancestor, priority: 3 });
-      }
-
-      if (ancestor.matches?.(THUMBNAIL_TARGET_SELECTORS)) {
-        candidates.push({ source: ancestor, priority: 2 });
-      }
-
-      if (ancestor.matches?.(VIDEO_PAGE_SELECTORS.join(","))) {
-        candidates.push({ source: ancestor, priority: 1 });
-      }
-    }
-
-    return candidates;
-  };
-
   const pickClosestVideo = (videos, clientX, clientY) => {
-    const containingVideos = videos
-      .filter((video) => video.isConnected)
-      .map((video) => ({ video, rect: video.getBoundingClientRect() }))
-      .filter(({ rect }) => rect.width > 0 && rect.height > 0 && isPointInsideRect(rect, clientX, clientY))
-      .sort((a, b) => a.rect.width * a.rect.height - b.rect.width * b.rect.height);
-
-    return containingVideos[0]?.video || null;
+    let best = null, smallest = Infinity;
+    for (const video of videos) {
+      if (!video.isConnected) continue;
+      const rect = video.getBoundingClientRect();
+      const area = getRectArea(rect);
+      if (area > 0 && area < smallest && isPointInsideRect(rect, clientX, clientY)) {
+        best = video;
+        smallest = area;
+      }
+    }
+    return best;
   };
 
   const collectMediaAnchors = (source) => {
@@ -1909,33 +1735,7 @@
     };
   };
 
-  const getDirectYouTubeCardContext = (clientX, clientY, nodes) => {
-    if (!isYouTubePage()) {
-      return null;
-    }
-
-    const candidates = new Set();
-
-    for (const node of nodes) {
-      if (!(node instanceof Element)) {
-        continue;
-      }
-
-      for (const ancestor of getAncestorElements(node).slice(0, 12)) {
-        if (
-          ancestor === document.body ||
-          ancestor === document.documentElement ||
-          ancestor === host
-        ) {
-          continue;
-        }
-
-        if (ancestor.matches?.(CARD_CONTAINER_SELECTORS)) {
-          candidates.add(ancestor);
-        }
-      }
-    }
-
+  const getDirectYouTubeCardContext = (clientX, clientY, candidates) => {
     return Array.from(candidates)
       .map((target) => {
         const targetRect = target.getBoundingClientRect();
@@ -1996,36 +1796,43 @@
       .sort((a, b) => b.score - a.score)[0] || null;
   };
 
-  const getHoverContext = (event) => {
-    const videoCandidates = new Set();
-    const cardSourceCandidates = new Set();
-    const youtubeCardCandidates = new Map();
-    const hoverNodes = [...event.composedPath(), ...document.elementsFromPoint(event.clientX, event.clientY)];
+  // A live collection handles dynamic players without observing every page
+  // mutation. Hit-test the pointer stack first, including open shadow trees.
+  const pageVideos = document.getElementsByTagName("video");
+  const getHoverContext = (event, path) => {
+    const { clientX, clientY } = event;
+    if (!cardsEnabled && !pageVideos.length && !path.some(node => node.shadowRoot || node instanceof HTMLVideoElement)) return null;
 
-    for (const node of hoverNodes) {
-      for (const video of getVideosFromNode(node)) {
-        videoCandidates.add(video);
-      }
-
-      for (const candidate of getYouTubeCardCandidatesFromNode(node)) {
-        const currentPriority = youtubeCardCandidates.get(candidate.source) || 0;
-        youtubeCardCandidates.set(candidate.source, Math.max(currentPriority, candidate.priority));
-      }
-
-      for (const source of getCardSourceCandidatesFromNode(node)) {
-        cardSourceCandidates.add(source);
+    const nodes = new Set([...path, ...document.elementsFromPoint(clientX, clientY)]);
+    const hits = new Set();
+    for (const node of nodes) {
+      if (node instanceof HTMLVideoElement) hits.add(node);
+      if (node.shadowRoot && node !== host) {
+        for (const video of node.shadowRoot.querySelectorAll("video")) hits.add(video);
       }
     }
+    // Players under custom controls can have pointer-events:none.
+    const video = pickClosestVideo(hits, clientX, clientY) || pickClosestVideo(pageVideos, clientX, clientY);
+    const player = video && { video, target: video, anchor: video, metadataTarget: video, mode: "player" };
+    if (!cardsEnabled || video?.closest("#movie_player")) return player;
 
-    const video = pickClosestVideo(Array.from(videoCandidates), event.clientX, event.clientY);
-    const directYouTubeCardContext = getDirectYouTubeCardContext(
-      event.clientX,
-      event.clientY,
-      hoverNodes
-    );
-
-    if (directYouTubeCardContext) {
-      return directYouTubeCardContext;
+    const cardSourceCandidates = new Set();
+    const youtubeCardCandidates = new Map();
+    const containers = [];
+    const videoLinks = VIDEO_PAGE_SELECTORS.join(",");
+    for (const node of nodes) {
+      if (!(node instanceof Element) || node === document.body || node === document.documentElement || node === host) continue;
+      cardSourceCandidates.add(node);
+      if (!youtubePage) continue;
+      if (node.matches(CARD_CONTAINER_SELECTORS)) {
+        containers.push(node);
+        youtubeCardCandidates.set(node, 3);
+      } else if (node.matches(THUMBNAIL_TARGET_SELECTORS)) youtubeCardCandidates.set(node, 2);
+      else if (node.matches(videoLinks)) youtubeCardCandidates.set(node, 1);
+    }
+    if (containers.length) {
+      const direct = getDirectYouTubeCardContext(clientX, clientY, containers);
+      if (direct) return direct;
     }
 
     const youtubeCardContext = Array.from(youtubeCardCandidates.entries())
@@ -2066,63 +1873,14 @@
         return getRectArea(aRect) - getRectArea(bRect);
       })[0];
 
-    if (genericCardContext) {
-      return genericCardContext;
-    }
-
-    if (!video) {
-      return null;
-    }
-
-    return {
-      video,
-      target: video,
-      anchor: video,
-      metadataTarget: video,
-      mode: "player"
-    };
+    return genericCardContext || player;
   };
 
-  const isCurrentPageVideoUrl = () => {
-    try {
-      const url = new URL(window.location.href);
-      const isYoutubeHost = ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"].includes(
-        url.hostname
-      );
+  const isCurrentPageVideoUrl = () => youtubePage &&
+    (location.pathname === "/watch" || /^\/(shorts|live|embed)\//.test(location.pathname));
 
-      if (isYoutubeHost && (url.pathname === "/watch" || /^\/(shorts|live|embed)\//.test(url.pathname))) {
-        return true;
-      }
-
-      return false;
-    } catch {
-      return false;
-    }
-  };
-
-  const isYouTubePage = () => {
-    try {
-      const url = new URL(window.location.href);
-      return ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"].includes(url.hostname);
-    } catch {
-      return false;
-    }
-  };
-
-  const isYouTubeChannelPage = () => {
-    try {
-      const url = new URL(window.location.href);
-      const isYoutubeHost = isYouTubePage();
-
-      if (!isYoutubeHost) {
-        return false;
-      }
-
-      return /^(\/@[^/]+|\/channel\/[^/]+|\/c\/[^/]+|\/user\/[^/]+)(\/.*)?$/.test(url.pathname);
-    } catch {
-      return false;
-    }
-  };
+  const isYouTubeChannelPage = () => youtubePage &&
+    /^(\/@[^/]+|\/channel\/[^/]+|\/c\/[^/]+|\/user\/[^/]+)(\/.*)?$/.test(location.pathname);
 
   const isYouTubeVideoUrl = (value) => {
     if (!value) {
@@ -2198,7 +1956,11 @@
       return 30000;
     }
     if (message?.type === "save-to-reader") {
-      return 12000;
+      // Up to two metadata requests and a save, each with a 15s deadline.
+      return 50000;
+    }
+    if (message?.type === "save-to-raindrop") {
+      return 20000;
     }
 
     if (message?.type === "open-in-downie") {
@@ -2235,13 +1997,15 @@
         });
       }, getMessageTimeout(message));
 
-      runtimeApi.sendMessage(message, (response) => {
-        window.clearTimeout(timeoutId);
-        finish({
-          response,
-          error: runtimeApi.lastError?.message || null
+      try {
+        runtimeApi.sendMessage(message, response => {
+          window.clearTimeout(timeoutId);
+          finish({ response, error: runtimeApi.lastError?.message || null });
         });
-      });
+      } catch {
+        window.clearTimeout(timeoutId);
+        finish({ response: null, error: "runtime_unavailable" });
+      }
     });
 
   const setButtonStatus = (button, status) => {
@@ -2309,6 +2073,7 @@
 
   const getDownieFeedback = (response, error) => {
     if (response?.ok && !error) {
+      if (response.stateWarning) return { kind: "error", message: "Sent to Downie. Local status unavailable." };
       return { kind: "success", message: "Sent to Downie" };
     }
 
@@ -2321,7 +2086,10 @@
 
   const getReaderFeedback = (response, error) => {
     if (response?.ok && !error) {
-      if (response.historyWarning) return { kind: "error", message: "Saved to Reader; Recent saves storage could not be updated.", linkUrl: response.url };
+      if (response.historyWarning || response.stateWarning) return {
+        kind: "error", message: response.historyWarning ? "Saved to Reader. Recent saves could not update." : "Saved to Reader. Local status unavailable.",
+        linkUrl: response.url
+      };
       if (response.alreadyExists) {
         return {
           kind: "success",
@@ -2337,6 +2105,9 @@
       };
     }
 
+    if (error === "timeout" || response?.code === "network_error") {
+      return { kind: "error", message: "Save unconfirmed. Check Reader before retrying." };
+    }
     if (response?.code === "missing_token") {
       return { kind: "error", message: "Add Reader token in settings" };
     }
@@ -2817,6 +2588,23 @@
     );
   };
 
+  const pendingReader = new Set();
+  const pendingRaindrop = new Set();
+  const updatePendingSaves = pageUrl => {
+    readerButton.disabled = pendingReader.has(readerStateKey(pageUrl));
+    raindropButton.disabled = pendingRaindrop.has(normalizeYouTubeStateUrl(pageUrl));
+  };
+  const saveOnce = async (pending, key, message) => {
+    pending.add(key);
+    updatePendingSaves(message.pageUrl);
+    try {
+      return await sendRuntimeMessage(message);
+    } finally {
+      pending.delete(key);
+      updatePendingSaves(activePageUrl);
+    }
+  };
+
   shadowRoot.addEventListener("click", safeEventHandler(async (event) => {
     const button = event.target.closest("button");
 
@@ -2860,7 +2648,6 @@
       const poster = video.poster;
       const isSameVideo = () => video.isConnected && video.currentSrc === videoSrc && video.poster === poster;
       pendingXDownloads.add(video);
-      button.disabled = true;
       setButtonLoading(button);
       showPendingFeedback("Checking highest quality and audio...");
       try {
@@ -2896,7 +2683,8 @@
         pageUrl
       });
 
-      if (getCurrentContextSource() === source) {
+      if (getCurrentContextSource() === source && getAssociatedPageUrl(source) === pageUrl &&
+          getDirectVideoUrl(activeVideo) === directVideoUrl) {
         setButtonStatus(button, response?.ok && !error ? "success" : "error");
         if (response?.ok && !error) {
           if (pageUrl) {
@@ -2947,30 +2735,36 @@
       if (button.disabled) return;
       const source = getCurrentContextSource();
       const pageUrl = getAssociatedPageUrl(source);
-      button.disabled = true;
       setButtonLoading(button);
       showPendingFeedback("Saving to Raindrop...");
-      const { response, error } = await sendRuntimeMessage({ type: "save-to-raindrop", pageUrl });
-      button.disabled = false;
+      const { response, error } = await saveOnce(pendingRaindrop, normalizeYouTubeStateUrl(pageUrl), {
+        type: "save-to-raindrop", pageUrl
+      });
+      const current = getCurrentContextSource() === source &&
+        normalizeYouTubeStateUrl(getAssociatedPageUrl(source)) === normalizeYouTubeStateUrl(pageUrl);
       if (response?.ok && !error) {
         ++raindropSavedStateToken;
         raindropSavedUrlCache.set(normalizeYouTubeStateUrl(pageUrl), true);
         if (response.url) raindropSavedUrlCache.set(normalizeYouTubeStateUrl(response.url), true);
-        if (getCurrentContextSource() === source) setRaindropSavedState(true);
+        if (current) setRaindropSavedState(true);
         else refreshRaindropSavedState();
       }
       if (response?.code === "missing_token") void sendRuntimeMessage({ type: "open-options" });
-      if (getCurrentContextSource() === source) {
+      if (current) {
         const ok = response?.ok && !error;
         setButtonStatus(button, ok ? "success" : "error");
-        showFeedback(ok ? "success" : "error", ok ? "Saved to Raindrop" :
+        showFeedback(ok && !response.stateWarning ? "success" : "error",
+          response?.stateWarning ? "Saved to Raindrop. Local status unavailable." :
+          ok ? "Saved to Raindrop" :
+          error === "timeout" || response?.uncertain ? "Save unconfirmed. Check Raindrop before retrying." :
           response?.code === "missing_token" ? "Add your Raindrop token in settings" :
           response?.code === "unauthorized" ? "Check your Raindrop token in settings" : "Raindrop save failed. Try again.");
-      } else clearButtonStatus(button);
+      }
       return;
     }
 
     if (action === "reader") {
+      if (button.disabled) return;
       const source = getCurrentContextSource();
       const pageUrl = getAssociatedPageUrl(source);
       const savedVideoKey = readerStateKey(pageUrl);
@@ -2984,7 +2778,7 @@
       }
       setButtonLoading(button);
       showPendingFeedback(shouldOpenExisting ? "Opening Reader..." : "Saving to Reader...");
-      const { response, error } = await sendRuntimeMessage({
+      const { response, error } = await saveOnce(pendingReader, savedVideoKey, {
         type: "save-to-reader",
         pageUrl,
         title,
@@ -3045,7 +2839,6 @@
           feedbackState.linkUrl
         );
       } else {
-        clearButtonStatus(button);
         refreshReaderSavedState();
       }
 
@@ -3162,7 +2955,8 @@
         return;
       }
 
-      const inPanel = event.composedPath().includes(panel) || readerCardPreview?.owns(event);
+      const path = event.composedPath();
+      const inPanel = path.includes(panel) || readerCardPreview?.owns(event);
 
       if (inPanel) {
         activePanel = true;
@@ -3177,7 +2971,7 @@
       hoverPointerClientX = event.clientX;
       hoverPointerClientY = event.clientY;
 
-      const nextContext = getHoverContext(event);
+      const nextContext = getHoverContext(event, path);
       const nextVideo = nextContext?.video || null;
       const nextTarget = nextContext?.target || null;
       const nextSource = nextContext?.metadataTarget || nextTarget || nextVideo || null;
@@ -3191,13 +2985,8 @@
         clearFeedback();
       }
 
-      if (hoveredVideo && hoveredVideo !== nextVideo) {
-        getState(hoveredVideo).closed = false;
-      }
-
       hoveredVideo = nextVideo;
       hoveredTarget = nextSource;
-      hoveredPreviewRate = nextPreviewRate;
 
       if (!nextTarget) {
         if (isPointerInsideActiveCard(event.clientX, event.clientY)) {
@@ -3212,16 +3001,6 @@
         return;
       }
 
-      if (nextVideo && getState(nextVideo).closed) {
-        hideHoverZoneHint();
-        stopPreview();
-        if (activeVideo === nextVideo) {
-          hidePanel();
-        }
-
-        return;
-      }
-
       if (activeMode === "card" && nextContext?.mode !== "card") {
         if (isPointerInsideActiveCard(event.clientX, event.clientY)) {
           scheduleIdleHide();
@@ -3230,13 +3009,12 @@
         }
 
         hidePanel();
-        return;
       }
 
       showPanelForContext(nextContext);
       scheduleIdleHide();
 
-      if (!activePanel) {
+      if (!activePanel && activeTarget) {
         if (nextVideo && Number.isFinite(nextPreviewRate)) {
           startPreview(nextVideo, nextPreviewRate);
         } else {
@@ -3247,38 +3025,30 @@
     true
   );
 
-  document.addEventListener(
-    "pointerleave",
-    () => {
-      hoveredVideo = null;
-      hoveredTarget = null;
-      hoveredPreviewRate = null;
-      hoverPointerClientX = null;
-      hoverPointerClientY = null;
-      activePanel = false;
-      clearIdleHideTimer();
-      hideHoverZoneHint();
-      stopPreview();
-      scheduleHide();
-    },
-    true
-  );
+  const leavePlayer = () => {
+    stopDragging();
+    hoveredVideo = hoveredTarget = null;
+    hoverPointerClientX = hoverPointerClientY = null;
+    activePanel = false;
+    clearIdleHideTimer();
+    hideHoverZoneHint();
+    stopPreview();
+    scheduleHide();
+  };
 
-  document.addEventListener(
-    "ratechange",
-    (event) => {
-      if (isApplyingRate || !(event.target instanceof HTMLVideoElement) || event.target === previewVideo) {
-        return;
-      }
-
-      getState(event.target).baseRate = clampRate(event.target.playbackRate || 1);
-
-      if (event.target === activeVideo) {
-        updateUi(event.target);
-      }
-    },
-    true
-  );
+  // Capturing pointerleave also fires for every descendant crossed inside
+  // the same video. Only leaving the document ends the pointer session.
+  document.addEventListener("pointerleave", leavePlayer);
+  document.addEventListener("pointercancel", leavePlayer);
+  window.addEventListener("blur", leavePlayer);
+  window.addEventListener("pagehide", leavePlayer);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) leavePlayer();
+  });
+  document.addEventListener("ratechange", event => {
+    const video = event.target;
+    if (video === activeVideo && !playback.current(video)) updateUi(video);
+  }, true);
 
   document.addEventListener(
     "enterpictureinpicture",
@@ -3302,220 +3072,54 @@
     true
   );
 
+  const applySettings = () => {
+    settings = MVSPlayback.settings(rawSettings);
+    bands = MVSPlayback.bands(settings);
+    if (!activeTarget) return;
+    updateIntegrationVisibility();
+    refreshVisiblePanelMode();
+    const hoveredPreviewRate = getHoverPreviewRateAtPoint(hoveredVideo, hoverPointerClientX, hoverPointerClientY);
+    if (activeVideo && hoveredVideo === activeVideo && Number.isFinite(hoveredPreviewRate) && !activePanel) {
+      startPreview(hoveredVideo, hoveredPreviewRate);
+    } else {
+      stopPreview();
+    }
+    scheduleIdleHide();
+    refreshHoverZoneHint();
+  };
+
   if (storageApi?.local) {
-    storageApi.local.get(
-      [
-        "hoverSpeed",
-        "hoverCenterSpeed",
-        "hoverCenterWidthPercent",
-        "hoverMiddleSpeed",
-        "hoverMiddleWidthPercent",
-        "hoverOuterSpeed",
-        "hoverOuterWidthPercent",
-        "adjustmentStep",
-        "overlayIdleHideDelay",
-        "showHoverSlowZoneHint",
-        "showDownie",
-        "showReader",
-        "showRaindrop",
-        "iconOrder"
-      ],
-      (result) => {
-        applyIconOrder(result.iconOrder);
-        settings.showRaindrop = result.showRaindrop !== false;
-        const legacyHoverSpeed = Number(result.hoverSpeed);
-        const hasSavedHoverBandSettings =
-          result.hoverCenterSpeed !== undefined ||
-          result.hoverCenterWidthPercent !== undefined ||
-          result.hoverMiddleSpeed !== undefined ||
-          result.hoverMiddleWidthPercent !== undefined ||
-          result.hoverOuterSpeed !== undefined ||
-          result.hoverOuterWidthPercent !== undefined;
-        settings.hoverCenterSpeed = normalizeHoverPreviewSpeed(
-          Number(result.hoverCenterSpeed),
-          Number.isFinite(legacyHoverSpeed) ? legacyHoverSpeed : settings.hoverCenterSpeed
-        );
-        settings.hoverCenterWidthPercent = normalizeHoverPreviewWidthPercent(
-          Number(result.hoverCenterWidthPercent),
-          settings.hoverCenterWidthPercent
-        );
-        settings.hoverMiddleSpeed = normalizeHoverPreviewSpeed(
-          Number(result.hoverMiddleSpeed),
-          settings.hoverMiddleSpeed
-        );
-        settings.hoverMiddleWidthPercent = normalizeHoverPreviewWidthPercent(
-          Number(result.hoverMiddleWidthPercent),
-          settings.hoverMiddleWidthPercent
-        );
-        settings.hoverOuterSpeed = normalizeHoverPreviewSpeed(
-          Number(result.hoverOuterSpeed),
-          settings.hoverOuterSpeed
-        );
-        settings.hoverOuterWidthPercent = normalizeHoverPreviewWidthPercent(
-          Number(result.hoverOuterWidthPercent),
-          settings.hoverOuterWidthPercent
-        );
-
-        if (!hasSavedHoverBandSettings && legacyHoverSpeed === 0) {
-          settings.hoverMiddleSpeed = 0;
-          settings.hoverOuterSpeed = 0;
-        }
-
-        settings.adjustmentStep = normalizeAdjustmentStep(Number(result.adjustmentStep));
-        settings.overlayIdleHideDelay = normalizeOverlayIdleHideDelay(Number(result.overlayIdleHideDelay));
-        settings.showHoverSlowZoneHint =
-          typeof result.showHoverSlowZoneHint === "boolean"
-            ? result.showHoverSlowZoneHint
-            : settings.showHoverSlowZoneHint;
-        settings.showDownie =
-          typeof result.showDownie === "boolean" ? result.showDownie : settings.showDownie;
-        settings.showReader =
-          typeof result.showReader === "boolean" ? result.showReader : settings.showReader;
-        updatePictureInPictureVisibility();
-        updateIntegrationVisibility();
-        refreshVisiblePanelMode();
-        refreshHoverZoneHint();
-      }
-    );
-
-    storageApi.onChanged?.addListener((changes, areaName) => {
-      if (
-        areaName !== "local" ||
-        (
-          !changes.hoverSpeed &&
-          !changes.hoverCenterSpeed &&
-          !changes.hoverCenterWidthPercent &&
-          !changes.hoverMiddleSpeed &&
-          !changes.hoverMiddleWidthPercent &&
-          !changes.hoverOuterSpeed &&
-          !changes.hoverOuterWidthPercent &&
-          !changes.adjustmentStep &&
-          !changes.overlayIdleHideDelay &&
-          !changes.showHoverSlowZoneHint &&
-          !changes.showDownie &&
-          !changes.showReader &&
-          !changes.showRaindrop &&
-          !changes.iconOrder &&
-          !changes.readerSavedUrls &&
-          !changes.readerDeletedVideos &&
-          !changes.readerDocuments &&
-          !changes.raindropSavedUrls &&
-          !changes.downieSentUrls
-        )
-      ) {
-        return;
-      }
-
-      if (changes.hoverCenterSpeed) {
-        settings.hoverCenterSpeed = normalizeHoverPreviewSpeed(
-          Number(changes.hoverCenterSpeed.newValue),
-          settings.hoverCenterSpeed
-        );
-      } else if (changes.hoverSpeed) {
-        settings.hoverCenterSpeed = normalizeHoverPreviewSpeed(
-          Number(changes.hoverSpeed.newValue),
-          settings.hoverCenterSpeed
-        );
-      }
-
-      if (changes.hoverCenterWidthPercent) {
-        settings.hoverCenterWidthPercent = normalizeHoverPreviewWidthPercent(
-          Number(changes.hoverCenterWidthPercent.newValue),
-          settings.hoverCenterWidthPercent
-        );
-      }
-
-      if (changes.hoverMiddleSpeed) {
-        settings.hoverMiddleSpeed = normalizeHoverPreviewSpeed(
-          Number(changes.hoverMiddleSpeed.newValue),
-          settings.hoverMiddleSpeed
-        );
-      }
-
-      if (changes.hoverMiddleWidthPercent) {
-        settings.hoverMiddleWidthPercent = normalizeHoverPreviewWidthPercent(
-          Number(changes.hoverMiddleWidthPercent.newValue),
-          settings.hoverMiddleWidthPercent
-        );
-      }
-
-      if (changes.hoverOuterSpeed) {
-        settings.hoverOuterSpeed = normalizeHoverPreviewSpeed(
-          Number(changes.hoverOuterSpeed.newValue),
-          settings.hoverOuterSpeed
-        );
-      }
-
-      if (changes.hoverOuterWidthPercent) {
-        settings.hoverOuterWidthPercent = normalizeHoverPreviewWidthPercent(
-          Number(changes.hoverOuterWidthPercent.newValue),
-          settings.hoverOuterWidthPercent
-        );
-      }
-
-      if (changes.adjustmentStep) {
-        settings.adjustmentStep = normalizeAdjustmentStep(Number(changes.adjustmentStep.newValue));
-      }
-
-      if (changes.overlayIdleHideDelay) {
-        settings.overlayIdleHideDelay = normalizeOverlayIdleHideDelay(Number(changes.overlayIdleHideDelay.newValue));
-      }
-
-      if (changes.showHoverSlowZoneHint) {
-        settings.showHoverSlowZoneHint = changes.showHoverSlowZoneHint.newValue !== false;
-      }
-
-      if (changes.showDownie) {
-        settings.showDownie = changes.showDownie.newValue !== false;
-      }
-
-      if (changes.iconOrder) applyIconOrder(changes.iconOrder.newValue);
-      if (changes.showRaindrop) settings.showRaindrop = changes.showRaindrop.newValue !== false;
-
-      if (changes.showReader) {
-        settings.showReader = changes.showReader.newValue !== false;
-      }
-
-      updatePictureInPictureVisibility();
-      updateIntegrationVisibility();
-      refreshVisiblePanelMode();
-
-      if (changes.downieSentUrls) {
-        downieSentUrlCache.clear();
-      }
-
-      if (changes.raindropSavedUrls) {
-        raindropSavedUrlCache.clear();
-      }
-
-      if (changes.readerSavedUrls || changes.readerDeletedVideos || changes.readerDocuments) {
-        ++readerSavedStateToken; readerSavedUrlCache.clear(); readerDeletedUrlCache.clear();
-      }
-
+    storageApi.local.get([...MVSPlayback.keys, "iconOrder"], (result) => {
+      if (runtimeApi?.lastError || !result) return;
+      Object.assign(rawSettings, result);
+      applyIconOrder(result.iconOrder);
+      applySettings();
       refreshDownieSentState();
       refreshReaderSavedState();
       refreshRaindropSavedState();
+    });
 
-      if (hoveredVideo && Number.isFinite(hoverPointerClientX) && Number.isFinite(hoverPointerClientY)) {
-        hoveredPreviewRate = getHoverPreviewRateAtPoint(
-          hoveredVideo,
-          hoverPointerClientX,
-          hoverPointerClientY
-        );
-      } else {
-        hoveredPreviewRate = null;
+    storageApi.onChanged?.addListener((changes, areaName) => {
+      if (areaName !== "local") return;
+      if (changes.iconOrder) applyIconOrder(changes.iconOrder.newValue);
+      let changed = false;
+      for (const key of MVSPlayback.keys) {
+        if (!changes[key]) continue;
+        rawSettings[key] = changes[key].newValue;
+        changed = true;
       }
-
-      if (!hasActiveHoverPreviewBand()) {
-        stopPreview();
-      } else if (hoveredVideo && Number.isFinite(hoveredPreviewRate) && !activePanel) {
-        startPreview(hoveredVideo, hoveredPreviewRate);
-      } else {
-        stopPreview();
+      if (changed) applySettings();
+      if (changes.downieSentUrls) downieSentUrlCache.clear();
+      if (changes.raindropSavedUrls) raindropSavedUrlCache.clear();
+      const readerChanged = changes.readerSavedUrls || changes.readerDeletedVideos || changes.readerDocuments;
+      if (readerChanged) {
+        ++readerSavedStateToken;
+        readerSavedUrlCache.clear();
+        readerDeletedUrlCache.clear();
       }
-
-      scheduleIdleHide();
-      refreshHoverZoneHint();
+      if (changes.downieSentUrls || changes.showDownie) refreshDownieSentState();
+      if (readerChanged || changes.showReader) refreshReaderSavedState();
+      if (changes.raindropSavedUrls || changes.showRaindrop) refreshRaindropSavedState();
     });
   }
 

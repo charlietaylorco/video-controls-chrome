@@ -1,7 +1,7 @@
 /* Optional real-browser regression checks. No extension installation or live Reader requests.
  * Run: node --test tests/reader-panel.browser.cjs (requires playwright + its Chromium).
  */
-const { test, before, after } = require('node:test');
+const { test, before, after, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -10,7 +10,12 @@ let browser;
 const A = 'https://www.youtube.com/watch?v=alpha';
 const B = 'https://www.youtube.com/watch?v=beta';
 const root = path.resolve(__dirname, '..');
+const output = process.env.MVS_TEST_OUTPUT || path.join(root, 'output/playwright');
 before(async () => { browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined }); });
+// A failed assertion must not leave a live editor tab running into later tests.
+afterEach(async () => {
+  for (const context of browser?.contexts() || []) await context.close();
+});
 after(async () => { await browser?.close(); });
 async function fixture({ enabled = true, width = 1100, height = 1100, theme = 'system', colorScheme = 'light', closedRoot = false } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, colorScheme });
@@ -20,6 +25,7 @@ async function fixture({ enabled = true, width = 1100, height = 1100, theme = 's
     <button id="outside" type="button">Outside control</button><main><p class="fixture">Mock YouTube layout · Reader fixtures only</p><video muted></video><ytd-watch-metadata><div id="above-the-fold"><h1>How attention shapes the way we learn</h1><p>Example channel &nbsp; · &nbsp; Like &nbsp; Share &nbsp; Save</p></div></ytd-watch-metadata></main>` }));
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
+  page.setDefaultNavigationTimeout(30000);
   const errors = [], sandboxMessages = []; page.on('pageerror', e => errors.push(e.message));
   page.on('console', message => { if (message.type() === 'error' && message.text().includes('Blocked script execution')) sandboxMessages.push({ text: message.text(), location: message.location() }); });
   await page.addInitScript(({ enabled, theme, closedRoot }) => {
@@ -105,11 +111,11 @@ test('closed production shadow: pointer Trash reaches named confirmation, Cancel
     await closedClick(f, '.toggle'); await closedClick(f, '.location');
     const styles = await f.page.evaluate(() => {
       const el = mock.panelRoot.querySelector('.location-menu'), r = el.getBoundingClientRect(), style = getComputedStyle(el);
-      return { bg: style.backgroundColor, fg: style.color, left: r.left, right: r.right, width: r.width,
+      return { bg: style.backgroundColor, fg: style.color, left: r.left, right: r.right, fits: el.scrollWidth <= el.clientWidth,
         checked: el.querySelector('[aria-checked="true"]').textContent,
         separator: el.querySelector('[role="separator"]') !== null };
     });
-    assert.ok(styles.left >= 0 && styles.right <= width); assert.equal(styles.width, 148);
+    assert.ok(styles.left >= 0 && styles.right <= width); assert.equal(styles.fits, true);
     assert.ok(contrast(styles.bg, styles.fg) >= 4.5); assert.equal(styles.checked, 'Later'); assert.equal(styles.separator, true);
     await closedClick(f, '.location-menu .destructive');
     assert.equal(await f.page.evaluate(() => mock.panelRoot.querySelector('.delete-confirm').hidden), false);
@@ -289,7 +295,7 @@ test('floating UI survives metadata changes and remounts without losing drafts',
 });
 
 test('compact launcher and popover fit light, dark, mobile and short viewports without page reflow', async () => {
-  fs.mkdirSync(path.join(root, 'output/playwright'), { recursive: true });
+  fs.mkdirSync(output, { recursive: true });
   for (const [name, width, height, dark] of [['reader-desktop-light', 1100, 900, false], ['reader-desktop-dark', 1100, 900, true], ['reader-mobile', 390, 800, false], ['reader-short', 320, 240, false]]) {
     const f = await fixture({ width, height });
     await f.page.emulateMedia({ colorScheme: dark ? 'dark' : 'light' });
@@ -307,11 +313,11 @@ test('compact launcher and popover fit light, dark, mobile and short viewports w
     assert.ok(dialog.y >= 0 && dialog.y + dialog.height <= height, name);
     assert.deepEqual(await f.page.locator('h1').boundingBox(), before);
     assert.ok(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await f.page.screenshot({ path: path.join(root, `output/playwright/${name}.png`) });
+    await f.page.screenshot({ path: path.join(output, `${name}.png`) });
     await f.panel.getByRole('tab', { name: /^Note/ }).click();
     const noteDialog = await f.panel.getByRole('dialog').boundingBox();
     assert.ok(noteDialog.y + noteDialog.height <= height);
-    if (height > 240) await f.page.screenshot({ path: path.join(root, `output/playwright/${name}-note.png`) });
+    if (height > 240) await f.page.screenshot({ path: path.join(output, `${name}-note.png`) });
     assert.deepEqual(f.errors, []); await f.close();
   }
 });
@@ -320,6 +326,7 @@ test('existing playback speed and one-click save still operate with the Reader p
   const f = await fixture();
   // A real watch page extends far beyond the viewport; a tiny fixture main resembles a preview card.
   await f.page.addStyleTag({ content: 'main{min-height:1800px}' });
+  await f.page.addScriptTag({ path: path.join(root, 'playback-core.js') });
   await f.page.addScriptTag({ path: path.join(root, 'content.js') });
   await f.page.locator('video').hover({ position: { x: 350, y: 200 } });
   const speed = f.page.locator('[data-rate="2"]');
@@ -499,6 +506,7 @@ test('location and overflow menus fit narrow viewports and keep the Note draft a
     const menu = f.panel.locator('#reader-location-menu'), bounds = await menu.boundingBox();
     assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width && bounds.y >= 0 && bounds.y + bounds.height <= 520);
     assert.deepEqual(await menu.getByRole('menuitemradio').allTextContents(), ['Later', 'Shortlist', 'Archive']);
+    assert.ok(await menu.getByRole('menuitem', { name: 'Archive and watched', exact: true }).isVisible());
     await menu.getByRole('menuitemradio', { name: 'Shortlist', exact: true }).click();
     assert.equal(await f.panel.locator('.location-label').innerText(), 'Shortlist');
     assert.equal(await f.editor.inputValue(), 'Keep this draft');
@@ -531,6 +539,7 @@ test('launcher summary peek is temporary, focus-free, and pins the normal Note p
 
 test('native note keyboard events never reach host capture/bubble shortcuts, while editing remains native', async () => {
   const f = await fixture();
+  await f.page.addScriptTag({ path: path.join(root, 'playback-core.js') });
   await f.page.addScriptTag({ path: path.join(root, 'content.js') });
   await f.page.evaluate(() => {
     window.shortcutKeys = [];

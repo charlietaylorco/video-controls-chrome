@@ -47,6 +47,7 @@ test('content relay strips arbitrary server fields before returning a response',
 function browser({ stored = null, initial = [], redirect = null, defer = false } = {}) {
   const runtimeListeners = [], alarmListeners = [], records = { [KEY]: stored }, tabs = new Map(initial.map(tab => [tab.id, { ...tab }]));
   const created = [], removed = [], sends = [], idle = new Map(); let tabSequence = 100, timerSequence = 10000, requestRelease, requestReply;
+  const started = Promise.withResolvers();
   const chrome = { runtime: { id: 'extension', lastError: null, onMessage: { addListener(fn) { runtimeListeners.push(fn); } } },
     storage: { session: { get(defaults, cb) { cb({ ...defaults, ...structuredClone(records) }); }, set(patch, cb) { Object.assign(records, structuredClone(patch)); cb?.(); } } },
     alarms: { create() {}, onAlarm: { addListener(fn) { alarmListeners.push(fn); } } }, tabs: {} };
@@ -61,14 +62,13 @@ function browser({ stored = null, initial = [], redirect = null, defer = false }
     const tab = tabs.get(id); sends.push({ id, request, options });
     if (request.type === 'sites-sync-check') { ready(tab); cb({ ok: true, nonce: request.nonce, url: tab.url }); return; }
     const reply = { nonce: request.nonce, requestId: request.requestId, url: tab.url, status: 200, body: { ok: true, scope: 'user-a', ...(request.body.type === 'cloud-import' ? { accepted: request.body.items.map(item => item.videoUrl) } : {}) } };
-    if (defer) { requestReply = reply; requestRelease = () => cb(requestReply); } else cb(reply);
+    if (defer) { requestReply = reply; requestRelease = () => cb(requestReply); started.resolve(); } else cb(reply);
   };
   const timers = { setTimeout(fn, ms) { if (ms === 2000) { const id = ++timerSequence; idle.set(id, fn); return id; } return setTimeout(fn, ms); }, clearTimeout(id) { if (!idle.delete(id)) clearTimeout(id); } };
   const bridge = create({ chrome, timers, uuid: () => NONCE, timeoutMs: 50, pollMs: 1 });
-  return { bridge, chrome, records, tabs, created, removed, sends, idle, release: () => requestRelease?.(), get pending() { return Boolean(requestRelease); }, setReply(value) { requestReply = value; } };
+  return { bridge, chrome, records, tabs, created, removed, sends, idle, release: () => requestRelease?.(), started: started.promise, setReply(value) { requestReply = value; } };
 }
 const ping = (bridge, body = { type: 'cloud-ping' }) => bridge.request(ORIGIN + '/api/recent-saves', { method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN }, body: JSON.stringify(body) });
-const tick = () => new Promise(setImmediate);
 
 test('background reuses one inactive owned tab for a burst, targets its document, then closes only that tab', async () => {
   const userTab = { id: 7, url: ORIGIN + '/extension-sync', active: true }, f = browser({ initial: [userTab] });
@@ -95,7 +95,7 @@ test('a platform sign-in redirect stops sync without sending a token or closing 
 
 test('navigation during a request invalidates its response and preserves the navigated tab', async () => {
   const f = browser({ defer: true }), work = ping(f.bridge);
-  while (!f.pending) await tick();
+  await Promise.race([f.started, work]);
   f.tabs.get(101).url = 'https://user.example/'; f.release();
   await assert.rejects(work, error => error.code === 'sign_in_required'); await f.bridge.close(); assert.equal(f.removed.length, 0);
 });

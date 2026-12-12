@@ -79,7 +79,7 @@ function harness(file, saved = {}, legacy = {}) {
     },
   });
   const context = {
-    URL, Date, console, queueMicrotask,
+    URL, Date, console, queueMicrotask, MVSPlayback: require('../playback-core.js'),
     location: { pathname: '/', href: 'https://www.youtube.com/', origin: 'https://www.youtube.com' },
     MutationObserver: class { observe() {} },
     document: {
@@ -294,4 +294,36 @@ test('viewing timer default initializes to 15 and persists separately from sessi
   assert.equal(app.data.watchTimerDefaultMinutes,25);assert.equal(app.data.watchViewingTimer,undefined);
   const reopened=harness('options.js',app.data);assert.equal(reopened.input('watch-timer-default-minutes').value,'25');
   for(const value of ['0','181','1.5','']){reopened.input('watch-timer-default-minutes').value=value;reopened.input('watch-timer-default-minutes').events.change();assert.equal(reopened.data.watchTimerDefaultMinutes,25);assert.equal(reopened.input('watch-timer-default-minutes').value,'25');}
+});
+
+test('hover switch keeps the configured bands and empty or rejected edits restore the saved value', () => {
+  const app = harness('options.js', { hoverCenterSpeed: 1.75 });
+  const toggle = app.input('hover-preview-enabled');
+  const speed = app.input('hover-center-speed');
+  assert.equal(toggle.checked, true);
+  toggle.checked = false;
+  toggle.events.change();
+  assert.equal(app.input('hover-settings').hidden, true);
+  assert.equal(app.input('show-hover-slow-zone-hint').disabled, true);
+  assert.equal(app.data.hoverCenterSpeed, 1.75);
+  app.change({ hoverPreviewEnabled: true, hoverCenterSpeed: 2.25 });
+  assert.equal(app.input('hover-settings').hidden, false);
+  assert.equal(speed.value, '2.25');
+  speed.value = '';
+  speed.events.change();
+  assert.equal(speed.value, '2.25');
+  assert.equal(app.data.hoverCenterSpeed, 2.25);
+  app.context.chrome.storage.local.set = (_values, callback) => {
+    app.context.chrome.runtime.lastError = { message: 'quota' };
+    callback();
+    app.context.chrome.runtime.lastError = null;
+  };
+  speed.value = '3';
+  speed.events.change();
+  assert.equal(speed.value, '2.25');
+  toggle.checked = false;
+  toggle.events.change();
+  assert.equal(toggle.checked, true);
+  assert.equal(app.input('hover-settings').hidden, false);
+  assert.equal(app.input('status').dataset.error, 'true');
 });

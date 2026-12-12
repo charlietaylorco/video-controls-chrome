@@ -1,6 +1,6 @@
 /* Actual unpacked extension in a fresh headless Chromium profile. Every request
  * is served by an offline fixture or aborted. No media or real account data. */
-const { test, before, after } = require('node:test');
+const { test, before, after, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -12,10 +12,19 @@ const errors = [];
 before(async () => {
   profile = fs.mkdtempSync(path.join(os.tmpdir(), 'mvs-youtube-speed-'));
   context = await chromium.launchPersistentContext(profile, {
-    headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined,
+    headless: true,
+    // The unpacked extension needs full Chromium, including its service worker.
+    ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
+      ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE }
+      : { channel: 'chromium' }),
     args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, '--autoplay-policy=user-gesture-required'],
   });
-  await context.route('**/*', route => route.abort());
+  await context.route('**/*', route => route.request().url().startsWith('chrome-extension://') ? route.continue() : route.abort());
+});
+afterEach(async () => {
+  for (const page of context?.pages() || []) {
+    if (page.url() !== 'about:blank') await page.close();
+  }
 });
 after(async () => { await context?.close(); if (profile) fs.rmSync(profile, { recursive: true, force: true }); });
 const html = `<!doctype html><meta charset="utf-8"><style>
@@ -164,4 +173,149 @@ test('hover preview and configured overlay step share their saved rate with keyb
     host.shadowRoot.querySelector('.preset[data-active="true"]').textContent), otherReadout);
   await page.close();
   assert.deepEqual(errors, []);
+});
+
+test('preview leaves the player default alone and respects a site speed change before pointer exit', async () => {
+  const page = await fixture('https://example.org/video');
+  await setRate(page, 2.75);
+  await page.locator('#main').hover({position:{x:320,y:180}});
+  assert.equal(await rate(page), 1);
+  await page.locator('#main').hover({position:{x:420,y:180}});
+  assert.equal(await rate(page), 1.5);
+  assert.equal(await page.locator('.preview-speed').textContent(), 'Preview 1.5×');
+  assert.equal(await page.$eval('#main', v => v.defaultPlaybackRate), 1);
+  await setRate(page, 2.125);
+  await page.mouse.move(900, 500);
+  assert.equal(await rate(page), 2.125);
+  assert.equal(await page.locator('.preview-speed').textContent(), '');
+});
+
+test('preview is released on blur, scrolling away and player removal, even at exact native rates', async () => {
+  const page = await fixture('https://example.org/video');
+  await page.evaluate(() => { document.body.style.height = '3000px'; });
+  await setRate(page, 2.125);
+  const centre = () => page.locator('#main').hover({position:{x:320,y:180}});
+  await centre();
+  assert.equal(await rate(page), 1);
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  assert.equal(await rate(page), 2.125);
+  await centre();
+  assert.equal(await rate(page), 1);
+  await page.evaluate(() => scrollTo(0, 1400));
+  await page.waitForFunction(() => main.playbackRate === 2.125);
+  await centre();
+  assert.equal(await rate(page), 1);
+  await page.evaluate(() => { window.removed = main; main.remove(); });
+  await page.waitForFunction(() => removed.playbackRate === 2.125);
+});
+
+test('steady pointer motion leaves controls untouched and idle pages produce no overlay mutations', async () => {
+  const page = await fixture('https://example.org/video');
+  await page.locator('#main').hover({position:{x:580,y:180}});
+  const countMoves = () => page.evaluate(() => {
+    const root = document.querySelector('#minimal-video-speed-root').shadowRoot;
+    const observer = new MutationObserver(() => {});
+    observer.observe(root, {subtree:true, childList:true, attributes:true});
+    const target = document.querySelector('#main') || document.body;
+    for (let i = 0; i < 40; i++) {
+      target.dispatchEvent(new PointerEvent('pointermove', {bubbles:true, clientX:600+i, clientY:500}));
+    }
+    const count = observer.takeRecords().length;
+    observer.disconnect();
+    return count;
+  });
+  assert.equal(await countMoves(), 0);
+  await page.mouse.move(900, 500);
+  await page.locator('.panel').waitFor({state:'hidden'});
+  await page.evaluate(() => document.querySelectorAll('video').forEach(v => v.remove()));
+  assert.equal(await countMoves(), 0);
+});
+
+test('options try-out and real overlays share bands, including live disable, restore and reset', async () => {
+  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+  const options = await context.newPage();
+  options.setDefaultTimeout(6000);
+  options.on('pageerror', error => errors.push(error.message));
+  await options.goto(new URL('options.html#hover-preview', worker.url()).href);
+  const input = options.locator('#hover-center-speed');
+  const toggle = options.locator('#hover-preview-enabled');
+  const track = options.locator('.hover-layout');
+  await options.waitForFunction(() => document.querySelector('#hover-center-speed').value !== '');
+  await input.fill('1.75');
+  await input.press('Tab');
+  await track.focus();
+  assert.equal(await track.getAttribute('aria-valuetext'), '50%, 1.75×');
+  await track.press('Home');
+  assert.equal(await track.getAttribute('aria-valuetext'), '0%, Saved speed');
+  await track.hover();
+  assert.equal(await track.getAttribute('aria-valuetext'), '50%, 1.75×');
+  for (const width of [1100, 360]) {
+    await options.setViewportSize({width, height:900});
+    await options.emulateMedia({colorScheme:width === 360 ? 'dark' : 'light'});
+    assert.equal(await options.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    if (process.env.MVS_TEST_OUTPUT) {
+      await options.locator('#hover-preview').screenshot({path:path.join(process.env.MVS_TEST_OUTPUT, 'options-hover-' + width + '.png')});
+    }
+  }
+  const page = await fixture('https://example.org/video');
+  await setRate(page, 3);
+  const centre = () => page.locator('#main').hover({position:{x:320,y:180}});
+  await centre();
+  assert.equal(await rate(page), 1.75);
+  await toggle.uncheck();
+  await page.waitForFunction(() => main.playbackRate === 3);
+  await centre();
+  assert.equal(await rate(page), 3);
+  assert.equal(await track.isVisible(), false);
+  await toggle.check();
+  assert.equal(await input.inputValue(), '1.75');
+  await centre();
+  assert.equal(await rate(page), 1.75);
+  await worker.evaluate(() => chrome.storage.local.remove('hoverCenterSpeed'));
+  await page.waitForFunction(() => main.playbackRate === 1);
+  await page.mouse.move(900,500);
+  assert.equal(await rate(page), 3);
+  assert.deepEqual(errors, []);
+});
+
+test('dynamic shadow players, pointer-transparent players and narrow controls remain usable', async () => {
+  const page = await fixture('https://example.org/video');
+  await page.setViewportSize({width:300, height:600});
+  await page.evaluate(() => {
+    document.body.innerHTML = '<div id="player"></div><video id="transparent" style="width:280px;height:180px;pointer-events:none"></video>';
+    document.querySelector('#player').attachShadow({mode:'open'}).innerHTML =
+      '<video style="display:block;width:280px;height:170px;background:#222"></video>';
+  });
+  const shadow = page.locator('#player video');
+  await shadow.evaluate(v => { v.playbackRate = 3; });
+  await shadow.hover();
+  assert.equal(await shadow.evaluate(v => v.playbackRate), 1);
+  const panel = page.locator('#minimal-video-speed-root .panel');
+  const bounds = await panel.boundingBox();
+  assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 300);
+  await panel.locator('[data-rate="2"]').click();
+  assert.equal(await shadow.evaluate(v => v.playbackRate), 2);
+  await page.mouse.move(140, 295);
+  await panel.locator('[data-rate="3"]').click();
+  assert.equal(await page.$eval('#transparent', v => v.playbackRate), 3);
+  assert.equal(await shadow.evaluate(v => v.playbackRate), 2);
+});
+
+test('a recycled thumbnail updates its saved indicator and never borrows the watch player', async () => {
+  const page = await fixture();
+  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+  await worker.evaluate(() => chrome.storage.local.set({raindropSavedUrls:{'https://www.youtube.com/watch?v=first':123}}));
+  await page.evaluate(() => {
+    document.body.insertAdjacentHTML('afterbegin',
+      '<ytd-video-renderer style="display:block;width:340px;height:240px"><a id="thumbnail" href="/watch?v=first" style="display:block;width:340px;height:200px;background:#444"></a>Preview</ytd-video-renderer>');
+  });
+  const card = page.locator('#thumbnail');
+  await card.hover();
+  const panel = page.locator('#minimal-video-speed-root .panel[data-mode=card]');
+  await panel.locator('[data-raindrop-saved=true]').waitFor();
+  await card.evaluate(a => { a.href = '/watch?v=second'; });
+  await card.hover({position:{x:165,y:155}});
+  await panel.locator('[data-raindrop-saved=false]').waitFor();
+  assert.equal(await panel.locator('[data-rate="2"]').isVisible(), false);
+  assert.equal(await rate(page), 1);
 });

@@ -30,10 +30,10 @@
     };
     // Existing one-click saves publish their timestamp flags and document id in
     // the same storage queue as deletion, so a late delete cannot erase a new save.
-    const remember = (url, id, markSaved) => mutate(async (index, deleted) => {
-      await markSaved?.();
+    const remember = (url, id, savedFlags) => mutate(async (index, deleted, patch) => {
+      if (savedFlags) patch.readerSavedUrls = await savedFlags();
       if (C.canonical(url) && C.validId(id)) index[C.canonical(url)] = { id, at: now() };
-      if (C.canonical(url) && (C.validId(id) || markSaved)) delete deleted[C.canonical(url)];
+      if (C.canonical(url) && (C.validId(id) || savedFlags)) delete deleted[C.canonical(url)];
     });
     const forget = (url, id) => mutate(index => { if (index[url]?.id === id) delete index[url]; });
     const forgetDeleted = (url, id, confirmedDeletion = false) => mutate(async (index, deleted, patch) => {

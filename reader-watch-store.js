@@ -92,16 +92,18 @@
       return update(videoUrl, previous => {
         const at = now();
         const keepLive = live || (!captured && previous?.durationIsLive === true);
-        return { ...previous, videoUrl, readerId: C.validId(id) ? id : previous?.status === 'saved' ? previous.readerId : null,
+        const readerId = C.validId(id) ? id : previous?.status === 'saved' ? previous.readerId : null;
+        const sameDocument = previous?.status === 'saved' && previous.readerId === readerId;
+        return { ...previous, videoUrl, readerId,
           savedAt: openExisting && previous ? previous.savedAt : at, firstSavedAt: previous?.firstSavedAt || at,
           title: W.text(metadata.title, 500) || previous?.title || '', author: W.text(metadata.author, 300) || previous?.author || '',
           description: typeof metadata.description === 'string' ? W.text(metadata.description, 20000) : previous?.description || '',
           durationSeconds: keepLive ? null : seconds || C.durationSeconds(previous?.durationSeconds),
           durationIsLive: keepLive,
-          tags: previous?.readerId === id && previous.status === 'saved' ? previous.tags : null,
-          readingProgress: previous?.readerId === id && previous.status === 'saved' ? previous.readingProgress ?? null : null,
-          location: previous?.readerId === id && previous.status === 'saved' ? previous.location : '',
-          checkedAt: previous?.readerId === id && previous.status === 'saved' ? previous.checkedAt : 0, status: 'saved', provenance: 'extension' };
+          tags: sameDocument ? previous.tags : null,
+          readingProgress: sameDocument ? previous.readingProgress ?? null : null,
+          location: sameDocument ? previous.location : '',
+          checkedAt: sameDocument ? previous.checkedAt : 0, status: 'saved', provenance: 'extension' };
       });
     };
     const verify = (videoUrl, doc) => {
@@ -121,6 +123,7 @@
       });
     };
     const cachedSummary = async (videoUrl, id) => {
+      if (!C.validId(id)) return null;
       await ready();
       return transaction(['summaries'], 'readonly', (tx, done) => {
         const request = tx.objectStore('summaries').get(videoUrl);

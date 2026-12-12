@@ -1,11 +1,13 @@
 # Minimal Video Speed
 
-Minimal Chrome extension that injects a compact hover-only speed controller into the top-left corner of each HTML5 video.
+Control playback speed on HTML5 videos, including embedded players. Hover a video for speed controls, picture-in-picture and save actions. The toolbar button opens **Recent saves**. Reader, Raindrop and the hosted Watchlater site are optional.
+
+[Load in Chrome](#load-in-chrome) · [Playback settings](#settings) · [Reader panel](#reader-panel-on-youtube) · [Recent saves](#recent-saves) · [Development checks](#development-checks)
 
 ## Controls
 
 - The controls appear only while the pointer is over a video
-- Hovering configurable center bands on the video can temporarily preview it at lower speeds
+- Moving across the video previews the configured speeds. A small **Preview** label shows the temporary rate when it differs from the saved speed. Moving out of the band or switching away restores the previous speed. A speed chosen in the player during preview takes precedence.
 - `-` decreases playback speed by the configured overlay step for that specific video
 - `1x`, `2x`, `3x` jump that video to preset speeds
 - `+` increases playback speed by the configured overlay step for that specific video
@@ -34,9 +36,10 @@ The extension reads only that player's available renditions and matching post me
 
 - Open the extension details page in `chrome://extensions` and use **Extension options**
 - Overlay step can be set to any value from `0.01` to `16`
+- **Hover preview → Change speed on hover** pauses or resumes previews in open tabs without erasing your bands. Move across the diagram to try your layout, or focus it and use the arrow keys, Home and End. This does not play media or change settings.
 - Hover preview defaults to center `20%` at `1x`, then `10%` per side at `1.5x`, then another `10%` per side at `2x`
 - Each hover band width can be set from `0%` to `100%`
-- Each hover band speed can be set from `0` to `16`
+- Each hover band speed can be set from `0` to `16`. A width of zero removes the band. A speed of zero keeps its space at your saved speed. If a player rejects a speed, the previous speed stays in effect.
 - The options page supports direct number input plus `-0.25` and `+0.25` adjustments
 - Reader saving requires a Readwise access token in **Extension options**
 - Raindrop saving requires a Test token from your Raindrop.io app in **Extension options**; the token is stored locally in this browser
@@ -95,32 +98,37 @@ Location mapping references: Reader’s [API list values and PATCH semantics](ht
 
 The panel currently targets standard desktop/mobile watch and live pages, and hides during fullscreen playback. Shorts and embeds retain the existing save/playback controls. Polling older saves, tag editing, transcript/highlights, and Ghostreader chat are outside this version.
 
+### Extension architecture
+
+- `manifest.json` defines script order and frame scope. `playback-core.js` owns playback preferences, band geometry and temporary rates. Options and the overlay use the same calculations. The live player owns its normal rate. Only an explicit speed adjustment changes the default rate.
+- `content.js` handles player discovery, pointer interaction and rendering. Resolve card links again when a page reuses a thumbnail. Recheck identity before painting an asynchronous result. Leave unchanged controls alone during pointer motion.
+- `background.js` owns persisted save flags. Other surfaces can give immediate feedback and listen for storage changes. Keep network calls outside the per-destination write queues. Reader flags, document IDs and deletion markers share one storage update in `reader-service.js`. A failed local update after a confirmed save must never cause another remote write.
+
 ### Development checks
 
-No build step or lint configuration is required for this plain JavaScript extension. Install the pinned, test-only IndexedDB fixture dependency, then run syntax and regression checks with Node.js (18+):
+The unpacked extension runs directly from this folder. Use Node.js 24 and the locked test dependency. `npm run check` checks script references, load order and syntax, then runs the offline Node suite. Use `npm test` to run just the suite.
 
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund
-for file in *.js tests/*.js tests/*.cjs; do node --check "$file" || exit; done
-npm test
+npm run check
 git diff --check
 ```
 
-Optional browser checks use Playwright with a fresh headless Chromium profile. Every page/network response and Reader operation is mocked; they do not install the extension into your browser or use real Reader credentials/notes. Install Playwright locally if needed (keep `node_modules` untracked), then run:
+Run the browser suites with Playwright and Chromium. They use isolated profiles and fixtures, including a real unpacked extension in a disposable profile. They do not access your browser profile or require account tokens. To direct screenshots and generated browser fixtures elsewhere, set `MVS_TEST_OUTPUT`. Set `TMPDIR` separately for temporary Chromium profiles.
 
 ```sh
 npm install --no-save --package-lock=false playwright
 npx playwright install chromium
-node --test tests/reader-panel.browser.cjs
+npm run test:browser
 ```
 
-An existing Playwright module/browser can be supplied with `PLAYWRIGHT_MODULE` and `PLAYWRIGHT_CHROMIUM_EXECUTABLE`. Browser checks cover SPA drafts, late fetch/save responses, external note conflicts, explicit clearing, inert remote HTML, remounts, dismissal/focus/keyboard tabs, host capture/bubble shortcut isolation, native text/selection and composition, all theme modes/live system changes, opaque hover contrast, drag/clamping/resize, fixed save/error/conflict geometry and success expiry, all header icon actions, tag overflow, viewport bounds in light/dark/mobile/short windows, and existing playback/one-click save. Fixture screenshots are written under `output/playwright/`. These checks do not validate YouTube's live DOM or Reader's live authenticated responses; a manual smoke test in a separate test profile is still needed before release.
+An existing Playwright module/browser can be supplied with `PLAYWRIGHT_MODULE` and `PLAYWRIGHT_CHROMIUM_EXECUTABLE`. For a focused playback check, run `node --test tests/youtube-speed.browser.cjs`. This exercises keyboard control, hover restoration, live settings, narrow screens, dynamic players, recycled cards and DOM mutations during pointer motion. Other browser checks cover SPA drafts, late fetch/save responses, external note conflicts, explicit clearing, inert remote HTML, remounts, dismissal/focus/keyboard tabs, host capture/bubble shortcut isolation, native text/selection and composition, all theme modes/live system changes, opaque hover contrast, drag/clamping/resize, fixed save/error/conflict geometry and success expiry, all header icon actions, tag overflow, viewport bounds in light/dark/mobile/short windows, and existing playback/one-click save. The default screenshot directory is `output/playwright/`. These checks do not validate YouTube's live DOM or Reader's live authenticated responses; a manual smoke test in a separate test profile is still needed before release.
 
 The Note editor is a script-free, same-origin iframe with a native textarea, so keyboard events have their own browsing-context path rather than being retargeted to the shadow host on YouTube. Tests exercise event isolation and native defaults; real OS clipboard/IME and live site/browser-extension combinations still need manual testing.
 
 `tests/reader-panel.test.js` also runs the actual panel controller against a small Node DOM/editor fixture. Together with `tests/reader.test.js`, it covers deletion confirmation/cancellation, exact identity, changed documents, retained drafts, SPA and late responses, credential changes, cache invalidation, already-absent documents, uncertain outcomes and inert remote titles without launching a browser or making network requests.
 
-Location/menu/peek fixtures additionally cover location-only PATCH bodies and verified results, conflicts/fallback/uncertainty, pending-move drafts and navigation, keyboard/dismissal, temporary hover caching, own-discovery storage events and inert summary HTML. Optional browser scenarios were updated for the new menus and include narrow-view geometry and peek focus/draft checks, but were not run for this change: the earlier disposable Chromium launch failed before test bodies. No live YouTube layout or authenticated Reader move is claimed as verified.
+Location/menu/peek fixtures additionally cover location-only PATCH bodies and verified results, conflicts/fallback/uncertainty, pending-move drafts and navigation, keyboard/dismissal, temporary hover caching, own-discovery storage events and inert summary HTML. The browser scenarios include narrow-view geometry and peek focus/draft checks.
 
 ## Saved-card Reader previews
 
