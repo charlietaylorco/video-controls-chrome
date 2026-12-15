@@ -32,7 +32,7 @@ function fixture({ settings = {}, deferSettings = false } = {}) {
     getElementById: id => ids.get(id), createElement: tag => new Node(tag), createElementNS: (ns, tag) => new Node(tag),
     addEventListener(type, fn) { listeners.set(type, [...listeners.get(type) || [], fn]); } };
   document.activeElement = document.body;
-  for (const id of ['videos','search','clear-search','channel-filter','tag-filter','search-status','filters','refresh','previous','next','page-label','empty','empty-title','empty-description','reset-view','deletion','delete-title','delete-identity','delete-status','cancel-delete','confirm-delete','announcements','toast','error-toast']) {
+  for (const id of ['videos','search','clear-search','channel-filter','tag-filter','search-status','filters','refresh','previous','next','page-label','empty','empty-title','empty-description','reset-view','deletion','delete-title','delete-identity','delete-status','cancel-delete','confirm-delete','announcements','toast','error-toast','delete-queue','queue-heading','queue-list']) {
     const node = new Node(id === 'search' ? 'input' : ['clear-search','channel-filter','tag-filter','refresh','previous','next','reset-view','cancel-delete','confirm-delete'].includes(id) ? 'button' : 'div');
     ids.set(id, node); document.body.append(node);
   }
@@ -84,7 +84,7 @@ test('destination actions sit beside Open in Reader and isolate nested-icon clic
   const refresh = f.findClass('card-refresh')[0], footer = f.findClass('footer-actions')[0];
   assert.equal(destinations.children[0], refresh); assert.equal(destinations.children[1], reader);
   assert.deepEqual(destinations.children[2].children.map(button => button.dataset.action), ['raindrop', 'downie']);
-  assert.equal(footer.children.length, 2); assert.equal(footer.children[0], f.findClass('card-watched')[0]); assert.equal(footer.children[1], f.findClass('card-trash')[0]);
+  assert.equal(footer.children.filter(button => !button.hidden).length, 2); assert.equal(footer.children[0], f.findClass('card-watched')[0]); assert.equal(footer.children[1], f.findClass('card-trash')[0]);
   assert.equal(footer.children[1].title, 'Delete from Reader'); assert.match(footer.children[1].attrs['aria-label'], /Trash Design practice from Reader/);
   assert.equal(f.findClass('card-refresh').length, f.findClass('video').length);
   assert.ok(!media.contains(buttons[0]), 'thumbnail stays unobstructed'); assert.equal(media.children.length, 1);
@@ -473,4 +473,51 @@ test('failed watched update stays actionable with visible error; unlinked/missin
   for (const item of f.defaultItems) { item.status = 'missing'; item.readerId = null; }
   f.change({ readerWatchChanged: { newValue: 1 } }); await f.run(100);
   const count = f.messages.length; f.findClass('card-watched')[0].click(); await f.flush(); assert.equal(f.messages.length, count);
+});
+
+test('queued card stays visible with Undo and skips batch refresh while other cards remain usable', async () => {
+  const f = fixture();
+  f.defaultItems[0].queuedAction = { state: 'waiting', retryAt: 61000 };
+  await f.flush();
+  assert.equal(f.findClass('video')[0].dataset.queued, 'true');
+  assert.match(f.findClass('row-status')[0].textContent, /Queued for deletion/);
+  assert.equal(f.findClass('card-trash')[0].disabled, true);
+  assert.equal(f.findClass('card-trash')[1].disabled, false);
+  f.ids.get('refresh').click(); await f.flush();
+  assert.deepEqual(f.messages.filter(m => m.type === 'watch-list-refresh').map(m => m.id), ['doc-1']);
+  const undo = f.findClass('undo-delete')[0];
+  assert.equal(undo.hidden, false);
+  delete f.defaultItems[0].queuedAction;
+  undo.click(); await f.flush();
+  assert.equal(f.messages.find(m => m.type === 'watch-list-undo-delete').id, 'doc-0');
+  assert.equal(f.findClass('card-trash')[0].disabled, false);
+});
+
+test('persistent queue includes off-page moves and Undo targets the selected entry', async () => {
+  const f = fixture();
+  const queue = [
+    { title: 'Other page', id: 'doc-9', videoUrl: 'https://www.youtube.com/watch?v=item_9', state: 'waiting', location: 'shortlist', retryAt: 61000 },
+    { title: 'Design practice', id: 'doc-0', videoUrl: f.defaultItems[0].videoUrl, state: 'waiting', retryAt: 61000 }
+  ];
+  f.responder = (message, normal) => {
+    if (message.type === 'watch-list-undo-delete') queue.splice(queue.findIndex(item => item.id === message.id), 1);
+    return { ...normal(message), actionQueue: queue };
+  };
+  await f.flush(); f.change({ readerDeleteQueue: {} }); await f.run(100); await f.run(7000);
+  assert.equal(f.ids.get('delete-queue').hidden, false);
+  assert.equal(f.ids.get('queue-heading').textContent, '2 pending changes');
+  assert.match(f.ids.get('queue-list').textContent, /Other pageMove to Shortlist/);
+  f.findClass('queue-undo')[0].click(); await f.flush();
+  assert.equal(queue.length, 1); assert.equal(queue[0].id, 'doc-0');
+  f.findClass('queue-undo')[0].click(); await f.flush();
+  assert.equal(f.ids.get('delete-queue').hidden, true);
+});
+
+test('page refresh queues all remaining summaries without a rate error or premature success', async () => {
+  const f = fixture(); await f.flush();
+  f.responder = (message, normal) => message.type === 'watch-list-refresh' ? { ok: true, queued: true } : normal(message);
+  f.ids.get('refresh').click(); await f.flush();
+  assert.deepEqual(f.messages.filter(m => m.type === 'watch-list-refresh').map(m => m.id), ['doc-0', 'doc-1']);
+  assert.equal(f.ids.get('toast').querySelector('p').textContent, '2 summary refreshes queued.');
+  assert.equal(f.ids.get('error-toast').hidden, true);
 });

@@ -4,7 +4,22 @@
     const C = globalThis.MVSReaderCore;
     const KEY = 'readerDocuments';
     let storageQueue = Promise.resolve();
-    let operationQueue = Promise.resolve();
+    const operations = [];
+    let running = false, priority = 0;
+    const drain = async () => {
+      if (running) return;
+      running = true;
+      while (operations.length) {
+        operations.sort((a, b) => a.priority - b.priority);
+        const next = operations.shift();
+        priority = next.priority;
+        try { next.resolve(await next.run()); } catch (e) { next.reject(e); }
+      }
+      running = false;
+    };
+    // Let the in-flight operation finish (including any paired writes), then
+    // choose by urgency. Equal priorities retain arrival order.
+    const ranks = { firstSummary: 0, action: 1, backlog: 2, retry: 3, optional: 4 };
     const pending = new Map();
     let operationToken;
     let operationIsCurrent = () => true;
@@ -69,7 +84,9 @@
     // here prevents our own limiter from stranding its post-DELETE verification.
     // A prepared confirmation reserves nothing while the user considers it.
     const capacity = async (needs) => {
-      const { readerToken, readerPanelBudget = {} } = await read({ readerToken: '', readerPanelBudget: {} });
+      const { readerToken, readerPanelBudget = {}, readerSummaryJobs, readerDeleteQueue } = await read({
+        readerToken: '', readerPanelBudget: {}, ...(priority >= ranks.backlog && needs.list ? { readerSummaryJobs: {}, readerDeleteQueue: {} } : {})
+      });
       if (readerToken !== operationToken) throw error('auth_changed');
       if (typeof readerToken !== 'string' || !readerToken.trim()) throw error('missing_token');
       if (!(await operationIsCurrent())) throw error('invalid_sender');
@@ -79,6 +96,26 @@
       for (const [group, count] of Object.entries(needs)) {
         const times = (readerPanelBudget[group] || []).filter(t => t > now() - 60000).sort((a, b) => a - b);
         const max = group === 'update' ? 45 : 18; // leave headroom for other clients
+        if (group === 'list' && readerSummaryJobs && times.length + count <= max) {
+          // Protect upcoming first checks even when a delete alarm fires first.
+          const deadlines = [];
+          for (const [url, job] of Object.entries(readerSummaryJobs)) {
+            const deletion = readerDeleteQueue[url];
+            if (deletion && !deletion.kind && deletion.state !== 'failed' && deletion.id === job.id) continue;
+            if (job.status !== 'pending' || job.savedAt + 300000 <= now()) continue;
+            if (!job.attempts || (priority === ranks.optional && job.nextAt <= now())) deadlines.push(job.nextAt || now());
+          }
+          if (priority > ranks.backlog) {
+            for (const job of Object.values(readerDeleteQueue)) {
+              if (job.kind !== 'refresh' && job.state === 'waiting' && job.retryAt <= now()) deadlines.push(job.retryAt);
+            }
+          }
+          if (times.length + count + deadlines.length > max) {
+            const nextSlot = times.length ? times[0] + 60000 : Infinity;
+            const nextCheck = Math.max(now() + 3500, Math.min(...deadlines));
+            retryAt = Math.max(retryAt, Math.min(nextSlot, nextCheck));
+          }
+        }
         if (times.length + count > max) retryAt = Math.max(retryAt, times[times.length + count - max - 1] + 60000);
       }
       if (retryAt) throw error('rate_limited', { retryAt, rateLimitSource: 'local' });
@@ -183,19 +220,25 @@
       }
       return { ok: true, id: doc.id, notes: message.notes };
     };
-    const deleteDocument = async (message, { requireDelete = false } = {}) => {
+    const deleteDocument = async (message, { requireDelete = false, watch = false } = {}) => {
       const url = C.canonical(message.pageUrl), id = message.id;
-      if (!url || !C.validId(id) || message.confirmed !== true || typeof message.baseNotes !== 'string' ||
-          typeof message.title !== 'string' || typeof message.updatedAt !== 'string') throw error('invalid_delete');
+      if (!url || !C.validId(id) || message.confirmed !== true || (watch ? !message.version && !message.baseline : typeof message.baseNotes !== 'string' ||
+          typeof message.title !== 'string' || typeof message.updatedAt !== 'string')) throw error('invalid_delete');
       await storageQueue;
       const mapped = (await read({ [KEY]: {} }))[KEY]?.[url]?.id;
       if (mapped && mapped !== id) throw error('document_changed');
-      if (requireDelete) await capacity({ list: 2, delete: 1 });
+      if (requireDelete && !(watch && message.checkOnly)) await capacity({ list: watch ? 1 : 2, delete: 1 });
       let data;
       try { data = await api(`list/?id=${encodeURIComponent(id)}`); }
       catch (e) { if (e.code !== 'not_found') throw e; }
       const raw = data?.results.find(item => item.id === id);
       if (!raw || raw.is_deleted) {
+        if (watch && message.checkOnly) {
+          if (!raw && data?.results.length) throw error('delete_uncertain');
+          if (!(await operationIsCurrent())) throw error('document_changed');
+          await forgetDeleted(url, id);
+          return { ok: true, id, targetUrl: url, verifiedAbsent: true };
+        }
         if (requireDelete) {
           // A stale hover identity is not evidence that this click deleted
           // anything. Retain saved flags so it can be explicitly re-linked.
@@ -207,8 +250,15 @@
       }
       const doc = C.cleanDocument(raw, url);
       if (!doc) throw error('document_changed');
-      if (doc.notes !== message.baseNotes || doc.title !== message.title || doc.updatedAt !== message.updatedAt)
-        return { ok: false, code: 'delete_conflict', document: doc };
+      if (watch && message.checkOnly) throw error('delete_uncertain');
+      let unchanged;
+      if (watch && !message.version) {
+        // Never infer approval for unseen notes, an unknown version, or an edit.
+        const { title, at } = message.baseline;
+        unchanged = Boolean(title) && doc.title === title && !doc.notes && Date.parse(doc.updatedAt) <= at;
+      } else if (watch) unchanged = await C.deletionVersion(doc) === message.version;
+      else unchanged = doc.notes === message.baseNotes && doc.title === message.title && doc.updatedAt === message.updatedAt;
+      if (!unchanged) return { ok: false, code: 'delete_conflict', document: doc };
       // Another save may have retained a replacement while the preflight was pending.
       await storageQueue;
       const latest = (await read({ [KEY]: {} }))[KEY]?.[url]?.id;
@@ -220,7 +270,7 @@
         if (requireDelete) { await forget(url, id); throw error('delete_not_confirmed'); }
         alreadyDeleted = true;
       }
-      if (requireDelete) {
+      if (requireDelete && !watch) {
         // Only a transport-confirmed DELETE plus an uncached read of the same
         // id can produce a hover success receipt. Never retry a mutation.
         let verification;
@@ -232,7 +282,7 @@
       }
       try { await forgetDeleted(url, id, !alreadyDeleted); }
       catch { throw error('delete_cache_error'); }
-      return requireDelete ? { ok: true, id, targetUrl: url, deleted: true, deleteStatus: 204, verifiedAbsent: true }
+      return requireDelete ? { ok: true, id, targetUrl: url, deleted: true, deleteStatus: 204, verifiedAbsent: !watch }
         : { ok: true, id, alreadyDeleted };
     };
     const markWatched = async message => {
@@ -267,8 +317,14 @@
         if (mapped && mapped !== message.id) throw error('document_changed');
       };
       await checkMapping();
-      if (markWatched) await capacity({ list: 2, update: 1 });
+      const checking = message.type === 'reader-watch-move' && message.checkOnly;
+      if (!checking && (markWatched || message.type === 'reader-watch-move')) await capacity({ list: 2, update: 1 });
       const doc = await byId(url, message.id);
+      if (checking) {
+        const code = doc.location !== message.location ? 'location_not_applied'
+          : markWatched && doc.readingProgress !== 1 ? 'progress_not_applied' : undefined;
+        return { ok: !code, code, document: doc };
+      }
       if (doc.location !== message.baseLocation) return { ok: false, code: 'location_conflict', document: doc };
       if (doc.location === message.location && (!markWatched || doc.readingProgress === 1)) return { ok: true, document: doc };
       await checkMapping();
@@ -318,7 +374,7 @@
       const key = ['reader-panel-get', 'reader-card-get'].includes(message.type)
         ? JSON.stringify([message.type, scope, message.pageUrl, message.targetUrl, message.cursor, message.visit]) : null;
       if (key && pending.has(key)) return pending.get(key);
-      const result = operationQueue.then(async () => {
+      const run = async () => {
         operationIsCurrent = isCurrent;
         if (!(await operationIsCurrent())) throw error('invalid_sender');
         operationToken = (await read({ readerToken: '' })).readerToken;
@@ -337,18 +393,21 @@
         if (['reader-watch-get', 'reader-watch-prepare-delete'].includes(message.type)) {
           const url = C.canonical(message.pageUrl);
           if (!url || !C.validId(message.id)) throw error('invalid_request');
-          if (message.type === 'reader-watch-prepare-delete') await capacity({ list: 3, delete: 1 });
           return { ok: true, document: await byId(url, message.id) };
         }
         if (message.type === 'reader-watch-mark-watched') return markWatched(message);
         if (['reader-panel-move', 'reader-watch-move'].includes(message.type)) return moveLocation(message, message.markWatched === true);
-        if (message.type === 'reader-watch-delete') return deleteDocument(message, { requireDelete: true });
+        if (message.type === 'reader-watch-delete') return deleteDocument(message, { requireDelete: true, watch: true });
         if (message.type === 'reader-card-get') return getCard(message);
         if (message.type === 'reader-card-delete') return deleteCard(message);
         throw error('invalid_request');
-      })
-        .catch(e => ({ ok: false, code: e.code || 'storage_error', retryAt: e.retryAt, rateLimitSource: e.rateLimitSource }));
-      operationQueue = result.then(() => {});
+      };
+      const rank = message.type === 'reader-summary-get' ? (message.first ? ranks.firstSummary : ranks.retry)
+        : message.backlog ? ranks.backlog : ['reader-card-get', 'reader-watch-get'].includes(message.type) ? ranks.optional : ranks.action;
+      const result = new Promise((resolve, reject) => {
+        operations.push({ run, priority: rank, resolve, reject });
+        void drain();
+      }).catch(e => ({ ok: false, code: e.code || 'storage_error', retryAt: e.retryAt, rateLimitSource: e.rateLimitSource }));
       if (key) { pending.set(key, result); result.finally(() => pending.delete(key)); }
       return result;
     };

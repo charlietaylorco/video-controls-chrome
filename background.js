@@ -12,10 +12,16 @@ const getReaderWatchStore = () => readerWatchStore ||= MVSReaderWatchStore.creat
     await getRecentSavesCloud()?.dirty();
   } });
 const getReaderPanelService = () => readerPanelService ||= MVSReaderSummaryService.create({ storage: chrome.storage.local, alarms: chrome.alarms,
+  cachedSummary: (url, id) => getReaderWatchStore().cachedSummary(url, id),
   reader: MVSReaderService.create({ storage: chrome.storage.local, fetch, history: getReaderWatchStore() }) });
 chrome.alarms?.onAlarm?.addListener(alarm => { if (alarm.name === 'reader-summary') void getReaderPanelService().resume(); });
 if (chrome.alarms) void getReaderPanelService().resume();
 const getReaderWatchService = () => readerWatchService ||= MVSReaderWatchService.create({ store: getReaderWatchStore(), reader: getReaderPanelService() });
+
+chrome.alarms?.onAlarm?.addListener(alarm => {
+  if (alarm.name === 'reader-delete-queue') void getReaderWatchService().resume();
+});
+if (chrome.alarms && globalThis.MVSReaderWatchService) void getReaderWatchService().resume();
 
 const DOWNIE_PREFIX = "downie://XUOpenLink?url=";
 const READER_SAVE_URL = "https://readwise.io/api/v3/save/";

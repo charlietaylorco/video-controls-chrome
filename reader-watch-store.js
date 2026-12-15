@@ -100,17 +100,20 @@
           description: typeof metadata.description === 'string' ? W.text(metadata.description, 20000) : previous?.description || '',
           durationSeconds: keepLive ? null : seconds || C.durationSeconds(previous?.durationSeconds),
           durationIsLive: keepLive,
+          deleteVersion: sameDocument ? previous.deleteVersion : null,
           tags: sameDocument ? previous.tags : null,
           readingProgress: sameDocument ? previous.readingProgress ?? null : null,
           location: sameDocument ? previous.location : '',
           checkedAt: sameDocument ? previous.checkedAt : 0, status: 'saved', provenance: 'extension' };
       });
     };
-    const verify = (videoUrl, doc) => {
+    const verify = async (videoUrl, doc) => {
       if (doc.videoUrl !== videoUrl || !C.validId(doc.id)) return Promise.reject(fail());
+      const deleteVersion = typeof doc.notes === 'string' && typeof doc.updatedAt === 'string' && globalThis.crypto?.subtle
+        ? await C.deletionVersion(doc) : null;
       const at = now(), summary = W.text(doc.summary, W.SUMMARY_LIMIT);
       return update(videoUrl, previous => !previous || previous.status === 'deleted' || previous.readerId && previous.readerId !== doc.id && previous.status !== 'missing' ? null : {
-        ...previous, readerId: doc.id, title: W.text(doc.title, 500) || previous.title, author: W.text(doc.author, 300) || previous.author,
+        ...previous, deleteVersion, readerId: doc.id, title: W.text(doc.title, 500) || previous.title, author: W.text(doc.author, 300) || previous.author,
         readingProgress: doc.readingProgress ?? null,
         tags: Array.isArray(doc.tags) ? W.tags(doc.tags) : previous.readerId === doc.id && previous.status === 'saved' ? previous.tags : null, location: W.text(doc.location, 100), status: 'saved', checkedAt: at,
       }, { videoUrl, id: doc.id, summary, truncated: typeof doc.summary === 'string' && doc.summary.length > summary.length, checkedAt: at });
@@ -153,6 +156,7 @@
             }
             const hasNext = rows.length > W.PAGE_SIZE, items = rows.slice(0, W.PAGE_SIZE);
             for (const item of items) {
+              delete item.deleteVersion;
               const summary = tx.objectStore('summaries').get(item.videoUrl);
               summary.onsuccess = () => {
                 const cached = summary.result;

@@ -75,6 +75,45 @@
     $('tag-filter').disabled = $('search').disabled;
     for (const b of $('filters').children) { b.setAttribute('aria-pressed', String(b.dataset.filter === filter)); b.disabled = pending.size > 0 || Boolean(deletion); }
   };
+  const undoButton = (parent, videoUrl, className) => {
+    const button = node('button', 'Undo', parent, className);
+    button.type = 'button';
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      const result = await send({ type: 'watch-list-undo-delete', videoUrl, id: button.dataset.id });
+      await load();
+      announce(result.ok ? 'Queued action cancelled.' : 'Could not cancel. Check the current status.', !result.ok);
+    });
+    return button;
+  };
+  const actionLabel = job => job.kind === 'refresh' ? 'Refresh summary' : job.markWatched ? 'Archive and mark watched' : job.location ? 'Move to ' + C.locationLabel(job.location) : 'Delete';
+  const retryLabel = job => job.state === 'waiting' ? 'Retrying at ' + new Date(job.retryAt).toLocaleTimeString()
+    : job.state === 'checking' ? 'Checking result…' : 'Checking Reader…';
+  let lastQueue;
+  const showQueue = (queue = []) => {
+    const panel = $('delete-queue');
+    if (!panel) return;
+    const signature = JSON.stringify(queue);
+    if (signature === lastQueue) return;
+    lastQueue = signature;
+    panel.hidden = !queue.length;
+    const list = $('queue-list');
+    list.replaceChildren();
+    if (!queue.length) { panel.open = true; return; }
+    $('queue-heading').textContent = queue.length === 1 ? '1 pending change' : queue.length + ' pending changes';
+    for (const job of queue) {
+      const row = node('div', '', list, 'queue-entry');
+      const copy = node('div', '', row);
+      const title = job.title || job.videoUrl;
+      node('strong', title, copy).title = title;
+      node('span', actionLabel(job) + ' · ' + retryLabel(job), copy);
+      if (job.state === 'waiting') {
+        const undo = undoButton(row, job.videoUrl, 'queue-undo');
+        undo.dataset.id = job.id;
+        undo.setAttribute('aria-label', 'Undo ' + actionLabel(job) + ' for ' + title);
+      }
+    }
+  };
   const makeRow = item => {
     const card = node('article', '', null, 'video'); card.dataset.url = item.videoUrl;
     const mediaBox = node('div', '', card, 'video-media'), thumbnailLink = node('a', '', mediaBox, 'thumbnail-link');
@@ -110,6 +149,7 @@
     const trash = node('button', '', footerActions, 'card-trash'); trash.type = 'button'; trash.title = 'Delete from Reader';
     icon(trash, 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7');
     trash.addEventListener('click', event => void prepareDelete(item.videoUrl, trash, event.metaKey === true));
+    const undo = undoButton(footerActions, item.videoUrl, 'undo-delete');
     const target = () => {
       const current = items.find(row => row.videoUrl === item.videoUrl);
       return current && { videoUrl: current.videoUrl, id: current.readerId, location: current.location, title: current.title, trigger: move };
@@ -120,7 +160,7 @@
     });
     refresh.addEventListener('click', () => void refreshCard(item.videoUrl, refresh));
     const extras = globalThis.MVSWatchExtras?.attach({ card, mediaBox, copy, item, announce, reload: reloadLocal });
-    return { card, link, channel, tagList, date, duration, summary, move, readerLink, refresh, watched, trash, note, thumbnailLink, thumbnail, actions, extras };
+    return { card, undo, link, channel, tagList, date, duration, summary, move, readerLink, refresh, watched, trash, note, thumbnailLink, thumbnail, actions, extras };
   };
   const render = () => {
     const order = items.map(item => item.videoUrl);
@@ -128,7 +168,14 @@
     const cards = [];
     for (const item of items) {
       let row = rows.get(item.videoUrl); if (!row) { row = makeRow(item); rows.set(item.videoUrl, row); }
-      row.actions.update(item.title, loaded && !refreshing && !deletion && !pending.size);
+      const job = item.queuedAction, queued = Boolean(job && job.state !== 'failed');
+      row.card.dataset.queued = String(queued);
+      row.undo.hidden = job?.state !== 'waiting';
+      row.undo.dataset.id = item.readerId;
+      row.undo.setAttribute('aria-label', 'Undo ' + (job ? actionLabel(job) : '') + ' for ' + (item.title || item.videoUrl));
+      row.trash.hidden = row.watched.hidden = queued;
+      row.undo.disabled = row.undo.hidden;
+      row.actions.update(item.title, !queued && loaded && !refreshing && !deletion && !pending.size);
       row.extras?.update(item, loaded && !refreshing && !deletion && !pending.size);
       row.link.textContent = item.title || `YouTube video · ${new URL(item.videoUrl).searchParams.get('v')}`;
       row.thumbnailLink.setAttribute('aria-label', `Watch ${item.title || 'video'} on YouTube`); row.thumbnailLink.title = 'Open on YouTube';
@@ -169,13 +216,13 @@
       const text = item.summary || (item.summaryJob?.code ? messageFor(item.summaryJob) : item.summaryJob && item.summaryJob.status !== 'ready' ? C.summaryMessage(item.summaryJob) : null) || (item.summary == null ? 'Summary not fetched. Refresh this card to check Reader.' : item.summary || 'Summary not available yet. Reader may still be processing it. Refresh this card to check again.');
       row.summary.textContent = text + (item.summaryTruncated ? '\n\nCached excerpt. Open Reader for the full summary.' : '');
       row.summary.dataset.empty = String(!item.summary);
-      row.move.disabled = pending.size > 0 || refreshing || Boolean(deletion) || !item.readerId || item.status !== 'saved' || !loaded;
+      row.move.disabled = queued || pending.size > 0 || refreshing || Boolean(deletion) || !item.readerId || item.status !== 'saved' || !loaded;
       row.watched.textContent = item.readingProgress === 1 ? 'Watched' : 'Mark as watched';
       row.watched.disabled = row.move.disabled || item.readingProgress === 1;
       row.watched.dataset.watched = String(item.readingProgress === 1);
       row.watched.setAttribute('aria-label', item.readingProgress === 1 ? `${item.title || 'Video'} watched` : `Mark ${item.title || 'video'} as watched`);
       row.trash.disabled = row.move.disabled; row.trash.setAttribute('aria-label', `Trash ${item.title || 'video'} from Reader`);
-      row.refresh.disabled = pending.size > 0 || refreshing || Boolean(deletion) || !item.readerId || item.status === 'deleted' || !loaded;
+      row.refresh.disabled = queued || pending.size > 0 || refreshing || Boolean(deletion) || !item.readerId || item.status === 'deleted' || !loaded;
       row.move.setAttribute('aria-label', `Saved location for ${item.title || 'video'}`);
       row.refresh.setAttribute('aria-label', `Refresh ${item.title || 'video'} from Reader`); row.refresh.title = 'Refresh this card from Reader';
       const working = pending.has(item.videoUrl) || deleting && deletion?.videoUrl === item.videoUrl;
@@ -183,7 +230,13 @@
       row.readerLink.hidden = !item.readerId; if (item.readerId) row.readerLink.href = C.readerUrl(item.readerId);
       row.readerLink.setAttribute('aria-label', `Open ${item.title || 'video'} in Reader`);
       row.note.textContent = working ? 'Working…' : errors.get(item.videoUrl) || (!item.readerId ? 'Reader ID not retained; open the video page to link it.' : '');
-      row.note.dataset.error = String(errors.has(item.videoUrl)); cards.push(row.card);
+      if (job && !working) {
+        if (job.state === 'failed') row.note.textContent = messageFor(job);
+        else if (job.state === 'checking') row.note.textContent = 'Checking the result with Reader…';
+        else if (job.state === 'running') row.note.textContent = 'Checking Reader…';
+        else row.note.textContent = (job.kind === 'refresh' ? 'Summary refresh queued' : job.location ? actionLabel(job) + ' queued' : 'Queued for deletion') + ' · ' + retryLabel(job);
+      }
+      row.note.dataset.error = String(job?.state === 'failed' || errors.has(item.videoUrl)); cards.push(row.card);
     }
     if (Array.from(grid.children).map(n => n.dataset.url).join('|') !== order.join('|')) {
       locationMenu.close(); grid.replaceChildren(...cards);
@@ -201,6 +254,7 @@
     const request = ++pageRequest, result = await send({ type: 'watch-list-page', ...view });
     if (request !== pageRequest) return;
     if (!result.ok) { announce(messageFor(result), true); controls(); return; }
+    showQueue(result.actionQueue);
     items = result.items.filter(item => C.canonical(item.videoUrl) === item.videoUrl && (!item.readerId || C.validId(item.readerId)));
     hasNext = result.hasNext; nextCursor = result.nextCursor; loaded = hasSettledView = true;
     liveRefresh?.setSnapshot(view, result.version);
@@ -220,7 +274,7 @@
     pending.delete(url);
     if (request !== refreshRequest || !items.some(row => row.videoUrl === url && row.readerId === id)) { render(); return; }
     if (!reply.ok) rememberError(url, messageFor(reply));
-    await load(); announce(reply.ok ? 'Card updated from Reader.' : messageFor(reply), !reply.ok); restoreActionFocus(origin);
+    await load(); announce(reply.queued ? '' : reply.summaryState === 'pending' && reply.ok ? 'Summary is still processing.' : reply.ok ? 'Card updated from Reader.' : messageFor(reply), !reply.ok); restoreActionFocus(origin);
   };
   const markWatched = async (url, origin) => {
     const item = items.find(row => row.videoUrl === url);
@@ -244,7 +298,7 @@
     if (request !== refreshRequest) { render(); return; }
     if (!reply.ok) rememberError(url, messageFor(reply));
     const success = markWatched ? 'Archived and marked as watched in Reader.' : `Moved to ${C.locationLabel(destination)}.`;
-    await load(); announce(reply.ok ? success : messageFor(reply), !reply.ok); restoreActionFocus(origin);
+    await load(); announce(reply.queued ? '' : reply.ok ? success : messageFor(reply), !reply.ok); restoreActionFocus(origin);
   };
   const prepareDelete = async (url, origin, skipConfirmation = false) => {
     const item = items.find(row => row.videoUrl === url);
@@ -275,7 +329,7 @@
     $('confirm-delete').disabled = $('cancel-delete').disabled = true;
     const result = await send({ type: 'watch-list-delete', token: captured.token, confirmed: true });
     deleting = false;
-    if (result.ok) { closeDelete(); announce('Deleted from Reader.'); }
+    if (result.ok) { closeDelete(); announce(result.queued ? '' : 'Deleted from Reader.'); }
     else if (captured.skipConfirmation) {
       rememberError(captured.videoUrl, messageFor(result));
       closeDelete(); render(); announce(messageFor(result), true);
@@ -284,8 +338,8 @@
   $('confirm-delete').addEventListener('click', () => void deleteDocument());
   $('refresh').addEventListener('click', async () => {
     if (!loaded) { await load(); return; }
-    const request = ++refreshRequest, captured = [...items]; refreshing = true; render();
-    let count = 0, failure = null;
+    const request = ++refreshRequest, captured = items.filter(item => !item.queuedAction || item.queuedAction.state === 'failed'); refreshing = true; render();
+    let count = 0, queued = 0, failure = null;
     for (const item of captured) {
       if (request !== refreshRequest) return;
       if (!item.readerId || item.status === 'deleted') continue;
@@ -293,10 +347,10 @@
       const result = await send({ type: 'watch-list-refresh', videoUrl: item.videoUrl, id: item.readerId });
       if (request !== refreshRequest) return;
       if (!result.ok) { rememberError(item.videoUrl, messageFor(result)); failure = result; if (['rate_limited', 'unauthorized', 'missing_token'].includes(result.code)) break; }
-      else errors.delete(item.videoUrl);
+      else { errors.delete(item.videoUrl); if (result.queued) queued++; }
     }
     if (request !== refreshRequest) return;
-    refreshing = false; await load(); announce(failure ? messageFor(failure) : count ? `Checked ${count} video${count === 1 ? '' : 's'} in Reader.` : 'No linked Reader IDs on this page. Open a video page to link an older save.', Boolean(failure));
+    refreshing = false; await load(); announce(failure ? messageFor(failure) : queued ? `${queued} summary refresh${queued === 1 ? '' : 'es'} queued.` : count ? `Checked ${count} video${count === 1 ? '' : 's'} in Reader.` : 'No linked Reader IDs on this page. Open a video page to link an older save.', Boolean(failure));
   });
   for (const [value, label] of Object.entries(W.filters)) {
     const button = node('button', label, $('filters')); button.type = 'button'; button.dataset.filter = value;
@@ -323,7 +377,7 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     if (changes.readerPanelTheme) { theme = ['system', 'dark', 'light'].includes(changes.readerPanelTheme.newValue) ? changes.readerPanelTheme.newValue : 'system'; applyTheme(); }
-    if (changes.ytListsDurationCache || changes.ytListsFeedCache || changes.readerSummaryJobs || changes.readerWatchChanged || changes.readerDocuments || changes.readerDocumentUpdates || changes.readerDeletedVideos) reloadLocal();
+    if (changes.readerDeleteQueue || changes.ytListsDurationCache || changes.ytListsFeedCache || changes.readerSummaryJobs || changes.readerWatchChanged || changes.readerDocuments || changes.readerDocumentUpdates || changes.readerDeletedVideos) reloadLocal();
     if (changes.readerToken) {
       locationMenu.close(); refreshRequest++; refreshing = false;
       if (deletion && !deleting) closeDelete();

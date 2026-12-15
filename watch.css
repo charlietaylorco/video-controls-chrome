@@ -167,3 +167,22 @@ dialog h2{font-size:20px;margin:0 0 16px}
 .timer-options{display:block;margin-top:12px;text-align:center;color:var(--muted);font-size:11px;text-decoration:none}
 .timer-options:hover{text-decoration:underline}
 @media(max-width:740px){.watch-heading{font-size:25px}.page-header{flex-wrap:wrap}.page-actions{margin-left:auto}}
+
+.video[data-queued="true"] .video-media,
+.video[data-queued="true"] .summary-text { filter:grayscale(1); opacity:.48 }
+.video[data-queued="true"] .card-footer { align-items:center; gap:12px; padding-top:12px; border-top:1px solid var(--line) }
+.video[data-queued="true"] .row-status { height:auto; color:var(--text); font-size:12px; font-weight:500 }
+.video[data-queued="true"] .footer-meta { height:auto; margin-top:4px }
+.undo-delete,.queue-undo { flex:none; padding:6px 12px; font-size:12px; font-weight:600; color:var(--accent); background:var(--chip); border:0; border-radius:8px }
+/* Leave enough scroll room to bring the final card above the fixed stack. */
+body:has(.delete-queue[open]:not([hidden])) .watch-app { padding-bottom:calc(min(230px,32dvh) + 76px) }
+.delete-queue { pointer-events:auto; width:min(340px,100%); border:1px solid var(--line); border-radius:14px; background:var(--surface); box-shadow:0 6px 24px #0002 }
+.delete-queue summary { display:flex; align-items:center; gap:9px; padding:13px 16px; font-size:13px; font-weight:600; cursor:pointer; list-style:none }
+.delete-queue summary::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--accent) }
+.delete-queue summary::after { content:""; margin-left:auto; width:6px; height:6px; border:solid var(--muted); border-width:0 1.5px 1.5px 0; transform:rotate(45deg) }
+.delete-queue[open] summary::after { transform:rotate(225deg) }
+#queue-list { max-height:min(230px,32dvh); overflow:auto; overscroll-behavior:contain; padding:0 16px }
+.queue-entry { display:flex; align-items:center; gap:14px; padding:12px 0; border-top:1px solid var(--line) }
+.queue-entry div { min-width:0; flex:1 }
+.queue-entry strong { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:12px; font-weight:500 }
+.queue-entry span { display:block; color:var(--muted); font-size:11px; margin-top:2px; font-variant-numeric:tabular-nums }

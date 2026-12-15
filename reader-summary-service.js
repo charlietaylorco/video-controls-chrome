@@ -1,7 +1,7 @@
 /* One durable, bounded summary schedule per new save. Never stores notes or credentials. */
 (() => {
   const KEY = 'readerSummaryJobs', WINDOW = 5 * 60000, DELAYS = [15000, 15000, 30000, 60000, 120000];
-  const create = ({ storage, reader, now = Date.now, timers = globalThis, alarms = null }) => {
+  const create = ({ storage, reader, cachedSummary, now = Date.now, timers = globalThis, alarms = null }) => {
     const C = globalThis.MVSReaderCore, cache = new Map(), fetching = new Map();
     let queue = Promise.resolve(), timer, running = false;
     const read = defaults => new Promise((resolve, reject) => storage.get(defaults, data =>
@@ -39,15 +39,27 @@
         // Claim work durably before fetching. A killed worker consumes the attempt
         // and resumes at the next deadline instead of issuing duplicate reads.
         const claimed = await serial(async () => {
-          const data = await read({ [KEY]: {}, readerToken: '', readerDocuments: {}, readerDeletedVideos: {} });
+          const data = await read({ [KEY]: {}, readerToken: '', readerDocuments: {}, readerDeletedVideos: {}, readerDeleteQueue: {} });
           const jobs = { ...data[KEY] }; let changed = false, selected;
-          for (const [url, job] of Object.entries(jobs)) {
+          for (const [url, job] of Object.entries(jobs).sort(([, a], [, b]) => a.attempts - b.attempts)) {
             if (job.status !== 'pending') continue;
             if (now() >= job.savedAt + WINDOW || job.attempts >= DELAYS.length || data.readerDeletedVideos[url] ||
                 (job.id && data.readerDocuments[url]?.id && data.readerDocuments[url].id !== job.id)) {
               jobs[url] = { ...job, status: 'unavailable' }; changed = true; continue;
             }
-            if (!selected && job.nextAt <= now()) selected = [url, job];
+            const deletion = data.readerDeleteQueue[url];
+            if (deletion && !deletion.kind && deletion.id === job.id && deletion.state !== 'failed') {
+              jobs[url] = { ...job, nextAt: Math.min(job.savedAt + WINDOW, Math.max(now() + 3500, deletion.retryAt)) };
+              changed = true; continue;
+            }
+            if (selected || job.nextAt > now()) continue;
+            // A manual read or another surface may already have populated IndexedDB.
+            let ready = false;
+            try { ready = Boolean(job.id && await cachedSummary?.(url, job.id)); } catch { /* optional cache */ }
+            if (ready) {
+              jobs[url] = { ...job, status: 'ready', code: null, retryAt: null, rateLimitSource: null };
+              changed = true;
+            } else selected = [url, job];
           }
           if (selected) {
             const [url, job] = selected, attempts = job.attempts + 1;
@@ -61,15 +73,23 @@
         if (claimed) {
           const { url, job, token } = claimed;
           const isCurrent = async () => {
-            const data = await read({ [KEY]: {}, readerToken: '', readerDeletedVideos: {}, readerDocuments: {} });
+            const data = await read({ [KEY]: {}, readerToken: '', readerDeletedVideos: {}, readerDeleteQueue: {}, readerDocuments: {} });
             const latest = data[KEY][url];
+            const entry = data.readerDeleteQueue[url];
+            if (entry && !entry.kind && entry.id === job.id && entry.state !== 'failed') return false;
             return data.readerToken === token && latest?.savedAt === job.savedAt && latest?.id === job.id &&
               !data.readerDeletedVideos[url] && (!job.id || !data.readerDocuments[url]?.id || data.readerDocuments[url].id === job.id);
           };
-          const reply = await reader.handle({ type: 'reader-summary-get', pageUrl: url }, { isCurrent, scope: 'summary-schedule' });
+          const reply = await reader.handle({ type: 'reader-summary-get', pageUrl: url, first: job.attempts === 1 }, { isCurrent, scope: 'summary-schedule' });
           await serial(async () => {
             if (!await isCurrent()) return;
             const jobs = { ...(await read({ [KEY]: {} }))[KEY] }, latest = jobs[url];
+            if (reply.code === 'rate_limited' && reply.retryAt < latest.savedAt + WINDOW) {
+              jobs[url] = { ...latest, attempts: latest.attempts - 1, nextAt: reply.retryAt,
+                code: reply.code, retryAt: reply.retryAt, rateLimitSource: reply.rateLimitSource };
+              await save(jobs);
+              return;
+            }
             const ready = reply.ok && Boolean(reply.document?.summary?.trim());
             const fatal = ['missing_token', 'unauthorized', 'auth_changed', 'invalid_sender', 'storage_error'].includes(reply.code);
             const exhausted = latest.attempts >= DELAYS.length || latest.nextAt >= latest.savedAt + WINDOW;
