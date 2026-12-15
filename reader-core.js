@@ -77,7 +77,13 @@
     if (!state.dirty) state.value = state.base = '';
     return true;
   };
-  const api = { youtubeOrigin, pageKey, canonical, validId, readerUrl, locations, locationLabel, rateLimitMessage, summaryMessage, durationSeconds, formatVideoDuration, cleanDocument, draft, edit, receive, saved, removed };
+  const fingerprint = async value => {
+    const bytes = new TextEncoder().encode(JSON.stringify(value));
+    const digest = await crypto.subtle.digest('SHA-256', bytes);
+    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  };
+  const deletionVersion = doc => fingerprint([doc.id, doc.videoUrl, doc.title, doc.notes, doc.updatedAt]);
+  const api = { fingerprint, deletionVersion, youtubeOrigin, pageKey, canonical, validId, readerUrl, locations, locationLabel, rateLimitMessage, summaryMessage, durationSeconds, formatVideoDuration, cleanDocument, draft, edit, receive, saved, removed };
   globalThis.MVSReaderCore = api;
   if (typeof module !== 'undefined') module.exports = api;
 })();

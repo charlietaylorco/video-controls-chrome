@@ -29,7 +29,7 @@ function app({ stored = {}, responder } = {}) {
     const status = value.status || 200;
     return { status, ok: status >= 200 && status < 300, headers: { get: () => value.retryAfter || null }, json: async () => value, text: async () => JSON.stringify(value) };
   };
-  const context = vm.createContext({ URL, AbortSignal, Date, console, chrome, fetch, indexedDB: new IDBFactory(), IDBKeyRange, crypto: { randomUUID: () => `ticket-${++uuid}` } });
+  const context = vm.createContext({ URL, AbortSignal, Date, console, chrome, fetch, indexedDB: new IDBFactory(), IDBKeyRange, TextEncoder, crypto: { subtle: crypto.subtle, randomUUID: () => `ticket-${++uuid}` } });
   const load = file => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), context);
   for (const file of ['reader-core.js', 'reader-watch-core.js', 'reader-watch-store.js', 'reader-service.js', 'reader-watch-service.js']) load(file);
   const store = context.MVSReaderWatchStore.create({ storage: chrome.storage.local, now: () => clock, notify: url => notifications.push(url) });
@@ -125,12 +125,12 @@ test('legacy missing IDs never trigger Reader library discovery; stale refresh c
   assert.equal((await pending).code, 'document_changed'); assert.equal((await a.store.get(A)).readerId, 'new-id'); assert.equal((await a.store.get(A)).title, 'Replacement');
 });
 
-test('local Reader budgets and 429 cooldowns apply to Watch list without automatic retry', async () => {
+test('local Reader budgets and 429 cooldowns queue Watch list refreshes without immediate retries', async () => {
   const a = app(); await a.record();
   for (let i = 0; i < 18; i++) assert.equal((await a.call('watch-list-refresh', { videoUrl: A })).ok, true);
-  assert.equal((await a.call('watch-list-refresh', { videoUrl: A })).code, 'rate_limited'); assert.equal(a.requests.length, 18);
+  assert.equal((await a.call('watch-list-refresh', { videoUrl: A })).queued, true); assert.equal(a.requests.length, 18);
   const limited = app({ responder: () => ({ status: 429, retryAfter: '120' }) }); await limited.record();
-  assert.equal((await limited.call('watch-list-refresh', { videoUrl: A })).code, 'rate_limited');
+  assert.equal((await limited.call('watch-list-refresh', { videoUrl: A })).queued, true);
   await limited.call('watch-list-refresh', { videoUrl: A }); assert.equal(limited.requests.length, 1); assert.ok(limited.data.readerPanelBudget.blockedUntil >= 220000);
 });
 
@@ -359,86 +359,105 @@ async function deleteRow(a, row) {
   return a.call('watch-list-delete', { token: prepared.token, confirmed: true });
 }
 
-test('consecutive Recent saves deletes use three exact-ID reads and one DELETE each; initial/cache/redraw pages make zero HTTP requests', async () => {
-  const a = app(), rows = await seedDeletionTrace(a);
-  for (const filter of ['watch', 'all', 'archive']) await a.call('watch-list-page', { filter });
-  assert.equal(a.requests.length, 0);
-  for (let i = 0; i < 6; i++) {
-    assert.equal((await deleteRow(a, rows[i])).ok, true);
-    await a.call('watch-list-page', { filter: 'all' });
-    assert.deepEqual(methods(a).slice(i * 4), ['GET', 'GET', 'DELETE', 'GET']);
-    assert.ok(a.requests.slice(i * 4).every(request => request.url.includes(rows[i].id)));
-  }
-  const blocked = await deleteRow(a, rows[6]);
-  assert.equal(blocked.code, 'rate_limited'); assert.equal(blocked.rateLimitSource, 'local'); assert.equal(blocked.retryAt, 160000);
-  assert.equal(a.requests.length, 24); assert.equal((await a.store.get(rows[6].videoUrl)).status, 'saved');
-  a.advance(60000); assert.equal((await deleteRow(a, rows[6])).ok, true);
-});
-
-test('twelve explicit refreshes leave room for two strict deletes; blocked preparation wastes no reads and never reports a Reader 429', async () => {
+test('twelve refreshed cards leave room for six cached deletes, then queue without extra reads', async () => {
   const a = app(), rows = await seedDeletionTrace(a, 12);
   for (const row of rows) assert.equal((await a.call('watch-list-refresh', row)).ok, true);
-  for (const row of rows.slice(0, 2)) assert.equal((await deleteRow(a, row)).ok, true);
-  const blocked = await deleteRow(a, rows[2]);
-  assert.equal(blocked.rateLimitSource, 'local'); assert.equal(a.requests.length, 20);
-  assert.equal(a.requests.filter(request => request.method === 'DELETE').length, 2);
-  assert.equal(a.data.readerPanelBudget.blockedUntil, undefined);
-});
-
-test('shared panel/hover reads during confirmation cannot strand a DELETE without local verification capacity', async () => {
-  const a = app(), [row] = await seedDeletionTrace(a, 1);
-  await a.reader.remember(row.videoUrl, row.id);
-  const prepared = await a.call('watch-list-prepare-delete', row);
-  for (let i = 0; i < 16; i++) {
-    const type = i % 2 ? 'reader-card-get' : 'reader-panel-get';
-    assert.equal((await a.reader.handle({ type, pageUrl: row.videoUrl, targetUrl: row.videoUrl })).ok, true);
+  for (const row of rows.slice(0, 6)) {
+    await a.call('watch-list-page', { filter: 'all' });
+    const start = a.requests.length;
+    assert.equal((await deleteRow(a, row)).ok, true);
+    assert.deepEqual(methods(a).slice(start), ['GET', 'DELETE']);
+    assert.ok(a.requests.slice(start).every(r => r.url.includes(row.id)));
   }
-  const blocked = await a.call('watch-list-delete', { token: prepared.token, confirmed: true });
-  assert.equal(blocked.rateLimitSource, 'local'); assert.equal(blocked.retryAt, 160000);
-  assert.equal(a.requests.length, 17); assert.equal(a.requests.filter(r => r.method === 'DELETE').length, 0);
-  assert.equal(a.documents.has(row.id), true);
-  // A blocked one-use ticket is not replayed after the cooldown.
-  a.advance(60000); assert.equal((await a.call('watch-list-delete', { token: prepared.token, confirmed: true })).code, 'invalid_confirmation');
-  assert.equal((await deleteRow(a, row)).ok, true);
+  const queued = await deleteRow(a, rows[6]);
+  assert.equal(queued.queued, true); assert.equal(queued.retryAt, 160000);
+  assert.equal(a.requests.length, 24); assert.equal(a.data.readerPanelBudget.blockedUntil, undefined);
+  assert.equal((await a.store.get(rows[6].videoUrl)).status, 'saved');
+  await a.bridge.resume(); assert.equal(a.requests.length, 24);
+  a.advance(60000); await a.bridge.resume();
+  assert.deepEqual(methods(a).slice(24), ['GET', 'DELETE']);
+  assert.equal((await a.store.get(rows[6].videoUrl)).status, 'deleted');
 });
 
-test('prepare capacity waits for all three read slots and the delete slot, without consuming available requests', async () => {
-  const a = app({ stored: { readerPanelBudget: { list: Array.from({ length: 17 }, (_, i) => 50000 + i * 1000), delete: Array(18).fill(70000) } } });
-  await a.record(); const blocked = await a.call('watch-list-prepare-delete', { videoUrl: A });
-  assert.equal(blocked.rateLimitSource, 'local'); assert.equal(blocked.retryAt, 130000); assert.equal(a.requests.length, 0);
-  a.advance(30000); assert.equal((await a.call('watch-list-prepare-delete', { videoUrl: A })).ok, true);
+test('delete budget waits for staggered expiry without wasting preflight and can be undone', async () => {
+  const a = app(); await a.record(); await a.call('watch-list-refresh', { videoUrl: A });
+  a.data.readerPanelBudget = { list: Array(18).fill(50000), delete: Array(18).fill(70000) };
+  const queued = await deleteRow(a, { videoUrl: A });
+  assert.equal(queued.retryAt, 130000); assert.equal(a.requests.length, 1);
+  const page = await a.call('watch-list-page');
+  assert.equal(page.items[0].queuedAction.state, 'waiting');
+  assert.ok(!JSON.stringify(page).includes('deleteVersion'));
+  assert.ok(!JSON.stringify(a.data.readerDeleteQueue).includes('Private saved note'));
+  assert.ok(!JSON.stringify(a.data.readerDeleteQueue).includes('fixture-token'));
+  assert.equal((await a.call('watch-list-undo-delete', { videoUrl: A, id: 'doc-a' })).ok, true);
+  a.advance(60000); await a.bridge.resume();
+  assert.deepEqual(methods(a), ['GET']); assert.equal((await a.store.get(A)).status, 'saved');
 });
 
-test('upstream 429 during verification remains uncertain, persists Reader cooldown across restart and never retries DELETE', async () => {
-  let deleted = false;
-  const a = app({ responder: (url, init) => {
-    if (init.method === 'DELETE') { deleted = true; return { status: 204 }; }
-    if (deleted) return { status: 429, retryAfter: '120' };
-  } });
+test('429 from DELETE survives restart, honours Retry-After, and rechecks before retrying', async () => {
+  const a = app({ responder: (url, init) => init.method === 'DELETE' ? { status: 429, retryAfter: '120' } : null });
   await a.record(); const result = await deleteRow(a, { videoUrl: A });
-  assert.equal(result.code, 'delete_uncertain'); assert.equal(result.rateLimitSource, 'reader'); assert.equal(result.retryAt, 220000);
-  assert.deepEqual(methods(a), ['GET', 'GET', 'DELETE', 'GET']);
-  assert.notEqual((await a.store.get(A)).status, 'deleted');
-  const blocked = await a.call('watch-list-prepare-delete', { videoUrl: A });
-  assert.equal(blocked.rateLimitSource, 'reader'); assert.equal(a.requests.length, 4);
-  const restarted = app({ stored: a.data }); await restarted.record();
-  assert.equal((await restarted.call('watch-list-refresh', { videoUrl: A })).rateLimitSource, 'reader'); assert.equal(restarted.requests.length, 0);
+  assert.equal(result.queued, true); assert.equal(result.retryAt, 220000);
+  assert.deepEqual(methods(a), ['GET', 'GET', 'DELETE']);
+  const b = app({ stored: a.data }); await b.record(); await b.bridge.resume();
+  b.advance(119999); await b.bridge.resume(); assert.equal(b.requests.length, 0);
+  b.advance(1); await Promise.all([b.bridge.resume(), b.bridge.resume()]);
+  assert.deepEqual(methods(b), ['GET', 'DELETE']);
+  assert.equal((await b.store.get(A)).status, 'deleted');
 });
 
-test('confirmation retry time frees enough staggered read slots, and remains locally sourced after a worker restart', async () => {
-  const stored = { readerPanelBudget: { list: Array.from({ length: 17 }, (_, i) => 50000 + i * 1000) } };
-  const a = app({ stored }); await a.record();
-  const result = await a.call('watch-list-prepare-delete', { videoUrl: A });
-  assert.equal(result.retryAt, 111000); assert.equal(result.rateLimitSource, 'local'); assert.equal(a.requests.length, 0);
-  const restarted = app({ stored: a.data }); await restarted.record();
-  assert.equal((await restarted.call('watch-list-prepare-delete', { videoUrl: A })).rateLimitSource, 'local');
-  assert.equal(restarted.requests.length, 0);
-  a.advance(11000); assert.equal((await a.call('watch-list-prepare-delete', { videoUrl: A })).ok, true);
+test('queued deletes stop on changed notes, replacement saves or account changes', async () => {
+  for (const change of ['notes', 'save', 'account']) {
+    const a = app(); await a.record();
+    const ticket = await a.call('watch-list-prepare-delete', { videoUrl: A });
+    a.data.readerPanelBudget = { list: Array(18).fill(100000) };
+    const queued = await a.call('watch-list-delete', { token: ticket.token, confirmed: true });
+    assert.equal(queued.queued, true);
+    assert.equal((await a.call('watch-list-delete', { token: ticket.token, confirmed: true })).code, 'invalid_confirmation');
+    a.advance(60000);
+    if (change === 'notes') a.documents.get('doc-a').notes += ' edit';
+    if (change === 'save') await a.record();
+    if (change === 'account') a.changeToken('other');
+    await a.bridge.resume();
+    assert.equal(a.requests.some(r => r.method === 'DELETE'), false);
+    assert.equal((await a.call('watch-list-page')).items[0].queuedAction.state, 'failed');
+  }
 });
 
-test('a queued hover read cannot consume the strict deletion verification slot', async () => {
+test('uncertain DELETE reconciles absence or reports failure without repeating a mutation', async () => {
+  for (const removed of [true, false]) {
+    const a = app({ responder: (url, init, documents) => {
+      if (init.method === 'DELETE') {
+        if (removed) documents.delete('doc-a');
+        return new Error('disconnected');
+      }
+    } });
+    await a.record();
+    assert.equal((await deleteRow(a, { videoUrl: A })).checkOnly, true);
+    a.advance(1000); await a.bridge.resume(); await a.bridge.resume();
+    assert.deepEqual(methods(a), ['GET', 'GET', 'DELETE', 'GET']);
+    assert.equal((await a.store.get(A)).status, removed ? 'deleted' : 'saved');
+    if (!removed) assert.equal(a.data.readerDeleteQueue[A].code, 'delete_uncertain');
+  }
+});
+
+test('a pending new summary gets the last read ahead of a queued deletion and hover', async () => {
+  const a = app(); await a.record(); await a.record(B, 'doc-b'); await a.reader.remember(B, 'doc-b');
+  const ticket = await a.call('watch-list-prepare-delete', { videoUrl: A });
+  a.data.readerPanelBudget = { list: [50000, ...Array(17).fill(100000)] };
+  await a.call('watch-list-delete', { token: ticket.token, confirmed: true });
+  a.data.readerSummaryJobs = { [B]: { id: 'doc-b', status: 'pending', attempts: 0, savedAt: 100000 } };
+  a.advance(10000); await a.bridge.resume();
+  assert.equal(a.data.readerDeleteQueue[A].state, 'waiting');
+  assert.equal((await a.reader.handle({ type: 'reader-card-get', pageUrl: B, targetUrl: B })).rateLimitSource, 'local');
+  assert.equal(a.requests.length, 1);
+  assert.equal((await a.reader.handle({ type: 'reader-summary-get', first: true, pageUrl: B })).document.summary, 'Reader summary');
+  assert.equal(a.requests.length, 2);
+});
+
+test('a queued hover waits behind preflight and DELETE', async () => {
   let release, reads = 0;
-  const a = app({ stored: { readerPanelBudget: { list: Array(15).fill(100000) } }, responder: async (url, init) => {
+  const a = app({ stored: { readerPanelBudget: { list: Array(16).fill(100000) } }, responder: async (url, init) => {
     if (!init.method && ++reads === 2) await new Promise(resolve => { release = resolve; });
   } });
   await a.record(); await a.record(B, 'doc-b'); await a.reader.remember(B, 'doc-b');
@@ -447,7 +466,7 @@ test('a queued hover read cannot consume the strict deletion verification slot',
   while (!release) await new Promise(setImmediate);
   const hover = a.reader.handle({ type: 'reader-card-get', pageUrl: B, targetUrl: B }); release();
   assert.equal((await deletion).ok, true); assert.equal((await hover).rateLimitSource, 'local');
-  assert.deepEqual(methods(a), ['GET', 'GET', 'DELETE', 'GET']);
+  assert.deepEqual(methods(a), ['GET', 'GET', 'DELETE']);
 });
 
 test('exact tag filtering streams retained history, intersects query/channel/location and paginates without Reader calls', async () => {
@@ -658,4 +677,159 @@ test('successful Reader responses without an ID retain a usable unlinked history
   assert.equal(entry.title, 'Saved title');
   assert.equal(await a.store.cachedSummary(A, undefined), null);
   assert.equal(a.requests.length, 1);
+});
+
+test('worker alarm drains a backlog one card at a time after the page closes', async () => {
+  const a = app(), rows = await seedDeletionTrace(a, 3);
+  const alarms = new Map();
+  const worker = a.context.MVSReaderWatchService.create({
+    store: a.store, reader: a.reader, now: () => 160000,
+    alarms: { create: (name, { when }) => alarms.set(name, when), clear: name => alarms.delete(name) }
+  });
+  for (const row of rows) await a.call('watch-list-refresh', row);
+  a.data.readerPanelBudget = { list: Array(18).fill(100000) };
+  for (const row of rows) assert.equal((await deleteRow(a, row)).queued, true);
+  a.advance(60000);
+  await worker.resume();
+  assert.equal(alarms.get('reader-delete-queue'), 160250);
+  assert.equal(Object.keys(a.data.readerDeleteQueue).length, 2);
+  assert.equal((await worker.handle({ type: 'watch-list-undo-delete', ...rows[1] }, scope)).ok, true);
+  await worker.resume();
+  assert.equal(alarms.size, 0);
+  assert.deepEqual(methods(a).slice(3), ['GET', 'DELETE', 'GET', 'DELETE']);
+  assert.equal((await a.store.get(rows[1].videoUrl)).status, 'saved');
+});
+
+test('interrupted running deletion resumes with only a read even if the original document still exists', async () => {
+  const a = app(); await a.record();
+  const ticket = await a.call('watch-list-prepare-delete', { videoUrl: A });
+  a.data.readerPanelBudget = { list: Array(18).fill(100000) };
+  await a.call('watch-list-delete', { token: ticket.token, confirmed: true });
+  a.data.readerDeleteQueue[A].state = 'running';
+  a.data.readerPanelBudget = {};
+  const b = app({ stored: a.data }); await b.record(); await b.bridge.resume();
+  assert.deepEqual(methods(b), ['GET']);
+  assert.equal(b.data.readerDeleteQueue[A].code, 'delete_uncertain');
+});
+
+test('a cached confirmation still detects title or timestamp edits and requires fresh review', async () => {
+  for (const field of ['title', 'updated_at']) {
+    const a = app(); await a.record(); await a.call('watch-list-refresh', { videoUrl: A });
+    a.documents.get('doc-a')[field] = 'changed';
+    const ticket = await a.call('watch-list-prepare-delete', { videoUrl: A });
+    assert.equal(ticket.title, 'Saved video'); assert.equal(a.requests.length, 1);
+    assert.equal((await a.call('watch-list-delete', { token: ticket.token, confirmed: true })).code, 'delete_conflict');
+    assert.deepEqual(methods(a), ['GET', 'GET']);
+    assert.equal((await a.store.get(A)).status, 'saved');
+  }
+});
+
+test('a second card without a fingerprint queues during Reader cooldown and drains after the first', async () => {
+  let limited = true;
+  const a = app({ responder: () => limited ? { status: 429, retryAfter: '120' } : null });
+  for (const [url, id] of [[A, 'doc-a'], [B, 'doc-b']]) await a.record(url, id, { title: 'Saved video' });
+  await a.store.verify(A, a.context.MVSReaderCore.cleanDocument(raw(), A));
+  Object.assign(a.documents.get('doc-b'), { notes: '', updated_at: new Date(99000).toISOString() });
+  assert.equal((await deleteRow(a, { videoUrl: A })).queued, true);
+  assert.equal((await deleteRow(a, { videoUrl: B })).queued, true);
+  assert.deepEqual(methods(a), ['GET']);
+  const page = await a.call('watch-list-page', { query: 'unmatched' });
+  assert.equal(page.items.length, 0); assert.equal(page.actionQueue.length, 2);
+  assert.ok(!JSON.stringify(page.actionQueue).includes('account'));
+  limited = false; a.advance(120000);
+  await a.bridge.resume(); await a.bridge.resume();
+  assert.equal(a.documents.size, 0);
+  assert.equal((await a.call('watch-list-page')).actionQueue.length, 0);
+});
+
+test('Shortlist joins a deletion during the same cooldown and verifies the location after retry', async () => {
+  const a = app();
+  await a.record(); await a.record(B, 'doc-b');
+  await a.call('watch-list-refresh', { videoUrl: A });
+  await a.call('watch-list-refresh', { videoUrl: B });
+  a.data.readerPanelBudget.blockedUntil = 160000;
+  await deleteRow(a, { videoUrl: A });
+  const move = await a.call('watch-list-move', { videoUrl: B, id: 'doc-b', location: 'shortlist', baseLocation: 'later' });
+  assert.equal(move.queued, true);
+  assert.deepEqual(methods(a), ['GET', 'GET']);
+  const page = await a.call('watch-list-page');
+  assert.equal(page.actionQueue.length, 2);
+  assert.equal(page.actionQueue[1].location, 'shortlist');
+  a.advance(60000); await a.bridge.resume(); await a.bridge.resume();
+  assert.deepEqual(methods(a).slice(2), ['GET','DELETE','GET','PATCH','GET']);
+  assert.equal((await a.store.get(B)).location, 'shortlist');
+  assert.equal((await a.call('watch-list-page')).actionQueue.length, 0);
+});
+
+test('a 429 verifying a Shortlist move queues only a read, never repeats PATCH', async () => {
+  let reads = 0;
+  const a = app({ responder: (url, init) => !init.method && ++reads === 2 ? { status: 429, retryAfter: '120' } : null });
+  await a.record();
+  const result = await a.call('watch-list-move', { videoUrl: A, id: 'doc-a', location: 'shortlist', baseLocation: 'later' });
+  assert.equal(result.checkOnly, true);
+  assert.equal(result.retryAt, 220000);
+  a.advance(120000); await a.bridge.resume();
+  assert.deepEqual(methods(a), ['GET', 'PATCH', 'GET', 'GET']);
+  assert.equal((await a.store.get(A)).location, 'shortlist');
+});
+
+test('a deferred first lookup rejects unseen notes, changed titles and unverified or newer edits', async () => {
+  for (const change of [{ notes: 'unseen' }, { title: 'other' }, { updated_at: '' }, { updated_at: new Date(101000).toISOString() }]) {
+    const a = app({ stored: { readerPanelBudget: { blockedUntil: 160000 } } });
+    await a.record(A, 'doc-a', { title: 'Saved video' });
+    Object.assign(a.documents.get('doc-a'), { notes: '', updated_at: new Date(99000).toISOString() }, change);
+    assert.equal((await deleteRow(a, { videoUrl: A })).queued, true);
+    a.advance(60000); await a.bridge.resume();
+    assert.deepEqual(methods(a), ['GET']);
+    assert.equal(a.data.readerDeleteQueue[A].code, 'delete_conflict');
+  }
+});
+
+test('a waiting Shortlist move can be undone and refuses to overwrite another location', async () => {
+  for (const undo of [true, false]) {
+    const a = app({ stored: { readerPanelBudget: { blockedUntil: 160000 } } });
+    await a.record();
+    const row = { videoUrl: A, id: 'doc-a' };
+    assert.equal((await a.call('watch-list-move', { ...row, location: 'shortlist', baseLocation: 'later' })).queued, true);
+    if (undo) assert.equal((await a.call('watch-list-undo-delete', row)).ok, true);
+    a.documents.get('doc-a').location = 'archive';
+    a.advance(60000); await a.bridge.resume();
+    assert.deepEqual(methods(a), undo ? [] : ['GET']);
+    if (!undo) assert.equal(a.data.readerDeleteQueue[A].code, 'location_conflict');
+  }
+});
+
+test('queued summary refresh survives restart and updates only the exact card after cooldown', async () => {
+  const a = app({ responder: () => ({ status: 429, retryAfter: '120' }) });
+  await a.record();
+  const row = { videoUrl: A, id: 'doc-a' };
+  for (let i = 0; i < 2; i++) assert.equal((await a.call('watch-list-refresh', row)).queued, true);
+  assert.equal(a.requests.length, 1);
+  const page = await a.call('watch-list-page');
+  assert.equal(page.actionQueue.length, 1);
+  assert.equal(page.actionQueue[0].kind, 'refresh');
+  assert.equal(page.items[0].queuedAction.kind, 'refresh');
+  const b = app({ stored: a.data }); await b.record();
+  b.advance(119999); await b.bridge.resume(); assert.equal(b.requests.length, 0);
+  b.advance(1); await b.bridge.resume();
+  assert.deepEqual(methods(b), ['GET']);
+  assert.equal((await b.call('watch-list-page')).items[0].summary, 'Reader summary');
+  assert.equal((await b.call('watch-list-page')).actionQueue.length, 0);
+});
+
+test('queued refresh skips an automatic result, respects Undo and leaves the last slot for a new summary', async () => {
+  const a = app({ stored: { readerPanelBudget: { list: [50000, ...Array(17).fill(100000)] } } });
+  await a.record(); await a.record(B, 'doc-b');
+  for (const videoUrl of [A, B]) assert.equal((await a.call('watch-list-refresh', { videoUrl })).queued, true);
+  a.data.readerSummaryJobs = { [A]: { id: 'doc-a', savedAt: 100000, status: 'pending', attempts: 0, nextAt: 115000 } };
+  a.advance(10000); await a.bridge.resume();
+  assert.equal(a.requests.length, 0);
+  assert.equal((await a.call('watch-list-undo-delete', { videoUrl: B, id: 'doc-b' })).ok, true);
+  a.advance(5000); await a.reader.remember(A, 'doc-a');
+  assert.equal((await a.reader.handle({ type: 'reader-summary-get', first: true, pageUrl: A })).ok, true);
+  await a.bridge.resume(); a.advance(60000); await a.bridge.resume();
+  assert.deepEqual(methods(a), ['GET']);
+  const page = await a.call('watch-list-page');
+  assert.equal(page.actionQueue.length, 0);
+  assert.equal(page.items.find(item => item.videoUrl === A).summary, 'Reader summary');
 });

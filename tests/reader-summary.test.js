@@ -3,7 +3,7 @@ const fs = require('node:fs'), vm = require('node:vm'), path = require('node:pat
 const C = require('../reader-core.js');
 const A = 'https://www.youtube.com/watch?v=alpha', B = 'https://www.youtube.com/watch?v=beta';
 const tick = () => new Promise(setImmediate);
-function fixture(retained) {
+function fixture(retained, cachedSummary) {
   let clock = 100000, sequence = 0, responder, beforeRead;
   const data = retained || { readerToken: 'fixture-token', readerDocuments: { [A]: { id: 'doc-a' }, [B]: { id: 'doc-b' } } };
   const calls = [], timers = new Map(), alarms = new Map(), updates = [];
@@ -17,7 +17,7 @@ function fixture(retained) {
     const result = await (responder ? responder(message) : { ok: true, document: { id: message.pageUrl === B ? 'doc-b' : 'doc-a', videoUrl: message.pageUrl, summary: 'Ready', notes: 'Private note' } });
     return await context.isCurrent() ? result : { ok: false, code: 'invalid_sender' };
   } };
-  const options = { storage, reader, now: () => clock, timers: {
+  const options = { storage, reader, cachedSummary, now: () => clock, timers: {
     setTimeout(fn, ms) { const id = ++sequence; timers.set(id, { fn, at: clock + ms }); return id; }, clearTimeout(id) { timers.delete(id); }
   }, alarms: { create(name, value) { alarms.set(name, value.when); }, clear(name) { alarms.delete(name); } } };
   let service = context.MVSReaderSummaryService.create(options);
@@ -166,4 +166,22 @@ test('a shared reply with no remaining current consumers cannot populate the mem
   assert.equal((await work).code, 'invalid_sender');
   f.responder = () => ({ ok: true, document: { id: 'doc-a', videoUrl: A, summary: 'Current response' } });
   assert.equal((await f.read()).document.summary, 'Current response'); assert.equal(f.calls.length, 3);
+});
+
+test('automatic checks reuse a summary already populated in durable storage', async () => {
+  const f = fixture(undefined, async (url, id) => url === A && id === 'doc-a' ? 'Already ready' : null);
+  await f.save(); await f.advance(15000);
+  assert.equal(f.calls.length, 0); assert.equal(f.data.readerSummaryJobs[A].status, 'ready');
+});
+
+test('first summary wins over a due retry and queued deletions suspend their own checks', async () => {
+  const f = fixture();
+  f.responder = () => ({ ok: true, document: { id: 'doc-a', summary: '' } });
+  await f.save(); await f.advance(15000); await f.save(B, 'doc-b');
+  await f.advance(15000);
+  assert.equal(f.calls[1].pageUrl, B); assert.equal(f.calls[1].first, true);
+  f.data.readerDeleteQueue = { [A]: { id: 'doc-a', state: 'waiting', retryAt: f.clock + 10000 } };
+  await f.advance(3500); assert.equal(f.calls.length, 2);
+  delete f.data.readerDeleteQueue[A];
+  await f.advance(6500); assert.equal(f.calls[2].pageUrl, A); assert.equal(f.calls[2].first, false);
 });
