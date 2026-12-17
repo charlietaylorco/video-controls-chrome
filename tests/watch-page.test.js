@@ -324,33 +324,36 @@ for (const surface of ['footer', 'menu']) {
       const f = fixture(); await f.flush(); mockDelete(f); trash(f, modifiers); await f.flush();
       assert.equal(f.ids.get('deletion').open, true); assert.equal(f.messages.filter(m => m.type === 'watch-list-delete').length, 0);
     }
-    for (const code of ['unauthorized', 'delete_uncertain', 'delete_conflict']) {
+    for (const code of ['unauthorized', 'delete_uncertain', 'delete_still_present', 'delete_conflict']) {
       const f = fixture(); await f.flush(); mockDelete(f);
       f.responder = (message, fallback) => message.type === 'watch-list-delete' ? { ok: false, code }
         : message.type === 'watch-list-prepare-delete' ? { ok: true, token: 'fixture-ticket', videoUrl: f.defaultItems[0].videoUrl, id: 'doc-0' } : fallback(message);
       trash(f, { metaKey: true }); await f.flush();
       assert.notEqual(f.ids.get('deletion').open, true); assert.equal(f.ids.get('error-toast').hidden, false);
       assert.equal(f.findClass('row-status')[0].dataset.error, 'true'); assert.equal(f.messages.filter(m => m.type === 'watch-list-delete').length, 1);
+      if (code === 'delete_still_present') assert.match(f.findClass('row-status')[0].textContent, /Reader still lists this video/);
     }
   });
 }
 
-test('a successful Trash retry clears only the conflict for that video', async () => {
-  const f = fixture(); await f.flush();
-  let conflict = true;
-  f.responder = (message, normal) => {
-    if (message.type === 'watch-list-prepare-delete') return { ok: true, token: 'ticket', videoUrl: message.videoUrl, id: message.id };
-    if (message.type === 'watch-list-delete') return conflict ? { ok: false, code: 'delete_conflict' } : { ok: true };
-    return normal(message);
-  };
-  const trash = async index => { f.activate(f.findClass('card-trash')[index], { metaKey: true }); await f.flush(); };
-  const error = f.ids.get('error-toast');
-  await trash(0); assert.equal(error.hidden, false);
-  conflict = false;
-  await trash(1); assert.equal(error.hidden, false);
-  await trash(0); assert.equal(error.hidden, true);
-  assert.equal(f.ids.get('toast').querySelector('p').textContent, 'Deleted from Reader.');
-});
+for (const code of ['delete_conflict', 'delete_still_present', 'delete_uncertain']) {
+  test(`a successful Trash retry clears only ${code} for that video`, async () => {
+    const f = fixture(); await f.flush();
+    let failed = true;
+    f.responder = (message, normal) => {
+      if (message.type === 'watch-list-prepare-delete') return { ok: true, token: 'ticket', videoUrl: message.videoUrl, id: message.id };
+      if (message.type === 'watch-list-delete') return failed ? { ok: false, code } : { ok: true };
+      return normal(message);
+    };
+    const trash = async index => { f.activate(f.findClass('card-trash')[index], { metaKey: true }); await f.flush(); };
+    const error = f.ids.get('error-toast');
+    await trash(0); assert.equal(error.hidden, false);
+    failed = false;
+    await trash(1); assert.equal(error.hidden, false);
+    await trash(0); assert.equal(error.hidden, true);
+    assert.equal(f.ids.get('toast').querySelector('p').textContent, 'Deleted from Reader.');
+  });
+}
 
 test('Cmd-click never deletes when prepare fails or its page/credentials become stale', async () => {
   for (const mode of ['failed', 'navigation', 'credentials']) {

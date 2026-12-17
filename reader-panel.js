@@ -76,6 +76,7 @@
     network_error: 'Reader could not be reached. Check your connection, then refresh.',
     save_uncertain: 'Save could not be confirmed. Your draft is kept. Refresh to check Reader before trying again.',
     delete_uncertain: 'Deletion could not be confirmed. Refresh to check Reader before trying again. Your draft is kept.' + (response.rateLimitSource ? ' ' + C.rateLimitMessage(response) : ''),
+    delete_still_present: 'Reader still lists this video. Refresh to check again before retrying. Your draft is kept.',
     delete_cache_error: 'Reader confirmed deletion, but the local saved indicator could not be cleared. Refresh to check Reader. Your draft is kept.',
     document_changed: 'The matched document changed. Refresh and review it before deleting. Your draft is kept.',
     invalid_delete: 'Deletion was not sent. Reopen the confirmation for this document.',

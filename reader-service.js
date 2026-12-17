@@ -220,6 +220,18 @@
       }
       return { ok: true, id: doc.id, notes: message.notes };
     };
+    const readDeleteTarget = async id => {
+      let data;
+      try { data = await api(`list/?id=${encodeURIComponent(id)}`); }
+      catch (e) { if (e.code !== 'not_found') throw e; }
+      if (!(await operationIsCurrent())) throw error('invalid_sender');
+      if ((await read({ readerToken: '' })).readerToken !== operationToken) throw error('auth_changed');
+      if (!data?.results.length) return null;
+      // A response for a different ID is never proof that this one is gone.
+      const [raw] = data.results;
+      if (data.results.length !== 1 || raw?.id !== id) throw error('reader_error');
+      return raw.is_deleted === true ? null : raw;
+    };
     const deleteDocument = async (message, { requireDelete = false, watch = false } = {}) => {
       const url = C.canonical(message.pageUrl), id = message.id;
       if (!url || !C.validId(id) || message.confirmed !== true || (watch ? !message.version && !message.baseline : typeof message.baseNotes !== 'string' ||
@@ -227,16 +239,12 @@
       await storageQueue;
       const mapped = (await read({ [KEY]: {} }))[KEY]?.[url]?.id;
       if (mapped && mapped !== id) throw error('document_changed');
-      if (requireDelete && !(watch && message.checkOnly)) await capacity({ list: watch ? 1 : 2, delete: 1 });
-      let data;
-      try { data = await api(`list/?id=${encodeURIComponent(id)}`); }
-      catch (e) { if (e.code !== 'not_found') throw e; }
-      const raw = data?.results.find(item => item.id === id);
-      if (!raw || raw.is_deleted) {
-        if (watch && message.checkOnly) {
-          if (!raw && data?.results.length) throw error('delete_uncertain');
-          if (!(await operationIsCurrent())) throw error('document_changed');
-          await forgetDeleted(url, id);
+      const checking = watch && message.checkOnly;
+      if (!checking) await capacity({ list: 2, delete: 1 });
+      const raw = await readDeleteTarget(id);
+      if (!raw) {
+        if (checking) {
+          await forgetDeleted(url, id, message.deleteStatus === 204);
           return { ok: true, id, targetUrl: url, verifiedAbsent: true };
         }
         if (requireDelete) {
@@ -250,7 +258,7 @@
       }
       const doc = C.cleanDocument(raw, url);
       if (!doc) throw error('document_changed');
-      if (watch && message.checkOnly) throw error('delete_uncertain');
+      if (checking) throw error(message.deleteStatus === 204 ? 'delete_still_present' : 'delete_uncertain');
       let unchanged;
       if (watch && !message.version) {
         // Never infer approval for unseen notes, an unknown version, or an edit.
@@ -270,19 +278,19 @@
         if (requireDelete) { await forget(url, id); throw error('delete_not_confirmed'); }
         alreadyDeleted = true;
       }
-      if (requireDelete && !watch) {
-        // Only a transport-confirmed DELETE plus an uncached read of the same
-        // id can produce a hover success receipt. Never retry a mutation.
-        let verification;
-        try { verification = await api(`list/?id=${encodeURIComponent(id)}`); }
-        catch (e) { if (e.code !== 'not_found') throw error('delete_uncertain', { retryAt: e.retryAt, rateLimitSource: e.rateLimitSource }); }
-        const remaining = verification?.results.find(item => item.id === id);
-        if (remaining && !remaining.is_deleted) throw error('delete_still_present');
-        if (verification?.results.length && !remaining) throw error('delete_uncertain');
+      if (!alreadyDeleted) {
+        // Once DELETE returns 204, even a rate limit can only defer the read.
+        // Never let a failed verification requeue the mutation.
+        let remaining;
+        try { remaining = await readDeleteTarget(id); }
+        catch (e) {
+          return { ok: false, code: 'delete_uncertain', deleteStatus: 204, retryAt: e.retryAt, rateLimitSource: e.rateLimitSource };
+        }
+        if (remaining) throw error('delete_still_present');
       }
       try { await forgetDeleted(url, id, !alreadyDeleted); }
       catch { throw error('delete_cache_error'); }
-      return requireDelete ? { ok: true, id, targetUrl: url, deleted: true, deleteStatus: 204, verifiedAbsent: !watch }
+      return requireDelete ? { ok: true, id, targetUrl: url, deleted: true, deleteStatus: 204, verifiedAbsent: true }
         : { ok: true, id, alreadyDeleted };
     };
     const markWatched = async message => {
