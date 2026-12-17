@@ -256,7 +256,7 @@
         // Never infer approval for unseen notes, an unknown version, or an edit.
         const { title, at } = message.baseline;
         unchanged = Boolean(title) && doc.title === title && !doc.notes && Date.parse(doc.updatedAt) <= at;
-      } else if (watch) unchanged = await C.deletionVersion(doc) === message.version;
+      } else if (watch) unchanged = await C.matchesDeletionVersion(doc, message.version);
       else unchanged = doc.notes === message.baseNotes && doc.title === message.title && doc.updatedAt === message.updatedAt;
       if (!unchanged) return { ok: false, code: 'delete_conflict', document: doc };
       // Another save may have retained a replacement while the preflight was pending.

@@ -83,7 +83,24 @@
     return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
   };
   const deletionVersion = doc => fingerprint([doc.id, doc.videoUrl, doc.title, doc.notes, doc.updatedAt]);
-  const api = { fingerprint, deletionVersion, youtubeOrigin, pageKey, canonical, validId, readerUrl, locations, locationLabel, rateLimitMessage, summaryMessage, durationSeconds, formatVideoDuration, cleanDocument, draft, edit, receive, saved, removed };
+  // Progress and generated summaries can change independently of the fields
+  // the user is deleting. Keep Reader's timestamp separate from these fields.
+  const deletionContent = doc => fingerprint([doc.id, doc.videoUrl, doc.title, doc.notes,
+    doc.location, doc.tags?.slice().sort() ?? null]);
+  const matchesDeletionVersion = async (doc, version) => {
+    // Fresh lookups and jobs queued before the upgrade require an exact match.
+    if (typeof version === 'string') return await deletionVersion(doc) === version;
+    const { content, updatedAt, preparedAt, legacy } = version;
+    if (legacy && await deletionVersion(doc) === legacy) return true;
+    if (doc.updatedAt !== updatedAt) {
+      // Use the original Trash click even when the queue runs much later.
+      const updated = Date.parse(doc.updatedAt);
+      if (!(updated < preparedAt)) return false;
+      if (!legacy && !(updated > Date.parse(updatedAt))) return false;
+    }
+    return await deletionContent(doc) === content;
+  };
+  const api = { fingerprint, deletionVersion, deletionContent, matchesDeletionVersion, youtubeOrigin, pageKey, canonical, validId, readerUrl, locations, locationLabel, rateLimitMessage, summaryMessage, durationSeconds, formatVideoDuration, cleanDocument, draft, edit, receive, saved, removed };
   globalThis.MVSReaderCore = api;
   if (typeof module !== 'undefined') module.exports = api;
 })();

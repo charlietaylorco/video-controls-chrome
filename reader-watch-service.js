@@ -214,10 +214,18 @@
           });
         }
         if (message.type === 'watch-list-prepare-delete') {
+          const preparedAt = now();
           const row = await target(message);
           const owner = await account();
           let version = row.deleteVersion, title = row.title, baseline;
-          if (!version) {
+          if (version) {
+            // Older hashes combine notes and timestamp. Keep their exact match,
+            // and only allow a timestamp difference when Reader has no notes.
+            if (typeof version === 'string') {
+              const content = title ? await C.deletionContent({ ...row, id: row.readerId, notes: '' }) : null;
+              version = { legacy: version, content, preparedAt };
+            } else version = { ...version, preparedAt };
+          } else {
             const result = await reader.handle({ type: 'reader-watch-prepare-delete', pageUrl: row.videoUrl, id: row.readerId }, context);
             if (result.ok) {
               version = await C.deletionVersion(result.document);

@@ -712,6 +712,76 @@ test('interrupted running deletion resumes with only a read even if the original
   assert.equal(b.data.readerDeleteQueue[A].code, 'delete_uncertain');
 });
 
+test('a Reader timestamp change before Trash succeeds on the first click with one exact DELETE', async () => {
+  const a = app(); await a.record();
+  const doc = a.documents.get('doc-a');
+  doc.updated_at = new Date(90000).toISOString();
+  await a.call('watch-list-refresh', { videoUrl: A });
+  a.advance(10000);
+  Object.assign(doc, { updated_at: new Date(105000).toISOString(), reading_progress: 0.5, summary: 'Ready' });
+  const result = await deleteRow(a, { videoUrl: A, id: 'doc-a' });
+  assert.equal(result.ok, true, result.code);
+  assert.equal(a.documents.has('doc-a'), false);
+  assert.equal(a.documents.has('doc-b'), true);
+  assert.equal((await a.store.get(A)).status, 'deleted');
+  assert.equal(a.requests.filter(r => r.method === 'DELETE').length, 1);
+  assert.equal(a.requests.find(r => r.method === 'DELETE').url, 'https://readwise.io/api/v3/delete/doc-a/');
+});
+
+test('pre-existing edits to the title, notes, location or tags still stop Trash', async () => {
+  for (const edit of [{ title: 'Renamed' }, { notes: 'New note' }, { location: 'archive' }, { tags: ['Keep'] }]) {
+    const a = app(); await a.record();
+    const doc = a.documents.get('doc-a');
+    doc.updated_at = new Date(90000).toISOString();
+    await a.call('watch-list-refresh', { videoUrl: A });
+    Object.assign(doc, edit, { updated_at: new Date(99000).toISOString() });
+    const result = await deleteRow(a, { videoUrl: A });
+    assert.equal(result.code, 'delete_conflict');
+    assert.deepEqual(methods(a), ['GET', 'GET']);
+    assert.equal((await a.store.get(A)).status, 'saved');
+  }
+});
+
+test('an update after preparation blocks both immediate and rate-limited deletion', async () => {
+  for (const queued of [false, true]) {
+    const a = app(); await a.record();
+    const doc = a.documents.get('doc-a');
+    doc.updated_at = new Date(90000).toISOString();
+    await a.call('watch-list-refresh', { videoUrl: A });
+    const ticket = await a.call('watch-list-prepare-delete', { videoUrl: A });
+    if (queued) a.data.readerPanelBudget = { blockedUntil: 160000 };
+    a.advance(1000);
+    doc.updated_at = new Date(101000).toISOString();
+    const result = await a.call('watch-list-delete', { token: ticket.token, confirmed: true });
+    if (queued) {
+      assert.equal(result.queued, true);
+      a.advance(60000); await a.bridge.resume();
+      assert.equal(a.data.readerDeleteQueue[A].code, 'delete_conflict');
+    } else assert.equal(result.code, 'delete_conflict');
+    assert.deepEqual(methods(a), ['GET', 'GET']);
+  }
+});
+
+test('older cached hashes allow unchanged documents or earlier timestamp drift without unseen notes', async () => {
+  for (const mode of ['exact', 'progress', 'new note', 'new title']) {
+    const a = app(); await a.record();
+    const doc = a.documents.get('doc-a');
+    doc.updated_at = new Date(90000).toISOString();
+    if (mode !== 'exact') doc.notes = '';
+    await a.call('watch-list-refresh', { videoUrl: A });
+    const core = a.context.MVSReaderCore, get = a.store.get;
+    const legacy = await core.deletionVersion(core.cleanDocument(doc, A));
+    a.store.get = async url => ({ ...await get(url), deleteVersion: legacy });
+    if (mode !== 'exact') doc.updated_at = new Date(99000).toISOString();
+    if (mode === 'new note') doc.notes = 'Private new note';
+    if (mode === 'new title') doc.title = 'Changed';
+    const result = await deleteRow(a, { videoUrl: A });
+    if (mode === 'exact' || mode === 'progress') assert.equal(result.ok, true, mode);
+    else assert.equal(result.code, 'delete_conflict', mode);
+    assert.equal(a.documents.has('doc-a'), !result.ok);
+  }
+});
+
 test('a cached confirmation still detects title or timestamp edits and requires fresh review', async () => {
   for (const field of ['title', 'updated_at']) {
     const a = app(); await a.record(); await a.call('watch-list-refresh', { videoUrl: A });
