@@ -44,7 +44,7 @@
     auth_changed: 'Reader credentials changed. Refresh before continuing.', invalid_sender: 'This extension page is no longer current. Reopen Recent saves.',
     request_uncertain: 'The request could not be confirmed. Refresh before trying again.', runtime_error: 'The extension is unavailable. Reload the extension and reopen Recent saves.'
   })[result.code] || (result.code === 'rate_limited' ? C.rateLimitMessage(result) : 'Reader could not complete this request. Try Refresh.');
-  const announce = (text, error = false) => feedback.show(text, error);
+  const announce = (text, error = false, key) => feedback.show(text, error, key);
   const cardActions = globalThis.MVSWatchCardActions.create({ send, announce });
   const node = (tag, text, parent, className) => { const n = document.createElement(tag); if (text) n.textContent = text; if (className) n.className = className; parent?.append(n); return n; };
   const icon = (parent, commands) => {
@@ -329,10 +329,12 @@
     $('confirm-delete').disabled = $('cancel-delete').disabled = true;
     const result = await send({ type: 'watch-list-delete', token: captured.token, confirmed: true });
     deleting = false;
-    if (result.ok) { closeDelete(); announce(result.queued ? '' : 'Deleted from Reader.'); }
-    else if (captured.skipConfirmation) {
+    if (result.ok) {
+      feedback.clearError(captured.id);
+      closeDelete(); announce(result.queued ? '' : 'Deleted from Reader.');
+    } else if (captured.skipConfirmation) {
       rememberError(captured.videoUrl, messageFor(result));
-      closeDelete(); render(); announce(messageFor(result), true);
+      closeDelete(); render(); announce(messageFor(result), true, result.code === 'delete_conflict' ? captured.id : undefined);
     } else { $('delete-status').textContent = messageFor(result); $('delete-status').dataset.error = 'true'; $('cancel-delete').disabled = false; $('cancel-delete').focus(); }
   };
   $('confirm-delete').addEventListener('click', () => void deleteDocument());

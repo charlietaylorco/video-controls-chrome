@@ -335,6 +335,23 @@ for (const surface of ['footer', 'menu']) {
   });
 }
 
+test('a successful Trash retry clears only the conflict for that video', async () => {
+  const f = fixture(); await f.flush();
+  let conflict = true;
+  f.responder = (message, normal) => {
+    if (message.type === 'watch-list-prepare-delete') return { ok: true, token: 'ticket', videoUrl: message.videoUrl, id: message.id };
+    if (message.type === 'watch-list-delete') return conflict ? { ok: false, code: 'delete_conflict' } : { ok: true };
+    return normal(message);
+  };
+  const trash = async index => { f.activate(f.findClass('card-trash')[index], { metaKey: true }); await f.flush(); };
+  const error = f.ids.get('error-toast');
+  await trash(0); assert.equal(error.hidden, false);
+  conflict = false;
+  await trash(1); assert.equal(error.hidden, false);
+  await trash(0); assert.equal(error.hidden, true);
+  assert.equal(f.ids.get('toast').querySelector('p').textContent, 'Deleted from Reader.');
+});
+
 test('Cmd-click never deletes when prepare fails or its page/credentials become stale', async () => {
   for (const mode of ['failed', 'navigation', 'credentials']) {
     const f = fixture(); await f.flush(); let release;

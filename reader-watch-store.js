@@ -110,7 +110,7 @@
     const verify = async (videoUrl, doc) => {
       if (doc.videoUrl !== videoUrl || !C.validId(doc.id)) return Promise.reject(fail());
       const deleteVersion = typeof doc.notes === 'string' && typeof doc.updatedAt === 'string' && globalThis.crypto?.subtle
-        ? await C.deletionVersion(doc) : null;
+        ? { content: await C.deletionContent(doc), updatedAt: doc.updatedAt } : null;
       const at = now(), summary = W.text(doc.summary, W.SUMMARY_LIMIT);
       return update(videoUrl, previous => !previous || previous.status === 'deleted' || previous.readerId && previous.readerId !== doc.id && previous.status !== 'missing' ? null : {
         ...previous, deleteVersion, readerId: doc.id, title: W.text(doc.title, 500) || previous.title, author: W.text(doc.author, 300) || previous.author,

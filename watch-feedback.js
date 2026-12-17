@@ -17,20 +17,24 @@
       if (box.contains(page.activeElement) && origin?.isConnected && !origin.disabled) origin.focus({ preventScroll: true });
     };
     routine.querySelector('button').addEventListener('click', () => { restore(routine, routineOrigin); hideRoutine(); });
-    error.querySelector('button').addEventListener('click', () => { restore(error, errorOrigin); error.hidden = true; text(error).textContent = ''; });
+    let errorKey;
+    const hideError = () => { error.hidden = true; text(error).textContent = ''; errorKey = undefined; };
+    error.querySelector('button').addEventListener('click', () => { restore(error, errorOrigin); hideError(); });
     routine.addEventListener('pointerenter', () => { hovered = true; pause(); });
     routine.addEventListener('pointerleave', () => { hovered = false; resume(); });
     routine.addEventListener('focusin', () => { focused = true; pause(); });
     routine.addEventListener('focusout', event => { focused = routine.contains(event.relatedTarget); if (!focused) resume(); });
     page.addEventListener('visibilitychange', () => page.hidden ? pause() : resume());
-    const show = (message, isError = false) => {
+    const clearError = key => { if (key && errorKey === key) hideError(); };
+    const show = (message, isError = false, key) => {
+      if (isError) errorKey = key;
       if (!message) { hideRoutine(); return; }
       const box = isError ? error : routine;
       if (!box.contains(page.activeElement)) { if (isError) errorOrigin = page.activeElement; else routineOrigin = page.activeElement; }
       text(box).textContent = message; box.hidden = false; speak(message);
       if (!isError) { pause(); remaining = 6000; resume(); }
     };
-    return { show };
+    return { show, clearError };
   };
   globalThis.MVSWatchFeedback = { create };
 })();
