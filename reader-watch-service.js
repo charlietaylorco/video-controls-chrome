@@ -114,12 +114,12 @@
           if (result.document && !await store.verify(videoUrl, result.document)) throw error('document_changed');
         } else {
           result = await reader.handle({ type: 'reader-watch-delete', pageUrl: videoUrl, id, confirmed: true,
-            version: job.version, baseline: job.baseline, checkOnly: job.checkOnly, backlog }, { ...context, isCurrent });
+            version: job.version, baseline: job.baseline, checkOnly: job.checkOnly, deleteStatus: job.deleteStatus, backlog }, { ...context, isCurrent });
           if (result.code === 'delete_target_missing') await store.mark(videoUrl, id, 'missing');
           if (result.code === 'delete_conflict' && result.document) await store.verify(videoUrl, result.document);
           if (result.ok) {
-            if (result.id !== id || result.targetUrl !== videoUrl ||
-                (job.checkOnly ? result.verifiedAbsent !== true : result.deleted !== true || result.deleteStatus !== 204))
+            if (result.id !== id || result.targetUrl !== videoUrl || result.verifiedAbsent !== true ||
+                (!job.checkOnly && (result.deleted !== true || result.deleteStatus !== 204)))
               throw error('delete_unverified');
             await store.mark(videoUrl, id, 'deleted');
           }
@@ -132,6 +132,7 @@
           const retryAt = Math.max(now() + 1000, result.retryAt || 0);
           const checkOnly = job.checkOnly || uncertain;
           queue[videoUrl] = { ...job, state: checkOnly ? 'checking' : 'waiting', checkOnly, retryAt };
+          if (result.deleteStatus === 204) queue[videoUrl].deleteStatus = 204;
           return { ok: true, queued: true, checkOnly, retryAt };
         }
         if (result.ok || !backlog || result.code === 'delete_target_missing') delete queue[videoUrl];

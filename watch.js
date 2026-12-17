@@ -30,7 +30,7 @@
     invalid_confirmation: 'Deletion approval expired or was already used. Choose Trash again to check the current document.',
     delete_target_missing: 'The matched document was not found; no DELETE was sent. Refresh before trying again.',
     delete_not_confirmed: 'Reader did not confirm deletion. Refresh to check its current state.',
-    delete_still_present: 'Reader accepted DELETE but still returns the document. Refresh to verify its state.',
+    delete_still_present: 'Reader still lists this video. Refresh to check again before retrying.',
     delete_uncertain: 'Deletion could not be confirmed. Refresh to check Reader before trying again.' + (result.rateLimitSource ? ' ' + C.rateLimitMessage(result) : ''),
     delete_unverified: 'The extension did not verify deletion. Refresh before trying again.',
     delete_cache_error: 'Reader confirmed deletion, but local indicators could not be updated. Refresh to check.',
@@ -334,7 +334,7 @@
       closeDelete(); announce(result.queued ? '' : 'Deleted from Reader.');
     } else if (captured.skipConfirmation) {
       rememberError(captured.videoUrl, messageFor(result));
-      closeDelete(); render(); announce(messageFor(result), true, result.code === 'delete_conflict' ? captured.id : undefined);
+      closeDelete(); render(); announce(messageFor(result), true, captured.id);
     } else { $('delete-status').textContent = messageFor(result); $('delete-status').dataset.error = 'true'; $('cancel-delete').disabled = false; $('cancel-delete').focus(); }
   };
   $('confirm-delete').addEventListener('click', () => void deleteDocument());

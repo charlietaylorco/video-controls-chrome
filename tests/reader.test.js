@@ -583,15 +583,38 @@ test('late deletion lookup cannot erase an id retained by a newer save', async (
   assert.equal(app.data.readerDocuments[A].id, 'newly-saved');
 });
 
+test('panel keeps the saved video when Reader returns 204 but still lists the document', async () => {
+  const app = harness({ stored: { readerDocuments: { [A]: { id: 'doc-a', at: 1 } }, readerSavedUrls: { [A]: 1 } },
+    responder: (url, init) => init.method === 'DELETE' ? { status: 204 } : { results: [doc()] } });
+  const result = await app.delete();
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'delete_still_present');
+  assert.equal(app.data.readerSavedUrls[A], 1);
+  assert.equal(app.data.readerDocuments[A].id, 'doc-a');
+  assert.equal(app.data.readerDeletedVideos?.[A], undefined);
+  assert.deepEqual(app.requests.map(r => r.method), [undefined, 'DELETE', undefined]);
+});
+
+function deletingReader(onDelete = () => {}) {
+  let present = true;
+  return async (url, init) => {
+    if (init.method !== 'DELETE') return { results: present ? [doc()] : [] };
+    await onDelete();
+    present = false;
+    return { status: 204 };
+  };
+}
+
 test('confirmed deletion verifies exact source then DELETEs only the captured id and clears matching flags', async () => {
   const alias = 'https://youtu.be/alpha?t=12';
   const app = harness({ stored: { readerDocuments: { [A]: { id: 'doc-a', at: 1 }, [B]: { id: 'doc-b', at: 1 } },
     readerSavedUrls: { [A]: 1, [alias]: 2, [B]: 3, 'https://read.readwise.io/new/read/doc-a': 4 } },
-    responder: (url, init) => init.method === 'DELETE' ? { status: 204 } : { results: [doc()] } });
+    responder: deletingReader() });
   const result = await app.delete();
   assert.equal(result.ok, true); assert.equal(result.alreadyDeleted, false); assert.equal(result.id, 'doc-a');
   assert.deepEqual(app.requests.map(r => [r.url, r.method]), [
-    ['https://readwise.io/api/v3/list/?id=doc-a', undefined], ['https://readwise.io/api/v3/delete/doc-a/', 'DELETE']]);
+    ['https://readwise.io/api/v3/list/?id=doc-a', undefined], ['https://readwise.io/api/v3/delete/doc-a/', 'DELETE'],
+    ['https://readwise.io/api/v3/list/?id=doc-a', undefined]]);
   assert.equal(app.requests[1].body, undefined);
   assert.equal(app.data.readerDocuments[A], undefined); assert.equal(app.data.readerDocuments[B].id, 'doc-b');
   assert.deepEqual({ ...app.data.readerSavedUrls }, { [B]: 3 });
@@ -666,10 +689,7 @@ test('delete preflight rechecks credentials and a replacement saved during GET',
 test('a newer save during DELETE keeps its mapping and timestamp flags', async () => {
   let release;
   const app = harness({ stored: { readerDocuments: { [A]: { id: 'doc-a', at: 1 } }, readerSavedUrls: { [A]: 1 } },
-    responder: async (url, init) => {
-      if (init.method !== 'DELETE') return { results: [doc()] };
-      await new Promise(r => { release = r; }); return { status: 204 };
-    } });
+    responder: deletingReader(() => new Promise(r => { release = r; })) });
   const deleting = app.delete(); await new Promise(setImmediate);
   await app.service.remember(A, 'replacement', () => ({ [A]: 200 }));
   release(); assert.equal((await deleting).ok, true);
@@ -678,14 +698,15 @@ test('a newer save during DELETE keeps its mapping and timestamp flags', async (
 
 test('delete budgets survive restart and local cache errors do not become a false success', async () => {
   const limited = harness({ stored: { readerPanelBudget: { delete: Array(18).fill(100000) } } });
-  assert.equal((await limited.delete()).code, 'rate_limited'); assert.equal(limited.requests.length, 1);
-  const app = harness({ responder: (url, init) => {
-    if (init.method === 'DELETE') { app.context.chrome.storage.local.set = (data, cb) => {
+  assert.equal((await limited.delete()).code, 'rate_limited'); assert.equal(limited.requests.length, 0);
+  const app = harness({ responder: deletingReader(() => {
+    const storage = app.context.chrome.storage.local, write = storage.set;
+    storage.set = (data, cb) => {
+      if (data.readerPanelBudget) return write(data, cb);
       app.context.chrome.runtime.lastError = { message: 'storage unavailable' }; cb?.();
       app.context.chrome.runtime.lastError = null;
-    }; return { status: 204 }; }
-    return { results: [doc()] };
-  } });
+    };
+  }) });
   assert.equal((await app.delete()).code, 'delete_cache_error');
   assert.equal(app.requests.filter(r => r.method === 'DELETE').length, 1);
 });
@@ -706,7 +727,7 @@ test('deletion clears clean notes, preserves dirty and newer drafts, and cannot 
 
 test('confirmed extension deletion persists a canonical deleted marker across aliases, duplicate cards and worker restarts', async () => {
   const app = harness({ stored: { readerDocuments: { [A]: { id: 'doc-a', at: 1 } }, readerSavedUrls: { [A]: 1, 'https://youtu.be/alpha?t=4': 1 } },
-    responder: (url, init) => init.method === 'DELETE' ? { status: 204 } : { results: [doc()] } });
+    responder: deletingReader() });
   assert.equal((await app.delete()).ok, true);
   assert.equal(app.data.readerDeletedVideos[A].id, 'doc-a');
   const restarted = harness({ stored: app.data });
@@ -742,10 +763,8 @@ test('newer verified Reader state clears the marker without auto-saving, and a r
   assert.equal((await app.get()).document.id, 'doc-a'); assert.equal(app.data.readerDeletedVideos[A], undefined);
   assert.equal((await app.service.savedState(A)).saved, true); assert.ok(app.requests.every(r => !r.method));
   let release;
-  const race = harness({ stored: { readerDocuments: { [A]: { id: 'doc-a', at: 1 } } }, responder: async (url, init) => {
-    if (init.method === 'DELETE') { await new Promise(resolve => { release = resolve; }); return { status: 204 }; }
-    return { results: [doc()] };
-  } });
+  const race = harness({ stored: { readerDocuments: { [A]: { id: 'doc-a', at: 1 } } },
+    responder: deletingReader(() => new Promise(resolve => { release = resolve; })) });
   const deleting = race.delete(); await new Promise(setImmediate); await race.service.remember(A, 'replacement'); release();
   assert.equal((await deleting).ok, true); assert.equal(race.data.readerDeletedVideos[A], undefined);
   assert.equal((await race.service.savedState(A)).saved, true);

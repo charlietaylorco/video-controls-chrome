@@ -175,7 +175,7 @@ test('closed-shadow pointer sequence reaches Trash, Cancel, then exact mocked Re
   f.pointer(f.byClass('location')); f.pointer(f.button('Delete from Reader'));
   f.pointer(f.button('Delete document')); await tick();
   assert.deepEqual(f.requests.map(r => [new URL(r.url).pathname + new URL(r.url).search, r.method || 'GET']), [
-    ['/api/v3/list/?id=doc-a', 'GET'], ['/api/v3/list/?id=doc-a', 'GET'], ['/api/v3/delete/doc-a/', 'DELETE']
+    ['/api/v3/list/?id=doc-a', 'GET'], ['/api/v3/list/?id=doc-a', 'GET'], ['/api/v3/delete/doc-a/', 'DELETE'], ['/api/v3/list/?id=doc-a', 'GET']
   ]);
   assert.equal(f.docs.has('doc-a'), false); assert.equal(f.docs.has('doc-b'), true);
   assert.equal(f.data.readerDocuments[A], undefined); assert.equal(f.value, 'Keep local draft');
@@ -374,12 +374,13 @@ test('late delete response updates only captured video and keeps edits typed dur
 });
 
 test('failed or stale deletion never reports success; changed document requires a fresh confirmation', async () => {
-  for (const code of ['unauthorized', 'rate_limited', 'network_error', 'delete_uncertain', 'delete_cache_error', 'document_changed']) {
+  for (const code of ['unauthorized', 'rate_limited', 'network_error', 'delete_uncertain', 'delete_still_present', 'delete_cache_error', 'document_changed']) {
     const f = fixture(); await f.open(); f.edit('Keep on failure');
     f.responder = (message, normal) => message.type === 'reader-panel-delete' ? { ok: false, code } : normal();
     f.trash(); f.button('Delete document').click(); await tick();
     assert.equal(f.value, 'Keep on failure'); assert.equal(f.byClass('status').dataset.kind, 'error');
     assert.doesNotMatch(f.byClass('status').textContent, /^Deleted from Reader/);
+    if (code === 'delete_still_present') assert.match(f.byClass('status').textContent, /still lists/);
     assert.equal(f.messages.filter(m => m.type === 'reader-panel-delete').length, 1);
   }
   const f = fixture(); await f.open(); f.edit('Local draft');
