@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-palette="graphite">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Summaries · Watchlater</title>
@@ -24,68 +24,115 @@
         </section><span id="timer-status" class="sr-only" role="status" aria-live="polite"></span>
       </div>
     </div>
-    <nav class="page-actions">
-      <button class="text-action" aria-controls="ask" aria-expanded="false">Ask</button>
-      <button class="text-action" aria-controls="takeaways" aria-expanded="false">Takeaways</button>
-      <button class="text-action" aria-controls="lists" aria-expanded="false">Lists</button>
-      <button class="text-action" aria-controls="collections" aria-expanded="false">Collections</button>
-      <button class="text-action" aria-controls="insights" aria-expanded="false">Insights</button>
-      <button class="text-action" aria-controls="uploads" aria-expanded="false">Uploads</button>
-      <a class="yt-lists-link" href="watch.html">Recent saves</a>
+    <nav class="page-actions" aria-label="Summaries">
+      <button class="menu-trigger" id="library-toggle" popovertarget="library-menu">Library</button>
+      <div class="flyout" id="library-menu" popover>
+        <button aria-controls="ask" aria-expanded="false">Ask</button>
+        <button aria-controls="takeaways" aria-expanded="false">Takeaways</button>
+        <button aria-controls="lists" aria-expanded="false">Lists</button>
+        <button aria-controls="collections" aria-expanded="false">Collections</button>
+        <button aria-controls="insights" aria-expanded="false">Insights</button>
+        <button aria-controls="uploads" aria-expanded="false">Uploads</button>
+        <hr>
+        <a href="watch.html">Recent saves</a>
+      </div>
+      <button id="review" aria-haspopup="dialog" hidden>Review<span></span></button>
       <button id="add" class="primary">＋ Add video</button>
     </nav>
   </header>
-  <section class="library-panel" id="ask" hidden aria-labelledby="ask-heading">
-    <header><h2 id="ask-heading">Ask your library</h2>
-      <label><input id="whole-library" type="checkbox"> Search all videos, including hidden lists</label>
-    </header>
-    <form id="ask-form">
-      <input id="question" class="library-input" aria-label="Question" placeholder="What do these videos agree on?" required maxlength="600" autocomplete="off">
-      <button class="primary">Ask Luna</button>
-    </form>
-    <details id="sources">
-      <summary></summary>
-      <div class="source-tools">
-        <input class="library-input" type="search" id="find-source" aria-label="Find sources" placeholder="Find a video or channel">
-        <button class="minor" id="clear-sources">Select none</button>
-        <button class="minor" id="auto-sources">Use suggestions</button>
-      </div>
-      <p id="source-hint"></p>
-      <ol aria-label="Choose sources"></ol>
-    </details>
-    <p>Asking sends your question and selected summaries with titles, channels and publication dates to Luna. Uses API credits.</p>
-    <div id="answer" role="status"></div>
-  </section>
-  <section class="library-panel" id="takeaways" hidden aria-labelledby="ideas-heading">
-    <header><h2 id="ideas-heading">Takeaways</h2>
-      <input id="find-idea" class="library-input" type="search" aria-label="Search takeaways" placeholder="Search ideas, videos or channels">
-    </header>
-    <p>Use Keep idea on a video. Your takeaways stay here even if you delete the summary.</p>
-    <div id="ideas"></div>
-  </section>
-  <section class="library-panel" id="uploads" hidden aria-labelledby="uploads-heading">
-    <header><h2 id="uploads-heading">Uploads from YT Lists</h2>
-      <div id="upload-groups"></div>
-      <button id="choose-channels" aria-haspopup="dialog">＋ Add channels</button>
-      <a href="feed.html" target="_blank" rel="noopener">Open YT Lists ↗</a>
-    </header>
-    <p id="upload-note">Recent uploads from your last feed refresh, excluding saved and archived videos. Summarising uses API credits.</p>
-    <div id="upload-results" aria-live="polite"></div>
-  </section>
-  <section class="library-panel" id="lists" hidden aria-label="Your lists"></section>
-  <section class="library-panel" id="collections" hidden aria-label="Smart collections"></section>
-  <section class="library-panel" id="insights" hidden aria-label="Library insights"></section>
+  <div id="library-panels" hidden>
+    <button id="close-panel" aria-label="Close library panel" title="Close panel">×</button>
+    <section class="library-panel" id="ask" hidden aria-labelledby="ask-heading">
+      <header><h2 id="ask-heading">Ask your library</h2>
+        <label><input id="whole-library" type="checkbox"> Search all videos, including hidden lists</label>
+      </header>
+      <form id="ask-form">
+        <input id="question" class="library-input" aria-label="Question" placeholder="What do these videos agree on?" required maxlength="600" autocomplete="off">
+        <button class="primary">Ask Luna</button>
+      </form>
+      <details id="sources">
+        <summary></summary>
+        <div class="source-tools">
+          <input class="library-input" type="search" id="find-source" aria-label="Find sources" placeholder="Find a video or channel">
+          <button class="minor" id="clear-sources">Select none</button>
+          <button class="minor" id="auto-sources">Use suggestions</button>
+        </div>
+        <p id="source-hint"></p>
+        <ol aria-label="Choose sources"></ol>
+      </details>
+      <p>Asking sends your question and selected summaries with titles, channels and publication dates to Luna. Uses API credits.</p>
+      <div id="answer" role="status"></div>
+    </section>
+    <section class="library-panel" id="takeaways" hidden aria-labelledby="ideas-heading">
+      <header><h2 id="ideas-heading">Takeaways</h2>
+        <input id="find-idea" class="library-input" type="search" aria-label="Search takeaways" placeholder="Search ideas, videos or channels">
+      </header>
+      <p>Choose More → Keep idea on a video. Your takeaways stay here even if you delete the summary.</p>
+      <div id="ideas"></div>
+    </section>
+    <section class="library-panel" id="uploads" hidden aria-labelledby="uploads-heading">
+      <header><h2 id="uploads-heading">Uploads from YT Lists</h2>
+        <div id="upload-groups"></div>
+        <button id="choose-channels" aria-haspopup="dialog">＋ Add channels</button>
+        <a href="feed.html" target="_blank" rel="noopener">Open YT Lists ↗</a>
+      </header>
+      <p id="upload-note">Recent uploads from your last feed refresh, excluding saved and archived videos. Summarising uses API credits.</p>
+      <div id="upload-results" aria-live="polite"></div>
+    </section>
+    <section class="library-panel" id="lists" hidden aria-label="Your lists"></section>
+    <section class="library-panel" id="collections" hidden aria-label="Smart collections"></section>
+    <section class="library-panel" id="insights" hidden aria-label="Library insights"></section>
+  </div>
   <section class="toolbar" aria-label="Find summaries">
-    <div class="filters" aria-label="Status" role="group">
-      <button data-view="all" aria-pressed="true">All videos</button>
-      <button data-view="soon" aria-pressed="false">Watch soon</button>
-      <button data-view="dated" aria-pressed="false">May be dated</button>
-      <button data-view="pending" aria-pressed="false">In progress</button>
-      <button data-view="failed" aria-pressed="false">Needs attention</button>
+    <div class="search-field">
+      <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+      <input id="query" type="search" aria-label="Search summaries" placeholder="Search titles, channels, summaries…">
+      <button id="clear" hidden>Clear filters</button>
     </div>
-    <div class="select-wrap"><select id="category" aria-label="Filter by category"></select></div>
-    <button id="review" aria-haspopup="dialog" hidden>Review videos</button>
-    <div class="search-field"><input id="query" type="search" aria-label="Search summaries" placeholder="Search titles, channels, summaries…"><button id="clear">Clear</button></div>
+    <div class="filter-tools">
+      <div class="select-wrap"><select id="status" aria-label="Filter by status">
+        <option value="all">All videos</option>
+        <option value="soon" title="Worth watching and nearing the end of its window">Watch soon</option>
+        <option value="dated" title="Past the estimated relevance window">May be dated</option>
+        <option value="pending">In progress</option>
+        <option value="failed">Needs attention</option>
+      </select></div>
+      <div class="select-wrap"><select id="category" aria-label="Filter by category"></select></div>
+      <button class="menu-trigger" id="view-toggle" popovertarget="themes" title="Layout and theme">
+        <svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>
+        View
+      </button>
+      <div id="themes" class="flyout" popover aria-label="Layout and theme">
+        <fieldset>
+          <legend>Layout</legend>
+          <div class="layouts" role="group" aria-label="Summary layout">
+            <button data-columns="1" aria-pressed="false" aria-label="1 column" title="1 column · Video beside summary">
+              <svg viewBox="0 0 20 18" aria-hidden="true"><rect x="2" y="2" width="16" height="14" rx="2"/></svg>
+            </button>
+            <button data-columns="2" aria-pressed="true" aria-label="2 columns" title="2 columns">
+              <svg viewBox="0 0 20 18" aria-hidden="true"><rect x="2" y="2" width="16" height="14" rx="2"/><path d="M10 2v14"/></svg>
+            </button>
+            <button data-columns="3" aria-pressed="false" aria-label="3 columns" title="3 columns">
+              <svg viewBox="0 0 20 18" aria-hidden="true"><rect x="2" y="2" width="16" height="14" rx="2"/><path d="M7.3 2v14m5.4-14v14"/></svg>
+            </button>
+          </div>
+        </fieldset>
+        <fieldset class="palette">
+          <legend>Colour theme</legend>
+          <label><input type="radio" name="summariesPalette" value="graphite" checked><span class="swatch" data-palette="graphite"></span>Graphite</label>
+          <label><input type="radio" name="summariesPalette" value="ocean"><span class="swatch" data-palette="ocean"></span>Ocean</label>
+          <label><input type="radio" name="summariesPalette" value="iris"><span class="swatch" data-palette="iris"></span>Iris</label>
+          <label><input type="radio" name="summariesPalette" value="ember"><span class="swatch" data-palette="ember"></span>Ember</label>
+          <label><input type="radio" name="summariesPalette" value="olive"><span class="swatch" data-palette="olive"></span>Olive</label>
+        </fieldset>
+        <fieldset class="appearance">
+          <legend>Appearance</legend>
+          <label title="Follow the extension’s appearance setting"><input type="radio" name="summariesAppearance" value="auto" checked>Auto</label>
+          <label><input type="radio" name="summariesAppearance" value="light">Light</label>
+          <label><input type="radio" name="summariesAppearance" value="dark">Dark</label>
+        </fieldset>
+      </div>
+    </div>
   </section>
   <button id="creator-filter" hidden></button>
   <button id="collection-filter" hidden></button>
@@ -95,7 +142,7 @@
     <svg viewBox="0 0 24 24" width="36" aria-hidden="true"><path d="M10 4c1 6 2 7 8 8-6 1-7 2-8 8-1-6-2-7-8-8 6-1 7-2 8-8ZM19 2v6m-3-3h6"/></svg>
     <h2></h2><p></p><button id="start"></button>
   </section>
-  <section class="videos" aria-label="Video summaries"></section>
+  <section class="videos" data-columns="2" aria-label="Video summaries"></section>
   <nav class="pagination" hidden><button id="previous">Previous</button><span id="page-label"></span><button id="next">Next</button></nav>
   <footer class="privacy">Stored in this browser · GPT-6 Luna receives video details, captions and up to four related summaries for comparison. Transcripts aren’t saved.</footer>
 </main>
@@ -103,24 +150,42 @@
 <template id="video-media">
   <div class="video-media"><a class="thumbnail-link" tabindex="-1" target="_blank" rel="noreferrer"><img class="thumbnail" alt=""></a><span class="duration-badge" hidden></span></div>
 </template>
+<template id="player-controls">
+  <button class="player-close" type="button" aria-label="Close player" title="Close player">
+    <svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>
+  </button>
+  <p class="player-error" role="alert">Couldn’t load the player. Click the video title to watch on YouTube.</p>
+</template>
 <template id="card">
   <article class="video">
-    <div class="video-copy">
-      <h2><a target="_blank" rel="noreferrer"></a></h2>
-      <div class="identity-row">
-        <div class="byline"><div class="channels"></div><time class="published" hidden></time></div>
-        <div class="select-wrap"><select aria-label="Category"></select></div>
+    <div class="video-details">
+      <div class="card-details">
+        <div class="player-heading"><h2><a target="_blank" rel="noreferrer"></a></h2></div>
+        <div class="identity-row">
+          <div class="byline"><div class="channels"></div><time class="published" hidden></time></div>
+          <div class="select-wrap"><select aria-label="Category"></select></div>
+        </div>
+        <div class="decision"></div>
       </div>
+    </div>
+    <div class="video-copy">
+      <h3 class="summary-heading">Summary</h3>
       <p class="progress"></p>
-      <div class="decision"></div>
       <p class="summary-text"></p>
       <div class="extras"></div>
       <div class="card-footer"><time class="saved"></time>
         <div class="location-actions destination-actions"></div>
-        <button class="retry"></button>
-        <button class="trash" aria-label="Delete summary" title="Delete summary">
-          <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
+        <button class="open-sidebar" aria-label="Open summary in sidebar" title="Open summary in sidebar">
+          <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
         </button>
+        <div class="summary-actions">
+          <button class="retry" aria-label="Regenerate" title="Regenerate">
+            <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><path d="M20 10a8.1 8.1 0 1 0-1.6 7M20 4v6h-6"/></svg>
+          </button>
+          <button class="trash" aria-label="Delete summary" title="Delete summary · ⌘-click to delete immediately, including the scratchpad">
+            <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
+          </button>
+        </div>
       </div>
     </div>
   </article>
@@ -152,7 +217,7 @@
     <button id="review-check" class="minor" hidden></button>
     <div id="review-choices">
       <button id="review-skip" aria-keyshortcuts="S" title="Set aside to revisit at the end">Skip <kbd aria-hidden="true">S</kbd></button>
-      <button id="review-keep" class="primary" aria-keyshortcuts="K" title="Keep in Summaries and clear any deletion mark">Keep <kbd aria-hidden="true">K</kbd></button>
+      <button id="review-keep" class="primary" aria-keyshortcuts="K" title="Keep in Summaries and remember as reviewed">Keep <kbd aria-hidden="true">K</kbd></button>
       <button id="review-trash" aria-keyshortcuts="Delete Backspace" title="Mark for deletion. You’ll confirm before anything is deleted.">Mark for deletion <kbd aria-hidden="true">⌫</kbd></button>
     </div>
     <button id="review-finish" class="primary" hidden>Done</button>
@@ -163,12 +228,7 @@
 <template id="review-video">
   <div class="review-details">
     <div class="review-meta">
-      <div class="review-player-actions" hidden>
-        <button class="minor" type="button">Close player</button>
-        <a target="_blank" rel="noreferrer">Open on YouTube ↗</a>
-      </div>
-      <p class="review-player-error" role="alert" hidden>Couldn’t open the player. Use the YouTube link instead.</p>
-      <a class="review-title" target="_blank" rel="noreferrer"></a>
+      <div class="player-heading"><a class="review-title" target="_blank" rel="noreferrer"></a></div>
       <div class="review-channels"></div>
       <div class="review-dates"><time class="saved" hidden></time><time class="published" hidden></time></div>
       <div class="review-topics"></div>
@@ -234,12 +294,13 @@
 </dialog>
 <dialog id="confirm" aria-labelledby="delete-title">
   <form method="dialog"><h2 id="delete-title">Delete this summary?</h2><p id="name"></p>
-    <p>Saved takeaways and Reader entries will stay in place.</p>
+    <p>This also deletes the video’s scratchpad. Saved takeaways and Reader entries will stay in place.</p>
     <div class="dialog-actions"><button value="cancel" autofocus>Cancel</button><button class="destructive" value="delete">Delete</button></div>
   </form>
 </dialog>
 <script src="watch-timer-core.js"></script><script src="watch-timer-client.js"></script><script src="watch-timer.js"></script>
 <script src="watch-feedback.js"></script><script src="watch-card-actions.js"></script>
+<script src="summary-client.js"></script>
 <script src="reader-core.js"></script><script src="watch-thumbnail.js"></script><script src="luna-topics.js"></script>
 <script src="luna-insights.js"></script><script src="luna-points.js"></script><script src="summary-views.js"></script>
 <script src="summary-player.js"></script><script src="summary-review.js"></script>

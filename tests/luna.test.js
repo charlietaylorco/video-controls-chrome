@@ -10,14 +10,15 @@ require('../luna-service.js');
 const video = 'https://www.youtube.com/watch?v=abcdefghijk';
 const sender = { id: 'self', url: 'chrome-extension://self/summaries.html', frameId: 0 };
 const source = { ...sender, url:'https://www.youtube.com/', tab:{ id: 5 } };
+const panel = {id:'self',url:'chrome-extension://self/summary-sidebar.html'};
 const api = {
   storage: { session: {get: async () => ({})} },
   runtime: { id: 'self', getURL: page => 'chrome-extension://self/' + page, sendMessage: async () => {} }
 };
 const sample = { title:'Example', author:'Channel', content:'Transcript' };
 function fixture({ read = async () => sample, generate = async () => ({ summary:'First', topic:'finance' }), lookup,
-    db = MVSLuna.storage(new IDBFactory()) } = {}) {
-  const service = MVSLuna.create(api, db, read, generate, lookup);
+    db = MVSLuna.storage(new IDBFactory()), browser = api } = {}) {
+  const service = MVSLuna.create(browser, db, read, generate, lookup);
   const call = (action, fields={}, from=sender) => service.handle({ type:'luna-'+action, pageUrl:video, ...fields }, from);
   return { db, call, async wait(status) {
     for (let i=0; i<200; i++) {
@@ -58,8 +59,167 @@ test('YouTube preview reads only one local summary and never schedules new work'
   assert.equal((await f.call('peek', {}, {...source,frameId:1})).error, 'forbidden');
   assert.equal((await f.call('peek', {}, {...source,url:'https://youtube.com.example/'})).error, 'forbidden');
   await f.call('delete', await f.wait('ready'));
-  assert.deepEqual(await peek(), {item:null});
+  assert.deepEqual(await peek(), {item:null,deleted:true});
   assert.equal(calls, 1);
+});
+
+test('deleted sparkle markers survive reloads, disappear on re-save and do not follow stale deletions', async()=>{
+  const f = fixture();
+  await f.call('add');
+  const row = await f.wait('ready');
+  const peek = () => fixture({db:f.db}).call('peek',{pageUrl:'https://youtu.be/abcdefghijk?t=5'},source);
+  assert.equal((await f.call('delete',{job:'wrong'})).error,'changed');
+  assert.equal((await peek()).item.title,'Example');
+  await f.call('delete',{job:row.job},panel);
+  assert.deepEqual(await peek(),{item:null,deleted:true});
+  assert.deepEqual((await f.call('list')).items,[]);
+  await f.call('add');
+  const latest = await f.wait('ready');
+  assert.equal((await f.call('delete',{job:row.job})).error,'changed');
+  assert.equal((await peek()).item.summary,'First');
+  assert.equal((await peek()).deleted,undefined);
+  await f.call('window',{job:latest.job,days:7});
+  await f.db(latest.id,r=>({...r,publishedAt:'2020-01-02'}));
+  assert.equal((await f.call('delete-dated',{job:latest.job})).ok,true);
+  assert.deepEqual(await peek(),{item:null,deleted:true});
+});
+
+test('Sparkles away from /watch save without opening or changing a sidebar, even with a watch link', async () => {
+  const opened = [], session = {'lunaPanel:14':'https://www.youtube.com/watch?v=otherCard02'};
+  const browser = {...api, sidePanel:{open:async opts => opened.push(opts)},
+    storage:{session:{get:async()=>session, set:async fields=>Object.assign(session,fields)}}};
+  const f = fixture({browser});
+  for (const path of ['/','/results?search_query=watch','/feed/subscriptions','/@creator/videos',
+    '/shorts/abcdefghijk','/live/abcdefghijk','/embed/abcdefghijk','/watchlater']) {
+    const from = {...source,url:'https://www.youtube.com'+path,tab:{id:3,windowId:14}};
+    assert.ok((await f.call('add',{sidebar:true},from)).ok);
+    assert.deepEqual(opened,[],path);
+    assert.equal(session['lunaPanel:14'],'https://www.youtube.com/watch?v=otherCard02',path);
+  }
+  assert.equal((await f.wait('ready')).videoUrl,video);
+  assert.equal((await f.db()).length,1);
+});
+
+test('Watch page sparkles open before startup awaits, select per window and reuse an existing job', async () => {
+  const opened = [], session = {};
+  let generations = 0;
+  const browser = {...api, sidePanel:{open:async opts => opened.push(opts)},
+    storage:{session:{get:async()=>session, set:async fields=>Object.assign(session,fields)}}};
+  const f = fixture({browser, generate:async()=>{ generations++; return {summary:'Fresh'}; }});
+  const from = {...source,url:video+'&list=PL1&t=30#chapter',tab:{id:3,windowId:14}};
+  const first = f.call('add',{sidebar:true,windowId:222},from);
+  assert.deepEqual(opened,[{windowId:14}]);
+  await first;
+  const item = await f.wait('ready');
+  assert.equal(session['lunaPanel:14'],video);
+  await f.call('peek', {sidebar:true},from);
+  await f.call('add',{sidebar:true});
+  await f.call('add',{sidebar:true,pageUrl:'https://youtu.be/short'},from);
+  await f.call('add',{sidebar:true},{...from,frameId:2});
+  await f.call('show',{},from);
+  assert.equal(opened.length,1);
+  const result = await f.call('add',{sidebar:true,pageUrl:'https://youtu.be/abcdefghijk?t=8'},from);
+  assert.equal(result.exists,true);
+  const local = {...sender,tab:{id:6,windowId:18}};
+  assert.equal((await f.call('show',{},local)).ok,true);
+  assert.deepEqual(opened,[{windowId:14},{windowId:14},{windowId:18}]);
+  assert.deepEqual(session,{'lunaPanel:14':video,'lunaPanel:18':video});
+  assert.equal((await f.call('sidebar',{},panel)).item.job,item.job);
+  assert.equal(generations,1);
+});
+
+test('When native opening fails, reuse the compact page in the click’s window and keep the save', async () => {
+  const calls = [], tabs = [];
+  const browser = {...api, sidePanel:{open:async () => { throw new Error('unavailable'); }},
+    storage:{session:{get:async()=>({}),set:async fields=>calls.push(fields)}},
+    tabs:{query:async scope=>{calls.push(scope);return tabs;}, create:async tab=>tabs.push({...tab,id:34}),
+      update:async (id,opts)=>calls.push([id,opts])}};
+  const f = fixture({browser});
+  const from = {...source,url:video,tab:{id:5,windowId:7}};
+  await f.call('add',{sidebar:true},from);
+  await f.wait('ready');
+  assert.equal((await f.call('add',{sidebar:true},from)).exists,true);
+  assert.deepEqual(tabs,[{windowId:7,url:panel.url,id:34}]);
+  assert.deepEqual(calls,[{'lunaPanel:7':video},{windowId:7},{'lunaPanel:7':video},{windowId:7},[34,{active:true}]]);
+});
+
+test('Sidebar selection errors cannot turn a committed save into a failed one', async () => {
+  const browser = {...api,sidePanel:{open:async()=>{}},storage:{session:{get:async()=>({}),set:async()=>{throw Error('full');}}}};
+  const f = fixture({browser});
+  const from = {...source,url:video,tab:{id:5,windowId:17}};
+  assert.deepEqual(await f.call('add',{sidebar:true},from),{ok:true,sidebarError:true});
+  const row = await f.wait('ready');
+  assert.deepEqual(await f.call('add',{sidebar:true},from),{ok:true,exists:true,sidebarError:true});
+  assert.equal((await f.db(row.id)).job,row.job);
+});
+
+test('Scratchpads are panel-only, independent of generation, and removed with the save', async () => {
+  let finish;
+  const payloads = [];
+  const f = fixture({generate:async payload=>{
+    payloads.push(payload);
+    return payloads.length === 1 ? new Promise(resolve=>{finish=resolve;}) : {summary:'Updated'};
+  }});
+  await f.call('add');
+  const initial = await f.wait('generating');
+  const text = '  My private scratchpad\n\n<em>plain text</em>  ';
+  const edit = {savedAt:initial.savedAt,text,revision:'',editor:'one',sequence:1};
+  for (const other of [source,sender,{...panel,frameId:1},{...panel,url:panel.url+'?copy'},{...panel,tab:{incognito:true}}]) {
+    for (const type of ['sidebar','scratchpad']) assert.equal((await f.call(type,edit,other)).error,'forbidden');
+  }
+  for (const type of ['list','add','ask','manage-list','show']) assert.equal((await f.call(type,{},panel)).error,'forbidden');
+  for (const invalid of [{text:null},{text:'a'.repeat(50001)},{sequence:0},{editor:''},{savedAt:undefined}])
+    assert.equal((await f.call('scratchpad',{...edit,...invalid},panel)).error,'invalid');
+  assert.equal((await f.call('scratchpad',edit,panel)).ok,true);
+  assert.equal(payloads.length,1);
+  finish({summary:'First'});
+  const ready = await f.wait('ready');
+  const other = fixture({db:f.db});
+  assert.equal((await other.call('sidebar',{},panel)).text,text);
+  await f.call('retry',{job:ready.job},panel);
+  const refreshed = await f.wait('ready');
+  assert.equal((await f.call('sidebar',{},panel)).text,text);
+  for (const payload of [await f.call('list'),await f.call('peek',{},source),payloads,await f.db()])
+    assert.ok(!JSON.stringify(payload).includes('private scratchpad'));
+  await f.call('delete',{job:refreshed.job});
+  assert.equal((await f.call('scratchpad',{...edit,sequence:2},panel)).error,'changed');
+  assert.equal((await f.call('sidebar',{},panel)).item,null);
+  await f.call('add');
+  const replacement = await f.wait('ready');
+  assert.equal((await f.call('sidebar',{},panel)).text,'');
+  assert.equal((await f.call('scratchpad',{...edit,sequence:3,savedAt:replacement.savedAt-1},panel)).error,'changed');
+});
+
+test('Scratchpad edits tolerate rapid keys and reject older edits or a conflicting window', async () => {
+  const f = fixture();
+  await f.call('add');
+  const {savedAt} = await f.wait('ready');
+  const edit = (sequence,text,editor='a',revision='') =>
+    f.call('scratchpad',{savedAt, editor, sequence, text, revision},panel);
+  const results = await Promise.all([edit(1,'a'), edit(2,'ab'), edit(4,'abcd'), edit(3,'abc')]);
+  assert.equal(results[3].error,'conflict');
+  assert.equal((await edit(1,'lost','b')).error,'conflict');
+  assert.equal((await f.call('sidebar',{},panel)).text,'abcd');
+  const cleared = await edit(1,'','b',results[2].revision);
+  assert.equal(cleared.ok,true);
+  assert.equal((await edit(5,'late','a',results[2].revision)).error,'conflict');
+  assert.equal((await f.call('sidebar',{},panel)).text,'');
+});
+
+test('Review decisions apply to the exact summary and only the library can change them', async () => {
+  const f = fixture();
+  await f.call('add');
+  const first = await f.wait('ready');
+  const keep = {job:first.job,value:true};
+  for (const from of [source,panel]) assert.equal((await f.call('reviewed',keep,from)).error,'forbidden');
+  assert.ok((await f.call('reviewed',keep)).ok);
+  await f.call('analyse',first);
+  const analysed = await f.wait('ready');
+  assert.equal(analysed.reviewedVersion,MVSLunaInsights.version(analysed));
+  assert.equal((await f.call('reviewed',keep)).error,'changed');
+  await f.call('retry',analysed);
+  const regenerated = await f.wait('ready');
+  assert.notEqual(regenerated.reviewedVersion,MVSLunaInsights.version(regenerated));
 });
 
 test('Luna rejects stale edits, retains manual changes and the old summary on a failed refresh', async () => {
@@ -421,11 +581,45 @@ test('visible-document fallback requires the exact inactive temporary tab and or
   delete tab.pendingUrl; tab.url='https://www.youtube.com/watch?v=other';assert.equal((await check()).ok,false);
 });
 
+test('caption navigation waits for the blank tab and can recover once before reading it', async () => {
+  for (const scenario of ['cancelled','repeated','replaced','changed']) {
+    const tab = {id:8, active:false, url:'', status:'loading'};
+    let checks = 0, attempts = 0, reads = 0, closed = false;
+    const browser = {
+      storage:{session:{set:async()=>{},remove:async()=>{}}},
+      declarativeNetRequest:{updateSessionRules:async()=>{}},
+      tabs:{
+        create:async({url})=>Object.assign(tab,{pendingUrl:url}),
+        get:async()=>{
+          if (++checks===2) Object.assign(tab,{url:scenario==='changed' ? 'https://example.com/' : tab.pendingUrl,pendingUrl:null,status:'complete'});
+          return tab;
+        },
+        update:async(_,options)=>{
+          assert.equal(tab.status,'complete');
+          assert.equal(tab.url,'about:blank'+new URL(options.url).hash);
+          assert.equal(options.muted,true);
+          attempts++;
+          if (scenario==='replaced') tab.url = 'about:blank';
+          if (scenario==='cancelled' && attempts===2) Object.assign(tab,options);
+        },
+        sendMessage:async()=>{ reads++; return {id:videoId,content:'Hidden captions'}; },
+        remove:async()=>{closed = true;}
+      }
+    };
+    const result = await MVSLuna.extract(browser,{id:videoId,videoUrl:video});
+    assert.equal(attempts,{changed:0,replaced:1,repeated:2,cancelled:2}[scenario]);
+    assert.equal(reads,scenario==='cancelled' ? 1 : 0);
+    assert.equal(closed,scenario==='cancelled' || scenario==='repeated');
+    if (scenario==='cancelled') assert.equal(result.content,'Hidden captions');
+    else assert.equal(result.error,'interrupted');
+  }
+});
+
 test('switching to the temporary tab stops the reader and never closes an adopted tab',async()=>{
   let onActivate, stopped=false, closed=false;
   const tab={id:23,url:'about:blank',active:false};
   const browser={storage:{session:{set:async()=>{},remove:async()=>{}}},declarativeNetRequest:{updateSessionRules:async()=>{}},
-    tabs:{create:async()=>tab,get:async()=>tab,update:async(_,data)=>Object.assign(tab,data),remove:async()=>{closed=true;},
+    tabs:{create:async data=>Object.assign(tab,data),get:async()=>tab,update:async(_,data)=>Object.assign(tab,data),remove:async()=>{closed=true;},
       onActivated:{addListener:fn=>{onActivate=fn;},removeListener:()=>{onActivate=null;}},
       sendMessage:async(_,message)=>{
         if(message.type==='luna-stop'){stopped=true;return;}

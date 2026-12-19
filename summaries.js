@@ -2,48 +2,60 @@
   const $ = selector => document.querySelector(selector);
   const topics = Object.keys(LunaTopics).sort();
   const label = key => key ? key[0].toUpperCase() + key.slice(1) : 'Uncategorised';
-  const errors = {
-    invalid: 'Enter a YouTube video link.',
-    no_captions: 'Couldn’t read captions. They may be unavailable or blocked.',
-    too_long: 'This transcript is too long to summarise.',
-    interrupted: 'Retrieval was interrupted. Leave the temporary tab in the background and retry.',
-    helper: 'The local helper is unavailable. Run npm run setup:luna on this Mac.',
-    missing_key: 'Check the OpenAI key in .env.local.',
-    limit: 'OpenAI usage or rate limit reached. Check billing or retry later.',
-    access: 'The selected API project cannot use Luna.',
-    api: 'Luna didn’t return a summary. Check your connection and retry.',
-    storage: 'Couldn’t access the local library. Reload and try again.',
-    forbidden: 'Open Summaries in a regular browser window.',
-    changed: 'The video has changed. Check the latest entry.'
-  };
-  const progress = { queued: 'Waiting for earlier videos…', captions: 'Reading YouTube captions…', generating: 'Summarising and categorising…' };
-  let rows = [], view = 'all', page = 0, revision = 0, selected, creator;
+  const {errors, progress, send} = MVSSummaryClient;
+  let rows = [], page = 0, revision = 0, selected, creator;
   const size = 12;
-  const categories = $('#category'), query = $('#query'), notice = $('#notice');
+  const statuses = $('#status'), categories = $('#category'), query = $('#query'), notice = $('#notice');
   const feedback = MVSWatchFeedback.create({ routine: $('#toast'), error: $('#error-toast'), live: $('#announcements') });
-  const cards = [];
-  const destinations = MVSWatchCardActions.create({
-    summaries: true,
-    async send(message) {
-      const unavailable = { ok: false, code: 'runtime_error' };
-      let timer;
-      try {
-        const timeout = new Promise(resolve => {
-          timer = setTimeout(() => resolve({ ok: false, code: 'request_uncertain' }), 40000);
-        });
-        return await Promise.race([chrome.runtime.sendMessage(message), timeout]) || unavailable;
-      } catch { return unavailable; }
-      finally { clearTimeout(timer); }
-    },
-    announce(text, error, key, title) {
-      if (!error) feedback.clearError(key);
-      feedback.show($('#reviewer').open ? text + ' · ' + title : text, error, key);
-    }
-  });
-  const send = async (type, fields) => {
-    try { return await chrome.runtime.sendMessage({ type: 'luna-' + type, ...fields }) || { error:'storage' }; }
-    catch { return { error:'storage' }; }
+  const cards = new Map();
+  const grid = $('.videos'), layouts = document.querySelectorAll('.layouts button');
+  const wide = matchMedia('(min-width: 741px)');
+  function positionTools(node) {
+    const extras = node.querySelector('.extras');
+    if (wide.matches && grid.dataset.columns === '1') node.querySelector('.card-details').append(extras);
+    else node.querySelector('.card-footer').before(extras);
+  }
+  function arrangeCards() {
+    for (const {node} of cards.values()) positionTools(node);
+  }
+  wide.onchange = arrangeCards;
+  function layout(columns) {
+    grid.dataset.columns = String([1, 3].includes(columns) ? columns : 2);
+    arrangeCards();
+    for (const button of layouts)
+      button.setAttribute('aria-pressed', String(button.dataset.columns === grid.dataset.columns));
+  }
+  for (const button of layouts) button.onclick = () => {
+    const summariesColumns = Number(button.dataset.columns);
+    layout(summariesColumns);
+    $('#themes').hidePopover();
+    chrome.storage.local.set({summariesColumns}).catch(() => feedback.show('Couldn’t remember this layout.', true));
   };
+  $('#themes').onchange = event => {
+    const {name,value} = event.target;
+    chrome.storage.local.set({[name]:value}).catch(() => {
+      MVSSummaryClient.applyTheme();
+      feedback.show('Couldn’t save the theme.',true);
+    });
+  };
+  window.addEventListener('pagehide', () => {
+    for (const {player} of cards.values()) player?.stop();
+  });
+  let closeOtherPlayers = false;
+  chrome.storage.local.get({summariesColumns:2,summariesCloseOtherPlayers:false}, settings => {
+    layout(settings.summariesColumns);
+    closeOtherPlayers = settings.summariesCloseOtherPlayers === true;
+  });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local') return;
+    if (changes.summariesColumns) layout(changes.summariesColumns.newValue);
+    if (changes.summariesCloseOtherPlayers)
+      closeOtherPlayers = changes.summariesCloseOtherPlayers.newValue === true;
+  });
+  const destinations = MVSSummaryClient.destinations((text, error, key, title) => {
+    if (!error) feedback.clearError(key);
+    feedback.show($('#reviewer').open ? text + ' · ' + title : text, error, key);
+  });
   async function change(action, row, values = {}) {
     notice.textContent = '';
     const result = await send(action, { pageUrl: row.videoUrl, job: row.job, ...values });
@@ -60,11 +72,12 @@
   function chooseList(id) {
     panel(null);
     listId = id;
-    view = 'all'; creator = collection = null; query.value = ''; categories.value = '*';
+    statuses.value = 'all'; creator = collection = null; query.value = ''; categories.value = '*';
     filter();
   }
-  const tabs = [...document.querySelectorAll('.page-actions [aria-controls]')];
+  const tabs = [...document.querySelectorAll('#library-menu [aria-controls]')];
   function panel(active) {
+    $('#library-panels').hidden = !active;
     for (const tab of tabs) {
       const section = document.getElementById(tab.getAttribute('aria-controls'));
       section.hidden = tab !== active;
@@ -75,7 +88,17 @@
     else if (name === 'collections' || name === 'insights') panels(rows,totals,{chooseCollection,channelLink});
     else if (name) library.open(name);
   }
-  for (const tab of tabs) tab.onclick = () => panel(tab.getAttribute('aria-expanded') === 'true' ? null : tab);
+  function closePanel() {
+    panel(null);
+    $('#library-toggle').focus();
+  }
+  $('#close-panel').onclick = closePanel;
+  for (const tab of tabs) tab.onclick = () => {
+    $('#library-menu').hidePopover();
+    if (tab.getAttribute('aria-expanded') === 'true') return closePanel();
+    panel(tab);
+    ($('#library-panels .library-panel:not([hidden]) :is(#question,#find-idea)') || $('#close-panel')).focus();
+  };
   function chooseCollection(name) {
     collection = name;
     panel(null);
@@ -175,10 +198,21 @@
     } finally { enriching = false; }
   }
   function card(row) {
-    const node = $('#card').content.firstElementChild.cloneNode(true);
+    const fresh = $('#card').content.firstElementChild.cloneNode(true);
+    const existing = cards.get(row.id);
+    const node = existing?.node || fresh;
+    const openMenu = existing?.node.querySelector('.card-tools:popover-open');
+    const focusedTool = openMenu && [...openMenu.querySelectorAll('button,select')].indexOf(document.activeElement);
+    const focusedTrigger = openMenu && node.querySelector('.more-tools:focus');
+    if (existing) {
+      existing.actions.destroy();
+      existing.thumbnail.update(row);
+      node.querySelector('.card-details').replaceWith(fresh.querySelector('.card-details'));
+      node.querySelector('.video-copy').replaceWith(fresh.querySelector('.video-copy'));
+    }
     const find = selector => node.querySelector(selector);
     const busy = Boolean(progress[row.status]);
-    videoMedia(node,row);
+    const thumbnail = existing?.thumbnail || videoMedia(find('.video-details'),row);
     find('h2 a').href = row.videoUrl;
     find('h2 a').textContent = row.title;
     byline(find('.channels'), creators(row));
@@ -194,23 +228,51 @@
     decision(find('.decision'),row);
     MVSLunaPoints.render(find('.summary-text'),row.videoUrl,row.summary,row.insights?.times);
     extras(find('.extras'),row,comparisons.get(row.id),{change,chooseCollection,lists,pick:manager.pick,keep:library.keep});
+    const compare = find('.compare');
+    if (compare) find('.extras').before(compare);
+    positionTools(node);
+    // A rating or a different video's progress refreshes all visible cards.
+    // Keep the menu and keyboard position on this video as its controls update.
+    if (openMenu && find('.card-tools') && !busy) {
+      const more = find('.more-tools'), menu = more.popoverTargetElement;
+      if (focusedTrigger || focusedTool >= 0) more.focus({preventScroll:true});
+      menu.showPopover({source:more});
+      menu.querySelectorAll('button,select')[focusedTool]?.focus({preventScroll:true});
+    }
     showDate(find('.saved'), row.savedAt, 'Saved');
     const actions = destinations.attach(find('.destination-actions'), row.videoUrl, row);
     actions.update(row.title, true);
-    cards.push(actions);
+    if (existing) {
+      existing.player?.update(row);
+      existing.actions = actions;
+    } else {
+      const player = MVSSummaryPlayer.attach(node,row,() => {
+        if (closeOtherPlayers) for (const other of cards.values()) {
+          if (other.node !== node) other.player?.stop();
+        }
+      });
+      cards.set(row.id,{node,thumbnail,player,actions});
+    }
+    find('.open-sidebar').onclick = async () => {
+      const result = await send('show', {pageUrl:row.videoUrl});
+      if (result.sidebarError) feedback.show('Couldn’t open the sidebar. Try again.', true);
+      else if (result.error) feedback.show(errors[result.error] || errors.storage, true);
+    };
     const retry = find('.retry');
     retry.hidden = busy;
-    retry.textContent = row.status === 'failed' ? 'Retry' : 'Regenerate';
+    retry.title = row.status === 'failed' ? 'Retry' : 'Regenerate';
+    retry.setAttribute('aria-label',retry.title);
     retry.onclick = () => { retry.disabled = true; void change('retry', row); };
-    find('.trash').onclick = () => {
+    find('.trash').onclick = event => {
+      if (MVSSummaryClient.quickDelete(event)) { void change('delete',row); return; }
       selected = row;
       $('#name').textContent = row.title;
-      $('#confirm').returnValue = '';
       $('#confirm').showModal();
     };
     return node;
   }
   function render() {
+    const view = statuses.value;
     const words = query.value.toLowerCase().trim().split(/\s+/);
     const ages = new Map(rows.map(r => [r.id, I.relevance(r)]));
     const selectedList = lists.find(list => list.id === listId);
@@ -235,29 +297,41 @@
       all:scoped, dated:byAge('dated'), soon:byAge('soon'),
       pending:jobs.filter(row => progress[row.status]), failed:jobs.filter(row => row.status === 'failed')
     };
-    for (const [key,title] of [['dated','May be dated'],['soon','Watch soon']]) {
-      const tab = $('[data-view="' + key + '"]');
-      tab.textContent = title + ' ' + results[key].length;
-      tab.title = key === 'dated' ? 'Past the estimated relevance window' : 'Worth watching and nearing the end of its window';
+    for (const option of statuses.options) {
+      if (option.value !== 'all') option.label = option.text + ' · ' + results[option.value].length;
     }
     const found = results[view];
     if (view === 'dated' || view === 'soon') found.sort((a,b) => ages.get(a.id).end - ages.get(b.id).end);
     library.scope(found.filter(inScope));
     const reviewable = found.filter(row => !progress[row.status] && (view === 'dated' || row.summary));
     $('#review').hidden = !reviewable.length;
-    $('#review').textContent = 'Review ' + reviewable.length + (reviewable.length === 1 ? ' video' : ' videos');
+    $('#review span').textContent = ' ' + reviewable.length + (reviewable.length === 1 ? ' video' : ' videos');
     $('#review').onclick = () => review(reviewable,view === 'dated');
     $('#collection-filter').hidden = !collection;
     if (collection) $('#collection-filter').textContent = collection + '  ×';
     $('#total').textContent = found.length === rows.length ? rows.length : found.length + ' of ' + rows.length;
     $('#creator-filter').hidden = !creator;
     if (creator) $('#creator-filter').textContent = creator.name + '  ×';
-    for (const button of document.querySelectorAll('[data-view]')) button.setAttribute('aria-pressed', button.dataset.view === view);
+    $('#clear').hidden = !(query.value || view !== 'all' || categories.value !== '*' || creator || collection || selectedList);
     const pages = Math.ceil(found.length / size);
     page = Math.max(0, Math.min(page, pages - 1));
-    for (const actions of cards.splice(0)) actions.destroy();
     visible = found.slice(page * size, (page + 1) * size);
-    $('.videos').replaceChildren(...visible.map(card));
+    // Keep each visible player connected across queue, metadata and filter
+    // updates. Replacing its parent would restart a playing YouTube video.
+    for (const [id, entry] of cards) {
+      if (visible.some(item => item.id === id)) continue;
+      entry.player?.stop();
+      entry.thumbnail.destroy();
+      entry.actions.destroy();
+      entry.node.remove();
+      cards.delete(id);
+    }
+    visible.forEach((item,index) => {
+      const node = card(item), before = grid.children[index] || null;
+      if (node === before) return;
+      if (node.isConnected && grid.moveBefore) grid.moveBefore(node,before);
+      else grid.insertBefore(node,before);
+    });
     void fillDetails();
     $('#empty').hidden = found.length > 0;
     const empty = {dated:['Nothing to review','Videos appear here once their relevance window has passed.'],soon:['Nothing urgent','Videos worth watching appear here as they approach the end of their window.']}[view];
@@ -293,13 +367,12 @@
     render();
   }
   const filter = () => { page = 0; render(); };
-  const reset = () => { query.value = ''; categories.value = '*'; creator = collection = listId = null; view = 'all'; filter(); };
+  const reset = () => { query.value = ''; categories.value = '*'; creator = collection = listId = null; statuses.value = 'all'; filter(); };
   $('#list-filter').onclick = () => chooseList(null);
   $('#collection-filter').onclick = () => chooseCollection(null);
   $('#creator-filter').onclick = () => { creator = null; filter(); };
-  for (const button of document.querySelectorAll('[data-view]')) button.onclick = () => { view = button.dataset.view; filter(); };
-  categories.onchange = query.oninput = filter;
-  $('#clear').onclick = reset;
+  statuses.onchange = categories.onchange = query.oninput = filter;
+  $('#clear').onclick = () => { reset(); query.focus(); };
   $('#add').onclick = () => { $('#invalid').textContent = ''; $('#new-video').showModal(); };
   $('#cancel').onclick = () => $('#new-video').close();
   $('#url-form').onsubmit = async event => {
@@ -315,14 +388,15 @@
     const index = rows.findIndex(row => row.videoUrl === pageUrl);
     if (index >= 0) { page = Math.floor(index / size); render(); }
   };
-  $('#confirm').onclose = () => { if ($('#confirm').returnValue === 'delete') void change('delete', selected); };
+  $('#confirm').onsubmit = event => { if (event.submitter?.value === 'delete') void change('delete', selected); };
   for (const [id, step] of [['previous', -1], ['next', 1]]) $('#' + id).onclick = () => { page += step; render(); scrollTo(0, 0); };
-  chrome.runtime.onMessage.addListener(msg => { if (msg.type === 'luna-changed') void load(); });
-  const theme = matchMedia('(prefers-color-scheme: dark)');
-  const applyTheme = () => chrome.storage.local.get({ readerPanelTheme: 'system' }, ({ readerPanelTheme }) => {
-    document.documentElement.dataset.theme = readerPanelTheme === 'system' ? (theme.matches ? 'dark' : 'light') : readerPanelTheme;
+  chrome.runtime.onMessage.addListener(msg => {
+    if (msg.type === 'luna-changed') void load();
+    if (msg.type === 'summary-review-changed') {
+      const item = rows.find(r => r.id === msg.id && r.job === msg.job);
+      if (item) item.reviewedVersion = msg.reviewedVersion;
+    }
   });
-  theme.onchange = applyTheme;
   let lastCheck = Date.now();
   function refreshWindows() {
     if (document.hidden) return;
@@ -335,6 +409,5 @@
   }
   setInterval(refreshWindows,60000);
   document.addEventListener('visibilitychange',refreshWindows);
-  applyTheme();
   void load();
 })();

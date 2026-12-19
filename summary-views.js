@@ -26,16 +26,21 @@
     const thumb = media.querySelector('.thumbnail-link'), badge = media.querySelector('.duration-badge');
     thumb.href = row.videoUrl;
     thumb.setAttribute('aria-label', row.title);
-    badge.textContent = MVSReaderCore.formatVideoDuration(row.duration || row.durationFloor);
-    if (!row.duration && row.durationFloor) {
-      badge.textContent += '+';
-      badge.title = 'Last known caption time. Exact runtime unavailable.';
-    }
-    badge.hidden = !badge.textContent;
     parent.prepend(media);
-    return MVSWatchThumbnail.attach(thumb.querySelector('img'), row.videoUrl, {
+    const thumbnail = MVSWatchThumbnail.attach(thumb.querySelector('img'), row.videoUrl, {
       onUnavailable: () => { thumb.dataset.thumbnailUnavailable = 'true'; }
     });
+    function update(item) {
+      badge.textContent = MVSReaderCore.formatVideoDuration(item.duration || item.durationFloor);
+      badge.title = '';
+      if (!item.duration && item.durationFloor) {
+        badge.textContent += '+';
+        badge.title = 'Last known caption time. Exact runtime unavailable.';
+      }
+      badge.hidden = thumb.hidden || !badge.textContent;
+    }
+    update(row);
+    return {update, destroy:thumbnail.destroy};
   }
   const shortDate = date => date.toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
   function decision(parent, row) {
@@ -73,8 +78,30 @@
     choose.setAttribute('aria-label','Edit lists for ' + row.title);
     if (!row.summary) return;
     const name = I.collection(row);
-    if (name) button(group,name,() => chooseCollection(name),'collection');
-    const wrap = add(group,'div','','select-wrap lifetime');
+    if (name) button(group,name,() => chooseCollection(name),'collection').title = name;
+    const more = add(group,'button','More','menu-trigger more-tools');
+    more.setAttribute('aria-label','More actions for ' + row.title);
+    const menu = add(group,'div','','flyout card-tools');
+    menu.popover = 'auto';
+    more.popoverTargetElement = menu;
+    button(menu,'Keep idea',() => {
+      menu.hidePopover();
+      keep(row);
+    }).disabled = busy;
+    const estimated = I.savings(row);
+    const toggle = button(menu,'Read instead',() => change('read-instead',row,{value:!row.readInstead}));
+    toggle.setAttribute('aria-pressed',String(Boolean(row.readInstead)));
+    toggle.title = row.readInstead ? 'Undo read instead' : 'I read this summary instead of watching' + (estimated ? ' · Save about ' + duration(estimated) : '');
+    toggle.disabled = busy;
+    const rate = add(menu,'div','','rate');
+    for (const value of ['useful','familiar']) {
+      const b = button(rate,value === 'useful' ? 'Useful' : 'Already knew this',() =>
+        change('rating',row,{rating:row.rating === value ? '' : value}));
+      b.setAttribute('aria-pressed',String(row.rating === value));
+      b.disabled = busy;
+    }
+    const windowLabel = add(menu,'label','Relevance','relevance');
+    const wrap = add(windowLabel,'span','','select-wrap lifetime');
     const select = add(wrap,'select','');
     select.setAttribute('aria-label','Relevance window for ' + row.title);
     select.title = 'How long is this video relevant from publication?';
@@ -84,26 +111,12 @@
     select.onchange = () => change('window',row,{days:select.value === '' ? null : Number(select.value)});
     select.disabled = busy;
     if (!row.insights && row.status === 'ready') {
-      const analyse = button(group,'Add insights',() => {
+      const analyse = button(menu,'Add insights',() => {
         analyse.disabled = true;
         void change('analyse',row);
       });
       analyse.title = 'Read the captions again and run one paid Luna analysis. Keep the original summary.';
     }
-    const rate = add(parent,'div','','rate');
-    for (const value of ['useful','familiar']) {
-      const b = button(rate,value === 'useful' ? 'Useful' : 'Already knew this',() =>
-        change('rating',row,{rating:row.rating === value ? '' : value}));
-      b.setAttribute('aria-pressed',String(row.rating === value));
-      b.disabled = busy;
-    }
-    button(rate,'Keep idea',() => keep(row)).disabled = busy;
-    const estimated = I.savings(row);
-    const toggle = button(rate,row.readInstead ? '✓ Read instead' : 'Read instead',() =>
-      change('read-instead',row,{value:!row.readInstead}));
-    toggle.setAttribute('aria-pressed',String(Boolean(row.readInstead)));
-    toggle.title = row.readInstead ? 'Undo read instead' : 'I read this summary instead of watching' + (estimated ? ' · Save about ' + duration(estimated) : '');
-    toggle.disabled = busy;
   }
 
   function panels(rows, totals, {chooseCollection,channelLink}) {

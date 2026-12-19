@@ -4,6 +4,7 @@
     const C = globalThis.MVSReaderCore, cache = new Map();
     const media = matchMedia('(prefers-color-scheme: dark)');
     let session = null, host, root, ui, intent, leave, theme = 'system', suppressFocus = false, scrollingUntil = 0;
+    let clickedSparkle = false;
     const send = message => new Promise(resolve => {
       try { chrome.runtime.sendMessage(message, reply => resolve(chrome.runtime.lastError ? { ok: false, code: 'runtime_error' } : reply || { ok: false, code: 'runtime_error' })); }
       catch { resolve({ ok: false, code: 'runtime_error' }); }
@@ -220,7 +221,7 @@
     };
     const begin = (immediate = false) => {
       clearTimeout(leave);
-      if (document.hidden || (!immediate && now() < scrollingUntil)) return;
+      if (document.hidden || (!immediate && (clickedSparkle || now() < scrollingUntil))) return;
       const target = getTarget(), url = C.canonical(target?.videoUrl), page = C.pageKey(location.href);
       if (!target?.saved || !target.source?.isConnected || !url || !page) { close(); return; }
       if (session && valid(session) && !immediate) return;
@@ -241,11 +242,19 @@
       };
       if (immediate) show(); else intent = setTimeout(show, 300);
     };
-    button.addEventListener('pointerenter', () => { suppressFocus = false; begin(); });
+    button.addEventListener('pointerenter', () => { clickedSparkle = suppressFocus = false; begin(); });
     button.addEventListener('pointerleave', scheduleClose);
-    button.addEventListener('focusin', () => { if (!suppressFocus) begin(); });
+    button.addEventListener('focusin', () => {
+      if (!button.matches(':hover')) clickedSparkle = false;
+      if (!suppressFocus) begin();
+    });
     button.addEventListener('focusout', () => { suppressFocus = false; scheduleClose(); });
-    button.addEventListener('click', () => close()); // Preserve the existing one-click save/open action.
+    button.addEventListener('click', () => {
+      // A sidebar click leaves the pointer or focus on the sparkle. Saving and
+      // generation updates must not reopen its preview underneath the user.
+      if (local) clickedSparkle = true;
+      close();
+    });
     button.addEventListener('keydown', event => {
       if (event.key === 'ArrowDown' && getTarget()?.saved) { event.preventDefault(); event.stopPropagation(); begin(true); }
     });

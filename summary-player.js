@@ -15,32 +15,41 @@
     };
   }
 
-  function attach(parent, row) {
+  function attach(parent, row, beforeOpen) {
     const url = MVSReaderCore.canonical(row.videoUrl);
     if (!url || url !== row.videoUrl) return;
     const id = new URL(url).searchParams.get('v');
     const media = parent.querySelector('.video-media'), thumb = media.querySelector('a');
     const badge = media.querySelector('.duration-badge');
-    const actions = parent.querySelector('.review-player-actions'), close = actions.querySelector('button');
-    const external = actions.querySelector('a'), error = parent.querySelector('.review-player-error');
+    const controls = document.getElementById('player-controls').content.cloneNode(true);
+    const close = controls.querySelector('.player-close'), error = controls.querySelector('.player-error');
     let current;
 
+    function syncHeading() {
+      const heading = parent.querySelector('.player-heading');
+      heading.querySelector('a').href = current?.href || url;
+      if (current) heading.append(close);
+      else close.remove();
+    }
+
     function stop() {
-      current?.frame?.remove();
-      current?.release?.();
+      if (!current) return;
+      current.frame?.remove();
+      current.release?.();
       current = null;
-      actions.hidden = error.hidden = true;
+      syncHeading();
+      error.remove();
       thumb.hidden = false;
       badge.hidden = !badge.textContent;
       media.removeAttribute('aria-busy');
     }
     close.onclick = () => { stop(); thumb.focus({preventScroll:true}); };
-    async function openPlayer(href, seconds) {
+    async function openPlayer(anchor, seconds) {
+      beforeOpen?.();
       stop();
-      const attempt = {};
+      const attempt = {href:anchor.href};
       current = attempt;
-      external.href = href;
-      actions.hidden = false;
+      syncHeading();
       media.setAttribute('aria-busy', 'true');
       // Starting via YouTube's own Play button lets the viewer control watch history.
       const src = 'https://www.youtube.com/embed/' + id + '?playsinline=1&rel=0' +
@@ -71,32 +80,42 @@
         frame.src = src;
         thumb.hidden = badge.hidden = true;
         media.append(frame);
-        media.scrollIntoView({block:'nearest'});
+        if (anchor !== thumb) media.scrollIntoView({block:'nearest'});
         close.focus({preventScroll:true});
       } catch {
         attempt.release?.();
         if (current !== attempt) return;
         media.removeAttribute('aria-busy');
-        error.hidden = false;
+        thumb.hidden = badge.hidden = true;
+        media.append(error);
+        close.focus({preventScroll:true});
       }
     }
 
     thumb.tabIndex = 0;
-    thumb.setAttribute('aria-label', 'Load player · ' + row.title);
     const playLabel = document.createElement('span');
     playLabel.textContent = '▶  Watch here';
     thumb.append(playLabel);
-    for (const anchor of [thumb, ...parent.querySelectorAll('.moment, .verdict a')]) {
-      const seconds = Number(anchor.href.match(/&t=(\d+)s$/)?.[1] || 0);
-      anchor.title = (seconds ? 'Load player at ' + MVSLunaPoints.timestamp(seconds) : 'Load YouTube player') + ' · ⌘-click to open on YouTube';
-      anchor.addEventListener('click', event => {
-        if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
-            media.clientWidth < 200 || parent.clientHeight < 200) return;
-        event.preventDefault();
-        void openPlayer(anchor.href, seconds);
-      });
+    // The summary can arrive while the user watches. Wire the fresh links
+    // without replacing the thumbnail, controls or running iframe.
+    function update(item) {
+      row = item;
+      syncHeading();
+      thumb.setAttribute('aria-label', 'Watch here · ' + row.title);
+      if (current?.frame) current.frame.title = 'YouTube player · ' + row.title;
+      for (const anchor of [thumb, ...parent.querySelectorAll('.moment, .verdict a')]) {
+        const seconds = Number(anchor.href.match(/&t=(\d+)s$/)?.[1] || 0);
+        anchor.title = (seconds ? 'Load player at ' + MVSLunaPoints.timestamp(seconds) : 'Load YouTube player') + ' · ⌘-click to open on YouTube';
+        anchor.onclick = event => {
+          if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
+              media.clientWidth < 200 || parent.clientHeight < 200) return;
+          event.preventDefault();
+          void openPlayer(anchor, seconds);
+        };
+      }
     }
-    return {stop};
+    update(row);
+    return {stop,update};
   }
   globalThis.MVSSummaryPlayer = {attach};
 })();

@@ -250,6 +250,19 @@ test('options retain legacy focus settings and defaults when nothing was saved l
   assert.equal(fresh.input('hide-feed-videos').checked, false);
 });
 
+test('Summaries allows concurrent players by default and remembers the single-player option', () => {
+  const app = harness('options.js');
+  const toggle = app.input('close-other-players');
+  assert.equal(toggle.checked, false);
+  toggle.checked = true;
+  toggle.events.change();
+  assert.equal(app.data.summariesCloseOtherPlayers, true);
+  assert.equal(harness('options.js', app.data).input('close-other-players').checked, true);
+  toggle.checked = false;
+  toggle.events.change();
+  assert.equal(app.data.summariesCloseOtherPlayers, false);
+});
+
 test('Reader panel defaults to off and options persist explicit opt-in', () => {
   const app = harness('options.js');
   const toggle = app.input('show-reader-panel');

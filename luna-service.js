@@ -46,7 +46,10 @@
           if (result === null) {
             const old = request.result;
             store.delete(id);
+            tx.objectStore('library').delete('scratchpad:' + id);
             if (!old) return;
+            // One marker per ID. No summary, title, notes or history scan.
+            tx.objectStore('library').put(true,'deleted:' + id);
             // Retain only anonymous totals for explicitly skipped videos.
             if (old.readInstead) {
               const stats = tx.objectStore('library'), total = stats.get('removed');
@@ -69,6 +72,7 @@
             };
           }
           else if (result) {
+            if (!request.result) tx.objectStore('library').delete('deleted:' + id);
             const firstChannels = result.sortOnSave && result.channels?.some(c => c.id);
             const changedTag = result.topic && result.topic !== request.result?.topic;
             if (firstChannels || changedTag) {
@@ -91,6 +95,47 @@
         tx.onabort = () => reject(tx.error);
       });
     }
+    transact.peek = async id => {
+      const db = await open();
+      return new Promise((resolve,reject) => {
+        const tx = db.transaction(['videos','library']);
+        const video = tx.objectStore('videos').get(id);
+        const deleted = tx.objectStore('library').get('deleted:' + id);
+        tx.oncomplete = () => resolve({item:video.result,deleted:deleted.result === true});
+        tx.onabort = () => reject(tx.error);
+      });
+    };
+    // Notes never enter video rows, previews, prompts or Reader payloads. Read the
+    // video and pad together so a late edit cannot undo a deletion or replacement.
+    transact.sidebar = async (id, edit) => {
+      const db = await open();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(['videos','library'], edit ? 'readwrite' : 'readonly');
+        const notes = tx.objectStore('library'), key = 'scratchpad:' + id;
+        const video = tx.objectStore('videos').get(id), request = notes.get(key);
+        let result = {error:'changed'};
+        request.onsuccess = () => {
+          const item = video.result, pad = request.result;
+          if (!edit) {
+            result = {item:item || null, text:pad?.text || '', revision:pad?.revision || ''};
+            return;
+          }
+          if (!item || item.savedAt !== edit.savedAt) return;
+          const {text, editor, sequence} = edit;
+          // Rapid typing can have several writes in flight. Only this editor
+          // may supersede its own unacknowledged writes.
+          if (pad?.editor === editor ? sequence <= pad.sequence : (pad?.revision || '') !== edit.revision) {
+            result = {error:'conflict'};
+            return;
+          }
+          const revision = crypto.randomUUID();
+          notes.put({text, editor, sequence, revision}, key);
+          result = {ok:true, revision};
+        };
+        tx.oncomplete = () => resolve(result);
+        tx.onabort = () => reject(tx.error);
+      });
+    };
     transact.library = async message => {
       const db = await open();
       return new Promise((resolve,reject) => {
@@ -185,15 +230,17 @@
   }
   async function release(api, record) {
     const tab = await api.tabs.get(record.tabId).catch(() => null);
-    if (!record.adopted && await ownedUrl(api, tab, record))
+    const waiting = record.blank && tab && !tab.active && (tab.pendingUrl || tab.url) === record.blank;
+    if (!record.adopted && (waiting || await ownedUrl(api, tab, record)))
       await api.tabs.remove(record.tabId).catch(() => {});
     await api.declarativeNetRequest.updateSessionRules({ removeRuleIds: [RULE] });
     await api.storage.session.remove(OWNER);
   }
   async function extract(api, row) {
-    const url = row.videoUrl + '#mvs-luna-' + crypto.randomUUID();
-    const { id: tabId } = await api.tabs.create({ active: false, url: 'about:blank' });
-    const record = { url, tabId };
+    const marker = '#mvs-luna-' + crypto.randomUUID();
+    const blank = 'about:blank' + marker, url = row.videoUrl + marker;
+    const { id: tabId } = await api.tabs.create({ active: false, url: blank });
+    const record = { url, tabId, blank };
     let abort;
     const activated = new Promise(resolve => { abort = resolve; });
     const onActivate = info => {
@@ -208,16 +255,34 @@
       await api.declarativeNetRequest.updateSessionRules({ removeRuleIds: [RULE], addRules: [{
         id: RULE, action: { type: 'block' }, condition: { tabIds: [tabId], requestDomains: ['googlevideo.com'] }
       }] });
-      const tab = await api.tabs.get(tabId);
-      if (record.adopted || tab.active || (tab.pendingUrl || tab.url) !== 'about:blank') return { error: 'interrupted' };
+      // A cold Helium window can still be committing about:blank. Navigating
+      // before it finishes can cancel the watch request and lose the nonce.
+      const blankDeadline = Date.now() + 5000;
+      for (;;) {
+        const tab = await api.tabs.get(tabId);
+        if (record.adopted || tab.active || (tab.pendingUrl || tab.url) !== blank || Date.now() >= blankDeadline)
+          return {error:'interrupted'};
+        if (!tab.pendingUrl && tab.status !== 'loading') break;
+        await pause(50);
+      }
       await api.tabs.update(tabId, { muted: true, url });
       const deadline = Date.now() + 45000;
+      let canRetry = true;
       while (Date.now() < deadline) {
         await pause(400);
         const current = await api.tabs.get(tabId);
+        // Startup can cancel the first navigation. Retry once only if we are
+        // still on our own untouched blank page, before any caption request.
+        if (canRetry && !record.adopted && !current.active && !current.pendingUrl && current.url === blank) {
+          if (current.status === 'loading') continue;
+          canRetry = false;
+          await api.tabs.update(tabId, { muted: true, url });
+          continue;
+        }
         const initial = await ownedUrl(api, current, record);
         if (!initial || record.adopted) return { error: 'interrupted' };
         if (current.pendingUrl) continue;
+        canRetry = false;
         let timer;
         const timeout = new Promise(resolve => {
           timer = setTimeout(() => resolve({ error: 'no_captions' }), Math.min(28000, deadline - Date.now()));
@@ -260,6 +325,24 @@
       void api.storage.local?.set({ lunaRevision: crypto.randomUUID() }).catch(() => {});
     };
     const library = api.runtime.getURL('summaries.html');
+    const sidebar = api.runtime.getURL('summary-sidebar.html');
+    const panelKey = windowId => 'lunaPanel:' + windowId;
+    api.windows?.onRemoved?.addListener(id => {
+      void api.storage.session.remove(panelKey(id)).catch(() => {});
+    });
+    async function openPage(url, windowId) {
+      const scope = Number.isInteger(windowId) ? {windowId} : {};
+      const tab = (await api.tabs.query(scope.windowId === undefined ? {currentWindow:true} : scope))
+        .find(t => t.url === url && !t.pendingUrl);
+      if (tab) await api.tabs.update(tab.id, {active:true});
+      else await api.tabs.create({url,...scope});
+    }
+    async function openSidebar(windowId) {
+      try {
+        await api.sidePanel.open({windowId});
+        return true;
+      } catch { return false; }
+    }
     const update = async (row, fields) => {
       const next = await db(row.id, old => old?.job === row.job ? { ...old, ...fields } : undefined);
       if (next) notify();
@@ -352,7 +435,8 @@
       return {answers};
     }
     async function handle(msg, sender) {
-      if (sender.id !== api.runtime.id || sender.frameId !== 0 || sender.tab?.incognito ||
+      const panel = sender.url === sidebar;
+      if (sender.id !== api.runtime.id || (sender.frameId !== 0 && !(panel && sender.frameId === undefined)) || sender.tab?.incognito ||
           sender.documentLifecycle && sender.documentLifecycle !== 'active') return { error: 'forbidden' };
       const local = sender.url === library;
       const youtube = MVSReaderCore.youtubeOrigin(sender.url) && Number.isInteger(sender.tab?.id);
@@ -366,12 +450,34 @@
         const valid = ownedVariants(record.url).some(url => url === tab.url || url.split('#')[0] === tab.url);
         return {ok:valid && !tab.active && !tab.pendingUrl};
       }
-      if (!local && !(youtube && ['luna-add', 'luna-open', 'luna-peek'].includes(msg.type))) return { error: 'forbidden' };
+      const allowed = panel && ['luna-sidebar','luna-scratchpad','luna-retry','luna-open','luna-delete'].includes(msg.type)
+        || local && !['luna-sidebar','luna-scratchpad'].includes(msg.type)
+        || youtube && ['luna-add','luna-open','luna-peek'].includes(msg.type);
+      if (!allowed) return {error:'forbidden'};
+      const videoUrl = MVSReaderCore.canonical(msg.pageUrl);
+      const id = videoUrl && new URL(videoUrl).searchParams.get('v');
+      const windowId = sender.tab?.windowId;
+      // The card's link points to /watch even when the click came from a feed.
+      const show = local && msg.type === 'luna-show' ||
+        youtube && msg.type === 'luna-add' && msg.sidebar === true && new URL(sender.url).pathname === '/watch';
+      // Chromium requires the click's user activation. Open synchronously,
+      // before waiting for startup or the IndexedDB commit.
+      const opening = show && id?.length === 11 && Number.isInteger(windowId) && openSidebar(windowId);
+      async function selectVideo(receipt) {
+        if (!opening) return receipt;
+        try {
+          await api.storage.session.set({[panelKey(windowId)]:videoUrl});
+          if (!await opening) await openPage(sidebar, windowId);
+          return receipt;
+        } catch {
+          // The save has already committed. Never report a failed generation
+          // or schedule another one because the panel could not be displayed.
+          return {...receipt,sidebarError:true};
+        }
+      }
       if (!await ready) return { error: 'storage' };
       if (msg.type === 'luna-open') {
-        const tab = (await api.tabs.query({ currentWindow: true })).find(t => t.url === library && !t.pendingUrl);
-        if (tab) await api.tabs.update(tab.id, { active: true });
-        else await api.tabs.create({ url: library });
+        await openPage(library,windowId);
         return { ok: true };
       }
       if (msg.type === 'luna-list') return db.library();
@@ -386,15 +492,25 @@
         if (result.ok) notify();
         return result;
       }
-      const videoUrl = MVSReaderCore.canonical(msg.pageUrl);
-      const id = videoUrl && new URL(videoUrl).searchParams.get('v');
       if (!id || id.length !== 11) return { error: 'invalid' };
+      if (msg.type === 'luna-show') {
+        if (!opening || !(await db(id))) return {error:'changed'};
+        return selectVideo({ok:true});
+      }
+      if (msg.type === 'luna-sidebar') return db.sidebar(id);
+      if (msg.type === 'luna-scratchpad') {
+        if (typeof msg.text !== 'string' || msg.text.length > 50000 || typeof msg.editor !== 'string' ||
+            !/^[\w-]{1,64}$/.test(msg.editor) || !Number.isSafeInteger(msg.sequence) || msg.sequence < 1 ||
+            !Number.isFinite(msg.savedAt) || typeof msg.revision !== 'string') return {error:'invalid'};
+        return db.sidebar(id,msg);
+      }
       if (msg.type === 'luna-details') {
         if (!lookups.has(msg.job)) lookups.set(msg.job, enrich(id, msg.job, videoUrl).finally(() => lookups.delete(msg.job)));
         return lookups.get(msg.job);
       }
       if (msg.type === 'luna-peek') {
-        const row = await db(id);
+        const {item:row,deleted} = await db.peek(id);
+        if (deleted) return {item:null,deleted:true};
         if (!row || row.videoUrl !== videoUrl) return { item: null };
         const { title, summary, status, topic, insights } = row;
         return { item: { videoUrl, title, summary, status, topic, ...(insights ? {
@@ -416,6 +532,8 @@
           return { ...old,lists:[...ids] };
         }
         if (pending(old)) return;
+        if (msg.type === 'luna-reviewed' && typeof msg.value === 'boolean')
+          return {...old, reviewedVersion:msg.value ? I.version(old) : null};
         if (msg.type === 'luna-delete-dated' && I.relevance(old).dated) return null;
         if (msg.type === 'luna-topic' && (!msg.topic || Object.hasOwn(LunaTopics, msg.topic)))
           return { ...old, topic: msg.topic || '', manual: true };
@@ -426,10 +544,19 @@
           return { ...old, summaryVersion:I.version(old), analyseOnly:msg.type === 'luna-analyse' || Boolean(old.analyseOnly),
             job: crypto.randomUUID(), status: 'queued', error: '' };
       });
-      if (next === undefined) return msg.type === 'luna-add' ? { ok: true, exists: true } : { error: 'changed' };
+      if (next === undefined) {
+        if (msg.type !== 'luna-add') return {error:'changed'};
+        return selectVideo({ok:true, exists:true});
+      }
+      if (msg.type === 'luna-reviewed') {
+        // Keeping a video affects only the next review. Leave the active grid,
+        // sidebar selection and YouTube hover previews undisturbed.
+        void api.runtime.sendMessage({type:'summary-review-changed',id,job:next.job,reviewedVersion:next.reviewedVersion}).catch(()=>{});
+        return {ok:true};
+      }
       notify();
       if (next?.status === 'queued' && msg.type !== 'luna-membership') { queue.push(next); void drain(); }
-      return { ok: true };
+      return selectVideo({ok:true});
     }
     return { handle };
   }

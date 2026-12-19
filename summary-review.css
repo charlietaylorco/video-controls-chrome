@@ -30,16 +30,6 @@
 .review-grid { display: grid; grid-template-columns: 46% minmax(0,1fr) }
 .review-details { background: var(--bg); padding: var(--pad); border-right: 1px solid var(--line) }
 .review-details .video-media { border-radius: 10px; overflow: hidden; margin-bottom: 18px }
-.review-details .thumbnail-link { display: grid; place-items: center; text-decoration: none }
-.review-details .thumbnail-link[data-thumbnail-unavailable=true]::after { display: none }
-.review-details .thumbnail-link span { position: absolute; color: white; background: #090c09cd; border: 1px solid #fff4; border-radius: 24px; padding: 9px 16px; font-size: 13px; font-weight: 600 }
-.review-details .thumbnail-link:hover span { background: #090c09 }
-.review-details .video-media:has(iframe) { border-radius: 0; min-height: 200px; background: #000 }
-.review-details iframe { position: absolute; inset: 0; border: none; width: 100%; height: 100% }
-.review-player-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: -10px 0 10px }
-.review-player-actions a { color: var(--accent); text-decoration: none }
-.review-player-actions a:hover { text-decoration: underline }
-.review-player-error { color: var(--error) }
 .review-title { display: block; color: var(--text); text-decoration: none; font-weight: 650; font-size: 20px; letter-spacing: -.02em; line-height: 1.33 }
 .review-title:hover, .review-channels a:hover { text-decoration: underline }
 .review-channels, .review-dates, .review-topics { display: flex; flex-wrap: wrap; gap: 3px 14px; margin-top: 10px }
@@ -76,6 +66,13 @@
 .review-list p { line-height: 1.65; color: var(--muted); margin: 8px 0 22px }
 .review-list p.dated { color: var(--dated); margin-bottom: 8px }
 .review-list label { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 12px; align-items: baseline; cursor: pointer; padding: 14px 0; border-top: 1px solid var(--line) }
+#review-body.review-interstitial { display: grid; place-items: center; padding: var(--pad) }
+.review-break { text-align: center }
+.review-break h3 { margin: 0; font-size: 22px; letter-spacing: -.025em }
+.review-break p { margin: 8px 0 22px; color: var(--muted) }
+.review-break-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px }
+.review-break-actions button { min-width: 115px; font-size: 13px }
+#reviewer .review-interstitial + .review-actions:has(#review-skipped[hidden]) { padding: 0; border: 0 }
 .review-list input { margin: 0; accent-color: var(--accent) }
 .review-list input:not(:checked) + span { color: var(--muted) }
 

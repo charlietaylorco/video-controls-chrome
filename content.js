@@ -354,11 +354,11 @@
       .icon-button[data-reader-saved="true"] svg {
         fill: rgba(213, 255, 228, 0.18);
       }
-      .reader-slash-gap,.reader-slash{display:none}
-      .icon-button[data-reader-deleted="true"]{color:#ff8585;background:rgba(255,80,80,.14)}
-      .icon-button[data-reader-deleted="true"] .reader-bookmark{fill:currentColor;stroke:currentColor}
-      .icon-button[data-reader-deleted="true"] .reader-slash-gap{display:block;stroke:#181818;stroke-width:5;fill:none}
-      .icon-button[data-reader-deleted="true"] .reader-slash{display:block;stroke:currentColor;stroke-width:2;fill:none}
+      .reader-slash-gap,.reader-slash,.luna-slash-gap,.luna-slash{display:none}
+      .icon-button:is([data-reader-deleted="true"],[data-luna-deleted="true"]){color:#ff8585;background:rgba(255,80,80,.14)}
+      [data-reader-deleted="true"] .reader-bookmark,[data-luna-deleted="true"] .luna-sparkle{fill:currentColor;stroke:currentColor}
+      [data-reader-deleted="true"] .reader-slash-gap,[data-luna-deleted="true"] .luna-slash-gap{display:block;stroke:#181818;stroke-width:5;fill:none}
+      [data-reader-deleted="true"] .reader-slash,[data-luna-deleted="true"] .luna-slash{display:block;stroke:currentColor;stroke-width:2;fill:none}
 
       .icon-button[data-downie-sent="true"] {
         background: rgba(199, 255, 219, 0.18);
@@ -486,7 +486,10 @@
           </svg>
         </button>
         <button class="icon-button" data-action="luna" type="button" aria-label="Summarise in Watchlater" title="Summarise in Watchlater" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4c1 6 2 7 8 8-6 1-7 2-8 8-1-6-2-7-8-8 6-1 7-2 8-8ZM19 2v6m-3-3h6"/></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path class="luna-sparkle" d="M10 4c1 6 2 7 8 8-6 1-7 2-8 8-1-6-2-7-8-8 6-1 7-2 8-8ZM19 2v6m-3-3h6"/>
+            <path class="luna-slash-gap" d="M3 3 21 21"/><path class="luna-slash" d="M3 3 21 21"/>
+          </svg>
         </button>
         <button class="icon-button" data-action="reader" type="button" aria-label="Save page to Reader" title="Save page to Reader">
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -543,7 +546,7 @@
   const readerSavedUrlCache = new Map();
   const readerDeletedUrlCache = new Map();
   let readerCardPreview = null;
-  let lunaPreview = null, lunaItem = null, lunaRequest = 0;
+  let lunaPreview = null, lunaItem = null, lunaDeletedUrl = null, lunaRequest = 0;
   const previewActive = () => readerCardPreview?.isActive() || lunaPreview?.isActive();
   const raindropSavedUrlCache = new Map();
   let dragState = null;
@@ -2754,12 +2757,14 @@
       const pageUrl = getAssociatedPageUrl(source);
       const card = getVideoCardContainer(source);
       const { response } = await sendRuntimeMessage({
-        type: "luna-add", pageUrl, title: getAssociatedTitle(source), author: getAssociatedAuthor(source),
+        type: "luna-add", sidebar: location.pathname === "/watch", pageUrl,
+        title: getAssociatedTitle(source), author: getAssociatedAuthor(source),
         ...globalThis.MVSReaderDuration?.capture({ source: card || source, videoUrl: pageUrl, card: Boolean(card) })
       });
       if (getCurrentContextSource() !== source || getAssociatedPageUrl(source) !== pageUrl) return;
       setButtonStatus(button, response?.ok ? "success" : "error");
-      if (response?.ok) showFeedback("success", response.exists ? "Already in Summaries" : "Added to Summaries", "#luna", "View");
+      if (response?.sidebarError) showFeedback("error", "Saved in Summaries. Couldn’t open the sidebar.", "#luna", "View");
+      else if (response?.ok) showFeedback("success", response.exists ? "Already in Summaries" : "Added to Summaries", "#luna", "View");
       else showFeedback("error", "Couldn’t add this video to Summaries");
       return;
     }
@@ -2913,25 +2918,32 @@
     if (!target?.source?.isConnected || target.videoUrl !== lunaItem.videoUrl) return null;
     return { ...target, saved: true, item: lunaItem };
   };
-  const setLunaItem = item => {
+  const setLunaItem = (item, deletedUrl = null) => {
     lunaItem = item;
+    lunaDeletedUrl = deletedUrl;
     lunaButton.dataset.lunaSaved = String(Boolean(item));
-    const label = item ? "Saved in Summaries" : "Summarise in Watchlater";
+    lunaButton.dataset.lunaDeleted = String(Boolean(deletedUrl));
+    if (deletedUrl && feedbackLink.getAttribute("href") === "#luna") clearFeedback();
+    const savedLabel = location.pathname === "/watch" ? "Open summary in sidebar" : "Saved in Summaries";
+    const label = deletedUrl ? "Deleted from Summaries. Click to summarise again" :
+      item ? savedLabel : "Summarise in Watchlater";
     lunaButton.title = label;
     lunaButton.setAttribute("aria-label", label);
     lunaPreview?.update();
   };
   const refreshLunaItem = async pageUrl => {
     const request = ++lunaRequest;
-    if (!lunaPreview || lunaButton.hidden) { if (lunaItem) setLunaItem(null); return; }
+    if (!lunaPreview || lunaButton.hidden) { if (lunaItem || lunaDeletedUrl) setLunaItem(null); return; }
     const videoUrl = MVSReaderCore.canonical(pageUrl);
-    if (lunaItem && lunaItem.videoUrl !== videoUrl) setLunaItem(null);
+    const previous = lunaItem?.videoUrl || lunaDeletedUrl;
+    if (previous && previous !== videoUrl) setLunaItem(null);
     if (!videoUrl) return;
     const source = getCurrentContextSource();
     const { response } = await sendRuntimeMessage({ type: "luna-peek", pageUrl: videoUrl });
     if (request !== lunaRequest || panel.dataset.visible !== "true" ||
         source !== getCurrentContextSource() || MVSReaderCore.canonical(getAssociatedPageUrl(source)) !== videoUrl) return;
-    setLunaItem(response?.item?.videoUrl === videoUrl ? response.item : null);
+    if (response?.deleted) setLunaItem(null,videoUrl);
+    else setLunaItem(response?.item?.videoUrl === videoUrl ? response.item : null);
   };
   if (window.top === window && globalThis.MVSReaderCore?.youtubeOrigin(location.href) && globalThis.MVSReaderCardPreview) {
     const hold = () => { activePanel = true; clearHideTimer(); clearIdleHideTimer(); stopPreview(); };
