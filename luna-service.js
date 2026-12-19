@@ -497,9 +497,13 @@
       const videoUrl = MVSReaderCore.canonical(msg.pageUrl);
       const id = videoUrl && new URL(videoUrl).searchParams.get('v');
       const windowId = sender.tab?.windowId;
-      // The card's link points to /watch even when the click came from a feed.
+      // YouTube reuses a document across routes. sender.url can still be the
+      // original feed, and the clicked card points to /watch even on a feed.
+      // The tab carries the current route without awaiting a browser call.
+      const tabUrl = sender.tab?.url ?? sender.url;
       const show = local && msg.type === 'luna-show' ||
-        youtube && msg.type === 'luna-add' && msg.sidebar === true && new URL(sender.url).pathname === '/watch';
+        youtube && msg.type === 'luna-add' && msg.sidebar === true &&
+          MVSReaderCore.youtubeOrigin(tabUrl) && new URL(tabUrl).pathname === '/watch';
       // Chromium requires the click's user activation. Open synchronously,
       // before waiting for startup or the IndexedDB commit.
       const opening = show && id?.length === 11 && Number.isInteger(windowId) && openSidebar(windowId);
