@@ -11,15 +11,27 @@ const D = 'https://www.youtube.com/watch?v=gamma';
 const tick = () => new Promise(setImmediate);
 
 test('card deletion cache changes preserve that video’s dirty note and leave other video drafts intact', async () => {
-  const f = fixture(); await f.open(); f.edit('Keep A'); f.navigate(B); await tick(); f.edit('Keep deleted B');
+  const f = fixture(); await f.open(); f.edit('Keep A'); f.navigate(liveRoute(B)); await tick(); f.edit('Keep deleted B');
   f.docs.delete('doc-b');
   f.change({ readerDocuments: { oldValue: { [A]: { id: 'doc-a' }, [B]: { id: 'doc-b' } }, newValue: { [A]: { id: 'doc-a' } } } });
   assert.equal(f.value, 'Keep deleted B'); assert.equal(f.button('Save note').disabled, true);
-  f.navigate(A); await tick(); assert.equal(f.value, 'Keep A');
-  f.navigate(B); await tick(); assert.equal(f.value, 'Keep deleted B'); assert.equal(f.button('Save note').disabled, true);
+  f.navigate(liveRoute(A)); await tick(); assert.equal(f.value, 'Keep A');
+  f.navigate(liveRoute(B)); await tick(); assert.equal(f.value, 'Keep deleted B'); assert.equal(f.button('Save note').disabled, true);
 });
 
-function fixture({ url = A, width = 1100, height = 900, transport = false } = {}) {
+// Panel routes use /live/ while Reader's stored identity stays canonical.
+const liveRoute = url => url.replace('/watch?v=', '/live/').replace('&t=', '?t=');
+test('watch pages never mount the Reader panel, including after live navigation', async()=>{
+  const f = fixture({url:A});
+  assert.equal(f.byClass('toggle'), undefined);
+  f.navigate(liveRoute(A));
+  await f.open();
+  f.navigate(A);
+  assert.equal(f.byClass('toggle'), undefined);
+  assert.equal(f.messages.length,1);
+});
+
+function fixture({ url = liveRoute(A), width = 1100, height = 900, transport = false } = {}) {
   const events = new Map(), timers = new Map(), storageListeners = [], messages = [];
   let timerId = 0, active, editor, input, escape, responder, service, httpResponder, clock = 100000;
   const requests = [];
@@ -197,9 +209,9 @@ test('closed-shadow keyboard sequence reaches Trash; rejected transport keeps do
 test('closed-shadow Trash path still rejects stale navigation and replaced document identities', async () => {
   const stale = fixture({ transport: true }); await stale.open(); stale.edit('Draft A');
   stale.pointer(stale.byClass('location')); stale.pointer(stale.button('Delete from Reader'));
-  stale.navigate(B, false); stale.pointer(stale.button('Delete document')); await tick();
+  stale.navigate(liveRoute(B), false); stale.pointer(stale.button('Delete document')); await tick();
   assert.equal(stale.requests.filter(r => r.method === 'DELETE').length, 0);
-  stale.navigate(A); await tick(); assert.equal(stale.value, 'Draft A');
+  stale.navigate(liveRoute(A)); await tick(); assert.equal(stale.value, 'Draft A');
   const replaced = fixture({ transport: true }); await replaced.open();
   replaced.pointer(replaced.byClass('location')); replaced.pointer(replaced.button('Delete from Reader'));
   replaced.data.readerDocuments[A] = { id: 'replacement', at: 100001 };
@@ -231,33 +243,33 @@ test('closed-shadow pointer activation also preserves location moves and overflo
 
 test('a closed panel binds the new URL on opening before YouTube navigation events arrive', async () => {
   const f = fixture(); await f.open(); f.button('Close Reader').click();
-  f.navigate(B, false); await f.open();
+  f.navigate(liveRoute(B), false); await f.open();
   assert.equal(f.messages.at(-1).pageUrl, B); assert.equal(f.byClass('summary').textContent, 'Summary B');
 });
 
 test('an open panel follows committed video navigation and refreshes without closing or reloading', async () => {
-  const f = fixture(); await f.open(); f.navigate(B); await tick();
+  const f = fixture(); await f.open(); f.navigate(liveRoute(B)); await tick();
   assert.equal(f.byClass('body').hidden, false); assert.equal(f.byClass('summary').textContent, 'Summary B');
   assert.equal(f.messages.at(-1).pageUrl, B);
 });
 
 test('closed navigation performs no reads until opening and supports Home-to-video without a reload', async () => {
   const f = fixture({ url: 'https://www.youtube.com/' });
-  assert.equal(f.byClass('toggle'), undefined); f.navigate(B); await tick();
+  assert.equal(f.byClass('toggle'), undefined); f.navigate(liveRoute(B)); await tick();
   assert.equal(f.byClass('body').hidden, true); assert.equal(f.messages.length, 0);
   await f.open(); assert.equal(f.byClass('summary').textContent, 'Summary B');
-  f.button('Close Reader').click(); f.navigate(D); await tick();
+  f.button('Close Reader').click(); f.navigate(liveRoute(D)); await tick();
   assert.equal(f.messages.length, 1); await f.open(); assert.equal(f.byClass('summary').textContent, 'Summary C');
 });
 
 test('rapid A-B-C and late replies, including an old A reply after returning to A, cannot replace the current visit', async () => {
   const f = fixture(); const replies = [];
   f.responder = (message, normal) => new Promise(resolve => replies.push(() => resolve(normal())));
-  f.byClass('toggle').click(); f.navigate(B); f.navigate(D);
+  f.byClass('toggle').click(); f.navigate(liveRoute(B)); f.navigate(liveRoute(D));
   assert.deepEqual(f.messages.map(m => m.pageUrl), [A, B, D]);
   replies[2](); await tick(); assert.equal(f.byClass('summary').textContent, 'Summary C');
   replies[1](); await tick(); assert.equal(f.byClass('summary').textContent, 'Summary C');
-  f.navigate(A); assert.equal(f.messages.length, 4);
+  f.navigate(liveRoute(A)); assert.equal(f.messages.length, 4);
   f.docs.get('doc-a').summary = 'Fresh return to A'; replies[3](); await tick();
   f.docs.get('doc-a').summary = 'Stale original visit'; replies[0](); await tick();
   assert.equal(f.byClass('summary').textContent, 'Fresh return to A');
@@ -266,16 +278,16 @@ test('rapid A-B-C and late replies, including an old A reply after returning to 
 
 test('timestamp, hash, duplicate finish and page-data events preserve the same video and draft without refetching', async () => {
   const f = fixture(); await f.open(); f.edit('Draft A');
-  f.navigate(A + '&t=42#chapter'); f.event('yt-page-data-updated'); f.event('yt-navigate-finish'); await tick();
+  f.navigate(liveRoute(A + '&t=42#chapter')); f.event('yt-page-data-updated'); f.event('yt-navigate-finish'); await tick();
   assert.equal(f.messages.length, 1); assert.equal(f.value, 'Draft A'); assert.equal(f.byClass('body').hidden, false);
-  f.navigate(B); await tick(); f.edit('Draft B'); f.navigate(A); await tick();
-  assert.equal(f.value, 'Draft A'); f.navigate(B); await tick(); assert.equal(f.value, 'Draft B');
+  f.navigate(liveRoute(B)); await tick(); f.edit('Draft B'); f.navigate(liveRoute(A)); await tick();
+  assert.equal(f.value, 'Draft A'); f.navigate(liveRoute(B)); await tick(); assert.equal(f.value, 'Draft B');
 });
 
 test('an in-flight reply observes a changed URL even when the SPA event has not fired', async () => {
   const f = fixture(); let release;
   f.responder = (message, normal) => message.pageUrl === A ? new Promise(resolve => { release = () => resolve(normal()); }) : normal();
-  f.byClass('toggle').click(); f.navigate(B, false); release(); await tick();
+  f.byClass('toggle').click(); f.navigate(liveRoute(B), false); release(); await tick();
   assert.equal(f.byClass('summary').textContent, 'Summary B'); assert.equal(f.messages.at(-1).pageUrl, B);
 });
 
@@ -295,7 +307,7 @@ test('a transient stale-tab rejection retries only the read once and never cache
 test('a pending read retry is cancelled by navigation or closing and never retries offline/rate errors', async () => {
   for (const close of [true, false]) {
     const f = fixture(); f.responder = () => ({ ok: false, code: 'invalid_sender' }); await f.open();
-    if (close) f.button('Close Reader').click(); else { f.responder = (message, normal) => normal(); f.navigate(B); }
+    if (close) f.button('Close Reader').click(); else { f.responder = (message, normal) => normal(); f.navigate(liveRoute(B)); }
     f.runTimers(250); await tick(); assert.equal(f.messages.filter(m => m.pageUrl === A).length, 1);
   }
   for (const code of ['network_error', 'rate_limited', 'unauthorized']) {
@@ -305,11 +317,11 @@ test('a pending read retry is cancelled by navigation or closing and never retri
 });
 
 test('old note-save clicks and deletion confirmations never retarget the new video before its SPA event', async () => {
-  const f = fixture(); await f.open(); f.edit('Draft A'); f.navigate(B, false);
+  const f = fixture(); await f.open(); f.edit('Draft A'); f.navigate(liveRoute(B), false);
   f.button('Save note').click(); await tick();
   assert.equal(f.messages.filter(m => m.type === 'reader-panel-save-note').length, 0); assert.equal(f.value, 'Original B');
-  f.navigate(A); await tick(); assert.equal(f.value, 'Draft A');
-  f.trash(); f.navigate(B, false); f.button('Delete document').click(); await tick();
+  f.navigate(liveRoute(A)); await tick(); assert.equal(f.value, 'Draft A');
+  f.trash(); f.navigate(liveRoute(B), false); f.button('Delete document').click(); await tick();
   assert.equal(f.messages.filter(m => m.type === 'reader-panel-delete').length, 0); assert.equal(f.byClass('delete-confirm').hidden, true);
   assert.equal(f.value, 'Original B');
 });
@@ -317,16 +329,16 @@ test('old note-save clicks and deletion confirmations never retarget the new vid
 test('accepted pending saves stay bound to A while newer A edits and B drafts survive navigation', async () => {
   const f = fixture(); await f.open(); f.edit('Sent A'); let release;
   f.responder = (message, normal) => message.type === 'reader-panel-save-note' ? new Promise(resolve => { release = () => resolve(normal()); }) : normal();
-  f.button('Save note').click(); f.edit('Newer A'); f.navigate(B); await tick(); f.edit('Draft B');
-  release(); await tick(); assert.equal(f.value, 'Draft B'); f.navigate(A); await tick();
+  f.button('Save note').click(); f.edit('Newer A'); f.navigate(liveRoute(B)); await tick(); f.edit('Draft B');
+  release(); await tick(); assert.equal(f.value, 'Draft B'); f.navigate(liveRoute(A)); await tick();
   assert.equal(f.value, 'Newer A'); assert.match(f.byClass('footer').children[1].textContent, /Unsaved draft/);
   const sent = f.messages.find(m => m.type === 'reader-panel-save-note'); assert.equal(sent.pageUrl, A); assert.equal(sent.id, 'doc-a');
 });
 
 test('browser back/forward and page-data events rebind immediately without polling', async () => {
   const f = fixture(); await f.open();
-  f.navigate(B, false); f.event('window:popstate'); await tick(); assert.equal(f.byClass('summary').textContent, 'Summary B');
-  f.navigate(A, false); f.event('yt-page-data-updated'); await tick(); assert.equal(f.byClass('summary').textContent, 'Summary A');
+  f.navigate(liveRoute(B), false); f.event('window:popstate'); await tick(); assert.equal(f.byClass('summary').textContent, 'Summary B');
+  f.navigate(liveRoute(A), false); f.event('yt-page-data-updated'); await tick(); assert.equal(f.byClass('summary').textContent, 'Summary A');
   assert.equal(f.messages.length, 3);
 });
 
@@ -355,11 +367,11 @@ test('dirty notes survive deletion and later replacement requires conflict revie
 
 test('SPA navigation cancels confirmation and guards the URL even before navigation synchronization', async () => {
   const f = fixture(); await f.open(); f.trash();
-  f.navigate(B, false); f.button('Delete document').click(); await tick();
+  f.navigate(liveRoute(B), false); f.button('Delete document').click(); await tick();
   assert.equal(f.messages.filter(m => m.type === 'reader-panel-delete').length, 0);
-  f.navigate(B); await f.open();
+  f.navigate(liveRoute(B)); await f.open();
   assert.equal(f.byClass('delete-confirm').hidden, true); assert.equal(f.value, 'Original B');
-  f.navigate(A); await f.open(); assert.equal(f.byClass('delete-confirm').hidden, true);
+  f.navigate(liveRoute(A)); await f.open(); assert.equal(f.byClass('delete-confirm').hidden, true);
 });
 
 test('late delete response updates only captured video and keeps edits typed during request', async () => {
@@ -367,9 +379,9 @@ test('late delete response updates only captured video and keeps edits typed dur
   let release;
   f.responder = (message, normal) => message.type === 'reader-panel-delete' ? new Promise(resolve => { release = () => resolve(normal()); }) : normal();
   f.trash(); f.button('Delete document').click();
-  f.edit('Newer A draft'); f.navigate(B); await f.open();
+  f.edit('Newer A draft'); f.navigate(liveRoute(B)); await f.open();
   release(); await tick(); assert.equal(f.value, 'Original B'); assert.equal(f.button('Delete from Reader').disabled, false);
-  f.navigate(A); await f.open(); assert.equal(f.value, 'Newer A draft'); assert.equal(f.button('Save note').disabled, true);
+  f.navigate(liveRoute(A)); await f.open(); assert.equal(f.value, 'Newer A draft'); assert.equal(f.button('Save note').disabled, true);
   assert.equal(f.messages.filter(m => m.type === 'reader-panel-delete').length, 1);
 });
 
@@ -556,13 +568,13 @@ test('unverified or wrong-target move replies never become a success', async () 
 
 test('SPA and credential changes guard captured location choices and late responses without losing drafts', async () => {
   const f = fixture(); await f.open(); f.edit('Draft A'); f.byClass('location').click();
-  f.navigate(B, false); f.button('Archive').click(); await tick();
+  f.navigate(liveRoute(B), false); f.button('Archive').click(); await tick();
   assert.equal(f.messages.filter(m => m.type === 'reader-panel-move').length, 0);
-  f.navigate(A); await tick(); let release;
+  f.navigate(liveRoute(A)); await tick(); let release;
   f.responder = (message, normal) => message.type === 'reader-panel-move' ? new Promise(resolve => { release = () => resolve(normal()); }) : normal();
-  f.move('Shortlist'); f.navigate(B); await tick(); f.edit('Draft B'); release(); await tick();
+  f.move('Shortlist'); f.navigate(liveRoute(B)); await tick(); f.edit('Draft B'); release(); await tick();
   assert.equal(f.value, 'Draft B'); assert.equal(f.byClass('location-label').textContent, 'Archive');
-  f.navigate(A); await tick(); assert.equal(f.value, 'Draft A'); assert.equal(f.byClass('location-label').textContent, 'Shortlist');
+  f.navigate(liveRoute(A)); await tick(); assert.equal(f.value, 'Draft A'); assert.equal(f.byClass('location-label').textContent, 'Shortlist');
   f.move('Archive'); f.change({ readerToken: { newValue: 'different-fixture' } }); release(); await tick();
   assert.equal(f.value, 'Draft A'); assert.doesNotMatch(f.byClass('status').textContent, /Now in Archive/);
   assert.equal(f.byClass('location').disabled, true);
@@ -609,7 +621,7 @@ test('temporary summary peek preserves the Note tab, selection of focus and dirt
 test('peek navigation and visibility cancel late replies; hostile summary remains text', async () => {
   const f = fixture(); const replies = [];
   f.responder = (message, normal) => new Promise(resolve => replies.push(() => resolve(normal())));
-  f.byClass('toggle').fire('pointerenter'); f.runTimers(300); f.navigate(B);
+  f.byClass('toggle').fire('pointerenter'); f.runTimers(300); f.navigate(liveRoute(B));
   f.byClass('toggle').fire('pointerenter'); f.runTimers(300); replies[0](); await tick();
   replies[1](); await tick(); assert.equal(f.byClass('peek-summary').textContent, 'Summary B');
   f.hide(); assert.equal(f.byClass('peek').hidden, true);

@@ -9,6 +9,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 let browser;
 const A = 'https://www.youtube.com/watch?v=alpha';
 const B = 'https://www.youtube.com/watch?v=beta';
+const liveRoute = url => url.replace('/watch?v=', '/live/').replace('&t=', '?t=');
 const root = path.resolve(__dirname, '..');
 const output = process.env.MVS_TEST_OUTPUT || path.join(root, 'output/playwright');
 before(async () => { browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined }); });
@@ -17,7 +18,7 @@ afterEach(async () => {
   for (const context of browser?.contexts() || []) await context.close();
 });
 after(async () => { await browser?.close(); });
-async function fixture({ enabled = true, width = 1100, height = 1100, theme = 'system', colorScheme = 'light', closedRoot = false } = {}) {
+async function fixture({ route = liveRoute(A), enabled = true, width = 1100, height = 1100, theme = 'system', colorScheme = 'light', closedRoot = false } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, colorScheme });
   // Block every real network request, including Reader and YouTube.
   await context.route('**/*', route => route.fulfill({ contentType: 'text/html', body: `<!doctype html><meta charset="utf-8">
@@ -79,7 +80,7 @@ async function fixture({ enabled = true, width = 1100, height = 1100, theme = 's
       } },
     };
   }, { enabled, theme, closedRoot });
-  await page.goto(A);
+  await page.goto(route);
   for (const file of ['reader-core.js', 'reader-editor.js', 'reader-peek.js', 'reader-panel.js']) await page.addScriptTag({ path: path.join(root, file) });
   const panel = page.locator('#mvs-reader-panel');
   const editor = panel.frameLocator('iframe[title="Document Note"]').locator('textarea');
@@ -139,7 +140,7 @@ test('closed production shadow: keyboard Trash preserves visible rejection and s
   assert.match(await f.page.evaluate(() => mock.panelRoot.querySelector('.status').textContent), /Reader rejected the token/);
   assert.equal(await f.page.evaluate(() => mock.deleted.length), 0);
   await closedClick(f, '.location'); await closedClick(f, '.location-menu .destructive');
-  await f.page.evaluate(url => history.pushState({}, '', url), B);
+  await f.page.evaluate(url => history.pushState({}, '', url), liveRoute(B));
   await closedClick(f, '.delete-actions .destructive');
   assert.equal(await f.page.evaluate(() => mock.messages.filter(m => m.type === 'reader-panel-delete').length), 1);
   assert.deepEqual(f.errors, []); await f.close();
@@ -162,7 +163,7 @@ test('launcher is opt-in, collapsed, and opens without creating a Reader documen
 
 test('SPA navigation: a closed panel opens on the current URL before the finish event', async () => {
   const f = await fixture(); await f.open(); await f.panel.getByRole('button', { name: 'Close Reader', exact: true }).click();
-  await f.page.evaluate(url => history.pushState({}, '', url), B); await f.open();
+  await f.page.evaluate(url => history.pushState({}, '', url), liveRoute(B)); await f.open();
   const request = await f.page.evaluate(() => mock.messages.at(-1));
   assert.equal(request.type, 'reader-panel-get'); assert.equal(request.pageUrl, B);
   assert.equal(await f.panel.locator('a[aria-label="Open in Reader"]').getAttribute('href'), 'https://read.readwise.io/read/doc-b');
@@ -173,12 +174,12 @@ test('SPA navigation: an open panel rebinds without closing and late replies can
   const f = await fixture(); await f.open('note'); await f.editor.fill('Draft A');
   await f.page.evaluate(() => { mock.defer = true; });
   await f.panel.getByRole('button', { name: 'Refresh', exact: true }).click();
-  await f.navigate(B); assert.equal(await f.panel.locator('.toggle').getAttribute('aria-expanded'), 'true');
+  await f.navigate(liveRoute(B)); assert.equal(await f.panel.locator('.toggle').getAttribute('aria-expanded'), 'true');
   await f.page.evaluate(() => { mock.release(); mock.release(); mock.defer = false; });
   assert.equal(await f.panel.locator('a[aria-label="Open in Reader"]').getAttribute('href'), 'https://read.readwise.io/read/doc-b');
-  await f.navigate(A); await f.panel.getByRole('tab', { name: /^Note/ }).click(); assert.equal(await f.editor.inputValue(), 'Draft A');
+  await f.navigate(liveRoute(A)); await f.panel.getByRole('tab', { name: /^Note/ }).click(); assert.equal(await f.editor.inputValue(), 'Draft A');
   const count = await f.page.evaluate(() => mock.messages.length);
-  await f.navigate(A + '&t=12#chapter'); assert.equal(await f.page.evaluate(() => mock.messages.length), count);
+  await f.navigate(liveRoute(A + '&t=12#chapter')); assert.equal(await f.page.evaluate(() => mock.messages.length), count);
   assert.deepEqual(f.errors, []); await f.close();
 });
 
@@ -189,14 +190,14 @@ test('dirty drafts survive refresh, collapse, SPA navigation and late responses'
   assert.equal(await f.editor.inputValue(), 'Draft for A');
   await f.page.evaluate(() => { mock.defer = true; });
   await f.panel.getByRole('button', { name: 'Refresh', exact: true }).click();
-  await f.navigate(B); await f.open('note');
+  await f.navigate(liveRoute(B)); await f.open('note');
   await f.page.evaluate(() => { mock.release(); mock.release(); mock.defer = false; });
   await f.panel.getByRole('tab', { name: /^Note/ }).click();
   assert.equal(await f.editor.inputValue(), 'A useful observation to revisit.');
   await f.editor.fill('Draft for B');
-  await f.navigate(A); await f.open('note');
+  await f.navigate(liveRoute(A)); await f.open('note');
   assert.equal(await f.editor.inputValue(), 'Draft for A');
-  await f.navigate(B); await f.open('note');
+  await f.navigate(liveRoute(B)); await f.open('note');
   assert.equal(await f.editor.inputValue(), 'Draft for B');
   assert.deepEqual(f.errors, []); await f.close();
 });
@@ -207,7 +208,7 @@ test('late save stays on its captured video and preserves edits made while savin
   await f.page.evaluate(() => { mock.defer = true; });
   await f.panel.getByText('Save note', { exact: true }).click();
   await f.editor.fill('Newer A draft');
-  await f.navigate(B); await f.open('note');
+  await f.navigate(liveRoute(B)); await f.open('note');
   await f.page.evaluate(() => { mock.release(); mock.release(); mock.defer = false; });
   await f.panel.getByRole('tab', { name: /^Note/ }).click();
   assert.equal(await f.editor.inputValue(), 'A useful observation to revisit.');
@@ -216,7 +217,7 @@ test('late save stays on its captured video and preserves edits made while savin
   // The next read of A must reflect the successful save, rather than simulate
   // an external edit by returning the fixture's original note again.
   await f.page.evaluate(() => { mock.notes = 'Sent A'; });
-  await f.navigate(A); await f.open('note');
+  await f.navigate(liveRoute(A)); await f.open('note');
   assert.equal(await f.editor.inputValue(), 'Newer A draft');
   assert.match(await f.panel.locator('.footer').innerText(), /Unsaved draft/);
   assert.deepEqual(f.errors, []); await f.close();
@@ -322,8 +323,9 @@ test('compact launcher and popover fit light, dark, mobile and short viewports w
   }
 });
 
-test('existing playback speed and one-click save still operate with the Reader panel enabled', async () => {
-  const f = await fixture();
+test('watch pages retain speed and save controls without the Reader launcher even when enabled', async () => {
+  const f = await fixture({route:A});
+  assert.equal(await f.panel.count(),0);
   // A real watch page extends far beyond the viewport; a tiny fixture main resembles a preview card.
   await f.page.addStyleTag({ content: 'main{min-height:1800px}' });
   await f.page.addScriptTag({ path: path.join(root, 'playback-core.js') });
@@ -643,7 +645,7 @@ test('safe header drag tracks the grab point, clamps, persists in this tab and r
   assert.ok(Math.abs(bounds.y - (initial.y + 100)) < 2);
   await f.page.keyboard.press('Escape'); await f.open();
   assert.deepEqual(await f.panel.getByRole('dialog').boundingBox(), bounds);
-  await f.navigate(B); await f.open();
+  await f.navigate(liveRoute(B)); await f.open();
   assert.deepEqual(await f.panel.getByRole('dialog').boundingBox(), bounds);
   await dragHeader(f, 2000, 2000);
   bounds = await f.panel.getByRole('dialog').boundingBox();
@@ -740,12 +742,12 @@ test('Delete browser: dirty success preserves newer text without layout shifts a
 test('Delete browser: navigation and replacement identity cancel confirmation, including before SPA synchronization', async () => {
   const f = await fixture(); await f.open('note'); await f.editor.fill('Draft A');
   await f.trash();
-  await f.page.evaluate(url => history.pushState({}, '', url), B);
+  await f.page.evaluate(url => history.pushState({}, '', url), liveRoute(B));
   await f.panel.getByRole('button', { name: 'Delete document', exact: true }).click();
   assert.equal(await f.page.evaluate(() => mock.messages.filter(m => m.type === 'reader-panel-delete').length), 0);
-  await f.navigate(B); await f.open('note');
+  await f.navigate(liveRoute(B)); await f.open('note');
   assert.equal(await f.panel.getByRole('alertdialog').isVisible(), false); assert.equal(await f.editor.inputValue(), 'A useful observation to revisit.');
-  await f.navigate(A); await f.open('note'); assert.equal(await f.editor.inputValue(), 'Draft A');
+  await f.navigate(liveRoute(A)); await f.open('note'); assert.equal(await f.editor.inputValue(), 'Draft A');
   await f.page.evaluate(url => mock.change({ readerDocuments: { [url]: { id: 'doc-a' } } }), A);
   await f.trash();
   await f.page.evaluate(url => { mock.ids[url] = 'replacement'; mock.change({ readerDocuments: { [url]: { id: 'replacement' } } }); }, A);
@@ -761,7 +763,7 @@ test('Delete browser: a late response stays bound to its video and cannot change
   await f.trash();
   await f.page.evaluate(() => { mock.defer = true; });
   await f.panel.getByRole('button', { name: 'Delete document', exact: true }).click();
-  await f.navigate(B); await f.open();
+  await f.navigate(liveRoute(B)); await f.open();
   await f.page.evaluate(() => { mock.release(); mock.release(); mock.defer = false; });
   await f.panel.getByRole('tab', { name: /^Note/ }).click();
   assert.equal(await f.editor.inputValue(), 'A useful observation to revisit.');
@@ -769,7 +771,7 @@ test('Delete browser: a late response stays bound to its video and cannot change
   assert.doesNotMatch(await f.panel.locator('.status').textContent(), /Deleted from Reader/);
   const sent = await f.page.evaluate(() => mock.messages.find(m => m.type === 'reader-panel-delete'));
   assert.equal(sent.pageUrl, A); assert.equal(sent.id, 'doc-a');
-  await f.navigate(A); await f.open('note'); assert.equal(await f.editor.inputValue(), 'Draft for deleted A');
+  await f.navigate(liveRoute(A)); await f.open('note'); assert.equal(await f.editor.inputValue(), 'Draft for deleted A');
   assert.equal(await f.panel.getByRole('button', { name: 'Save note', exact: true }).isDisabled(), true);
   assert.deepEqual(f.errors, []); await f.close();
 });
@@ -838,7 +840,7 @@ test('persistent errors/conflicts and late replies keep fixed note geometry and 
   assert.equal(await f.panel.locator('.footer [role="status"]').innerText(), 'Unsaved draft');
   await f.page.clock.runFor(3100);
   assert.equal(await f.panel.locator('.footer [role="status"]').innerText(), 'Unsaved draft');
-  await f.navigate(B); await f.page.clock.runFor(160); await f.open('note');
+  await f.navigate(liveRoute(B)); await f.page.clock.runFor(160); await f.open('note');
   assert.notEqual(await f.panel.locator('.footer [role="status"]').innerText(), 'Saved');
   assert.deepEqual(f.errors, []); await f.close();
 });

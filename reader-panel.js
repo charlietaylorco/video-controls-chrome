@@ -593,8 +593,8 @@
   };
   const sync = (readIfOpen = true) => {
     clearTimeout(syncTimer); syncTimer = null;
-    const url = C.canonical(location.href);
-    const supported = url && !/^\/(embed|shorts)\//.test(location.pathname);
+    // Watch and live routes can share a video ID across YouTube SPA navigation.
+    const url = location.pathname.startsWith('/live/') ? C.canonical(location.href) : null;
     const changed = url !== activeUrl;
     if (changed) {
       closeMenu(); peek?.close();
@@ -611,7 +611,7 @@
         if (!nextState.busy) { nextState.status = ''; nextState.statusKind = 'info'; }
       }
     }
-    if (!enabled || !supported || document.fullscreenElement) { dismiss(); host?.remove(); return; }
+    if (!enabled || !url || document.fullscreenElement) { dismiss(); host?.remove(); return; }
     if (!host) createView();
     if (host.parentElement !== document.documentElement) document.documentElement.append(host);
     applyTheme();
