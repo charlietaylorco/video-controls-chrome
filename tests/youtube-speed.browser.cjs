@@ -1459,6 +1459,66 @@ test('Summaries keeps the player and notes pinned while browsing and deleting ac
   await page.frameLocator('iframe').getByText('Still playing').waitFor();
 });
 
+test('Summaries shows saved transcripts on demand in the library, sidebar and Review',async t=>{
+  const {page,worker,ids} = await reviewFixture(t,{review:false});
+  const key = await worker.evaluate(async ids=>{
+    const db = MVSLuna.storage(indexedDB);
+    for (const [i,transcript] of [
+      {content:'Opening. The first example. A new perspective.',cues:[[0,0],[9,5],[28,25]]},
+      {content:'A transcript without timestamps.'}
+    ].entries()) await db.chat(ids[i],ids[i],{transcript});
+    const key = 'lunaPanel:'+(await chrome.windows.getCurrent()).id;
+    await chrome.storage.session.set({[key]:{videoUrl:'https://www.youtube.com/watch?v='+ids[0],selection:'transcript'}});
+    return key;
+  },ids);
+  t.after(()=>worker.evaluate(async key=>{
+    await chrome.storage.local.remove('summariesShowTranscript');
+    await chrome.storage.session.remove([key,key+':seen']);
+  },key));
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:'Video'}));
+  const sidebar = await context.newPage();
+  await sidebar.goto(new URL('summary-sidebar.html',worker.url()).href);
+  await sidebar.locator('#toggle').waitFor();
+  await page.bringToFront();
+  await page.locator('.video').first().locator('.open-scratchpad').click();
+  assert.ok(await page.locator('#transcript-toggle').isHidden());
+  assert.ok(await sidebar.locator('#transcript-toggle').isHidden());
+  const settings = await context.newPage();
+  await settings.goto(new URL('options.html#show-transcript',worker.url()).href);
+  const toggle = settings.locator('#show-transcript');
+  assert.equal(await toggle.isChecked(),false);
+  await toggle.check();
+  await sidebar.click('#transcript-toggle');
+  await sidebar.locator('#transcript a').last().waitFor();
+  assert.deepEqual(await sidebar.locator('#transcript a').allTextContents(),['0:00','0:25']);
+  await page.bringToFront();
+  await page.click('#chat-toggle');
+  await page.click('#transcript-toggle');
+  await page.locator('#transcript a').last().waitFor();
+  assert.equal(await page.locator('#transcript p').first().innerText(),'0:00 Opening. The first example.');
+  assert.ok(await page.locator('#video-chat').isVisible() && await page.locator('#notes').isVisible());
+  if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'transcript.png'),animations:'disabled'});
+  await page.locator('#transcript a').last().click();
+  await page.locator('.focus-video iframe[src*="start=25"]').waitFor();
+  await page.click('.chat-close');
+  await page.click('#review');
+  await page.click('#review-body #transcript-toggle');
+  await page.locator('#transcript a').last().click();
+  await page.locator('#review-body iframe[src*="start=25"]').waitFor();
+  await page.click('#review-next');
+  await page.click('#transcript-toggle');
+  await page.locator('#transcript').getByText('A transcript without timestamps.').waitFor();
+  assert.equal(await page.locator('#transcript a').count(),0);
+  await page.click('#review-next');
+  await page.click('#transcript-toggle');
+  await page.locator('#transcript').getByText('No transcript saved for this video.').waitFor();
+  await settings.uncheck('#show-transcript');
+  for (const view of [page,sidebar]) {
+    await view.locator('#transcript-toggle').waitFor({state:'hidden'});
+    assert.equal(await view.locator('#transcript').textContent(),'');
+  }
+});
+
 test('Summaries shares resizable chat and Scratchpad across the library, sidebar and Review',async t=>{
   const {page,worker,ids} = await reviewFixture(t,{review:false});
   const panel = await context.newPage();
@@ -2464,6 +2524,65 @@ async function checkTimestampLink(link) {
     return [style.textDecorationLine,style.cursor];
   }),['none','pointer']);
 }
+
+test('Summaries Space controls the expanded embed without scrolling or stealing keys from editors',async t=>{
+  const {page} = await reviewFixture(t,{review:false});
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:`
+    <video muted playsinline></video>
+    <script>
+      const video = document.querySelector('video'), canvas = document.createElement('canvas');
+      const paint = canvas.getContext('2d');
+      setInterval(()=>paint.fillRect(0,0,300,150),100);
+      video.srcObject = canvas.captureStream(10);
+      video.onplaying = ()=>video.dataset.state='playing';
+      video.onpause = ()=>video.dataset.state='paused';
+      video.onratechange = ()=>video.dataset.rate=video.playbackRate;
+    </script>`}));
+  const card = page.locator('.video').first();
+  await card.locator('.open-scratchpad').click();
+  await card.locator('.thumbnail-link').click();
+  const frame = card.frameLocator('iframe');
+  await frame.locator('video').waitFor();
+  await card.locator('.summary-text').click();
+  const offset = await page.locator('.videos').evaluate(el=>el.scrollTop);
+  await page.keyboard.down('Space');
+  await frame.locator('video[data-state=playing]').waitFor();
+  await page.keyboard.down('Space');
+  await page.keyboard.up('Space');
+  assert.equal(await page.locator('.videos').evaluate(el=>el.scrollTop),offset);
+  const faster = 'Shift+>', slower = 'Shift+<';
+  await frame.locator('video').evaluate(v=>{
+    window.addEventListener('message',e=>{
+      if (['faster','slower'].includes(e.data?.action)) v.dataset.stepped='yes';
+    });
+  });
+  const type = async field=>{
+    await field.press('Space');
+    await field.press(faster);
+    await field.press(slower);
+    assert.equal(await field.inputValue(),' ><');
+  };
+  await type(page.locator('#notes'));
+  await page.locator('#chat-toggle').press('Space');
+  await type(page.locator('.chat-entry textarea'));
+  assert.equal(await frame.locator('video').evaluate(el=>el.paused),false);
+  await card.locator('.summary-text').click();
+  await page.keyboard.press('Space');
+  await frame.locator('video[data-state=paused]').waitFor();
+  assert.equal(await frame.locator('video').getAttribute('data-stepped'),null);
+  // A live MediaStream is locked to real time. Test playbackRate on a normal video.
+  await frame.locator('video').evaluate(v=>v.srcObject=null);
+  await page.keyboard.press(faster);
+  await frame.locator('video[data-rate="1.25"]').waitFor();
+  await page.keyboard.press(slower);
+  await frame.locator('video[data-rate="1"]').waitFor();
+  assert.equal(await frame.locator('video').evaluate(v=>v.playbackRate),1);
+  await page.click('.chat-close');
+  await page.locator('#query').focus();
+  await page.keyboard.press('Space');
+  assert.equal(await page.inputValue('#query'),' ');
+  assert.equal(await frame.locator('video').evaluate(v=>v.paused),true);
+});
 
 test('Summaries automatic PiP follows tab switches and respects manual PiP and opting out', async t=>{
   const {page,worker} = await reviewFixture(t,{review:false});

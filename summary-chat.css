@@ -239,19 +239,26 @@ body.chat-open > #video-panel {
   .chat-models label:hover .model-mark { transform: scale(1.07) rotate(-5deg) }
 }
 #video-tools { flex: none; width: 100%; min-width: 0; background: var(--surface); color: var(--text); font-size: 14px }
-#video-tools :is(#chat-toggle,#toggle) {
+#video-tools :is(#chat-toggle,#toggle,#transcript-toggle) {
   display: flex; align-items: center; gap: 6px; width: 100%; height: 42px;
   border: 0; border-top: 1px solid var(--line); background: var(--surface); color: var(--muted);
   font-size: 13px; font-weight: 550; padding: 0 var(--gutter); border-radius: 0; outline-offset: -3px;
 }
-#video-tools :is(#chat-toggle,#toggle):is(:hover,[aria-expanded=true]) { color: var(--text) }
-#video-tools :is(#chat-toggle,#toggle) svg { margin-left: auto }
-#video-tools [aria-expanded=true]:is(#chat-toggle,#toggle) svg { transform: rotate(180deg) }
+#video-tools :is(#chat-toggle,#toggle,#transcript-toggle):is(:hover,[aria-expanded=true]) { color: var(--text) }
+#video-tools :is(#chat-toggle,#toggle,#transcript-toggle) svg { margin-left: auto }
+#video-tools [aria-expanded=true]:is(#chat-toggle,#toggle,#transcript-toggle) svg { transform: rotate(180deg) }
 #chat-toggle[data-filled=true][aria-expanded=false]::after,
 #pad[data-filled=true][data-error=false][data-temporary=false] #toggle[aria-expanded=false] #pad-status::before {
   content: ""; display: block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
 }
 #chat-toggle svg { order: 1 }
+#transcript {
+  overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; outline-offset: -3px;
+  padding-inline: var(--gutter); overflow-wrap: anywhere; line-height: 1.65;
+}
+#transcript p { margin: 0 0 12px; white-space: pre-wrap }
+#transcript .chat-time { margin-right: 4px; font-variant-numeric: tabular-nums }
+#transcript .chat-time:hover { filter: brightness(.9) }
 #video-tools #video-chat { position: relative; --inset: var(--gutter) }
 #video-tools .chat-log { min-height: 32px }
 #video-tools .chat-form { min-height: 0; overflow-y: auto; scrollbar-width: thin }
@@ -313,7 +320,7 @@ body.resizing-tools iframe { pointer-events: none }
 .pad-actions:has(:is(#save, #reload):not([hidden])) #pad-hint { flex-basis: 100% }
 @media (prefers-reduced-motion: no-preference) {
   .tool-resize::before { transition: width .18s, background-color .18s }
-  #video-tools :is(#chat-toggle,#toggle) svg { transition: transform .2s ease }
-  #video-tools :is(#video-chat,#drawer):not([hidden]) { animation: tool-in .2s ease-out }
+  #video-tools :is(#chat-toggle,#toggle,#transcript-toggle) svg { transition: transform .2s ease }
+  #video-tools :is(#video-chat,#drawer,#transcript):not([hidden]) { animation: tool-in .2s ease-out }
   @keyframes tool-in { from { opacity: 0; translate: 0 4px } }
 }

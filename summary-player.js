@@ -18,6 +18,25 @@
     if (pip) inPip.add(frame);
     else inPip.delete(frame);
   });
+  // A key in the iframe already belongs to YouTube. Only handle page keys
+  // when the player is unambiguous and no form or menu owns the shortcut.
+  document.addEventListener('keydown',event=>{
+    let action;
+    if (!event.shiftKey && event.code === 'Space') action = 'toggle-playback';
+    if (event.shiftKey && (event.key === '>' || event.key === '.')) action = 'faster';
+    if (event.shiftKey && (event.key === '<' || event.key === ',')) action = 'slower';
+    if (!action || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
+        event.altKey || event.ctrlKey || event.metaKey || event.getModifierState('AltGraph') ||
+        document.designMode === 'on' || document.querySelector('dialog[open]:not(#reviewer),:popover-open') ||
+        [...event.composedPath(),document.activeElement].some(node=>node instanceof Element && (node.isContentEditable || node.matches(
+          'input,textarea,select,button,a,summary,[contenteditable],[role=button],[role=separator],[role=textbox],[role=combobox],[role=searchbox],#video-tools'
+        )))) return;
+    const scope = document.querySelector('#reviewer[open],.focus-video') || document;
+    const frames = scope.querySelectorAll('.video-media iframe');
+    if (frames.length !== 1) return;
+    event.preventDefault();
+    if (!event.repeat || action !== 'toggle-playback') tell(frames[0],action);
+  });
   let enabled = true;
   chrome.storage.local.get('summariesAutoPip').then(data=>{ enabled = data.summariesAutoPip !== false; });
   chrome.storage.onChanged.addListener((changes,area)=>{
@@ -128,7 +147,8 @@
         thumb.hidden = badge.hidden = true;
         media.append(frame);
         if (anchor !== thumb) media.scrollIntoView({block:'nearest'});
-        close.focus({preventScroll:true});
+        media.tabIndex = -1;
+        media.focus({preventScroll:true});
       } catch {
         attempt.release?.();
         if (current !== attempt) return;

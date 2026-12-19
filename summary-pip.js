@@ -1,9 +1,12 @@
-// Only run inside a direct YouTube embed in our extension. The parent
-// coordinates tab changes, but only the embed can access its own video.
+// Only the direct YouTube embed in our extension can control its own video.
 (() => {
   if (window === window.top || window.parent !== window.top) return;
   const origin = chrome.runtime.getURL('').slice(0,-1);
   if (location.ancestorOrigins[0] !== origin) return;
+  // The overlay supplies the same rate controller it uses on watch pages.
+  let stepRate;
+  window.MVSYouTubeSpeedKeys = {setStepHandler(handler) { stepRate = handler; }};
+  const playerVideo = () => document.querySelector('#movie_player video.html5-main-video') || document.querySelector('video');
   let away = false, automatic, pending;
   function playing() {
     return [...document.querySelectorAll('video')].find(video =>
@@ -39,7 +42,16 @@
 
   window.addEventListener('message',event=>{
     if (!event.isTrusted || event.source !== window.parent || event.origin !== origin || event.data?.type !== 'summary-pip') return;
-    if (event.data.action === 'leave') {
+    const action = event.data.action;
+    if (action === 'faster' || action === 'slower') {
+      const video = playerVideo();
+      if (video && !video.closest('.ad-showing, .ad-interrupting')) stepRate?.(video,action === 'faster' ? .25 : -.25);
+    } else if (action === 'toggle-playback') {
+      const video = playerVideo(), play = document.querySelector('.ytp-large-play-button');
+      if (video && !video.paused) return video.pause();
+      if (play?.getClientRects().length) return play.click();
+      if (video) void video.play().catch(()=>{});
+    } else if (event.data.action === 'leave') {
       away = true;
       void popOut();
     } else if (event.data.action === 'return') {

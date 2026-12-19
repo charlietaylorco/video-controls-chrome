@@ -1,6 +1,42 @@
 // Shared video tools for the native sidebar, Summaries and Review.
 (() => {
   const {send,errors} = MVSSummaryClient;
+  // Group short caption cues for reading. Retain the untimed text before
+  // the first cue and use only actual saved times for links.
+  function showTranscript(container,row,{content,cues,error}) {
+    if (error || !content) {
+      container.textContent = error ? errors[error] || errors.storage : 'No transcript saved for this video.';
+      return;
+    }
+    const fragment = document.createDocumentFragment();
+    let start = 0, time;
+    function paragraph(end) {
+      const text = content.slice(start,end).trim();
+      if (!text) return;
+      const p = document.createElement('p');
+      if (time !== undefined) {
+        const link = document.createElement('a');
+        link.className = 'chat-time';
+        link.href = row.videoUrl+'&t='+time+'s';
+        link.target = '_blank';
+        link.rel = 'noreferrer';
+        link.textContent = MVSLunaPoints.timestamp(time);
+        p.append(link,' ');
+      }
+      p.append(text);
+      fragment.append(p);
+    }
+    for (const [offset,seconds] of cues || []) {
+      if (!Number.isSafeInteger(offset) || offset < start || offset >= content.length ||
+          !Number.isSafeInteger(seconds) || seconds < 0) continue;
+      if (time !== undefined && seconds-time < 20 && offset-start < 280) continue;
+      paragraph(offset);
+      start = offset;
+      time = seconds;
+    }
+    paragraph(content.length);
+    container.replaceChildren(fragment);
+  }
   function create({refresh,beforeOpen,watch,collapsed}) {
     const host = document.querySelector('#video-tools');
     host.innerHTML = `
@@ -25,6 +61,11 @@
       </div>
     </div>
   </section>
+  <button id="transcript-toggle" aria-expanded="false" aria-controls="transcript" hidden>
+    Transcript
+    <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>
+  </button>
+  <section id="transcript" aria-label="Saved transcript" tabindex="0" hidden></section>
 `;
     const $ = selector => host.querySelector(selector);
     const notes = $('#notes'), toggle = $('#toggle'), pad = $('#pad');
@@ -32,6 +73,53 @@
     let row, draft;
     const layout = sizing(host);
     const chat = MVSSummaryChat.create({toggle:$('#chat-toggle'),beforeOpen,watch,onChange:layout,collapsed});
+    const transcript = $('#transcript'), transcriptToggle = $('#transcript-toggle');
+    let enabled = false, readId = 0;
+    async function readTranscript() {
+      const ticket = ++readId;
+      transcript.textContent = 'Loading saved transcript…';
+      const result = await send('transcript',{pageUrl:row.videoUrl,job:row.job});
+      if (ticket === readId) showTranscript(transcript,row,result);
+    }
+    function setTranscript(open) {
+      transcript.hidden = !open;
+      transcriptToggle.setAttribute('aria-expanded',String(open));
+      if (open) void readTranscript();
+      else {
+        readId++;
+        transcript.replaceChildren();
+      }
+      layout();
+    }
+    function useTranscript(value) {
+      enabled = value === true;
+      transcriptToggle.hidden = !enabled || !row;
+      if (!enabled && !transcript.hidden) {
+        setTranscript(false);
+        collapsed?.();
+      } else layout();
+    }
+    chrome.storage.local.get('summariesShowTranscript').then(prefs=>useTranscript(prefs.summariesShowTranscript));
+    chrome.storage.onChanged.addListener((changes,area)=>{
+      if (area==='local' && changes.summariesShowTranscript) useTranscript(changes.summariesShowTranscript.newValue);
+    });
+    transcriptToggle.onclick = ()=>{
+      setTranscript(transcript.hidden);
+      if (transcript.hidden) collapsed?.();
+      else transcript.focus({preventScroll:true});
+    };
+    transcript.onkeydown = event=>{
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      transcriptToggle.focus({preventScroll:true});
+      transcriptToggle.click();
+    };
+    transcript.onclick = event=>{
+      const link = event.target.closest('a');
+      if (!link || event.button || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      const seconds = parseInt(new URL(link.href).searchParams.get('t'),10);
+      if (watch?.(row,link,seconds)) event.preventDefault();
+    };
     function expand(open) {
       toggle.setAttribute('aria-expanded', String(open));
       $('#drawer').inert = $('#drawer').hidden = !open;
@@ -126,6 +214,8 @@
 
     function reset() {
       row = draft = null;
+      transcriptToggle.hidden = true;
+      setTranscript(false);
       pad.hidden = true;
       notes.value = '';
       notes.readOnly = true;
@@ -138,7 +228,10 @@
       chat.bind(null);
     }
     function bind(item) {
+      const changed = row?.job !== item.job || row?.status !== item.status;
       row = item;
+      transcriptToggle.hidden = !enabled;
+      if (changed && !transcript.hidden) void readTranscript();
       chat.bind(item);
       pad.hidden = false;
       if (!draft) pad.dataset.filled = String(!!item.hasNotes);
@@ -244,28 +337,39 @@
     }
     const top = grip(host,'chat','video-chat',value=>resize('total',value));
     const bottom = grip(host,'Scratchpad','drawer',value=>resize('notes',value));
+    const transcript = host.querySelector('#transcript'), transcriptToggle = host.querySelector('#transcript-toggle');
+    const captions = grip(host,'transcript','transcript',value=>resize('transcript',value));
     toggle.before(top);
     pad.prepend(bottom);
+    transcriptToggle.before(captions);
     function layout() {
       const chat = host.querySelector('#video-chat');
       const inReview = review?.contains(host), library = panel && !inReview;
       surface = inReview ? 'review' : library ? 'library' : 'sidebar';
       const pref = preferences[surface] ||= {};
       const both = !chat.hidden && !drawer.hidden;
+      const alone = chat.hidden && drawer.hidden;
       top.hidden = library || chat.hidden;
-      bottom.hidden = drawer.hidden || library && !both;
+      bottom.hidden = drawer.hidden || library && chat.hidden;
+      captions.hidden = transcript.hidden || library && alone;
       const height = inReview ? review.clientHeight-56 : library ? panel.clientHeight-panel.firstElementChild.offsetHeight :
         innerHeight-document.querySelector('#content').offsetTop-72;
-      const available = Math.max(0,height-toggle.offsetHeight-pad.querySelector('#toggle').offsetHeight);
+      const available = Math.max(0,height-toggle.offsetHeight-pad.querySelector('#toggle').offsetHeight-transcriptToggle.offsetHeight);
       host.classList.toggle('compact-tools',available < 330);
       // On very short screens the panel can scroll to keep both editors usable.
-      const total = library ? Math.max(both ? 245 : 130,available) :
-        size(top,pref.total ?? Math.round(available*(both ? .9 : .68)),both ? 300 : 185,available);
-      const limit = chat.hidden ? available : Math.max(0,total-Math.min(190,Math.round(total*.6)));
-      const noteHeight = drawer.hidden ? 0 : library && !both ? total :
-        size(bottom,pref.notes ?? Math.min(225,Math.round(available*(both ? .29 : .42))),80,limit);
+      const minimum = (chat.hidden ? 0 : 150) + (drawer.hidden ? 0 : 80);
+      const shared = both || !transcript.hidden;
+      const total = library ? Math.max(minimum+(transcript.hidden ? 0 : 90),available) : chat.hidden ? available :
+        size(top,pref.total ?? Math.round(available*(shared ? .9 : .68)),minimum+(transcript.hidden ? 0 : 90),available);
+      const textHeight = transcript.hidden ? 0 : library && alone ? total :
+        size(captions,pref.transcript ?? total*(alone ? .62 : .34),90,Math.max(0,total-Math.min(minimum,total*.72)));
+      const remaining = total-textHeight;
+      const limit = chat.hidden ? remaining : Math.max(0,remaining-Math.min(190,Math.round(remaining*.6)));
+      const noteHeight = drawer.hidden ? 0 : library && chat.hidden ? remaining :
+        size(bottom,pref.notes ?? Math.min(225,Math.round(remaining*(both ? .32 : .42))),80,limit);
+      transcript.style.height = textHeight+'px';
       drawer.style.height = noteHeight+'px';
-      chat.style.height = Math.max(0,total-noteHeight)+'px';
+      chat.style.height = Math.max(0,remaining-noteHeight)+'px';
     }
     const observer = new ResizeObserver(layout);
     for (const el of [panel,review,panel?.firstElementChild,document.querySelector('.panel-header'),document.querySelector('#notice')])
@@ -278,7 +382,7 @@
     const panel = document.querySelector('#video-panel'), host = document.querySelector('#video-tools');
     const grid = document.querySelector('.videos');
     const split = MVSSummarySplit.create(document.body,'summariesToolsSplit',feedback,{panel:true});
-    let current, focused, thumbnail, request = 0;
+    let current, focused, thumbnail, reviewPlayer, request = 0;
     const heightGrip = grip(document.body,'video height',grid.id,value=>{
       if (!focused) return;
       focused.height = value >= Number(heightGrip.ariaValueMax) ? undefined : value;
@@ -298,7 +402,8 @@
     }
     new ResizeObserver(resizeVideo).observe(grid);
     window.addEventListener('resize',resizeVideo);
-    const tools = create({refresh,watch,beforeOpen:show,collapsed() {
+    const tools = create({refresh,watch:(row,link,seconds)=>reviewPlayer ?
+      reviewPlayer.seek(link,seconds) : watch(row,link,seconds),beforeOpen:show,collapsed() {
       if (!panel.hidden && !host.querySelector('[aria-expanded=true]')) dismiss();
     }});
     async function refresh(reload = false) {
@@ -343,6 +448,7 @@
     }
     function resetTools() {
       request++;
+      reviewPlayer = null;
       current = null;
       thumbnail?.destroy();
       thumbnail = null;
@@ -409,7 +515,7 @@
     window.addEventListener('focus',()=>{ if (current) void refresh(); });
     return {chat:tools.chat,close,expand,
       notes(item,button) { show(item,button); tools.expand(true); },
-      review(item,container) { show(item,null,container); },
+      review(item,container,player) { show(item,null,container); reviewPlayer = player; },
       sync(rows) {
         if (!current) return;
         const item = rows.find(r=>r.id===current.id && r.savedAt===current.savedAt);

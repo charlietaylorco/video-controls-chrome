@@ -1170,6 +1170,11 @@ test('Chat reuses saved captions, keeps notes private, binds citations to real c
   await f.call('add');
   const {job,savedAt} = await f.wait('ready');
   await f.call('scratchpad',{savedAt,sequence:1,editor:'panel',revision:'',text:'PRIVATE'},panel);
+  assert.equal((await f.call('transcript',{job},source)).error,'forbidden');
+  assert.equal((await f.call('transcript',{job:'old'},panel)).error,'changed');
+  for (const from of [sender,panel]) {
+    assert.deepEqual(await f.call('transcript',{job},from),{content:'Transcript',cues:[[0,0]]});
+  }
   for (const action of ['send','read','clear','append','stop','keep'])
     assert.equal((await f.chat(action,{job},source)).error,'forbidden');
   assert.deepEqual(await f.chat('read',{job}),{turns:[],revision:'',progress:null});
@@ -1196,6 +1201,7 @@ test('Chat reuses saved captions, keeps notes private, binds citations to real c
   await f.seed();
   const fresh = await f.db.chat(videoId,videoId,{loadSource:true});
   assert.equal(fresh.source,undefined);
+  assert.deepEqual(await f.call('transcript',{job:videoId}),{content:'',cues:[]});
   assert.deepEqual(fresh.thread.turns,[]);
 });
 

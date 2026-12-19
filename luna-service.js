@@ -669,7 +669,7 @@
         return {ok:valid && !tab.active && !tab.pendingUrl};
       }
       const saveCurrent = panel && msg.type === 'luna-add' && Number.isInteger(msg.watchTabId);
-      const allowed = saveCurrent || panel && ['luna-chat','luna-sidebar','luna-scratchpad','luna-retry','luna-open','luna-delete'].includes(msg.type)
+      const allowed = saveCurrent || panel && ['luna-chat','luna-sidebar','luna-scratchpad','luna-transcript','luna-retry','luna-open','luna-delete'].includes(msg.type)
         || local && msg.type !== 'luna-sidebar'
         || youtube && (['luna-add','luna-open','luna-peek'].includes(msg.type) ||
           msg.type === 'luna-membership' && typeof msg.add === 'boolean' && typeof msg.job === 'string');
@@ -722,6 +722,11 @@
         return result;
       }
       if (!id || id.length !== 11) return { error: 'invalid' };
+      if (msg.type === 'luna-transcript') {
+        const {source,error} = await db.chat(id,msg.job,{loadSource:true});
+        if (error) return {error};
+        return source || {content:'',cues:[]};
+      }
       if (msg.type === 'luna-chat') return chat.handle(id,msg);
       if (saveCurrent) {
         // A click can arrive after an activation or navigation but before the

@@ -98,8 +98,8 @@
       else text.textContent = 'No summary available for this video.';
       videoTools.chat.selection(text,row);
       body.append(fragment);
-      videoTools.review(row,body);
       player = MVSSummaryPlayer.attach(body, row);
+      videoTools.review(row,body,player);
       actions = destinations.attach(tools, row.videoUrl, row);
       actions.update(row.title, true);
       $('status').textContent = [heading.textContent, row.title, state.textContent].filter(Boolean).join(' · ');
