@@ -82,12 +82,12 @@
       <button data-view="failed" aria-pressed="false">Needs attention</button>
     </div>
     <div class="select-wrap"><select id="category" aria-label="Filter by category"></select></div>
+    <button id="review" aria-haspopup="dialog" hidden>Review videos</button>
     <div class="search-field"><input id="query" type="search" aria-label="Search summaries" placeholder="Search titles, channels, summaries…"><button id="clear">Clear</button></div>
   </section>
   <button id="creator-filter" hidden></button>
   <button id="collection-filter" hidden></button>
   <button id="list-filter" hidden></button>
-  <button id="review" hidden>Review videos</button>
   <p id="notice" role="status"></p>
   <section id="empty" class="empty" hidden>
     <svg viewBox="0 0 24 24" width="36" aria-hidden="true"><path d="M10 4c1 6 2 7 8 8-6 1-7 2-8 8-1-6-2-7-8-8 6-1 7-2 8-8ZM19 2v6m-3-3h6"/></svg>
@@ -130,10 +130,14 @@
   </form>
 </dialog>
 <dialog id="reviewer" aria-labelledby="review-heading">
-  <header><h2 id="review-heading">Review dated videos</h2><button id="review-close" aria-label="Cancel review">×</button></header>
+  <header><h2 id="review-heading">Review videos</h2>
+    <button id="review-check" class="minor" hidden>Review marked</button>
+    <button id="review-close" aria-label="Cancel review">×</button>
+  </header>
   <div id="review-body" aria-live="polite"></div>
   <div class="review-actions">
     <button id="review-back">Undo</button><span id="review-count"></span>
+    <button id="review-keep" aria-haspopup="dialog">Keep idea</button>
     <button id="review-skip">Skip</button><button id="review-trash">Mark for deletion</button>
     <button id="review-finish" class="primary" hidden>Done</button>
   </div>

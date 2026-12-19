@@ -619,6 +619,33 @@ test('Summaries caps manual Ask selections, honours suggestions and drops out-of
   try {
     await page.goto(url);
     await page.locator('.video').first().waitFor();
+    assert.equal(await page.locator('#review').innerText(),'Review 13 videos');
+    await page.click('#review');
+    assert.match(await page.locator('#review-heading').innerText(),/1 of 13/);
+    await page.click('#review-keep');
+    await page.fill('#idea-text','Use thumbnails as composition studies.');
+    await page.press('#idea-text','ArrowLeft');
+    await page.click('#keep .primary');
+    await page.getByText('✓ Idea kept',{exact:true}).waitFor();
+    assert.match(await page.locator('#review-heading').innerText(),/1 of 13/);
+    await page.keyboard.press('Delete');
+    await page.click('#review-trash');
+    await page.click('#review-check');
+    assert.equal(await page.locator('#review-body input:checked').count(),2);
+    await page.locator('#review-body input').first().uncheck();
+    assert.equal(await page.locator('#review-finish').innerText(),'Delete 1 summary');
+    await page.click('#review-back');
+    assert.match(await page.locator('#review-heading').innerText(),/3 of 13/);
+    await page.click('#review-check');
+    assert.equal(await page.locator('#review-body input:checked').count(),1);
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#reviewer',{state:'hidden'});
+    assert.equal(await page.locator('#total').innerText(),'13');
+    await page.click('[aria-controls=takeaways]');
+    assert.equal(await page.locator('#ideas span').innerText(),'Use thumbnails as composition studies.');
+    page.once('dialog',dialog=>dialog.accept());
+    await page.click('#ideas button');
+    await page.getByText('No takeaways saved yet.').waitFor();
     await page.evaluate(()=>{
       window.calls = [];
       const send = chrome.runtime.sendMessage.bind(chrome.runtime);
@@ -654,6 +681,15 @@ test('Summaries caps manual Ask selections, honours suggestions and drops out-of
     assert.equal(await page.locator('#sources li :checked').count(),0);
     assert.ok(await page.locator('#ask-form button').isDisabled());
     assert.equal(await page.evaluate(()=>calls.length),1);
+    await page.click('[aria-controls=ask]');
+    await page.click('#review');
+    await page.click('#review-trash');
+    await page.click('#review-trash');
+    await page.click('#review-check');
+    await page.locator('#review-body input').first().uncheck();
+    await page.click('#review-finish');
+    await page.waitForFunction(()=>document.querySelector('#total').textContent === '12');
+    assert.deepEqual(await worker.evaluate(async()=> (await MVSLuna.storage(indexedDB)()).map(r=>r.id).sort()),ids.filter((_,i)=>i!==1));
   } finally {
     await page.close();
     await worker.evaluate(async ids=>{
@@ -704,6 +740,13 @@ test('Summaries organises videos by list rules, shows insights and stages dated 
   await page.click('#clear');
   await page.selectOption('#category','mindset');
   assert.deepEqual(await countTabs(),['Watch soon 1','May be dated 0']);
+  await page.click('#review');
+  assert.equal(await page.locator('.review-title').textContent(),'Building a better habit');
+  await page.keyboard.press('Delete');
+  await page.uncheck('#review-body input');
+  assert.equal(await page.locator('#review-finish').innerText(),'Done');
+  await page.click('#review-finish');
+  assert.equal(await page.locator('.video').count(),1);
   await page.click('#clear');
   assert.match(await card.locator('.moment').last().getAttribute('href'),/insights000&t=93s$/);
   assert.equal(await card.locator('.moment strong').innerText(),'sample');

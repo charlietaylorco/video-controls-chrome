@@ -18,7 +18,7 @@
     const limit = 'Shorten this idea to ' + input.maxLength + ' characters.';
     input.oninput = () => { $('#idea-error').textContent = input.value.length > input.maxLength ? limit : ''; };
     $('#cancel-idea').onclick = () => dialog.close();
-    function keep(row, initial = {point:-1,text:''}) {
+    function keep(row, initial = {point:-1,text:''}, saved) {
       const choices = $('#suggestions'), points = I.points(row.summary);
       choices.replaceChildren();
       let point;
@@ -54,7 +54,8 @@
         save.disabled = false;
         if (!result.ok) { $('#idea-error').textContent = errors[result.error] || errors.storage; return; }
         dialog.close();
-        feedback.show(result.exists ? 'Already in Takeaways.' : 'Saved to Takeaways.');
+        if (saved) saved();
+        else feedback.show(result.exists ? 'Already in Takeaways.' : 'Saved to Takeaways.');
       };
     }
 

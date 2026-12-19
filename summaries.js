@@ -52,11 +52,11 @@
   }
   const I = MVSLunaInsights, { creators } = I;
   const {decision,extras,panels} = MVSSummaryViews;
-  const review = MVSSummaryReview.create({send,load,showDate,decision,feedback});
   let collection, comparisons = new Map(), totals = {read:0,saved:0};
   let lists = [], listId;
   const manager = MVSSummaryLists.create({send,load,chooseList,feedback});
   const library = MVSSummaryLibrary.create({send,feedback,errors});
+  const review = MVSSummaryReview.create({send,load,showDate,decision,feedback,keep:library.keep});
   function chooseList(id) {
     panel(null);
     listId = id;
@@ -251,10 +251,10 @@
     const found = results[view];
     if (view === 'dated' || view === 'soon') found.sort((a,b) => ages.get(a.id).end - ages.get(b.id).end);
     library.scope(found.filter(inScope));
-    const reviewable = view === 'dated' ? found.filter(row => !progress[row.status]) : [];
+    const reviewable = found.filter(row => !progress[row.status] && (view === 'dated' || row.summary));
     $('#review').hidden = !reviewable.length;
     $('#review').textContent = 'Review ' + reviewable.length + (reviewable.length === 1 ? ' video' : ' videos');
-    $('#review').onclick = () => review(reviewable);
+    $('#review').onclick = () => review(reviewable,view === 'dated');
     $('#collection-filter').hidden = !collection;
     if (collection) $('#collection-filter').textContent = collection + '  ×';
     $('#total').textContent = found.length === rows.length ? rows.length : found.length + ' of ' + rows.length;

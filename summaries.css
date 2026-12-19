@@ -9,6 +9,7 @@ time, .channel, .privacy { color: var(--muted); font-size: 12px }
 .select-wrap select { display: block; appearance: none; font-size: 12px; padding: 6px 32px 6px 13px; border-radius: 18px; max-width: 100% }
 .select-wrap::after { content: ""; position: absolute; right: 14px; top: 50%; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-70%) rotate(45deg); pointer-events: none }
 .toolbar .select-wrap { margin-right: auto }
+.toolbar .search-field { flex: 1 1 210px; max-width: 310px; min-width: min(180px,100%) }
 #notice:empty, .progress:empty, .summary-text:empty { display: none }
 #notice { color: var(--accent) }
 svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
@@ -93,8 +94,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .minor, .collection, #collection-filter, #list-filter, #review { font-size: 12px; padding: 4px 0; border: 0; color: var(--muted); background: transparent; max-width: 100%; overflow-wrap: anywhere }
 .minor:hover, .collection:hover { color: var(--text); text-decoration: underline }
 .collection, #collection-filter, #list-filter, #review { padding: 5px 10px; background: var(--chip); color: var(--accent); border-radius: 15px }
-#collection-filter, #list-filter, #review { margin: -4px 6px 16px 0 }
-#review { background: var(--accent); color: var(--accent-text); padding-inline: 14px; font-weight: 600 }
+#collection-filter, #list-filter { margin: -4px 6px 16px 0 }
+#review { padding: 6px 14px; font-weight: 600 }
 .rate { gap: 4px 14px }
 .rate .minor { font-size: 11px }
 .rate .minor:last-child { margin-left: auto }
@@ -162,6 +163,9 @@ summary { color: var(--accent); font-weight: 550; cursor: pointer }
 #reviewer[open] { display: flex; flex-direction: column }
 #reviewer h2, #review-note { margin: 0 }
 #reviewer h2 { color: var(--muted); font-size: 13px; font-weight: 500 }
+#review-check { color: var(--accent); margin-left: auto }
+#review-body label { display: flex; gap: 7px; align-items: baseline; cursor: pointer; padding: 8px 0; border-top: 1px solid var(--line) }
+#review-body input { accent-color: var(--accent) }
 #review-close { padding: 0 6px; background: transparent; border: 0; font-size: 20px }
 #review-body { overflow: auto; margin: 12px 0; min-height: min(40vh, 270px); padding-right: 6px }
 #review-body p { margin-top: 8px }
@@ -169,6 +173,7 @@ summary { color: var(--accent); font-weight: 550; cursor: pointer }
 .review-title:hover { text-decoration: underline }
 .review-actions { border-top: 1px solid var(--line); padding: 14px 0 8px }
 #review-count { color: var(--muted); margin-right: auto }
+#review-keep { color: var(--accent) }
 #review-finish { order: -1 }
 #list-name, #find-channel { width: 100%; padding: 9px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 7px; margin: 4px 0 10px; font: inherit }
 #list-editor h4 { margin: 14px 0 4px }
@@ -180,6 +185,12 @@ summary { color: var(--accent); font-weight: 550; cursor: pointer }
 #tag-rules .choices { display: grid; grid-template-columns: repeat(auto-fit,minmax(155px,1fr)) }
 #remove-list, #create-list { margin-right: auto }
 @media (max-width: 520px) {
+  #reviewer { padding: 16px }
+  #review-count { flex: 1 0 45% }
+  #reviewer .review-actions { gap: 8px }
+  #reviewer .review-actions button { padding: 7px 8px }
+  #review-body { min-height: min(25vh,180px) }
+  .toolbar .search-field { flex-basis: 100%; max-width: 100% }
   .page-actions { justify-content: flex-start; margin: 0; gap: 6px 14px }
   .page-actions #add { margin-right: auto }
   .toolbar .filters { flex-basis: 100% }
