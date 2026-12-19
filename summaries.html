@@ -31,10 +31,24 @@
     </nav>
   </header>
   <section class="toolbar" aria-label="Find summaries">
-    <div class="search-field">
-      <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
-      <input id="query" type="search" aria-label="Search summaries" placeholder="Search titles, channels, summaries…">
-      <button id="clear" hidden>Clear filters</button>
+    <div class="search-tools">
+      <div class="search-field">
+        <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+        <input id="query" type="search" aria-label="Search summaries" placeholder="Search titles, channels, summaries…">
+        <button id="clear" hidden>Clear filters</button>
+      </div>
+      <div class="select-wrap sort-control">
+        <svg width="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h10M3 12h7M3 18h4M18 5v14m-4-4 4 4 4-4"/></svg>
+        <select id="sort" aria-label="Sort videos">
+          <option value="saved-new">Saved · newest first</option>
+          <option value="saved-old">Saved · oldest first</option>
+          <option value="published-new">Published · newest first</option>
+          <option value="published-old">Published · oldest first</option>
+          <option value="shortest">Shortest first</option>
+          <option value="longest">Longest first</option>
+          <option value="expiry">Best before · soonest</option>
+        </select>
+      </div>
     </div>
     <div class="filter-tools">
       <div class="toolbar-scroll">
@@ -83,18 +97,6 @@
           <label><input type="checkbox" id="show-add" checked>Show Add video</label>
         </div>
         <div id="view-options">
-          <fieldset>
-            <legend>Sort by</legend>
-            <div class="select-wrap"><select id="sort" name="summariesSort" aria-label="Sort videos">
-              <option value="saved-new">Saved · newest first</option>
-              <option value="saved-old">Saved · oldest first</option>
-              <option value="published-new">Published · newest first</option>
-              <option value="published-old">Published · oldest first</option>
-              <option value="shortest">Shortest first</option>
-              <option value="longest">Longest first</option>
-              <option value="expiry">Best before · soonest</option>
-            </select></div>
-          </fieldset>
           <fieldset class="palette">
             <legend>Colour theme</legend>
             <label><input type="radio" name="summariesPalette" value="graphite" checked><span class="swatch" data-palette="graphite"></span>Graphite</label>

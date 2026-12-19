@@ -317,7 +317,7 @@ test('dynamic shadow players, pointer-transparent players and narrow controls re
   assert.equal(await shadow.evaluate(v => v.playbackRate), 2);
 });
 
-test('Summaries shares the timer, pads both selectors and routes actions for the displayed video', async () => {
+test('Summaries shares the timer, pads the selectors and routes actions for the displayed video', async () => {
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
   const id = 'summary0001', videoUrl = 'https://www.youtube.com/watch?v=' + id;
   const library = await worker.evaluate(async ({ id, videoUrl }) => {
@@ -340,7 +340,7 @@ test('Summaries shares the timer, pads both selectors and routes actions for the
     return heading.fontSize === count.fontSize && heading.color !== count.color;
   }), true);
   assert.deepEqual(await page.locator('.select-wrap:visible').evaluateAll(wrappers => wrappers.map(wrap =>
-    parseFloat(getComputedStyle(wrap, '::after').right) >= 10 && parseFloat(getComputedStyle(wrap.querySelector('select')).paddingRight) >= 28)), [true, true, true]);
+    parseFloat(getComputedStyle(wrap, '::after').right) >= 10 && parseFloat(getComputedStyle(wrap.querySelector('select')).paddingRight) >= 28)), [true, true, true, true]);
   for (const width of [1160, 760, 360, 320]) {
     await page.setViewportSize({ width, height: 800 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
@@ -1313,11 +1313,8 @@ test('Summaries sorts across pages, puts missing dates and runtimes last, and pa
   },ids);
   await page.reload();
   const top = () => page.locator('.video h2 a').first().getAttribute('href');
-  const sort = async value=>{
-    await page.click('#view-toggle');
-    await page.selectOption('#sort',value);
-    await page.keyboard.press('Escape');
-  };
+  assert.ok(await page.locator('#sort').isVisible());
+  const sort = value=>page.selectOption('#sort',value);
   const id = i=>'https://www.youtube.com/watch?v='+ids[i];
   assert.equal(await top(),id(0));
   for (const [order,i] of [['saved-old',13],['published-new',2],['published-old',12],['expiry',12],
@@ -1452,7 +1449,7 @@ test('What to watch counts all matching runtimes before shortlisting and follows
 
 test('Summaries toolbar keeps filters in line, returns to lists and persists visibility and order', async t=>{
   const {page,worker,ids} = await reviewFixture(t,{review:false});
-  const keys = ['summariesToolbar','summariesPalette','summariesAppearance','summariesColumns'];
+  const keys = ['summariesToolbar','summariesPalette','summariesAppearance','summariesColumns','summariesSort'];
   t.after(()=>worker.evaluate(keys=>chrome.storage.local.remove(keys),keys));
   await worker.evaluate(async ids=>{
     await chrome.storage.local.set({summariesColumns:3,summariesPalette:'ocean',summariesAppearance:'dark'});
@@ -1474,12 +1471,15 @@ test('Summaries toolbar keeps filters in line, returns to lists and persists vis
   const checkLine = async wide=>{
     const actual = await page.evaluate(wide=>{
       const items = [...document.querySelectorAll('#toolbar-items > :not([hidden]),#view-toggle')];
-      if (wide) items.push(document.querySelector('.search-field'));
+      const search = document.querySelector('.search-field'), sort = document.querySelector('#sort');
+      const field = search.getBoundingClientRect(), menu = sort.getBoundingClientRect();
+      if (wide) items.push(search,sort);
       const centers = items.map(item=>{ const r=item.getBoundingClientRect(); return r.top+r.height/2; });
       return {range:Math.max(...centers)-Math.min(...centers),overflow:document.documentElement.scrollWidth-innerWidth,
+        alongside:menu.left>=field.right && menu.width>0 && Math.abs(menu.top-field.top)<=1,
         visible:document.querySelector('#view-toggle svg').getBoundingClientRect().width};
     },wide);
-    assert.ok(actual.range<=1 && actual.overflow<=0 && actual.visible>0,JSON.stringify(actual));
+    assert.ok(actual.range<=1 && actual.overflow<=0 && actual.visible>0 && actual.alongside,JSON.stringify(actual));
   };
   const shot = async name=>{
     if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,name+'.png'),
@@ -1544,6 +1544,17 @@ test('Summaries toolbar keeps filters in line, returns to lists and persists vis
   await page.locator('#lists .collection').first().click();
   assert.equal(await page.locator('.video').count(),1);
   assert.equal(await top(),baseline);
+  await page.click('#sort');
+  await page.locator('#sort:open').waitFor();
+  assert.ok(await page.locator('#themes').isHidden());
+  if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'toolbar-list-sort.png'),
+    clip:{x:0,y:0,width:page.viewportSize().width,height:440},animations:'disabled'});
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.inputValue('#sort'),'saved-old');
+  assert.ok(await page.locator('#list-filter').isVisible());
+  assert.equal(await page.locator('.video').count(),1);
+  await page.selectOption('#sort','saved-new');
   await page.click('#list-filter');
   await page.locator('#lists .collection').first().waitFor();
   assert.equal(await top(),baseline);
@@ -1601,6 +1612,14 @@ test('Summaries toolbar keeps filters in line, returns to lists and persists vis
     await checkLine(width>820);
     if (width===360) await shot('toolbar-compact');
   }
+  await page.click('#sort');
+  const published = page.locator('#sort [value=published-new]');
+  await published.waitFor();
+  assert.ok(await published.evaluate(option=>{
+    const rect = option.getBoundingClientRect();
+    return rect.left>=0 && rect.right<=innerWidth && parseFloat(getComputedStyle(option).fontSize)>=12;
+  }));
+  await page.keyboard.press('Escape');
   await page.click('.filter-tools .scroll-forward');
   await page.locator('.filter-tools .scroll-forward').waitFor({state:'hidden'});
   await page.click('#toolbar-items [aria-controls=collections]');
@@ -2247,13 +2266,11 @@ test('Summaries grid keeps concurrent native players across updates, with option
     'https://www.youtube.com/embed/review00001?playsinline=1&rel=0&start=62'
   ]);
   assert.match(await card(1).locator('h2 a').getAttribute('href'),/review00001&t=62s$/);
-  await page.click('#view-toggle');
   await page.selectOption('#sort','saved-old');
   assert.match(await page.locator('.video:last-child h2 a').getAttribute('href'),/review00000$/);
   await playing(0);
   await playing(1);
   await page.selectOption('#sort','saved-new');
-  await page.keyboard.press('Escape');
   for (const n of [3,1,2]) await chooseLayout(page,n);
   const topic = card(0).locator('.organize-scroll select');
   await topic.click();
@@ -2413,8 +2430,15 @@ test('Summaries Review preserves decisions across save periods and revisits only
   assert.equal(await range.locator('[value=yesterday]').textContent(),'Yesterday (1)');
   assert.equal(await range.locator('[value=older]').textContent(),'Older than 30 days (1)');
   assert.match(await range.locator('[value=last-week]').textContent(), /^Last week/);
-  await range.selectOption('today');
+  assert.equal(await range.evaluate(el=>getComputedStyle(el,'::picker(select)').appearance),'base-select');
+  await range.click();
+  await page.locator('#review-range:open').waitFor();
+  if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'review-period.png'),animations:'disabled'});
+  await key('ArrowDown');
+  await key('Enter');
+  assert.equal(await range.inputValue(),'today');
   assert.match(await heading(),/1 of 2/);
+  await page.locator('#review-heading:focus').waitFor();
   await key('Control+k');
   await key('Shift+ArrowRight');
   assert.match(await heading(),/1 of 2/);
@@ -2449,7 +2473,9 @@ test('Summaries Review preserves decisions across save periods and revisits only
   await key('Enter');
   assert.deepEqual(await stored(),ids,'Repeated navigation must not confirm deletion');
   await key('ArrowLeft');
-  await range.selectOption('yesterday');
+  await range.click();
+  await range.locator('option[value=yesterday]').click();
+  await page.locator('#review-heading:focus').waitFor();
   assert.match(await current(),/review00002$/);
   await key('k');
   assert.equal(await page.locator('.review-list label').count(),1);
@@ -2459,7 +2485,16 @@ test('Summaries Review preserves decisions across save periods and revisits only
   await page.click('#review');
   assert.equal(await range.inputValue(),'all');
   assert.ok(await page.locator('#review-check').isHidden());
-  await range.selectOption('older');
+  await page.setViewportSize({width:320,height:568});
+  await range.click();
+  const older = range.locator('[value=older]');
+  await older.waitFor();
+  assert.ok(await older.evaluate(el=>{
+    const rect = el.getBoundingClientRect();
+    return rect.left>=0 && rect.right<=innerWidth && rect.bottom<=innerHeight;
+  }));
+  await older.click();
+  await page.locator('#review-heading:focus').waitFor();
   assert.match(await current(),/review00007$/);
   await key('k');
   assert.ok(await page.locator('#review-skipped').isHidden());

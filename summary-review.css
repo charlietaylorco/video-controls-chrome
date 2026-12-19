@@ -23,6 +23,8 @@
 #reviewer h2 { font-size: 14px; font-weight: 600; margin: 0 auto 0 2px; font-variant-numeric: tabular-nums; outline: none }
 #review-period { color: var(--muted); gap: 8px }
 #review-period select { background: var(--chip); border-color: transparent; field-sizing: content }
+#review-range::picker(select) { position-area: block-end span-inline-start; justify-self: end }
+#review-range option:disabled { color: var(--muted); opacity: .55; cursor: default }
 #review-close { padding: 0 5px; font-size: 22px; background: transparent; border: 0; color: var(--muted) }
 #review-close:hover { color: var(--text) }
 #review-progress { background: var(--accent); margin-top: -1px }

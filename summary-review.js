@@ -210,7 +210,13 @@
       confirming = index === items.length && !atBreak();
       show();
     }
-    range.onchange = choosePeriod;
+    range.onchange = () => {
+      choosePeriod();
+      // The styled picker can restore focus to the select after the change event.
+      requestAnimationFrame(() => {
+        if (document.activeElement === range && !range.matches(':open')) heading.focus({preventScroll:true});
+      });
+    };
     $('trash').onclick = () => advance(marked);
     $('keep').onclick = () => advance(kept);
     $('skip').onclick = () => advance(skipped);
@@ -243,7 +249,7 @@
     };
     dialog.onkeydown = e => {
       if (committing || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
-          e.target.matches('input,textarea,select,[contenteditable]')) return;
+          e.target.closest('input,textarea,select,[contenteditable]')) return;
       const key = e.key.toLowerCase();
       if (['arrowdown','arrowup','pagedown','pageup'].includes(key)) {
         // The heading and pinned controls stay focused when stepping between videos.

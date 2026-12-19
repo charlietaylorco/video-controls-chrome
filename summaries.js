@@ -39,12 +39,18 @@
     $('#themes').hidePopover();
     chrome.storage.local.set({summariesColumns}).catch(() => feedback.show('Couldn’t remember this layout.', true));
   };
+  function describeSort() {
+    sort.title = 'Sort videos · ' + sort.selectedOptions[0].text;
+  }
+  sort.onchange = () => {
+    describeSort();
+    filter();
+    chrome.storage.local.set({summariesSort:sort.value}).catch(() => feedback.show('Couldn’t remember the sort order.',true));
+  };
   $('#themes').onchange = event => {
     const {name,value} = event.target;
     if (!name) return;
-    if (event.target === sort) filter();
     chrome.storage.local.set({[name]:value}).catch(() => {
-      if (event.target === sort) return feedback.show('Couldn’t remember the sort order.',true);
       MVSSummaryClient.applyTheme();
       feedback.show('Couldn’t save the theme.',true);
     });
@@ -57,6 +63,7 @@
     const old = sort.value;
     sort.value = value;
     if (!sort.value) sort.selectedIndex = 0;
+    describeSort();
     if (old !== sort.value && rows.length) filter();
   }
   chrome.storage.local.get({summariesColumns:2,summariesSort:'saved-new',summariesCloseOtherPlayers:false}, settings => {
