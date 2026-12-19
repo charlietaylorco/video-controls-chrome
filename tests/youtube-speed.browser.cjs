@@ -54,9 +54,20 @@ for (const type of ['keydown','keypress','keyup']) {
 async function fixture(url = 'https://www.youtube.com/watch?v=alpha') {
   const page = await context.newPage(); page.setDefaultTimeout(6000);
   page.on('pageerror', error => errors.push(error.message));
-  await page.route('**/*', route => route.request().isNavigationRequest()
-    ? route.fulfill({ contentType: 'text/html', body: html }) : route.abort());
-  await page.goto(url); await page.waitForSelector('#minimal-video-speed-root', { state: 'attached' });
+  let served = false;
+  await page.route('**/*', route => {
+    if (!route.request().isNavigationRequest()) return route.abort();
+    served = true;
+    return route.fulfill({ contentType: 'text/html', body: html });
+  });
+  try { await page.goto(url); }
+  catch (error) {
+    // Helium can commit its startup blank page over the first navigation.
+    // Retry once only if the fixture never received a request.
+    if (served || page.url() !== 'about:blank' || !error.message.includes('net::ERR_ABORTED')) throw error;
+    await page.goto(url);
+  }
+  await page.waitForSelector('#minimal-video-speed-root', { state: 'attached' });
   return page;
 }
 const rate = page => page.$eval('#main', v => v.playbackRate);
