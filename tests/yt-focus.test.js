@@ -250,6 +250,16 @@ test('options retain legacy focus settings and defaults when nothing was saved l
   assert.equal(fresh.input('hide-feed-videos').checked, false);
 });
 
+test('Summaries tries automatic PiP by default and remembers opting out', () => {
+  const app = harness('options.js');
+  const toggle = app.input('summaries-auto-pip');
+  assert.equal(toggle.checked, true);
+  toggle.checked = false;
+  toggle.events.change();
+  assert.equal(app.data.summariesAutoPip, false);
+  assert.equal(harness('options.js', app.data).input('summaries-auto-pip').checked, false);
+});
+
 test('Summaries allows concurrent players by default and remembers the single-player option', () => {
   const app = harness('options.js');
   const toggle = app.input('close-other-players');

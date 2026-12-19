@@ -58,7 +58,7 @@ h1 { font-size: 19px; line-height: 1.3; letter-spacing: -.025em }
 #progress, .summary-text { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 16px }
 #progress { font-size: 13px }
 #progress:not(.failed):not(:empty) { display: flex; align-items: center; gap: 9px; color: var(--muted) }
-#progress:not(.failed)::before, #pad[data-filled=true][data-error=false] #toggle[aria-expanded=false] #pad-status::before {
+#progress:not(.failed):not(.saved-only)::before, #pad[data-filled=true][data-error=false] #toggle[aria-expanded=false] #pad-status::before {
   content: "";
   display: block;
   width: 6px;
@@ -66,12 +66,21 @@ h1 { font-size: 19px; line-height: 1.3; letter-spacing: -.025em }
   background: var(--accent);
   border-radius: 50%;
 }
+#progress.saved-only { flex-wrap: wrap }
 #progress:not(.failed)::before { animation: pulse 1.6s ease-in-out infinite alternate }
 @keyframes pulse { to { opacity: .35 } }
-#retry, #copy, #reload, #save { color: var(--accent); font-weight: 550; flex-shrink: 0 }
+#copy, #reload, #save { color: var(--accent); font-weight: 550; flex-shrink: 0 }
 .summary-text { white-space: pre-wrap; line-height: 1.7; font-size: 14px }
 #video footer { display: flex; justify-content: space-between; align-items: center; margin-top: 14px }
-#remove { display: flex; padding: 6px }
+#saved { margin-right: auto }
+#regenerate, #remove { display: flex; padding: 6px; border-radius: 8px }
+#regenerate:hover, #remove:hover { background: var(--chip) }
+#regenerate:hover { color: var(--accent) }
+@media (prefers-reduced-motion: no-preference) {
+  #regenerate svg { transition: transform .26s ease-out }
+  #regenerate:enabled:hover svg { transform: rotate(35deg) }
+  #regenerate:active svg { transform: rotate(110deg) }
+}
 #remove:hover { color: var(--error) }
 #confirm { padding: 20px; font-size: 13px }
 #confirm h2 { font-size: 18px }

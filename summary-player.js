@@ -1,6 +1,48 @@
-// A chrome-extension: page supplies no HTTP referrer. Identify this app to
-// YouTube for just the requested player navigation using its installed ID.
 (() => {
+  // Only the active Summaries tab chooses a player. Other windows, paused
+  // cards and manually opened PiP windows must not be disturbed.
+  const youtube = 'https://www.youtube.com';
+  const playing = new Set(), inPip = new Set();
+  const tell = (frame,action) => frame.contentWindow?.postMessage({type:'summary-pip',action},youtube);
+  function forget(frame) {
+    playing.delete(frame);
+    inPip.delete(frame);
+  }
+  window.addEventListener('message', event=>{
+    if (event.origin !== youtube || event.data?.type !== 'summary-playback') return;
+    const frame = [...document.querySelectorAll('.video-media iframe')].find(f=>f.contentWindow === event.source);
+    if (!frame) return;
+    const {playing:active,pip} = event.data;
+    if (active) playing.add(frame);
+    else playing.delete(frame);
+    if (pip) inPip.add(frame);
+    else inPip.delete(frame);
+  });
+  let enabled = true;
+  chrome.storage.local.get('summariesAutoPip').then(data=>{ enabled = data.summariesAutoPip !== false; });
+  chrome.storage.onChanged.addListener((changes,area)=>{
+    if (area === 'local' && changes.summariesAutoPip) enabled = changes.summariesAutoPip.newValue !== false;
+  });
+  chrome.tabs.getCurrent().then(tab=>{
+    if (!tab) return;
+    let active = tab.active, currentWindow = tab.windowId;
+    chrome.tabs.onAttached.addListener((tabId,{newWindowId})=>{
+      if (tabId === tab.id) currentWindow = newWindowId;
+    });
+    chrome.tabs.onActivated.addListener(({tabId,windowId})=>{
+      if (windowId !== currentWindow || active === (tabId === tab.id)) return;
+      active = tabId === tab.id;
+      if (active) {
+        for (const frame of document.querySelectorAll('.video-media iframe')) tell(frame,'return');
+      } else if (enabled && !inPip.size && !document.fullscreenElement) {
+        const frame = [...playing].at(-1);
+        if (frame?.isConnected) tell(frame,'leave');
+      }
+    });
+  });
+
+  // A chrome-extension: page supplies no HTTP referrer. Identify this app to
+  // YouTube for just the requested player navigation using its installed ID.
   function playerRule(api, tabId, src) {
     const name = api.runtime.getManifest().name.toLowerCase().replace(/\s+/g, '-');
     const client = 'https://' + name + '.' + api.runtime.id + '/';
@@ -27,13 +69,16 @@
 
     function syncHeading() {
       const heading = parent.querySelector('.player-heading');
-      heading.querySelector('a').href = current?.href || url;
+      const title = heading.querySelector('a');
+      title.href = current?.href || url;
+      title.title = 'Open YouTube with the sidebar in a new window · ⌘-click for a new tab';
       if (current) heading.append(close);
       else close.remove();
     }
 
     function stop() {
       if (!current) return;
+      forget(current.frame);
       current.frame?.remove();
       current.release?.();
       current = null;
@@ -119,7 +164,12 @@
       if (current && !error.isConnected) close.focus({preventScroll:true});
       else void openPlayer(thumb,0);
     }
-    return {stop,update,watch};
+    function seek(link,seconds) {
+      if (media.clientWidth < 200) return false;
+      void openPlayer(link,seconds);
+      return true;
+    }
+    return {stop,update,watch,seek};
   }
   globalThis.MVSSummaryPlayer = {attach};
 })();

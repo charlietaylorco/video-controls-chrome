@@ -22,7 +22,7 @@
     }));
   }
 
-  function create({send, load, showDate, label, destinations, feedback, keepIdea}) {
+  function create({chat, noteActions, send, load, showDate, label, destinations, feedback, keepIdea}) {
     const {add, link, videoMedia, decision} = MVSSummaryViews;
     const $ = id => document.getElementById('review-' + id);
     const dialog = document.getElementById('reviewer'), body = $('body'), heading = $('heading');
@@ -74,7 +74,6 @@
       const title = find('.review-title');
       title.href = row.videoUrl;
       title.textContent = row.title;
-      title.title = 'Open on YouTube';
       for (const channel of MVSLunaInsights.creators(row)) {
         const parent = find('.review-channels');
         const name = channel.url ? link(parent, channel.name, channel.url) : add(parent,'span',channel.name);
@@ -96,6 +95,8 @@
       const text = find('.summary-text');
       if (row.summary) MVSLunaPoints.render(text, row.videoUrl, row.summary, row.insights?.times);
       else text.textContent = 'No summary available for this video.';
+      chat.selection(text,row);
+      text.after(noteActions(row,true));
       body.append(fragment);
       player = MVSSummaryPlayer.attach(body, row);
       actions = destinations.attach(tools, row.videoUrl, row);
@@ -142,7 +143,7 @@
         add(list,'h3','Delete the checked summaries?');
         const outside = marked.size - items.filter(item => marked.has(item)).length;
         if (outside) add(list,'p',outside + (outside === 1 ? ' mark is' : ' marks are') + ' from outside this review selection.','dated');
-        add(list,'p','Deleting a summary also deletes its scratchpad. Uncheck a video to keep it. Closing cancels all deletions. Your takeaways, Reader and Raindrop saves stay in place.');
+        add(list,'p','Deleting a summary also deletes its chat, captions and scratchpad. Uncheck a video to keep it. Closing cancels all deletions. Your takeaways, Reader and Raindrop saves stay in place.');
         for (const item of marked) {
           const line = add(list,'label',''), box = add(line,'input','');
           box.type = 'checkbox'; box.checked = true;

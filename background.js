@@ -1,7 +1,9 @@
 importScripts("x-video-download.js", "reader-core.js", "reader-watch-core.js", "reader-watch-store.js", "recent-saves-cloud.js", "sites-sync-bridge.js", "reader-service.js", "reader-watch-service.js", "reader-summary-service.js", "watch-timer-core.js", "watch-timer-service.js");
 
-importScripts("luna-topics.js", "luna-metadata.js", "luna-insights.js", "luna-service.js");
-const luna = globalThis.MVSLuna?.create(chrome, MVSLuna.storage(indexedDB));
+importScripts("luna-topics.js", "luna-metadata.js", "luna-insights.js", "luna-chat.js", "luna-service.js");
+const luna = globalThis.MVSLuna?.create(chrome, MVSLuna.storage(indexedDB, activity => {
+  void chrome.runtime.sendMessage({type:'summary-activity', ...activity}).catch(() => {});
+}));
 
 let readerPanelService, readerWatchStore, readerWatchService, watchRevision = 0, watchAuthRevision = 0;
 chrome.storage?.onChanged?.addListener((changes, area) => {

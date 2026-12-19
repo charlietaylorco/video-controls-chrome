@@ -47,6 +47,23 @@
       ? video : null;
   };
 
+  // Reuse the same live player and SPA navigation checks as the speed keys.
+  chrome.runtime.onMessage.addListener((message,sender,reply) => {
+    if (message?.type !== 'summary-seek' || sender.id !== chrome.runtime.id ||
+        sender.url !== chrome.runtime.getURL('summary-sidebar.html')) return;
+    const video = currentVideo(), {seconds,videoId} = message;
+    if (!video || document.hidden || new URL(window.location.href).searchParams.get('v') !== videoId ||
+        video.closest('.ad-showing, .ad-interrupting') || !video.readyState ||
+        !Number.isSafeInteger(seconds) || seconds < 0 || seconds >= video.duration) {
+      reply({ok:false});
+      return;
+    }
+    try {
+      video.currentTime = seconds;
+      reply({ok:true});
+    } catch { reply({ok:false}); }
+  });
+
   const consume = event => {
     event.preventDefault();
     event.stopImmediatePropagation();

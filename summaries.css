@@ -82,10 +82,32 @@ time, .channel, .privacy { color: var(--muted); font-size: 12px }
   background: none; color: var(--text); text-align: left; font-size: 13px; text-decoration: none;
 }
 #library-menu :is(button,a):hover, .card-tools button.minor:enabled:hover { background: var(--chip) }
-#library-menu [aria-expanded=true]::after, .card-tools [aria-pressed=true]::after { content: '✓'; color: var(--accent) }
+#library-menu [aria-expanded=true]::after, .card-tools .minor[aria-pressed=true]::after { content: '✓'; color: var(--accent) }
 #library-menu a::after { content: '→'; color: var(--muted) }
 #library-menu hr { margin: 5px; border: 0; border-top: 1px solid var(--line) }
 .card-tools .rate, .card-tools .relevance { border-top: 1px solid var(--line); padding-top: 5px; margin-top: 5px }
+.card-tools { --width: 248px; overscroll-behavior: contain }
+.action-list:not(:only-child) { padding-bottom: 5px; margin-bottom: 5px; border-bottom: 1px solid var(--line) }
+.action-choice { display: flex; align-items: center; border-radius: 7px }
+.action-choice[data-drop=before] { box-shadow: 0 -2px var(--accent) }
+.action-choice[data-drop=after] { box-shadow: 0 2px var(--accent) }
+.action-choice button, .shortcut {
+  display: flex; align-items: center; justify-content: center; width: 28px; height: 32px;
+  color: var(--muted); padding: 0; background: transparent; border: 0;
+}
+.action-choice button:hover, .shortcut:enabled:hover { background: var(--chip); color: var(--text) }
+.action-choice button:focus-visible { outline-offset: -2px }
+.action-choice .run-action { flex: 1; justify-content: start; gap: 9px; padding-left: 9px; color: var(--text) }
+.action-choice .run-action svg { width: 16px; flex-shrink: 0 }
+.action-choice .move-action { cursor: grab }
+.action-choice .move-action:active { cursor: grabbing }
+.action-choice .pin-action[aria-pressed=true], .action-choice [data-saved=true] { color: var(--accent) }
+.pin-action[aria-pressed=true] svg, .action-choice[data-key=reader] [data-saved=true] svg { fill: currentColor }
+.shortcut { height: 28px }
+.video-actions :is(.shortcut,.destination-action):not(.pinned),
+.video-actions .destination-actions:not(:has(.pinned)) { display: none }
+.action-choice[data-key=delete] .run-action:hover, .shortcut[data-command=delete]:hover { color: var(--error) }
+.inline-retry.minor { margin-left: 8px; padding: 0; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 2px }
 .layouts { display: flex; align-items: center; gap: 2px; border-radius: 10px; border: 1px solid var(--line); padding: 2px }
 .layouts button { display: grid; place-items: center; flex: 1; height: 31px; padding: 0; color: var(--muted); background: none; border: 0; border-radius: 7px }
 .layouts svg { width: 17px }
@@ -110,8 +132,8 @@ time, .channel, .privacy { color: var(--muted); font-size: 12px }
 #themes .appearance input { position: absolute; opacity: 0 }
 .viewing-timer-trigger { padding-left: 14px; border-left: 1px solid var(--line); border-radius: 0; box-sizing: content-box }
 .select-wrap { position: relative; max-width: 100%; flex-shrink: 0 }
-.select-wrap select { display: block; appearance: none; font-size: 12px; padding: 6px 32px 6px 13px; border-radius: 18px; max-width: 100% }
-.select-wrap::after { content: ""; position: absolute; right: 14px; top: 50%; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-70%) rotate(45deg); pointer-events: none }
+.select-wrap select, .list-picker { display: block; appearance: none; font-size: 12px; padding: 6px 32px 6px 13px; border-radius: 18px; max-width: 100% }
+.select-wrap::after, .list-picker::after { content: ""; position: absolute; right: 14px; top: 50%; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-70%) rotate(45deg); pointer-events: none }
 .filter-tools { display: flex; align-items: center; gap: 6px; max-width: 100% }
 .filter-tools select { field-sizing: content; color: var(--muted); border-radius: 8px; background: none; border-color: transparent; padding-block: 7px }
 .filter-tools select:hover, .filter-tools select:not(:has(option:first-child:checked)) { background: var(--surface); color: var(--text); border-color: var(--line) }
@@ -164,19 +186,17 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
   .videos[data-columns="1"] .video-splitter { display: block }
   .videos[data-columns="1"] .video-details { align-self: start; position: sticky; top: 0 }
   .videos[data-columns="1"] .card-details { padding: 16px var(--pad) var(--pad) }
-  .videos[data-columns="1"] .extras { margin: 18px 0 0 }
-  .videos[data-columns="1"] .card-footer { border-top: 1px solid var(--line); padding-top: 14px }
   .videos[data-columns="1"] h2 { font-size: 20px }
   .videos[data-columns="1"] .video-copy { padding: var(--pad); border-left: 1px solid var(--line) }
   .videos[data-columns="1"] .summary-heading { display: block }
   .videos[data-columns="1"] .summary-text { font-size: 16px; line-height: 1.7; min-height: 0 }
-  .videos[data-columns="1"] .identity-row:has(+ .decision:empty) { border: 0; padding-bottom: 0 }
+  .videos[data-columns="1"] .context-row:has(+ .decision:empty) { border: 0; padding-bottom: 0 }
 }
 @media (min-width: 1020px) {
   .watch-app:has(.videos[data-columns="3"]) { max-width: 1520px }
   .videos[data-columns="3"] { grid-template-columns: repeat(3,minmax(0,1fr)) }
 }
-.identity-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line) }
+.identity-row { display: flex; justify-content: space-between; align-items: center; gap: 12px }
 .byline, .channels { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; gap: 2px 7px; color: var(--muted); font-size: 12px }
 .channels { max-width: 100% }
 .channels:empty { display: none }
@@ -189,33 +209,32 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .collaborators .channel { display: block; width: 100%; padding: 6px 10px; color: var(--text); border-radius: 6px }
 .collaborators small { display: block; color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis }
 .collaborators .channel:hover { background: var(--chip); text-decoration: none }
-.identity-row .select-wrap { margin-left: auto; color: var(--accent) }
-.identity-row select { background: var(--chip); border: 0; color: inherit; field-sizing: content }
+.organize-scroll .select-wrap { color: var(--accent) }
+.organize-scroll select, .list-picker { background: var(--chip); border: 0; color: var(--accent); field-sizing: content }
 .channel { border: 0; font-size: 12px }
 .channel { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; text-decoration: none; padding: 1px 0 }
 .channel:hover { text-decoration: underline }
-.summary-actions { display: flex; align-items: center; gap: 5px; padding-left: 10px; border-left: 1px solid var(--line) }
-.trash, .open-sidebar, .retry { width: 28px; height: 28px; padding: 0; display: grid; place-items: center; color: var(--muted); border: 0; background: transparent }
-.open-sidebar:hover, .retry:hover { color: var(--accent); background: var(--chip) }
-.trash:hover, .failed, #invalid { color: var(--error) }
+.video-actions, .note-actions, .summary-actions { display: flex; flex: none; align-items: center; gap: 5px }
+.note-actions button, .more-tools {
+  display: flex; justify-content: center; align-items: center; gap: 6px; width: 28px; height: 28px;
+  padding: 0; color: var(--muted); border: 0; background: transparent;
+}
+.identity-row .note-actions span, .more-tools::after { display: none }
+.note-actions button[data-filled=true] { color: var(--accent) }
+.note-actions [data-filled=true] .shape { fill: currentColor }
+.note-actions [data-filled=true] .lines { stroke: var(--surface) }
+.note-actions button:hover { color: var(--accent); background: var(--chip) }
+.summary-footer { margin-top: auto; display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px }
+.summary-actions { margin-left: auto; margin-right: -6px }
+.summary-actions button { padding: 5px 6px; border: 0; background: transparent; color: var(--muted); font-size: 12px }
+.summary-actions .retry:hover { color: var(--accent) }
+.summary-actions .trash:hover, .failed, #invalid { color: var(--error) }
 .progress { font-size: 13px; margin: 14px 0 8px }
 .summary-text { margin: 14px 0 20px; line-height: 1.65 }
-.card-footer { margin-top: auto; align-items: center; flex-wrap: wrap; gap: 10px }
-.destination-actions .destination-action[data-saved=false][data-status=""] { background: var(--chip) }
-.destination-actions .destination-action[data-saved=false][data-status=""]:hover { color: var(--accent) }
+.destination-actions .destination-action[data-saved=false][data-status=""] { background: transparent; color: var(--muted) }
+.destination-actions .destination-action[data-saved=false][data-status=""]:hover { color: var(--accent); background: var(--chip) }
+.destination-actions .destination-action svg { width: 16px; height: 16px }
 .destination-actions [data-action=reader][data-saved=true] svg { fill: currentColor }
-.saved { margin-right: auto }
-.video-copy { container-type: inline-size }
-@container (max-width: 360px) {
-  .card-footer { column-gap: 10px }
-  .saved { flex-basis: 100% }
-  .destination-actions { margin-right: auto }
-  .identity-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 8px }
-  .byline { display: contents }
-  .channels { grid-column: 1 / -1 }
-  .identity-row .select-wrap { grid-column: 2 }
-  .byline .published::before { display: none }
-}
 .empty { margin-top: 24px; background: var(--surface); border-style: solid }
 .empty h2 { margin: 12px 0 6px }
 .empty button { margin-top: 20px }
@@ -231,21 +250,59 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 /* Library navigation and card details */
 :root { --dated: #96541c }
 :root[data-theme=dark] { --dated: #f0c28d }
-.moment { text-decoration: none }
-.moment:hover { text-decoration: underline; text-underline-offset: 3px }
+/* The player can also turn the video title into a timestamp link. */
+a[href*="&t="], .player-heading a[href*="&t="]:hover { text-decoration: none }
 .moment span { font-variant-numeric: tabular-nums; color: var(--accent); font-size: 11px; font-weight: 550; background: var(--chip); border-radius: 5px; padding: 2px 5px; white-space: nowrap }
-.decision, .extras, .library-panel, .choices, #reviewer, #list-editor { font-size: 12px; overflow-wrap: anywhere }
-.decision:empty, .extras:empty { display: none }
+.decision, .context-row, .library-panel, .choices, #reviewer, #list-editor { font-size: 12px; overflow-wrap: anywhere }
+.decision:empty { display: none }
 .decision { display: grid; gap: 8px; color: var(--muted); line-height: 1.6; margin-top: 14px }
 .decision strong, .decision a { font-weight: 600; color: var(--accent) }
 .dated strong, #review-trash, #remove-list, #list-error { color: var(--dated) }
 .dated, .timely { border-left: 2px solid var(--dated); padding-left: 10px }
 .timely { border-color: var(--accent) }
-.extras { margin-bottom: 14px }
 .groups, .list-entry, .library-panel header { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px }
-.context-row { display: flex; align-items: center; gap: 10px; padding-top: 10px; border-top: 1px solid var(--line) }
-.context-row :is(.list-picker,.collection) { min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
-.more-tools { flex: none; padding: 5px 7px; margin-left: auto }
+.context-row {
+  display: flex; align-items: center; gap: 12px; margin-top: 8px;
+  padding-bottom: 12px; border-bottom: 1px solid var(--line);
+}
+.organize { position: relative; min-width: 0; flex: 1 }
+.organize-scroll {
+  display: flex; align-items: center; gap: 12px; overflow-x: auto; scrollbar-width: none;
+  overscroll-behavior-x: contain; scroll-padding-inline: 26px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .organize-scroll { scroll-behavior: smooth }
+}
+.organize-scroll > * { flex: none; white-space: nowrap }
+.list-picker { position: relative; max-width: clamp(72px,100% - 190px,145px); text-overflow: ellipsis; overflow: hidden }
+.list-picker[aria-expanded=true]::after { transform: translateY(-25%) rotate(225deg) }
+@container (max-width: 315px) {
+  .organize-scroll { gap: 6px }
+  .organize-scroll .select-wrap { max-width: 54% }
+  .organize-scroll select, .list-picker { padding-inline: 8px 28px }
+  .organize-scroll .select-wrap::after, .list-picker::after { right: 10px }
+  .list-picker { max-width: max(66px, 46% - 42px) }
+}
+.organize-scroll .collection { max-width: none }
+.organize-scroll :focus-visible { outline-offset: -2px }
+.organize > button {
+  position: absolute; z-index: 1; top: 0; bottom: 0; width: 36px; padding: 0;
+  display: flex; align-items: center; border: 0; border-radius: 0; color: var(--muted);
+  background: linear-gradient(var(--direction),var(--surface) 45%,transparent);
+}
+.organize > button:hover { color: var(--text); filter: none }
+.scroll-back { left: 0; --direction: to right }
+.scroll-forward { right: 0; --direction: to left; justify-content: end }
+/* Let short labels share the line. Give longer ones the whole card before scrolling. */
+@container (max-width: 430px) {
+  .context-row { flex-wrap: wrap; row-gap: 8px }
+  .organize { flex-basis: max-content }
+  .video-actions { margin-left: auto }
+}
+@container (max-width: 340px) {
+  .byline:has(.channels:not(:empty)) .published::before { display: none }
+  .byline { flex-direction: column; align-items: flex-start }
+}
 .card-tools .relevance { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; font-size: 12px; color: var(--muted); padding: 10px 6px 5px 10px; gap: 4px }
 .lifetime select { field-sizing: content; font-size: 11px; color: var(--muted); padding-block: 4px; background: var(--surface) }
 .lifetime::after { color: var(--muted); width: 5px; height: 5px }
@@ -266,7 +323,7 @@ summary { color: var(--accent); font-weight: 550; cursor: pointer }
 .library-panel h2 { font-size: 16px; margin: 0 }
 .library-panel input, #keep textarea { accent-color: var(--accent); vertical-align: middle }
 .library-panel a, .origin { color: var(--accent); text-decoration: none }
-.library-panel a:hover, .origin:hover { text-decoration: underline }
+:is(.library-panel a, .origin):hover:not([href*="&t="]) { text-decoration: underline }
 .library-input { background: var(--bg); color: var(--text); font: inherit; border: 1px solid var(--line); padding: 10px 12px; border-radius: 8px; min-width: 0; max-width: 100% }
 #pick-form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 12px }
 #pick-form label { display: grid; gap: 4px; color: var(--muted); min-width: 0 }

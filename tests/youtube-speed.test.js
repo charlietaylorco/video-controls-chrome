@@ -23,12 +23,20 @@ function fixture() {
   const window = { location: new URL('https://www.youtube.com/watch?v=alpha'),
     addEventListener(type, fn, capture) { listeners.set(type, fn); if (type === 'keydown') assert.equal(capture, true); } };
   window.top = window;
-  const context = { window, document, Element, HTMLVideoElement, URL, Set, DOMException,
+  const chrome = {runtime:{id:'test',getURL:file=>'chrome-extension://test/'+file,
+    onMessage:{addListener:fn=>listeners.set('message',fn)}}};
+  const context = { chrome, window, document, Element, HTMLVideoElement, URL, Set, DOMException,
     playback: createController(), activeVideo: video, updateUi() {}, panel: { dataset: {} } };
   vm.runInNewContext(fs.readFileSync(path.join(root, 'youtube-speed-keys.js'), 'utf8'), context);
   const controller = source.slice(source.indexOf('  const applyRate ='), source.indexOf('  const isPointInsideRect'));
   vm.runInNewContext('const getBaseRate = playback.base;\n' + controller, context);
   return { video, player, window, document, context,
+    seek(seconds,videoId='alpha',from='summary-sidebar.html') {
+      let response;
+      listeners.get('message')({type:'summary-seek',seconds,videoId},
+        {id:'test',url:chrome.runtime.getURL(from)},result=>response=result);
+      return response?.ok;
+    },
     fire(type = 'keydown', overrides = {}) {
       const event = { key: '>', code: 'Period', keyCode: 190, shiftKey: true,
         composedPath: () => [video], preventDefault() { this.prevented = true; },
@@ -127,9 +135,30 @@ test('early registration is limited to top-level YouTube and overlay settings/ha
   let registered = 0;
   const bootstrap = fs.readFileSync(path.join(root, 'youtube-speed-keys.js'), 'utf8');
   const window = { addEventListener() { registered++; } }; window.top = window;
-  const context = {window, document:{addEventListener() {}}};
+  const context = {window, document:{addEventListener() {}},chrome:{runtime:{onMessage:{addListener(){}}}}};
   vm.runInNewContext(bootstrap, context); const first = registered;
   vm.runInNewContext(bootstrap, context); assert.equal(registered, first);
   const iframe = {top:window, addEventListener() { assert.fail('iframe must not register'); }};
   vm.runInNewContext(bootstrap, {window:iframe}); assert.equal(iframe.MVSYouTubeSpeedKeys, undefined);
+});
+
+
+test('sidebar seeking checks the current player, sender, time, navigation and ads',()=>{
+  const f = fixture();
+  Object.assign(f.video,{duration:80,readyState:4,currentTime:1});
+  assert.equal(f.seek(12,'alpha','summaries.html'),undefined);
+  assert.equal(f.seek(12,'other'),false);
+  for (const time of [-1,NaN,80,1.5,'7']) assert.equal(f.seek(time),false);
+  f.fire('yt-navigate-start');
+  assert.equal(f.seek(12),false);
+  f.fire('yt-navigate-finish');
+  f.video.closest = selector => selector.includes('.ad-showing') ? f.player : null;
+  assert.equal(f.seek(12),false);
+  f.video.closest = ()=>null;
+  f.document.hidden = true;
+  assert.equal(f.seek(12),false);
+  assert.equal(f.video.currentTime,1);
+  f.document.hidden = false;
+  assert.equal(f.seek(0),true);
+  assert.equal(f.video.currentTime,0);
 });

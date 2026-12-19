@@ -2300,7 +2300,7 @@ function buildVideoCard(item) {
   readerAction.type = 'button';
   readerAction.title = isItemSavedToReader(item) ? 'Saved in Reader' : 'Save to Reader';
   readerAction.setAttribute('aria-label', readerAction.title);
-  readerAction.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4.5h8A1.5 1.5 0 0 1 17.5 6v13l-5.5-3.25L6.5 19V6A1.5 1.5 0 0 1 8 4.5Z"></path></svg>';
+  readerAction.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10a2 2 0 0 1 2 2v16l-7-4-7 4V5a2 2 0 0 1 2-2Z"></path></svg>';
   setReaderButtonState(readerAction, isItemSavedToReader(item) ? 'saved' : 'idle');
   readerAction.addEventListener('click', async (event) => {
     event.preventDefault();

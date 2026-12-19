@@ -551,8 +551,8 @@ body.modal-open {
 }
 
 .thumb-icon-action svg {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
   fill: none;
   stroke: currentColor;
   stroke-linecap: round;

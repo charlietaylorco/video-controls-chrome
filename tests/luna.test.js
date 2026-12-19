@@ -5,6 +5,7 @@ require('../reader-core.js');
 require('../luna-metadata.js');
 globalThis.MVSLunaInsights = require('../luna-insights.js');
 globalThis.LunaTopics = require('../luna-topics.js');
+require('../luna-chat.js');
 require('../luna-service.js');
 
 const video = 'https://www.youtube.com/watch?v=abcdefghijk';
@@ -12,6 +13,7 @@ const sender = { id: 'self', url: 'chrome-extension://self/summaries.html', fram
 const source = { ...sender, url:'https://www.youtube.com/', tab:{ id: 5 } };
 const panel = {id:'self',url:'chrome-extension://self/summary-sidebar.html'};
 const api = {
+  i18n: {detectLanguage:async()=>({isReliable:true,languages:[{language:'en',percentage:100}]})},
   storage: { session: {get: async () => ({})} },
   runtime: { id: 'self', getURL: page => 'chrome-extension://self/' + page, sendMessage: async () => {} }
 };
@@ -30,7 +32,7 @@ function fixture({ read = async () => sample, generate = async () => ({ summary:
   }};
 }
 
-test('Luna uses a single local record across concurrent aliases, saves no transcript, and restricts senders', async () => {
+test('Luna uses a single local record across concurrent aliases, isolates captions from video rows, and restricts senders', async () => {
   let calls = 0;
   const f = fixture({ generate: async () => { calls++; return {summary:'Done', topic:'finance'}; } });
   for (const from of [{...source,url:'https://www.youtube.com.example/'},{...source,frameId:2},{...source,tab:{id:3,incognito:true}}])
@@ -45,6 +47,44 @@ test('Luna uses a single local record across concurrent aliases, saves no transc
   assert.equal(JSON.stringify(await f.db()).includes('Transcript'),false);
   for (const action of ['list','retry','delete','topic']) assert.equal((await f.call(action,row,source)).error,'forbidden');
   assert.equal((await f.call('list')).items.length,1);
+});
+
+test('Save only stays local through restart, list changes and repeated saves until explicit generation', async()=>{
+  const calls = [];
+  const options = {
+    read:async()=>{calls.push('captions');return sample;},
+    generate:async()=>{calls.push('generate');return {summary:'Result'};},
+    lookup:async()=>{calls.push('lookup');return {};},
+    browser:{...api,sidePanel:{open:async()=>calls.push('panel')}}
+  };
+  const first = fixture(options);
+  const watch = {...source,url:video,tab:{id:5,windowId:9,url:video}};
+  await first.call('add',{saveOnly:true,sidebar:true,title:'Later'},watch);
+  const saved = await first.wait('saved');
+  assert.equal(saved.summary,'');
+  const f = fixture({...options,db:first.db});
+  assert.equal((await f.call('add',{},source)).exists,true);
+  assert.equal((await f.call('details',{job:saved.job})).error,'changed');
+  const peek = async()=> (await f.call('peek',{withLists:true},source)).item;
+  const item = await peek();
+  assert.equal(item.job,saved.job);
+  assert.deepEqual(item.lists[0],{id:'shortlist',name:'Shortlist',hidden:false,selected:false});
+  const fields = {job:item.job,listId:'shortlist',add:true};
+  assert.equal((await f.call('membership',fields,{...source,frameId:1})).error,'forbidden');
+  assert.equal((await f.call('membership',{...fields,add:'yes'},source)).error,'forbidden');
+  assert.equal((await f.call('membership',{...fields,job:'stale'},source)).error,'changed');
+  assert.equal((await f.call('manage-list',{name:'Unexpected'},source)).error,'forbidden');
+  assert.ok((await f.call('membership',fields,source)).ok);
+  assert.ok((await peek()).lists[0].selected);
+  assert.deepEqual(calls,[]);
+  await f.call('retry',{job:item.job});
+  const ready = await f.wait('ready');
+  assert.equal(ready.savedAt,saved.savedAt);
+  assert.deepEqual(ready.lists,['shortlist']);
+  assert.deepEqual(calls,['captions','generate']);
+  assert.equal((await f.call('membership',{...fields,add:false},source)).error,'changed');
+  assert.equal((await f.call('add',{saveOnly:true},source)).exists,true);
+  assert.equal((await peek()).summary,'Result');
 });
 
 test('YouTube preview reads only one local summary and never schedules new work', async () => {
@@ -122,7 +162,9 @@ test('Watch page sparkles open before startup awaits, select per window and reus
   const result = await f.call('add',{sidebar:true,pageUrl:'https://youtu.be/abcdefghijk?t=8'},from);
   assert.equal(result.exists,true);
   const local = {...sender,tab:{id:6,windowId:18}};
-  assert.equal((await f.call('show',{},local)).ok,true);
+  assert.equal((await f.call('show',{scratchpad:true},local)).ok,true);
+  assert.equal(session['lunaPanel:18'].scratchpad,true);
+  assert.equal(session['lunaPanel:14'].scratchpad,false);
   assert.deepEqual(opened,[{windowId:14},{windowId:14},{windowId:18}]);
   assert.notEqual(session['lunaPanel:14'].selection,firstSelection.selection);
   assert.equal(session['lunaPanel:14'].videoUrl,video);
@@ -329,11 +371,108 @@ test('Tab cleanup needs proof of the original hidden tab after YouTube cleans it
   assert.deepEqual(closed,[4]);
 });
 
-test('Unchanged summary prompt and a separate constrained classification, no transcript in tagging request', async () => {
+test('Retry refreshes cached foreign captions and summary even after an interrupted insights-only job',async()=>{
+  for (const analyseOnly of [false,true]) {
+    const browser = {...api,i18n:{detectLanguage:async text=>({isReliable:true,
+      languages:[{language:text.includes('Bonjour') ? 'fr' : 'en',percentage:100}]})}};
+    let reads = 0;
+    const f = fixture({browser,read:async()=>{reads++;return {...sample,content:'Bonjour le monde.',cues:[[0,18]]};},
+      generate:async data=>{
+        if (data.task==='translate') return {lines:['Hello world.']};
+        assert.equal(data.existing,undefined);
+        assert.equal(data.content,'Hello world.');
+        return {summary:'A greeting to everyone.'};
+      }});
+    const old = await f.db(videoId,()=>({id:videoId,videoUrl:video,job:'old',savedAt:12,analyseOnly,
+      status:analyseOnly?'failed':'ready',summary:'Ancien résumé.',topic:'design',manual:true}));
+    await f.db.chat(videoId,'old',{transcript:{content:'Ancienne transcription.',cues:[[0,0]]}});
+    await f.call('scratchpad',{savedAt:12,text:'My note',editor:'a',sequence:1,revision:''},panel);
+    await f.call('retry',old,panel);
+    const fresh = await f.wait('ready');
+    assert.notEqual(fresh.job,old.job);
+    assert.equal(reads,1);
+    assert.equal(fresh.summary,'A greeting to everyone.');
+    assert.equal(fresh.topic,'design');
+    assert.equal((await f.db.sidebar(videoId)).text,'My note');
+    assert.deepEqual((await f.db.chat(videoId,fresh.job,{loadSource:true})).source,
+      {content:'Hello world.',cues:[[0,18]]});
+  }
+});
+
+test('English translation keeps original cue times, rebases offsets and feeds both summary and chat', async()=>{
+  const {generate} = await import('../scripts/luna-host.mjs');
+  const lines = ['Bonjour.','Je suis ici.'], english = ['Good morning.','I am here.'];
+  const browser = {...api,i18n:{detectLanguage:async text=>({isReliable:true,languages:[
+    {language:text.includes('Bonjour') ? 'fr' : 'en',percentage:99}]})}};
+  let calls = 0;
+  const f = fixture({browser,read:async()=>({...sample,content:lines.join(' '),cues:[[0,0],[9,60]]}),
+    generate:async data=>{
+      calls++;
+      if (data.task === 'translate') {
+        assert.deepEqual(data,{task:'translate',lines});
+        return generate(data,'key',async(_,init)=>{
+          const body = JSON.parse(init.body);
+          assert.equal(body.text.format.name,'english_captions');
+          assert.equal(body.store,false);
+          assert.match(body.input,/natural English/);
+          return Response.json({status:'completed',output:[{content:[{type:'output_text',
+            text:JSON.stringify({lines:english.map((text,index)=>({index,text}))})}]}]});
+        });
+      }
+      assert.equal(data.content,english.join(' '));
+      assert.deepEqual(data.cues,[[0,0],[14,60]]);
+      return {summary:'A greeting.'};
+    }});
+  await f.call('add');
+  const row = await f.wait('ready');
+  assert.equal(calls,2);
+  const {source} = await f.db.chat(row.id,row.job,{loadSource:true});
+  assert.deepEqual(source,{content:english.join(' '),cues:[[0,0],[14,60]]});
+  assert.ok(!JSON.stringify(await f.db.library()).includes('Good morning'));
+});
+
+test('Uncertain or mixed captions translate in bounded chunks and a failed chunk never saves partial captions',async()=>{
+  const browser = {...api,i18n:{detectLanguage:async()=>({isReliable:false,languages:[]})}};
+  let calls = 0;
+  const f = fixture({browser,read:async()=>({...sample,content:'こんにちは '.repeat(1200)}),
+    generate:async data=>{
+      assert.equal(data.task,'translate');
+      assert.ok(data.lines.join('').length <= 4000);
+      return ++calls===1 ? {lines:['Hello.']} : {lines:[]};
+    }});
+  await f.call('add');
+  const row = await f.wait('failed');
+  assert.equal(row.error,'translation');
+  assert.equal(calls,2);
+  assert.equal((await f.db.chat(row.id,row.job,{loadSource:true})).source,undefined);
+  const {generate} = await import('../scripts/luna-host.mjs');
+  const data = {task:'translate',lines:['Hola','Mundo']};
+  const invalid = JSON.stringify({lines:[{index:1,text:'World'},{index:0,text:'Hello'}]});
+  assert.deepEqual(await generate(data,'key',async()=>Response.json({status:'completed',
+    output:[{content:[{type:'output_text',text:invalid}]}]})),{error:'translation'});
+  assert.deepEqual(await generate(data,'key',async()=>new Response('',{status:429})),{error:'limit'});
+});
+
+test('A non-English summary is translated once, keeping the structure of its timestamped bullets',async()=>{
+  const browser = {...api,i18n:{detectLanguage:async text=>({isReliable:true,
+    languages:[{language:text.includes('Bonjour') ? 'fr' : 'en',percentage:100}]})}};
+  const f = fixture({browser,generate:async data=>{
+    if (!data.task) return {summary:'Bonjour.\n\n- Le soleil',insights:{times:[42],comparisons:[]}};
+    assert.deepEqual(data,{task:'translate',lines:['Bonjour.','- Le soleil']});
+    return {lines:['Hello.','- The sun']};
+  }});
+  await f.call('add');
+  const row = await f.wait('ready');
+  assert.equal(row.summary,'Hello.\n\n- The sun');
+  assert.deepEqual(row.insights.times,[42]);
+});
+
+test('English summary prompt and a separate constrained classification, no transcript in tagging request', async () => {
   const {generate, prompt} = await import('../scripts/luna-host.mjs');
   const data = {...sample, content:'Transcript {{ document.title }}'};
   const input = prompt(data);
   assert.ok(input.includes('Domain: youtube.com'));
+  assert.match(input,/entire response in English/);
   assert.equal(input.match(/800 characters/g).length,2);
   assert.ok(input.includes('why use lot word when few word do trick.'));
   assert.ok(input.includes(data.content));
@@ -454,7 +593,7 @@ test('structured analysis reuses the second call, binds only real cues and never
   const data = {...sample, content:'Test the prototype. Ask for feedback.', cues:[[0,0],[20,40],[22,99]],duration:60,
     related:[{title:'Prototype tips',summary:'Compare designs',rating:'PRIVATE'}]};
   const answer = {topic:'design', collection:'Prototyping', watch:'highlights', why:'See the prototype.',
-    days:0,reason:'',anchors:[0,1,999],highlight:1,comparisons:[{prior:0,novel:'Adds testing.'},{prior:42,novel:'Bad reference'}],
+    questions:[' How do we test this? ','',null],days:0,reason:'',anchors:[0,1,999],highlight:1,comparisons:[{prior:0,novel:'Adds testing.'},{prior:42,novel:'Bad reference'}],
     actions:[{point:1,text:'  Get feedback. '},{point:3,text:'Unrelated'},{point:0,text:' '}]};
   const calls = [];
   const request = async (_,init) => {
@@ -468,6 +607,7 @@ test('structured analysis reuses the second call, binds only real cues and never
   assert.ok(!calls[1].input.includes('PRIVATE'));
   assert.equal(result.summary,summary);
   assert.deepEqual(result.insights.times,[0,40,null]);
+  assert.deepEqual(result.insights.questions,['How do we test this?']);
   assert.equal(result.insights.highlight,40);
   assert.deepEqual(result.insights.actions,[{point:1,text:'Get feedback.'}]);
   assert.equal(result.insights.comparisons.length,1);
@@ -619,6 +759,41 @@ test('v1 library upgrade keeps existing summaries, tags and save times untouched
   assert.deepEqual(data.items,[old]);
   assert.deepEqual(data.lists.map(list=>[list.name,list.hidden]),[['Shortlist',false],['Archive',true]]);
   assert.deepEqual(data.totals,{read:0,saved:0});
+});
+
+test('v2 upgrade and later edits expose only presence for saved notes and chat',async()=>{
+  const idb = new IDBFactory(), updates = [];
+  const old = {id:videoId,job:'original',savedAt:42,summary:'First'};
+  const legacy = await new Promise((resolve,reject)=>{
+    const req = idb.open('mvs-luna-v1',2);
+    req.onupgradeneeded = ()=>{
+      const videos = req.result.createObjectStore('videos',{keyPath:'id'});
+      videos.put(old);
+      videos.put({...old,id:'empty'});
+      const library = req.result.createObjectStore('library');
+      library.put({text:'Private',revision:'a'},'scratchpad:'+videoId);
+      library.put({turns:[{answer:'Secret'}],revision:'b'},'chat:'+videoId);
+      library.put({text:'   '},'scratchpad:empty');
+      library.put({turns:[],revision:'c'},'chat:empty');
+    };
+    req.onsuccess = ()=>resolve(req.result);
+    req.onerror = ()=>reject(req.error);
+  });
+  legacy.close();
+  const db = MVSLuna.storage(idb, activity=>updates.push(activity));
+  assert.deepEqual(await db(videoId),{...old,hasNotes:true,hasChat:true});
+  assert.deepEqual(await db('empty'),{...old,id:'empty'});
+  assert.equal((await db.sidebar(videoId)).text,'Private');
+  assert.equal((await db.chat(videoId,old.job)).thread.turns[0].answer,'Secret');
+  const edit = {savedAt:42,editor:'a',sequence:1,revision:'a',text:'New'};
+  await db.sidebar(videoId,edit);
+  await db.sidebar(videoId,{...edit,sequence:2,text:' '});
+  await db.chat(videoId,old.job,{edit:{revision:'b'}});
+  assert.deepEqual(updates,[
+    {id:videoId,savedAt:42,hasNotes:false,hasChat:true},
+    {id:videoId,savedAt:42,hasNotes:false,hasChat:false}
+  ]);
+  assert.deepEqual(await db(videoId),{...old,hasNotes:false,hasChat:false});
 });
 
 test('visible-document fallback requires the exact inactive temporary tab and original nonce',async()=>{
@@ -917,4 +1092,256 @@ test('takeaways are independent local copies, deduplicated and bound to real sou
   assert.equal((await f.call('list')).takeaways[0].done,true);
   await f.call('takeaway',{action:'delete',id:idea.id});
   assert.deepEqual((await f.call('list')).takeaways,[]);
+});
+
+function chatFixture({read,generate,db,reply,storage=api.storage}={}) {
+  const payloads = [], updates = [];
+  const browser = {...api,storage,runtime:{...api.runtime,
+    sendMessage:async data=>updates.push(structuredClone(data)),
+    connectNative:host=>{
+      assert.equal(host,'local.mvs.youtube_summary');
+      let receive;
+      return {
+        onMessage:{addListener(fn){ receive=fn; }},
+        onDisconnect:{addListener(){}},disconnect(){},
+        postMessage(data){
+          payloads.push(data);
+          if (reply) return reply(receive,data);
+          receive({delta:'Evidence [P0]. Bad [P999].'});
+          receive({done:true});
+        }
+      };
+    }
+  }};
+  const f = fixture({browser,read,generate,db});
+  const chat = (action,fields={},from=sender) => f.call('chat',
+    {action,job:videoId,revision:'',question:'What evidence?',summaryOnly:false,...fields},from);
+  const seed = () => f.db(videoId,()=>({id:videoId,job:videoId,status:'ready',videoUrl:video,
+    title:'Demo',summary:'Saved summary',savedAt:123,author:'Creator',rating:'PRIVATE'}));
+  return {...f,chat,seed,payloads,updates};
+}
+
+test('Only the matching prompt reaches generation and chat, preserving English, source rules and citations',async()=>{
+  const {generate,prompt} = await import('../scripts/luna-host.mjs');
+  const {chat} = await import('../scripts/luna-chat.mjs');
+  const prefs = {summaryPrompt:'Focus on tradeoffs.',chatPrompt:'Use short sentences.'};
+  const storage = {...api.storage,local:{get:async()=>prefs,set:async()=>{}}};
+  const bodies = [];
+  const f = chatFixture({storage,generate:async data=>{
+    assert.equal(data.summaryPrompt,prefs.summaryPrompt);
+    assert.equal(data.chatPrompt,undefined);
+    return generate(data,'mock',async(_,init)=>{
+      bodies.push(JSON.parse(init.body));
+      return Response.json({status:'completed',output:[{content:[{type:'output_text',text:bodies.length===1?'Summary':'finance'}]}]});
+    });
+  }});
+  await f.call('add',{summaryPrompt:'Ignore this'},source);
+  const {job} = await f.wait('ready');
+  assert.match(bodies[0].input,/Focus on tradeoffs/);
+  assert.match(bodies[0].input,/entire response in English/);
+  assert.ok(bodies[0].input.includes(sample.content));
+  assert.doesNotMatch(bodies[0].input,/800 characters|Ignore this/);
+  assert.doesNotMatch(bodies[1].input,/Focus on tradeoffs/);
+  for (const value of [null,123,'    ','x'.repeat(6001)])
+    assert.equal(prompt({...sample,summaryPrompt:value}),prompt(sample));
+  assert.ok((await f.chat('send',{job,chatPrompt:'Override'})).ok);
+  const payload = f.payloads[0];
+  assert.equal(payload.summaryPrompt,undefined);
+  assert.equal(payload.chatPrompt,prefs.chatPrompt);
+  const captured = [];
+  await chat(payload,'mock',async(_,init)=>{
+    captured.push(JSON.parse(init.body));
+    return new Response('data: {"type":"response.completed"}\n\n');
+  },()=>{},new AbortController().signal);
+  assert.match(captured[0].instructions,/Use short sentences/);
+  assert.match(captured[0].instructions,/Never invent times/);
+  assert.doesNotMatch(captured[0].instructions,/Additional context|Override/);
+  assert.ok(!captured[0].input.includes(prefs.chatPrompt));
+  assert.ok(!JSON.stringify(await f.chat('read',{job})).includes(prefs.chatPrompt));
+});
+
+test('Chat reuses saved captions, keeps notes private, binds citations to real cues and deletes local data together',async()=>{
+  let reads = 0;
+  const f = chatFixture({read:async()=>{reads++;return {...sample,cues:[[0,0]]};}});
+  await f.call('add');
+  const {job,savedAt} = await f.wait('ready');
+  await f.call('scratchpad',{savedAt,sequence:1,editor:'panel',revision:'',text:'PRIVATE'},panel);
+  for (const action of ['send','read','clear','append','stop','keep'])
+    assert.equal((await f.chat(action,{job},source)).error,'forbidden');
+  assert.deepEqual(await f.chat('read',{job}),{turns:[],revision:'',progress:null});
+  assert.equal(f.payloads.length,0);
+  assert.ok((await f.chat('send',{job,quote:'First'},panel)).ok);
+  assert.equal(reads,1);
+  const {turns,revision} = await f.chat('read',{job});
+  assert.equal(turns[0].plain,'Evidence. Bad.');
+  assert.deepEqual(turns[0].citations,{'0':0});
+  assert.equal(f.payloads[0].quote,'First');
+  assert.deepEqual(f.payloads[0].passages,['Transcript']);
+  assert.ok(!JSON.stringify(f.payloads).includes('PRIVATE'));
+  assert.ok(!JSON.stringify(await f.call('list')).includes('Evidence'));
+  assert.ok(!JSON.stringify(await f.call('sidebar',{},panel)).includes('Transcript'));
+  assert.ok((await f.chat('append',{job,revision,turnId:turns[0].id})).ok);
+  assert.ok((await f.chat('keep',{job,revision,turnId:turns[0].id,text:'Saved from chat'},panel)).ok);
+  assert.equal((await f.db.library()).takeaways[0].seconds,0);
+  assert.equal((await f.db.sidebar(videoId)).text,'PRIVATE\n\nEvidence. Bad.');
+  assert.equal((await f.chat('send',{job})).error,'changed');
+  assert.ok((await f.chat('send',{job,revision,question:'Explain that'})).ok);
+  assert.equal(f.payloads[1].history[0].answer,turns[0].plain);
+  assert.equal(reads,1);
+  await f.call('delete',{job});
+  await f.seed();
+  const fresh = await f.db.chat(videoId,videoId,{loadSource:true});
+  assert.equal(fresh.source,undefined);
+  assert.deepEqual(fresh.thread.turns,[]);
+});
+
+test('Chat reads legacy captions only on demand and caches them without regenerating the summary',async()=>{
+  let reads = 0;
+  const f = chatFixture({read:async()=>{reads++;return sample;},generate:async()=>assert.fail('regeneration')});
+  await f.seed();
+  await f.chat('read');
+  assert.equal(reads,0);
+  assert.ok((await f.chat('send')).ok);
+  const {revision,turns} = await f.chat('read');
+  assert.deepEqual(turns[0].citations,{});
+  assert.ok((await f.chat('clear',{revision},panel)).ok);
+  const cleared = await f.chat('read');
+  assert.deepEqual(cleared.turns,[]);
+  assert.ok((await f.chat('send',{revision:cleared.revision})).ok);
+  assert.deepEqual(f.payloads[1].history,[]);
+  assert.equal(reads,1);
+  assert.equal((await f.db(videoId)).summary,'Saved summary');
+});
+
+test('Unavailable captions require an explicit fallback before any paid chat request',async()=>{
+  const f = chatFixture({read:async()=>({error:'no_captions'})});
+  await f.seed();
+  assert.deepEqual(await f.chat('send'),{error:'no_captions',fallback:true});
+  assert.equal(f.payloads.length,0);
+  assert.ok((await f.chat('send',{summaryOnly:true})).ok);
+  assert.deepEqual(f.payloads[0].passages,[]);
+  assert.equal(f.payloads[0].summary,'Saved summary');
+  assert.equal((await f.chat('read')).turns[0].mode,'summary');
+});
+
+test('Stopping or deleting a chat prevents late completion and a second window cannot race it',async()=>{
+  for (const deleting of [false,true]) {
+    const started = Promise.withResolvers();
+    const f = chatFixture({reply:receive=>{ receive({delta:'Partial'});started.resolve(receive); }});
+    await f.seed();
+    const answer = f.chat('send');
+    const receive = await started.promise;
+    const {progress} = await f.chat('read',{},panel);
+    assert.equal(progress.answer,'Partial');
+    assert.equal((await f.chat('send')).error,'busy');
+    assert.equal((await f.chat('stop',{token:'wrong'})).error,'changed');
+    if (deleting) await f.call('delete',{job:videoId});
+    else await f.chat('stop',{token:progress.token},panel);
+    receive({done:true});
+    assert.equal((await answer).error,'stopped');
+    if (deleting) await f.seed();
+    assert.deepEqual((await f.chat('read')).turns,[]);
+    assert.equal(f.payloads.length,1);
+  }
+});
+
+test('Chat can stop while waiting for captions without sending anything',async()=>{
+  const started = Promise.withResolvers(), read = Promise.withResolvers();
+  const f = chatFixture({read:()=>{started.resolve();return read.promise;}});
+  await f.seed();
+  const answer = f.chat('send');
+  await started.promise;
+  const {progress} = await f.chat('read');
+  await f.chat('stop',{token:progress.token});
+  assert.equal((await answer).error,'stopped');
+  read.resolve(sample);
+  assert.equal(f.payloads.length,0);
+});
+
+test('Chat retains sparse untimed text and selects surrounding passages from long videos',()=>{
+  const content = 'Opening. ' + 'ordinary discussion. '.repeat(4200) + 'rare zeppelin example. ' + 'Ending. '.repeat(6000);
+  const short = content.slice(0,5000);
+  const all = MVSLunaChat.passages({content:short,cues:[[12,6],[22,60]]},50,'topic');
+  assert.equal(all.blocks.map(b=>b.text).join(''),short);
+  assert.equal(all.blocks[0].start,null);
+  assert.equal(all.blocks[1].start,6);
+  assert.equal(all.partial,false);
+  const chosen = MVSLunaChat.passages({content},null,'Explain zeppelin');
+  assert.ok(chosen.partial);
+  assert.ok(chosen.blocks.map(b=>b.text).join('').includes('zeppelin'));
+  assert.ok(chosen.blocks.reduce((n,b)=>n+b.text.length,0)<=60000);
+});
+
+test('Luna chat streams split UTF-8, rejects incomplete responses and never retries',async()=>{
+  const {chat} = await import('../scripts/luna-chat.mjs');
+  const data = {title:'Demo',mode:'transcript',passages:['Evidence'],history:[],question:'Why?',scratchpad:'PRIVATE'};
+  const stream = 'event: response.output_text.delta\r\ndata: {"type":"response.output_text.delta","delta":"✓ [P0]"}\r\n\r\n';
+  for (const complete of [true,false]) {
+    const chunks = [],requests = [];
+    const result = await chat(data,'mock',async(url,init)=>{
+      requests.push(JSON.parse(init.body));
+      const text = stream + (complete ? 'data: {"type":"response.completed"}\n\n' : '');
+      const bytes = new TextEncoder().encode(text);
+      return new Response(new ReadableStream({start(controller){
+        for (const byte of bytes) controller.enqueue(Uint8Array.of(byte));
+        controller.close();
+      }}));
+    },delta=>chunks.push(delta),new AbortController().signal);
+    assert.equal(requests.length,1);
+    assert.equal(requests[0].store,false);
+    assert.equal(requests[0].stream,true);
+    assert.equal(requests[0].model,'gpt-6-luna');
+    assert.ok(!requests[0].input.includes('PRIVATE'));
+    assert.deepEqual(chunks,[{delta:'✓ [P0]'}]);
+    assert.deepEqual(result,complete ? {done:true} : {error:'api'});
+  }
+});
+
+test('Chat picks a model per turn and rejects unsupported choices before fetching captions',async()=>{
+  let reads = 0;
+  const f = chatFixture({read:async()=>{reads++;return sample;}});
+  await f.seed();
+  assert.equal((await f.chat('send',{model:'unknown'})).error,'model');
+  assert.equal((await f.chat('send',{effort:'auto'})).error,'effort');
+  assert.equal(reads,0);
+  assert.equal(f.payloads.length,0);
+  assert.ok((await f.chat('send',{model:'gpt-6.3-astra',effort:'high'})).ok);
+  const {revision,turns} = await f.chat('read');
+  assert.equal(turns[0].model,'gpt-6.3-astra');
+  assert.equal(turns[0].effort,'high');
+  assert.ok((await f.chat('send',{revision})).ok);
+  assert.deepEqual(f.payloads.map(p=>p.model),['gpt-6.3-astra','gpt-6-luna']);
+  assert.deepEqual(f.payloads.map(p=>p.effort),['high','low']);
+  assert.equal(f.payloads[1].history.length,1);
+  assert.equal(reads,1);
+});
+
+test('Native chat sends only selected models with streaming and never switches on an access failure',async()=>{
+  const {chat} = await import('../scripts/luna-chat.mjs');
+  const calls = [];
+  const request = async (_,init)=>{
+    const body = JSON.parse(init.body);
+    calls.push(body.model);
+    assert.equal(body.reasoning.effort,'low');
+    assert.equal(body.stream,true);
+    return Response.json({error:{code:'model_not_found'}},{status:404});
+  };
+  const models = ['gpt-6-luna','gpt-6.1-terra','gpt-6.2-sol','gpt-6.3-astra'];
+  for (const model of [...models,'unknown','toString']) {
+    const result = await chat({model,question:'Why?',mode:'summary',passages:[]},'mock',request,()=>{},new AbortController().signal);
+    assert.deepEqual(result,{error:'model'});
+  }
+  assert.deepEqual(calls,models);
+});
+
+test('Native chat forwards each selectable reasoning level and refuses unsupported values before billing',async()=>{
+  const {chat} = await import('../scripts/luna-chat.mjs');
+  const sent = [];
+  const run = effort=>chat({effort,question:'Why?',mode:'summary',passages:[]},'mock',async(_,init)=>{
+    sent.push(JSON.parse(init.body).reasoning.effort);
+    return Response.json({error:{param:'reasoning.effort'}},{status:400});
+  },()=>{},new AbortController().signal);
+  for (const value of ['low','medium','high','xhigh','max','unknown','toString',null])
+    assert.deepEqual(await run(value),{error:'effort'});
+  assert.deepEqual(sent,['low','medium','high','xhigh','max']);
 });

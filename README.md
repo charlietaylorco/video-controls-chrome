@@ -22,21 +22,41 @@ Control playback speed on HTML5 videos, including embedded players. Hover a vide
 
 Click the sparkle on a YouTube card or player to save the video. On YouTube `/watch` pages this also opens the Chromium sidebar with progress and the finished summary. On feeds, search results, Shorts and other pages, saving leaves the sidebar alone. Clicking again on a watch page reopens the same save without another Luna request.
 
-An open sidebar follows the active YouTube watch page in its own window. Following a link, going back or switching to another watch tab shows that video’s saved summary and notes. Changing the timestamp keeps the current selection. For an unsaved video, choose **Save to Summaries** to generate a summary. Browsing alone never saves a video or calls Luna.
+**Command-click the sparkle** (Ctrl-click also works) to save a video without opening the sidebar, fetching captions or using API credits. Find these videos in **Summaries → All videos → Saved only**. Like All videos, this filter respects hidden lists. Select a hidden list to see its videos. Choose **Generate summary** on the card or in the sidebar when you want to use credits. Saving again leaves existing summaries intact.
 
-A highlighted sparkle means the video is in your local library. Hover it for 300 ms or focus it and press **ArrowDown** for a preview. Move into the preview to scroll or select text. It shows the category and updates as a summary finishes. Clicking the sparkle dismisses the preview until you hover again or request it with the keyboard. Hovering reads only the matching local entry and never requests captions or calls Luna.
+In **Settings → Prompts**, expand **Summary** or **Chat with** to edit the instructions. Choose **Save prompt** or press Cmd-Enter. **Restore default** previews the original instructions until you save. Each prompt is stored in this browser and sent only with matching requests. Summary edits apply to new or regenerated summaries. Chat edits apply from the next question. English summary instructions, timestamp matching, chat citation rules and the separate analysis step stay in place.
+
+An open sidebar follows the active YouTube watch page in its own window. Following a link, going back or switching to another watch tab shows that video’s saved summary and notes. Click a summary point, highlight or chat timestamp in the sidebar to jump within the matching YouTube player. The page stays open and playback keeps its current play or pause state. Cmd-click or Ctrl-click opens the timestamp in a separate tab. A different video also opens in a separate tab. For an unsaved video, choose **Save to Summaries** to generate a summary. Browsing alone never saves a video or calls Luna.
+
+A highlighted sparkle means the video is in your local library. Hover it for 300 ms or focus it and press **ArrowDown** for a preview. Move into the preview to scroll or select text. Choose **Lists** to check or uncheck any of your existing lists. Changes save immediately. Press Escape to return to the preview. It shows the category and updates as a summary finishes. Clicking the sparkle dismisses the preview until you hover again or request it with the keyboard. Hovering reads the matching local entry and list choices without requesting captions or calling Luna.
 
 A red slashed sparkle means you previously deleted this video from Summaries. Each deletion leaves a local marker keyed by video ID. Markers have no fixed count limit. They contain no title, summary or notes. Clicking the sparkle again clears the marker and requests a new summary. The Reader bookmark tracks its own history separately.
 
-Choose **Summaries ↗** in the sidebar or **Recent saves → Summaries** in the extension for the full library. **Add video** accepts a link. The sidebar icon on a card opens that save alongside the library. If the browser can’t open a native panel, Watchlater uses a compact extension tab. The toolbar still opens Recent saves. Hide or move the sparkle in **Settings → Video overlay**.
+Choose **Summaries ↗** in the sidebar or **Recent saves → Summaries** in the extension for the full library. **Add video** accepts a link. The notepad icon above the summary opens that video’s Scratchpad alongside the library and places the cursor in the notes. If the browser can’t open a native panel, Watchlater uses a compact extension tab. The toolbar still opens Recent saves. Hide or move the sparkle in **Settings → Video overlay**.
 
 **Scratchpad** opens from the bottom of the sidebar. An unsaved video gets a blank **Temporary** pad. Its text stays in memory until you leave the video or close the sidebar. If you save the video while typing, you can still copy the text. Choose **Save notes** to keep it. If another window already saved notes, copy your text before switching to the saved pad.
 
-On saved videos, notes autosave per video in this browser, including while Luna is working. Copy them to paste into Reader yourself. Notes stay out of prompts, hover previews, cloud sync and external saves. Regenerating keeps them. Deleting a summary also deletes its scratchpad. If another window changed the notes, copy your draft before choosing **Reload notes**.
+On saved videos, notes autosave per video in this browser, including while Luna is working. Copy them to paste into Reader yourself. Notes stay out of prompts, hover previews, cloud sync and external saves. Regenerating keeps them. Deleting a summary also deletes its scratchpad, captions and conversation. If another window changed the notes, copy your draft before choosing **Reload notes**.
 
 This experiment runs in regular Helium windows on macOS. Each browser profile keeps a separate IndexedDB library with no automatic expiry. Deletion affects that entry alone. Clearing extension data or uninstalling can erase the library.
 
 Summaries and Recent saves share one viewing timer. Use the bookmark, cloud or download button on a card or in the sidebar to save the video to Reader, save it to Raindrop or open it in Downie. Those actions omit the local summary and category. A filled bookmark opens the saved video in Reader.
+
+### Chat with video
+
+Expand **Chat with video** above Scratchpad or choose the speech bubble on a Summaries card. On wide screens the conversation sits alongside the library. Opening it keeps existing players running. Select text in a summary in either view or in Review and choose **Ask about this** to attach the passage. You can remove the quote or edit your question before sending. Suggested questions fill the composer. Press Enter to send, Shift+Enter for a new line or Escape to close chat.
+
+The picker beside **Send** shows the model generation and reasoning effort. Choose GPT-6 Luna, GPT-6.1 Terra, GPT-6.2 Sol or GPT-6.3 Astra and set Low, Medium, High, X-high or Max. Chat starts with GPT-6 Luna at Low for speed. Higher reasoning levels allow more time and tokens and can cost more. Model availability depends on your API project.
+
+Changes apply to your next question across Summaries, Review and the sidebar in this browser. They leave summary generation and earlier answers alone. Each answer shows the model and effort used for that turn. Use Tab to move between the model and effort controls, arrow keys to change a selection, and Enter to return to your question.
+
+Each sent question uses OpenAI credits. The selected model streams an answer using the video details, summary, available captions, attached passage and up to eight recent exchanges for this video. Scratchpad text stays private. The model is asked to label general knowledge **Additional context**. It has no live web access. Timestamp links come from the cited caption passages. Use them to check the answer against the video.
+
+New and regenerated summaries use English. Watchlater checks the language of each caption batch locally. It sends non-English or uncertain batches to Luna for translation before saving an English transcript with the original timestamps. Translation uses extra API credits. Longer transcripts can require several requests. Existing saves stay as they are until you regenerate them.
+
+For an older save without cached captions, the first question retrieves and, if needed, translates captions without regenerating the summary. If captions are unavailable, choose **Retry** or **Ask using summary only**. **Transcript excerpts** means that the video exceeds 60,000 characters and only selected passages are sent, including matches for your question and samples from across the video.
+
+**Stop generating** cancels the request and discards the partial reply. Usage already incurred can still be billed. Completed conversations persist locally per video across both views. The icons under each answer let you **Copy**, **Add to Scratchpad** or **Keep as takeaway**. **Clear conversation** removes the chat while keeping captions, notes and saved takeaways. Deleting the video removes its local chat, captions and scratchpad. Saved takeaways remain.
 
 ### Watching from the library
 
@@ -50,11 +70,19 @@ Use **View → Colour theme** to pick Graphite (the default), Ocean, Iris, Ember
 
 Summaries, Review, the sidebar and sparkle previews use Cornelius Sans when it’s installed locally. They fall back to their usual fonts on other devices. The extension never downloads the font.
 
-Choose **Watch here** on a thumbnail or click a timestamp, then press **Play** in YouTube’s own player. A signed-in view can appear in [YouTube History](https://support.google.com/youtube/answer/95725) when history is enabled. Click the video title to open YouTube directly. It keeps the selected timestamp while the player is open. You can also Cmd-click any timestamp.
+Choose **Watch here** on a thumbnail or click a timestamp, then press **Play** in YouTube’s own player. A signed-in view can appear in [YouTube History](https://support.google.com/youtube/answer/95725) when history is enabled. Click a video title in Summaries or Review to open YouTube in a new window with the matching sidebar. The title keeps the selected timestamp while the player is open. Cmd-click or Ctrl-click a title or timestamp for a new tab instead.
 
 Several cards can play independently. Changing layout or receiving a summary keeps visible players open. The **×** beside the title closes the player. Paging or filtering a video out of the grid also closes it. To close the other players in the grid whenever you open one, enable **Settings → Reader & Recent saves → Close other players**.
 
-The circular arrow on each card regenerates the summary or retries a failed save. Clicking the bin asks for confirmation. **Cmd-click** the bin on a card or in the sidebar to immediately delete the summary and its scratchpad. Review still confirms batch deletions.
+When you switch tabs in the same window, Summaries and Review try to pop out the playing video. If several are playing, the last one you started takes priority. Returning to the tab closes only a pop-out the extension opened automatically. Helium can require a recent click in the embedded player even with automatic PiP enabled. If the video stays inline, use the PiP button on the video. You can turn off **Settings → Reader & Recent saves → Automatic picture-in-picture**.
+
+Beside the channel and publication date, a filled notepad means the video has saved notes. A filled speech bubble means it has a saved conversation. Clearing the notes or chat restores the outline.
+
+Category, Lists and the suggested collection sit below the channel. Scroll sideways or use the arrows to see longer labels. A pinned shortcut and **•••** sit on the right. On narrow cards they move down when the labels need more room.
+
+Hover over **•••** to preview the menu or click to keep it open. Use the pin beside Reader, Raindrop, Downie, Regenerate or Delete to choose a single shortcut for all cards. Reader starts pinned. Click its pin again to unpin. Drag the handles or focus a handle and use ↑ or ↓ to reorder the five actions. This browser remembers your choices. The two footer actions follow their order in the menu.
+
+At the bottom of each card, **Regenerate** runs the summary again. In the sidebar, use the circular arrow beside the bin. Failed saves show **Retry**. Both actions fetch fresh captions and request a new summary even when the video already has a transcript. Your notes, chat history, list memberships and manual category stay in place. For missing captions, Retry sits beside the error on the card and in the sidebar. **Delete** asks for confirmation wherever you use it. **Cmd-click** Delete or the sidebar bin to immediately delete the summary, scratchpad, captions and conversation. Review still confirms batch deletions.
 
 ### Finding and reviewing videos
 
@@ -62,15 +90,15 @@ The circular arrow on each card regenerates the summary or retries a failed save
 
 **View → Sort by** starts with the newest saves. Sort by saved or published date in either direction, shortest or longest runtime, or earliest best-before date. The order applies across pages and within each Review pass. Missing values come last. Watchlater remembers your choice in this browser, even when you clear filters.
 
-On a card, click **＋ Lists** or the current list names to open a checklist. Changes save as you tick. **＋ New list** creates a list and adds this video. Click outside or press Escape to close the popover.
+On a card, click **Lists** or the current list names to open a checklist. Changes save as you tick. **＋ New list** creates a list and adds this video. Click outside or press Escape to close the popover.
 
-Click a collection name to see related videos. Open **More** to keep an idea, mark a summary as read instead of watched, rate it or change its relevance window. Older summaries can also get insights here.
+Click a collection name to see related videos. Open **•••** to keep an idea, mark a summary as read instead of watched, rate it or change its relevance window. Older summaries can also get insights here.
 
 - Hover a channel for its handle, click to filter or Cmd-click to open YouTube. Hover or activate **+N** for more collaborators. Search includes every captured name and handle. The byline shows publication and the footer shows when you saved it. Hover for local time when available. A date without a time keeps its calendar day. Missing bylines or dates on older cards are looked up one at a time from public YouTube pages as you browse, without cookies or a paid generation.
 - **Lists** are manual groups with optional rules. Shortlist starts visible and Archive starts hidden. A video can belong to several lists. Hidden memberships exclude it from the default library and time filters. Open the list to see those videos. Failed and pending jobs stay accessible. Deleting a list keeps its videos.
 - Use **•••** on a list to select any combination of categories and channels. One match suffices, including a credited collaborator with a matching channel ID. Category changes can add memberships. Removing a rule or changing the category preserves previous memberships. Select **Include existing matches too** to apply the rules to current saves.
 - **Collections** group related subjects. **What’s new?** compares a summary with closely related saves when a useful comparison is available. Timestamp links jump to matching caption passages. Watch recommendations use text and may miss visual details.
-- **Watch soon** shows suggestions to watch in full or in part during the last third of their relevance window, capped at seven days. **May be dated** collects videos past that window. Select **Best before · soonest** to review the most overdue videos first. The flag estimates when a video might become less relevant. The clock starts at publication or, when unavailable, the saved date. Choose a different window or **Evergreen** under **More → Relevance**. No video expires automatically.
+- **Watch soon** shows suggestions to watch in full or in part during the last third of their relevance window, capped at seven days. **May be dated** collects videos past that window. Select **Best before · soonest** to review the most overdue videos first. The flag estimates when a video might become less relevant. The clock starts at publication or, when unavailable, the saved date. Choose a different window or **Evergreen** under **••• → Relevance**. No video expires automatically.
 - **Watch soon**, **May be dated** and **Review** respect the current list, category, channel, collection and search across all pages.
 - On older cards, **Add insights** rereads captions and uses one paid analysis request while preserving the summary.
 - Mark **Useful** or **Already knew this** for channel insights. **Read instead** counts estimated time saved at normal playback speed less reading time at 220 words per minute. Missing durations contribute zero. After deletion only anonymous read counts and aggregate saved seconds from this feature remain.
@@ -88,6 +116,8 @@ Only **Suggest videos** makes a paid request to GPT-6.2 Sol at High. Watchlater 
 Open **Review** and choose a period under **Saved**. Counts use your local save dates when you open Review. Weeks start on Monday. The last 7 and 30 days include today. The video details and summary scroll separately on wide screens. The controls stay in place as you move through the batch.
 
 The thumbnail and player fill the left pane edge to edge. Drag the divider or focus it and press ← or → to resize. Double-click or press Enter to reset. Review remembers its own split independently of the library. Narrow screens stack the panes.
+
+Below the summary, choose **Chat with video** to ask a question before deciding. Press Esc to return to the same item. **Scratchpad** opens that video’s notes in the sidebar. Both buttons show the same saved content indicators as the library.
 
 Review starts with new and undecided summaries. Before showing previously kept videos, it pauses with a count. Choose **Review again** to revisit them, change the date range, or finish. **Keep** persists across sessions for this version of the summary. Regenerating a summary makes it new again. Adding insights alone keeps your review decision.
 
@@ -118,7 +148,7 @@ For setup, use Node 24 and the unpacked extension at this checkout. Keep `OPENAI
 
 The worker opens one muted background tab at a time and uses a temporary declarative request rule to block Google video delivery in that tab. If startup cancels the initial navigation and leaves the extension’s own blank tab untouched, it retries navigation once before reading captions. It reads YouTube's transcript even if hidden by cosmetic filters. Removing the controls or blocking caption requests may prevent extraction. Activating or navigating the temporary tab can interrupt retrieval. Missing captions and interrupted jobs show up under **Needs attention**. Retry manually to avoid repeating a possibly billed request.
 
-The native helper sends the title, channel, domain and caption text to GPT-6 Luna with response storage disabled. The summary prompt in `scripts/youtube-summary.txt` keeps the YouTube branch and shared instructions, including repetitions and an inactive template comment. The second request assigns an editable category and analyses the summary, selected caption passages, publication date, up to 30 collection names and up to four related video titles and summaries. List rules, membership and ratings stay local. Analysis failure preserves a successful summary. A manual category choice survives regeneration. These requests use OpenAI API credits. The extension stores neither the API key nor transcript in its database.
+The native helper sends the title, channel, domain and caption text to GPT-6 Luna with response storage disabled. Settings and the native helper use the same defaults in `scripts/youtube-summary.txt` and `scripts/youtube-chat.txt`. The analysis request assigns an editable category and analyses the summary, selected caption passages, publication date, up to 30 collection names and up to four related video titles and summaries. List rules, membership and ratings stay local. Analysis failure preserves a successful summary. A manual category choice survives regeneration. These requests use OpenAI API credits. The extension stores captions and completed conversations in separate local records. The API key stays in the native helper’s environment file. Suggested chat questions use the existing analysis request.
 
 ## X/Twitter downloads
 

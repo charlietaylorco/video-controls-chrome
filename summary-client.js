@@ -2,7 +2,8 @@
 (() => {
   const errors = {
     invalid: 'Enter a YouTube video link.',
-    no_captions: 'Couldn’t read captions. They may be unavailable or blocked.',
+    no_captions: 'Captions unavailable.',
+    translation: 'Couldn’t translate to English.',
     too_long: 'This transcript is too long to summarise.',
     interrupted: 'Retrieval was interrupted. Leave the temporary tab in the background and retry.',
     helper: 'The local helper is unavailable. Run npm run setup:luna on this Mac.',
@@ -14,7 +15,7 @@
     forbidden: 'Open Summaries in a regular browser window.',
     changed: 'The video has changed. Check the latest entry.'
   };
-  const progress = { queued: 'Waiting for earlier videos…', captions: 'Reading YouTube captions…', generating: 'Summarising and categorising…' };
+  const progress = { queued: 'Waiting for earlier videos…', captions: 'Reading YouTube captions…', translating: 'Translating captions to English…', generating: 'Summarising and categorising…' };
   const send = async (type, fields) => {
     try { return await chrome.runtime.sendMessage({ type: 'luna-' + type, ...fields }) || { error:'storage' }; }
     catch { return { error:'storage' }; }

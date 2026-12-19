@@ -5,6 +5,7 @@
   const confirm = $('#confirm');
   let pageUrl, watchUrl, watchTab, row, actions, draft, request = 0, noticeTimer;
   const drafts = new Map();
+  let openPadFor;
 
   function notice(text, error = false) {
     clearTimeout(noticeTimer);
@@ -16,7 +17,32 @@
     notice(title === row?.title ? text : text + ' · ' + title, error);
   });
 
+  // Keep ordinary links for other videos and modified clicks. Never navigate
+  // the watch tab itself, so the page, playback state and drafts survive.
+  document.addEventListener('click',async event=>{
+    const link = event.target.closest('a.moment, .verdict a, a.chat-time');
+    if (!link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey ||
+        event.shiftKey || event.altKey || !watchUrl || MVSReaderCore.canonical(link.href) !== watchUrl) return;
+    const match = link.href.match(/&t=(\d+)s$/);
+    if (!match) return;
+    event.preventDefault();
+    const tabId = watchTab, url = watchUrl;
+    try {
+      const tab = await chrome.tabs.get(tabId);
+      if (!tab.active || tab.pendingUrl || tabId !== watchTab || url !== watchUrl ||
+          url !== pageUrl || MVSReaderCore.canonical(tab.url) !== url) return;
+      const result = await chrome.tabs.sendMessage(tabId,{
+        type:'summary-seek',videoId:new URL(url).searchParams.get('v'),seconds:Number(match[1])
+      },{frameId:0});
+      if (result?.ok) return;
+    } catch { /* An older tab may need a refresh after an extension update. */ }
+    if (pageUrl === url && watchTab === tabId)
+      notice('Couldn’t jump in this player. Try again or ⌘-click to open a new tab.',true);
+  });
+
+  const chat = MVSSummaryChat.create({toggle:$('#chat-toggle'),beforeOpen:()=>expand(false)});
   function expand(open) {
+    if (open) chat.close();
     toggle.setAttribute('aria-expanded', String(open));
     $('#drawer').inert = !open;
     if (open) notes.focus({preventScroll:true});
@@ -103,6 +129,7 @@
 
   function clearVideo() {
     if (confirm.open) confirm.close('cancel');
+    chat.bind(null);
     row = draft = null;
     actions?.destroy();
     $('#destinations').replaceChildren();
@@ -120,6 +147,14 @@
     const same = row && row.title === item.title && row.author === item.author && row.duration === item.duration;
     if (confirm.open && row?.job !== item.job) confirm.close('cancel');
     row = item;
+    chat.bind(item);
+    chat.selection($('.summary-text'),item);
+    // Consume the card request only once the matching pad has loaded. Focus
+    // refreshes can supersede the original lookup while the panel is opening.
+    if (openPadFor === item.videoUrl) {
+      openPadFor = null;
+      expand(true);
+    }
     $('#empty').hidden = true;
     $('#unsaved').hidden = true;
     $('#video').hidden = false;
@@ -138,11 +173,17 @@
       topic.textContent = item.topic[0].toUpperCase() + item.topic.slice(1);
       byline.append(topic);
     }
-    const status = $('#progress'), failed = item.status === 'failed';
-    status.textContent = progress[item.status] || (failed ? errors[item.error] || errors.api : '');
+    const status = $('#progress'), failed = item.status === 'failed', savedOnly = item.status === 'saved';
+    status.hidden = !failed && !savedOnly && !progress[item.status];
+    status.querySelector('span').textContent = savedOnly ? 'Saved without a summary' :
+      progress[item.status] || (failed ? errors[item.error] || errors.api : '');
     status.classList.toggle('failed',failed);
-    $('#retry').hidden = !failed;
-    $('#retry').disabled = false;
+    status.classList.toggle('saved-only',savedOnly);
+    $('#retry').hidden = !failed && !savedOnly;
+    $('#retry').textContent = savedOnly ? 'Generate summary' : 'Retry';
+    $('#retry').title = 'Read captions and generate a summary · Uses API credits';
+    $('#regenerate').hidden = item.status !== 'ready';
+    $('#regenerate').disabled = $('#retry').disabled = false;
     const decision = $('.decision');
     decision.replaceChildren();
     MVSSummaryViews.decision(decision,item);
@@ -194,7 +235,8 @@
     }
     render(item);
   }
-  function select(url) {
+  function select(url, scratchpad = false) {
+    openPadFor = scratchpad ? url : null;
     if (url !== pageUrl) clearVideo();
     pageUrl = url;
     void refresh();
@@ -221,13 +263,14 @@
     confirm.onsubmit = event => { if (event.submitter?.value === 'delete') void remove(); };
     confirm.showModal();
   };
-  $('#retry').onclick = async () => {
-    const target = row;
-    $('#retry').disabled = true;
+  $('#regenerate').onclick = $('#retry').onclick = async event => {
+    const target = row, button = event.currentTarget;
+    if (!target || target.videoUrl !== pageUrl || progress[target.status]) return;
+    button.disabled = true;
     const result = await send('retry',{pageUrl:target.videoUrl, job:target.job});
     if (row === target && result.error) {
       notice(errors[result.error] || errors.storage,true);
-      $('#retry').disabled = false;
+      button.disabled = false;
     }
   };
   $('#library').onclick = async () => {
@@ -242,7 +285,7 @@
     // A click can reach session storage before the panel loads. Honour it once,
     // but never replay it over a different watch page when the panel reopens.
     function choose(choice) {
-      select(choice.videoUrl);
+      select(choice.videoUrl,choice.scratchpad);
       void chrome.storage.session.set({[seenKey]:choice.selection}).catch(() => {});
     }
     // Only this open panel follows navigation. Keep the URL of an unsaved video
@@ -278,7 +321,7 @@
       }
     });
     chrome.runtime.onMessage.addListener(message => {
-      if (pageUrl && message.type === 'luna-changed') void refresh();
+      if (pageUrl && (message.type === 'luna-changed' || message.type === 'summary-notes-changed' && row?.id === message.id)) void refresh();
     });
     window.addEventListener('focus', () => { if (pageUrl) void refresh(); });
     const [selection, [active]] = await Promise.all([

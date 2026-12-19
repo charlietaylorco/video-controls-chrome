@@ -68,6 +68,16 @@
   ];
   const collection = row => row.insights?.collection || suggestions.find(([pattern]) => pattern.test(row.title + ' ' + row.summary))?.[1] || '';
   const version = row => row.summaryVersion || row.job;
+  // Shared by the picker, worker and native host. Older clients omit the model.
+  const chatModels = {
+    'gpt-6-luna':'Luna', 'gpt-6.1-terra':'Terra', 'gpt-6.2-sol':'Sol', 'gpt-6.3-astra':'Astra'
+  };
+  const defaultChatModel = 'gpt-6-luna';
+  // Shared levels keep the effort unchanged when switching models.
+  const chatEfforts = {low:'Low',medium:'Medium',high:'High',xhigh:'X-high',max:'Max'};
+  const defaultChatEffort = 'low';
+  const validChatEffort = value => typeof value === 'string' && Object.hasOwn(chatEfforts,value);
+  const validChatModel = id => typeof id === 'string' && Object.hasOwn(chatModels,id);
   const askLimit = 8;
   const askable = row => row.summary && ['ready','failed'].includes(row.status);
   const questionWords = terms('agree disagree across common between both compare comparison differences similar ' +
@@ -219,7 +229,8 @@
     const sorted = map => [...map.values()].sort((a,b) => b.count - a.count);
     return {read, saved, potential, total, channels:sorted(channels), collections:sorted(groups)};
   }
-  const api = { bullet, points, related, rank, askLimit, askable, subject, passages, collection, version, compare,
+  const customPrompt = value => typeof value === 'string' && value.length <= 6000 ? value.trim() : '';
+  const api = { customPrompt, chatModels, defaultChatModel, validChatModel, chatEfforts, defaultChatEffort, validChatEffort, bullet, points, related, rank, askLimit, askable, subject, passages, collection, version, compare,
     windows, relevance, reading, savings, creators, stats, pickLimit, pickSpeeds, pickBudget, pickable, pickSources, validPicks };
   if (typeof module !== 'undefined') module.exports = api;
   else globalThis.MVSLunaInsights = api;

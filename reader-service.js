@@ -73,11 +73,8 @@
       if (!url) return { saved: false, deleted: false };
       await storageQueue;
       const data = await read({ [KEY]: {}, readerSavedUrls: {}, readerDeletedVideos: {} });
-      const marker = data.readerDeletedVideos?.[url], mapped = data[KEY]?.[url];
-      const newer = C.validId(mapped?.id) && mapped.id !== marker?.id && mapped.at >= (marker?.at || 0);
-      const deleted = C.validId(marker?.id) && !newer;
-      const saved = !deleted && (C.validId(mapped?.id) || Object.entries(data.readerSavedUrls || {}).some(([key, at]) => at && C.canonical(key) === url));
-      return { saved: Boolean(saved), deleted: Boolean(deleted), url };
+      const flagged = !C.validId(data[KEY]?.[url]?.id) && Object.entries(data.readerSavedUrls || {}).some(([key, at]) => at && C.canonical(key) === url);
+      return { ...C.readerSaveState(data[KEY]?.[url], data.readerDeletedVideos?.[url], flagged), url };
     };
     const error = (code, extra = {}) => Object.assign(new Error(code), { code, ...extra });
     // Operations are serialized, so checking the complete strict-delete cost
