@@ -1050,26 +1050,28 @@ test('Summaries grid remembers one, two and three columns, including a split rea
     const grid = document.querySelector('.videos'), item = grid.querySelector('.video');
     const details = item.querySelector('.video-details').getBoundingClientRect();
     const text = item.querySelector('.video-copy').getBoundingClientRect();
+    const media = item.querySelector('.video-media').getBoundingClientRect();
     return {
       choice:Number(document.querySelector('.layouts [aria-pressed=true]').dataset.columns),
       columns:getComputedStyle(grid).gridTemplateColumns.split(' ').length,
       split:Math.round(details.right) <= Math.round(text.left),
+      mediaInsets:[media.top-details.top, media.left-details.left, details.right-media.right].map(Math.round),
       fits:document.documentElement.scrollWidth <= innerWidth && [...grid.children].every(card =>
         card.scrollWidth <= card.clientWidth + 1 && [...card.querySelectorAll('button,select')].every(el =>
           el.getBoundingClientRect().right <= card.getBoundingClientRect().right + 1))
     };
   });
-  assert.deepEqual(await layout(),{choice:2,columns:2,split:false,fits:true});
+  assert.deepEqual(await layout(),{choice:2,columns:2,split:false,mediaInsets:[0,0,0],fits:true});
   for (const n of [1,2,3]) {
     await page.setViewportSize({width:1360,height:890});
     await choose(n);
-    assert.deepEqual(await layout(),{choice:n,columns:n,split:n===1,fits:true});
+    assert.deepEqual(await layout(),{choice:n,columns:n,split:n===1,mediaInsets:[0,0,0],fits:true});
     assert.equal(await page.locator(n===1 ? '.card-details .extras' : '.video-copy .extras').count(),8);
     if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'grid-'+n+'.png')});
     for (const width of [1160,1020,976,760,740,430,360,320]) {
       await page.setViewportSize({width,height:780});
       assert.deepEqual(await layout(),{choice:n,columns:Math.min(n,width>=1020?3:width>740?2:1),
-        split:n===1 && width>740,fits:true},'width '+width+', layout '+n);
+        split:n===1 && width>740,mediaInsets:[0,0,0],fits:true},'width '+width+', layout '+n);
     }
     await page.locator('.video-copy .extras').first().waitFor();
   }

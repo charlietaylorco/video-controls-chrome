@@ -99,9 +99,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
     grid-template-columns: minmax(0,46%) minmax(0,1fr);
     overflow: clip;
   }
-  .videos[data-columns="1"] .video-details { align-self: start; position: sticky; top: 0; padding: var(--pad) }
-  .videos[data-columns="1"] .video-media { overflow: hidden; border-radius: 9px }
-  .videos[data-columns="1"] .card-details { padding: 16px 0 0 }
+  .videos[data-columns="1"] .video-details { align-self: start; position: sticky; top: 0 }
+  .videos[data-columns="1"] .card-details { padding: 16px var(--pad) var(--pad) }
   .videos[data-columns="1"] .extras { margin: 18px 0 0 }
   .videos[data-columns="1"] .card-footer { border-top: 1px solid var(--line); padding-top: 14px }
   .videos[data-columns="1"] h2 { font-size: 20px }
