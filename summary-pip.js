@@ -7,6 +7,7 @@
   let stepRate;
   window.MVSYouTubeSpeedKeys = {setStepHandler(handler) { stepRate = handler; }};
   const playerVideo = () => document.querySelector('#movie_player video.html5-main-video') || document.querySelector('video');
+  const jumps = {rewind:-5, forward:5, 'rewind-ten':-10, 'forward-ten':10};
   let away = false, automatic, pending;
   function playing() {
     return [...document.querySelectorAll('video')].find(video =>
@@ -43,6 +44,13 @@
   document.addEventListener('leavepictureinpicture',()=>{ automatic = null; report(); },true);
   report();
 
+  // Focus and pointer events inside the YouTube frame don't bubble to Summaries.
+  function focusPlayer(event) {
+    if (event.isTrusted) window.parent.postMessage({type:'summary-player-focus'},origin);
+  }
+  window.addEventListener('focus',focusPlayer);
+  window.addEventListener('pointerdown',focusPlayer,true);
+
   window.addEventListener('message',event=>{
     if (!event.isTrusted || event.source !== window.parent || event.origin !== origin || event.data?.type !== 'summary-pip') return;
     const action = event.data.action;
@@ -52,12 +60,16 @@
       event.ports[0]?.postMessage(ready ? Math.floor(video.currentTime) : null);
     } else if (action === 'pause') {
       video?.pause();
-    } else if (['rewind','forward','percentage'].includes(action)) {
+    } else if (action === 'toggle-mute') {
+      if (!video) return;
+      const mute = video.closest('#movie_player')?.querySelector('.ytp-mute-button');
+      if (mute) mute.click();
+      else video.muted = !video.muted;
+    } else if (Object.hasOwn(jumps,action) || action === 'percentage') {
       if (!ready || !Number.isFinite(video.duration)) return;
       const digit = event.data.digit;
       if (action === 'percentage' && (!Number.isInteger(digit) || digit < 0 || digit > 9)) return;
-      const time = action === 'percentage' ? video.duration * digit / 10 :
-        video.currentTime + (action === 'forward' ? 5 : -5);
+      const time = action === 'percentage' ? video.duration * digit / 10 : video.currentTime + jumps[action];
       video.currentTime = Math.max(0,Math.min(video.duration,time));
     } else if (action === 'faster' || action === 'slower') {
       if (video && !video.closest('.ad-showing, .ad-interrupting')) stepRate?.(video,action === 'faster' ? .25 : -.25);

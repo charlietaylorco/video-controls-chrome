@@ -2575,7 +2575,7 @@ test('Summaries seeks by seconds or tenths and opens YouTube at the playhead',as
   const child = page.frames().find(frame=>frame.url().includes('/embed/'));
   const at = expected=>child.waitForFunction(time=>Math.abs(document.querySelector('video').currentTime-time)<.05,expected);
   await card.locator('.summary-text').click();
-  for (const [key,time] of [['ArrowRight',5],['1',2],['ArrowLeft',0],['5',10],['9',18],['0',0],['8',16],['ArrowLeft',11]]) {
+  for (const [key,time] of [['ArrowRight',5],['j',0],['l',10],['1',2],['ArrowLeft',0],['5',10],['9',18],['0',0],['8',16],['ArrowLeft',11]]) {
     await page.keyboard.press(key);
     await at(time);
   }
@@ -2591,10 +2591,57 @@ test('Summaries seeks by seconds or tenths and opens YouTube at the playhead',as
   await page.click('#review');
   await page.click('#reviewer .thumbnail-link');
   await page.frameLocator('#reviewer iframe').locator('video[data-ready]').waitFor();
+  const review = page.frames().find(frame=>frame!==child && frame.url().includes('/embed/'));
   await page.keyboard.press('ArrowRight');
-  await page.frames().find(frame=>frame!==child && frame.url().includes('/embed/'))
-    .waitForFunction(()=>document.querySelector('video').currentTime===5);
+  await review.waitForFunction(()=>document.querySelector('video').currentTime===5);
+  await page.keyboard.press('l');
+  await review.waitForFunction(()=>document.querySelector('video').currentTime===15);
+  await page.keyboard.press('j');
+  await review.waitForFunction(()=>document.querySelector('video').currentTime===5);
+  await review.evaluate(()=>{
+    const button = document.createElement('button');
+    button.className = 'ytp-mute-button';
+    button.onclick = ()=>{ document.querySelector('video').muted = false; button.dataset.clicked = 'yes'; };
+    document.querySelector('#movie_player').append(button);
+  });
+  await page.keyboard.press('m');
+  await review.waitForFunction(()=>document.querySelector('.ytp-mute-button').dataset.clicked==='yes');
+  assert.equal(await media.evaluate(v=>v.muted),true);
+  await at(11);
   assert.equal(await page.locator('#reviewer .review-title').getAttribute('href'),'https://www.youtube.com/watch?v='+ids[0]);
+});
+
+test('Summaries shortcuts follow the most recently focused grid player until it closes',async t=>{
+  const {page} = await reviewFixture(t,{review:false});
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:seekable}));
+  const cards = page.locator('.video');
+  const player = i=>cards.nth(i).frameLocator('iframe').locator('video[data-ready]');
+  for (const i of [0,1]) {
+    await cards.nth(i).locator('.thumbnail-link').click();
+    await player(i).waitFor();
+  }
+  const at = (i,time)=>page.frames().find(frame=>frame.url().includes('/embed/review0000'+i))
+    .waitForFunction(expected=>document.querySelector('video').currentTime===expected,time,{timeout:2500});
+  await cards.first().locator('.summary-text').click();
+  await player(0).hover();
+  await page.keyboard.down('m');
+  await page.keyboard.down('m');
+  await page.keyboard.up('m');
+  await page.keyboard.press('l');
+  await at(1,10);
+  assert.equal(await player(1).evaluate(v=>v.muted),false);
+  assert.deepEqual(await player(0).evaluate(v=>[v.currentTime,v.muted]),[0,true]);
+  await player(0).click();
+  await cards.first().locator('.summary-text').click();
+  await page.keyboard.press('3');
+  await at(0,6);
+  await at(1,10);
+  await cards.first().locator('.player-close').click();
+  await cards.nth(1).locator('.summary-text').click();
+  await page.keyboard.press('m');
+  await page.keyboard.press('j');
+  await at(1,0);
+  assert.equal(await player(1).evaluate(v=>v.muted),true);
 });
 
 test('Summaries In progress tracks actual playback in the library and YouTube, independently of generation',async t=>{
@@ -2658,15 +2705,15 @@ test('Summaries Space controls the expanded embed without scrolling or stealing 
   const faster = 'Shift+>', slower = 'Shift+<';
   await frame.locator('video').evaluate(v=>{
     window.addEventListener('message',e=>{
-      if (['faster','slower','rewind','forward','percentage','position'].includes(e.data?.action)) v.dataset.stepped='yes';
+      if (e.data?.type==='summary-pip' && !['leave','return','toggle-playback'].includes(e.data.action)) v.dataset.stepped='yes';
     });
   });
   const type = async field=>{
     await field.press('Space');
     await field.press(faster);
     await field.press(slower);
-    for (const key of ['o','1','0','ArrowLeft','ArrowRight']) await field.press(key);
-    assert.equal(await field.inputValue(),' ><o10');
+    for (const key of ['o','1','0','j','l','m','ArrowLeft','ArrowRight']) await field.press(key);
+    assert.equal(await field.inputValue(),' ><o10jlm');
   };
   await type(page.locator('#notes'));
   await page.locator('#chat-toggle').press('Space');

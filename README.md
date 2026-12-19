@@ -74,7 +74,17 @@ Choose **Watch here** on a thumbnail or click a timestamp, then press **Play** i
 
 In Summaries, choose **Expand video** beside **Watch here** or beside the loaded player’s close button. The video stays at the top while you scroll through its summary and the other videos in your filtered library. More cards load as you scroll, starting on the current page and continuing through earlier pages after you reach the end. You can organise or delete other cards without interrupting playback.
 
-When the page has focus, **Space** plays or pauses the expanded video. **← / →** seek five seconds. **1–9** jump to 10–90% and **0** returns to the start. **Shift+Period** and **Shift+Comma** change speed by 0.25×. **O** opens YouTube in a new tab without the sidebar and pauses the embed. It uses the current playback position when available, falling back to the selected link. These shortcuts also work with one loaded player in the grid or Review. Inputs, editors and menus keep their normal keys.
+When the page has focus, these shortcuts control the player you most recently opened, clicked or focused in the grid. Closing it returns control to the previous player. Hovering leaves the choice unchanged. Expanded view and Review take priority while open. Inputs, editors and menus keep their normal keys.
+
+| Key | Action |
+| --- | --- |
+| **Space** | Play or pause |
+| **M** | Mute or unmute |
+| **← / →** | Jump back or forward five seconds |
+| **J / L** | Jump back or forward ten seconds |
+| **1–9 / 0** | Jump to 10–90% or return to the start |
+| **Shift+Period / Shift+Comma** | Increase or decrease speed by 0.25× |
+| **O** | Open YouTube in a new tab without the sidebar and pause the embed. Use the current playback position when available, falling back to the selected link. |
 
 Drag the bottom edge of the player up for more reading space. Double-click the handle or press Enter to restore the original height. Each expanded session starts at the default height. Below the player, each card keeps its details under the thumbnail with the viewing recommendation and summary alongside them. The two sides stack when space is tight. This leaves your usual library layout unchanged.
 
