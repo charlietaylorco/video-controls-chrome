@@ -1,14 +1,40 @@
 // Check unpacked extension wiring as well as standalone scripts that may only
 // run on one site. No browser, bundler or installed extension required.
-import { readFileSync, readdirSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { Script } from 'node:vm';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 
 const read = file => readFileSync(file, 'utf8');
 const manifest = JSON.parse(read('manifest.json'));
-const files = new Set([manifest.background.service_worker, manifest.options_ui.page]);
+
+// One version per extension change set. Source archives have no branch to compare.
+assert.match(manifest.version, /^(?:0|[1-9]\d{0,4})(?:\.(?:0|[1-9]\d{0,4})){2}$/, 'Use major.minor.patch');
+assert(manifest.version.split('.').every(n => Number(n) <= 65535) && manifest.version !== '0.0.0');
+if (existsSync('.git')) {
+  const base = ['origin/main', 'main'].find(ref =>
+    spawnSync('git', ['rev-parse', '--verify', '--quiet', ref + ':manifest.json']).status === 0);
+  if (base) {
+    const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+    const changes = git('diff', '--name-only', git('merge-base', base, 'HEAD'), '--',
+      'manifest.json', ':(glob)*.js', ':(glob)*.css', ':(glob)*.html', 'icons/',
+      'scripts/luna-host.mjs', 'scripts/install-luna-host.mjs', 'scripts/youtube-summary.txt');
+    const previous = JSON.parse(git('show', base + ':manifest.json')).version;
+    if (changes) assert(manifest.version.localeCompare(previous, 'en', {numeric:true}) > 0,
+      `Increase manifest.json version above ${previous} for this extension change.`);
+  }
+}
+
+for (const icons of [manifest.icons, manifest.action.default_icon]) {
+  for (const [size, file] of Object.entries(icons)) {
+    const png = readFileSync(file);
+    assert.equal(png.toString('hex', 0, 8), '89504e470d0a1a0a', file);
+    assert.equal(png.readUInt32BE(16), Number(size), file + ' width');
+    assert.equal(png.readUInt32BE(20), Number(size), file + ' height');
+  }
+}
+const files = new Set([manifest.background.service_worker, manifest.options_ui.page, manifest.side_panel.default_path]);
 const checkPlayback = scripts => {
   for (const consumer of ['content.js', 'options-ui.js', 'options.js']) {
     if (scripts.includes(consumer)) {

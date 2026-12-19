@@ -1,4 +1,6 @@
 (() => {
+  document.getElementById('extension-version').textContent = chrome.runtime.getManifest().version;
+
   // Share the existing Reader / Recent saves preference, including live changes.
   const media = matchMedia('(prefers-color-scheme: dark)');
   let theme = 'system';

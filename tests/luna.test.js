@@ -111,7 +111,8 @@ test('Watch page sparkles open before startup awaits, select per window and reus
   assert.deepEqual(opened,[{windowId:14}]);
   await first;
   const item = await f.wait('ready');
-  assert.equal(session['lunaPanel:14'],video);
+  const firstSelection = session['lunaPanel:14'];
+  assert.equal(firstSelection.videoUrl,video);
   await f.call('peek', {sidebar:true},from);
   await f.call('add',{sidebar:true});
   await f.call('add',{sidebar:true,pageUrl:'https://youtu.be/short'},from);
@@ -123,7 +124,9 @@ test('Watch page sparkles open before startup awaits, select per window and reus
   const local = {...sender,tab:{id:6,windowId:18}};
   assert.equal((await f.call('show',{},local)).ok,true);
   assert.deepEqual(opened,[{windowId:14},{windowId:14},{windowId:18}]);
-  assert.deepEqual(session,{'lunaPanel:14':video,'lunaPanel:18':video});
+  assert.notEqual(session['lunaPanel:14'].selection,firstSelection.selection);
+  assert.equal(session['lunaPanel:14'].videoUrl,video);
+  assert.equal(session['lunaPanel:18'].videoUrl,video);
   assert.equal((await f.call('sidebar',{},panel)).item.job,item.job);
   assert.equal(generations,1);
 });
@@ -140,7 +143,7 @@ test('When native opening fails, reuse the compact page in the click’s window 
   await f.wait('ready');
   assert.equal((await f.call('add',{sidebar:true},from)).exists,true);
   assert.deepEqual(tabs,[{windowId:7,url:panel.url,id:34}]);
-  assert.deepEqual(calls,[{'lunaPanel:7':video},{windowId:7},{'lunaPanel:7':video},{windowId:7},[34,{active:true}]]);
+  assert.deepEqual(calls.map(call=>call['lunaPanel:7']?.videoUrl || call),[video,{windowId:7},video,{windowId:7},[34,{active:true}]]);
 });
 
 test('Sidebar selection errors cannot turn a committed save into a failed one', async () => {
@@ -151,6 +154,27 @@ test('Sidebar selection errors cannot turn a committed save into a failed one', 
   const row = await f.wait('ready');
   assert.deepEqual(await f.call('add',{sidebar:true},from),{ok:true,exists:true,sidebarError:true});
   assert.equal((await f.db(row.id)).job,row.job);
+});
+
+test('A sidebar can save only its current active YouTube watch video', async()=>{
+  let tab;
+  const f = fixture({browser:{...api,tabs:{get:async id=>{
+    assert.equal(id,7);
+    if (!tab) throw Error('closed');
+    return tab;
+  }}}});
+  const save = () => f.call('add',{watchTabId:7},panel);
+  for (const changed of [null,{active:false},{incognito:true},{pendingUrl:video},
+    {url:video.replace('abcdefghijk','another0001')},{url:'https://www.youtube.com/shorts/abcdefghijk'},
+    {url:'https://example.org/watch?v=abcdefghijk'}]) {
+    tab = changed && {active:true,url:video,...changed};
+    assert.equal((await save()).error,'changed');
+    assert.deepEqual(await f.db(),[]);
+  }
+  tab = {active:true,url:video+'&t=14s'};
+  assert.deepEqual(await save(),{ok:true});
+  assert.equal((await f.wait('ready')).videoUrl,video);
+  assert.deepEqual(await save(),{ok:true,exists:true});
 });
 
 test('Scratchpads are panel-only, independent of generation, and removed with the save', async () => {
@@ -445,6 +469,20 @@ test('matching uses related topics, ignores an unrelated save and drops stale co
   assert.equal(I.compare([row,b]).get('a')[0].other,b);
   assert.equal(I.compare([row,{...b,job:'replaced'}]).size,0);
 });
+test('creating a list from a card links that save atomically or leaves the library untouched',async()=>{
+  const f = fixture();
+  await f.call('add');
+  const row = await f.wait('ready');
+  const create = job => f.call('manage-list',{name:'For later',video:{id:row.id,job}});
+  const before = await f.call('list');
+  assert.deepEqual(await create('replaced'),{error:'changed'});
+  assert.deepEqual(await f.call('list'),before);
+  const result = await create(row.job);
+  assert.ok(result.ok);
+  assert.deepEqual((await f.db(row.id)).lists,[result.id]);
+  assert.equal((await create(row.job)).error,'list_name');
+  assert.equal((await f.call('list')).lists.length,before.lists.length+1);
+});
 test('list rules match by collaborator OR category, apply once, and leave retained saves alone unless requested',async()=>{
   const channels = [{id:ownerId,name:'Publisher'},{id:guestId,name:'Guest'}];
   const f = fixture({read:async()=>({...sample,channels})});
@@ -689,6 +727,99 @@ test('Ask distinguishes a specific subject from incidental word matches and keep
   assert.deepEqual(rank('What are they saying about expression?'),[1]);
   assert.deepEqual(rank('What about logistics?'),[5]);
   assert.deepEqual(rank('How can I learn SQL?'),[]);
+});
+
+test('Watch suggestions budget complete videos at the chosen speed with optional extra time',()=>{
+  const options = {minutes:20,speed:2,extra:10};
+  const budget = I.pickBudget(options);
+  assert.deepEqual(budget,{target:2400,maximum:3600});
+  assert.deepEqual(I.pickBudget({...options,extra:5}),{target:2400,maximum:3000});
+  assert.deepEqual(I.pickBudget({...options,extra:0,speed:1.25}),{target:1500,maximum:1500});
+  for (const patch of [{minutes:0},{minutes:1.1},{minutes:361},{speed:'2'},{speed:Infinity},{extra:11}])
+    assert.equal(I.pickBudget({...options,...patch}),null);
+  const row = {status:'ready',summary:'A day in Kyoto',title:'Train travel',topic:'travel',duration:1201};
+  const rows = [row,{...row,duration:1199},{...row,duration:2399}];
+  const all = [...rows,{...row,duration:3601},{...row,duration:null,durationFloor:300},
+    {...row,readInstead:true},{...row,status:'generating'},{...row,summary:''},{...row,summary:'   '}];
+  assert.deepEqual(I.pickSources(all,'Something calm',budget),rows);
+  const pick = (...sources) => ({sources,reason:'Two complementary walks'});
+  assert.deepEqual(I.validPicks([pick(0,2),pick(2,0),pick(0,1,2),pick(0,0),pick(1,4),pick(-1),
+    pick('1'),pick(),null,{sources:[1],reason:' '},pick(0,1)],rows,budget),
+    [{...pick(0,1),duration:2400},{...pick(0,2),duration:3600}]);
+  const many = Array.from({length:60},(_,i)=>({...row,id:i,topic:'science',title:'Space',summary:'Planets'}));
+  const shortlist = I.pickSources([...many,row],'Quiet train travel',budget);
+  assert.equal(shortlist.length,I.pickLimit);
+  assert.equal(shortlist[0],row,'older topic matches are not crowded out by the latest page');
+  assert.ok(I.pickSources([...many,row],'something fun',budget).includes(row),'variety for moods with no literal matches');
+  const long = many.map(item=>({...item,duration:2400}));
+  const pair = [{...long[0],id:60,duration:1190},{...long[0],id:61,duration:1180}];
+  const mixed = I.pickSources([...long,...pair],'Space',budget);
+  assert.ok(pair.every(item=>mixed.includes(item)),'a longest-first view still offers candidates for groups');
+});
+
+test('Watch suggestions bind indexes to live, visible saves and reject private, stale and malformed requests',async()=>{
+  let sent;
+  const f = fixture({generate:async data=>{
+    sent = data;
+    return {picks:[{sources:[0],reason:'Good match',duration:0,videoUrl:'bad'},{sources:[7],reason:'Unknown'}]};
+  }});
+  const row = {id:'abcdefghijk',job:'job',title:'Hiking',topic:'travel',author:'Walker',summary:'x'.repeat(700),
+    status:'ready',duration:3200,videoUrl:video,rating:'useful',notes:'private',insights:{collection:'Hiking',why:'private'}};
+  await f.db(row.id,()=>row);
+  const query = {intent:'  Outdoors  ',minutes:20,speed:2,extra:10,sources:[{id:row.id,job:row.job,summary:'spoof'}]};
+  for (const from of [panel,source,{...sender,tab:{incognito:true}}])
+    assert.equal((await f.call('picks',query,from)).error,'forbidden');
+  for (const patch of [{intent:' '},{intent:'x'.repeat(401)},{speed:0},{extra:15},{sources:[]},
+    {sources:[null]},{sources:[...query.sources,...query.sources]}])
+    assert.equal((await f.call('picks',{...query,...patch})).error,'invalid');
+  for (const patch of [{extra:5},{sources:[{id:row.id,job:'old'}]},{listId:'archive'}])
+    assert.equal((await f.call('picks',{...query,...patch})).error,'changed');
+  await f.db(row.id,()=>({...row,lists:['archive']}));
+  assert.equal((await f.call('picks',query)).error,'changed');
+  assert.equal(sent,undefined);
+  assert.deepEqual(await f.call('picks',{...query,listId:'archive'}),{picks:[{ids:[row.id],reason:'Good match'}]});
+  assert.deepEqual(sent,{task:'picks',intent:'Outdoors',minutes:20,speed:2,extra:10,sources:[{
+    title:'Hiking',author:'Walker',topic:'travel',collection:'Hiking',summary:'x'.repeat(480),duration:3200,dated:false
+  }]});
+  assert.ok(!JSON.stringify(await f.call('list')).includes('Outdoors'));
+});
+
+test('Watch suggestions discard a whole group if a save disappears, changes duration or becomes hidden in flight',async()=>{
+  for (const change of [()=>null,row=>({...row,duration:950}),row=>({...row,lists:['archive']}),row=>({...row,readInstead:true})]) {
+    const f = fixture({generate:async()=>{
+      await f.db('abcdefghijk',change);
+      return {picks:[{sources:[0,1],reason:'Old pair'}]};
+    }});
+    const sources = ['abcdefghijk','lmnopqrstuv'].map(id=>({id,job:id}));
+    for (const ref of sources) await f.db(ref.id,()=>({...ref,status:'ready',title:'Demo',duration:900,summary:'Summary'}));
+    assert.deepEqual(await f.call('picks',{intent:'Something fun',minutes:20,speed:2,extra:5,sources}),{error:'changed'});
+  }
+});
+
+test('Native watch suggestions use Sol 6.2 High once and accept only complete groups within budget',async()=>{
+  const {generate} = await import('../scripts/luna-host.mjs');
+  const data = {task:'picks',intent:'An easy watch',minutes:10,speed:2,extra:5,
+    sources:[600,1200,1201].map(duration=>({duration,title:'Walk',summary:'A quiet park',lists:['hidden'],scratchpad:'private'}))};
+  let calls = 0;
+  const request = async (_,init)=>{
+    calls++;
+    const body = JSON.parse(init.body);
+    assert.equal(body.model,'gpt-6.2-sol');
+    assert.deepEqual(body.reasoning,{effort:'high'});
+    assert.equal(body.store,false);
+    assert.equal(body.text.format.name,'watchlater_picks');
+    assert.doesNotMatch(body.input,/private|hidden/);
+    const payload = JSON.parse(body.input.split('\n').at(-1));
+    assert.deepEqual(payload.sources.map(s=>s.viewingSeconds),[300,600,600.5]);
+    assert.equal(payload.targetSeconds,600);
+    assert.equal(payload.maximumSeconds,900);
+    const picks = [{sources:[0,1],reason:' A pair '},{sources:[0,2],reason:'Too long'},{sources:[9],reason:'Invented'}];
+    return Response.json({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({picks})}]}]});
+  };
+  assert.deepEqual(await generate({...data,speed:0},'fake',request),{error:'invalid'});
+  assert.deepEqual(await generate(data,'fake',request),{picks:[{sources:[0,1],reason:'A pair',duration:1800}]});
+  assert.equal(calls,1);
+  assert.deepEqual(await generate(data,'fake',async()=>new Response('',{status:403})),{error:'access'});
 });
 
 test('Ask takes only current local sources, filters bad references and resolves timestamp zero locally',async()=>{

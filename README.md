@@ -20,7 +20,9 @@ Control playback speed on HTML5 videos, including embedded players. Hover a vide
 
 ## Local YouTube summaries in Helium
 
-Click the sparkle on a YouTube card or player to save the video. On YouTube `/watch` pages this also opens the Chromium sidebar with progress and the finished summary. On feeds, search results, Shorts and other pages, saving leaves the sidebar alone. Clicking again on a watch page reopens the same save without another Luna request. Each window follows its last selection. Browsing YouTube never auto-saves a video.
+Click the sparkle on a YouTube card or player to save the video. On YouTube `/watch` pages this also opens the Chromium sidebar with progress and the finished summary. On feeds, search results, Shorts and other pages, saving leaves the sidebar alone. Clicking again on a watch page reopens the same save without another Luna request.
+
+An open sidebar follows the active YouTube watch page in its own window. Following a link, going back or switching to another watch tab shows that video’s saved summary and notes. Changing the timestamp keeps the current selection. For an unsaved video, choose **Save to Summaries** to generate a summary. Browsing alone never saves a video or calls Luna.
 
 A highlighted sparkle means the video is in your local library. Hover it for 300 ms or focus it and press **ArrowDown** for a preview. Move into the preview to scroll or select text. It shows the category and updates as a summary finishes. Clicking the sparkle dismisses the preview until you hover again or request it with the keyboard. Hovering reads only the matching local entry and never requests captions or calls Luna.
 
@@ -28,7 +30,9 @@ A red slashed sparkle means you previously deleted this video from Summaries. Ea
 
 Choose **Summaries ↗** in the sidebar or **Recent saves → Summaries** in the extension for the full library. **Add video** accepts a link. The sidebar icon on a card opens that save alongside the library. If the browser can’t open a native panel, Watchlater uses a compact extension tab. The toolbar still opens Recent saves. Hide or move the sparkle in **Settings → Video overlay**.
 
-**Scratchpad** opens from the bottom of the sidebar. Notes autosave per video in this browser, including while Luna is working. Copy them to paste into Reader yourself. Notes stay out of prompts, hover previews, cloud sync and external saves. Regenerating keeps them. Deleting a summary also deletes its scratchpad. If another window changed the notes, copy your draft before choosing **Reload notes**.
+**Scratchpad** opens from the bottom of the sidebar. An unsaved video gets a blank **Temporary** pad. Its text stays in memory until you leave the video or close the sidebar. If you save the video while typing, you can still copy the text. Choose **Save notes** to keep it. If another window already saved notes, copy your text before switching to the saved pad.
+
+On saved videos, notes autosave per video in this browser, including while Luna is working. Copy them to paste into Reader yourself. Notes stay out of prompts, hover previews, cloud sync and external saves. Regenerating keeps them. Deleting a summary also deletes its scratchpad. If another window changed the notes, copy your draft before choosing **Reload notes**.
 
 This experiment runs in regular Helium windows on macOS. Each browser profile keeps a separate IndexedDB library with no automatic expiry. Deletion affects that entry alone. Clearing extension data or uninstalling can erase the library.
 
@@ -36,9 +40,15 @@ Summaries and Recent saves share one viewing timer. Use the bookmark, cloud or d
 
 ### Watching from the library
 
+Press **⌘⇧Y** on Mac or **Ctrl+Shift+Y** elsewhere to open Summaries in your browser. The shortcut brings an existing tab forward without reloading it. Change the binding in `chrome://extensions/shortcuts` under **Open Watchlater Summaries**.
+
 **View** remembers one, two or three columns. On wide screens, the one-column layout places a full-width thumbnail above the video details in the left pane, with the summary on the right. Two columns is the default. Narrow windows show fewer columns until there’s room again.
 
+Drag any divider to resize every video and summary together. The split is remembered across pages and sessions. You can also focus the divider and use ← or →. Hold Shift for larger steps. Double-click or press Enter to restore the original width. Escape cancels a drag.
+
 Use **View → Colour theme** to pick Graphite (the default), Ocean, Iris, Ember or Olive. **Auto** follows the extension’s appearance setting. **Light** and **Dark** override it for Summaries, Review and the sidebar.
+
+Summaries, Review, the sidebar and sparkle previews use Cornelius Sans when it’s installed locally. They fall back to their usual fonts on other devices. The extension never downloads the font.
 
 Choose **Watch here** on a thumbnail or click a timestamp, then press **Play** in YouTube’s own player. A signed-in view can appear in [YouTube History](https://support.google.com/youtube/answer/95725) when history is enabled. Click the video title to open YouTube directly. It keeps the selected timestamp while the player is open. You can also Cmd-click any timestamp.
 
@@ -48,22 +58,36 @@ The circular arrow on each card regenerates the summary or retries a failed save
 
 ### Finding and reviewing videos
 
-**Library** opens Ask, Takeaways, Lists, Collections, Insights, Uploads and Recent saves. Use **All videos** to filter by status and see the counts for Watch soon, May be dated, In progress and Needs attention. **Clear filters** appears when a search or filter is active.
+**Library** opens What to watch, Ask, Takeaways, Lists, Collections, Insights, Uploads and Recent saves. Use **All videos** to filter by status and see the counts for Watch soon, May be dated, In progress and Needs attention. **Clear filters** appears when a search or filter is active.
 
-On a card, edit lists directly or click a collection name to see related videos. Open **More** to keep an idea, mark a summary as read instead of watched, rate it or change its relevance window. Older summaries can also get insights here.
+**View → Sort by** starts with the newest saves. Sort by saved or published date in either direction, shortest or longest runtime, or earliest best-before date. The order applies across pages and within each Review pass. Missing values come last. Watchlater remembers your choice in this browser, even when you clear filters.
+
+On a card, click **＋ Lists** or the current list names to open a checklist. Changes save as you tick. **＋ New list** creates a list and adds this video. Click outside or press Escape to close the popover.
+
+Click a collection name to see related videos. Open **More** to keep an idea, mark a summary as read instead of watched, rate it or change its relevance window. Older summaries can also get insights here.
 
 - Hover a channel for its handle, click to filter or Cmd-click to open YouTube. Hover or activate **+N** for more collaborators. Search includes every captured name and handle. The byline shows publication and the footer shows when you saved it. Hover for local time when available. A date without a time keeps its calendar day. Missing bylines or dates on older cards are looked up one at a time from public YouTube pages as you browse, without cookies or a paid generation.
 - **Lists** are manual groups with optional rules. Shortlist starts visible and Archive starts hidden. A video can belong to several lists. Hidden memberships exclude it from the default library and time filters. Open the list to see those videos. Failed and pending jobs stay accessible. Deleting a list keeps its videos.
 - Use **•••** on a list to select any combination of categories and channels. One match suffices, including a credited collaborator with a matching channel ID. Category changes can add memberships. Removing a rule or changing the category preserves previous memberships. Select **Include existing matches too** to apply the rules to current saves.
 - **Collections** group related subjects. **What’s new?** compares a summary with closely related saves when a useful comparison is available. Timestamp links jump to matching caption passages. Watch recommendations use text and may miss visual details.
-- **Watch soon** shows suggestions to watch in full or in part during the last third of their relevance window, capped at seven days. **May be dated** collects videos past that window, oldest deadline first. The flag estimates when a video might become less relevant. The clock starts at publication or, when unavailable, the saved date. Choose a different window or **Evergreen** under **More → Relevance**. No video expires automatically.
+- **Watch soon** shows suggestions to watch in full or in part during the last third of their relevance window, capped at seven days. **May be dated** collects videos past that window. Select **Best before · soonest** to review the most overdue videos first. The flag estimates when a video might become less relevant. The clock starts at publication or, when unavailable, the saved date. Choose a different window or **Evergreen** under **More → Relevance**. No video expires automatically.
 - **Watch soon**, **May be dated** and **Review** respect the current list, category, channel, collection and search across all pages.
 - On older cards, **Add insights** rereads captions and uses one paid analysis request while preserving the summary.
 - Mark **Useful** or **Already knew this** for channel insights. **Read instead** counts estimated time saved at normal playback speed less reading time at 220 words per minute. Missing durations contribute zero. After deletion only anonymous read counts and aggregate saved seconds from this feature remain.
 
+### Find something to watch
+
+Open **Library → What to watch** and describe a mood, topic or idea. Try “A quiet escape to the coast, ideally two short videos.” Minutes start from the viewing timer. The default estimate is **2×** with up to **10 extra minutes**. Choose five minutes or no extra time for a tighter limit. Watchlater remembers the speed and allowance. Changing the estimate leaves playback settings alone.
+
+Each suggestion is one video or a group of up to four. The time applies to the whole group. With 20 minutes at 2×, Watchlater aims for up to 40 minutes of original footage and flags any overrun in viewing time. Use **Watch here**, **Next video** and **Back to suggestions** to move through a group at your own pace.
+
+Only **Suggest videos** makes a paid request to GPT-6.2 Sol at High. Watchlater considers all pages within your current filters, skipping videos marked **Read instead** and those missing a summary or exact runtime. It sends your request, time budget and up to 24 candidates with their titles, creators, topics, collections, estimated viewing times, dated flags and up to 480 characters of each summary. Transcripts and scratchpad notes stay out of this request. The mood and suggestions stay on the page. Summaries still use GPT-6 Luna.
+
 ### Review a batch
 
 Open **Review** and choose a period under **Saved**. Counts use your local save dates when you open Review. Weeks start on Monday. The last 7 and 30 days include today. The video details and summary scroll separately on wide screens. The controls stay in place as you move through the batch.
+
+The thumbnail and player fill the left pane edge to edge. Drag the divider or focus it and press ← or → to resize. Double-click or press Enter to reset. Review remembers its own split independently of the library. Narrow screens stack the panes.
 
 Review starts with new and undecided summaries. Before showing previously kept videos, it pauses with a count. Choose **Review again** to revisit them, change the date range, or finish. **Keep** persists across sessions for this version of the summary. Regenerating a summary makes it new again. Adding insights alone keeps your review decision.
 
@@ -183,6 +207,8 @@ The panel currently targets standard desktop/mobile watch and live pages, and hi
 - `background.js` owns persisted save flags. Other surfaces can give immediate feedback and listen for storage changes. Keep network calls outside the per-destination write queues. Reader flags, document IDs and deletion markers share one storage update in `reader-service.js`. A failed local update after a confirmed save must never cause another remote write.
 
 ### Development checks
+
+Increase `version` in `manifest.json` once per PR that changes the extension. Use a minor bump for features and a patch bump for fixes. The Settings footer shows the running version. With a local Git checkout, `npm run check` compares it to `origin/main` or the local `main` branch. Changes limited to documentation, tests or the hosted site can keep the current version.
 
 The unpacked extension runs directly from this folder. Use Node.js 24 and the locked test dependency. `npm run check` checks script references, load order and syntax, then runs the offline Node suite. Use `npm test` to run just the suite.
 

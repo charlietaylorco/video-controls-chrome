@@ -1,10 +1,29 @@
 {
   "manifest_version": 3,
   "name": "Minimal Video Speed",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A minimal top-left overlay for controlling HTML video playback speed.",
+  "icons": {
+    "16": "icons/watchlater-16.png",
+    "32": "icons/watchlater-32.png",
+    "48": "icons/watchlater-48.png",
+    "64": "icons/watchlater-64.png",
+    "128": "icons/watchlater-128.png"
+  },
   "action": {
+    "default_icon": {
+      "16": "icons/watchlater-16.png",
+      "24": "icons/watchlater-24.png",
+      "32": "icons/watchlater-32.png",
+      "48": "icons/watchlater-48.png"
+    },
     "default_title": "Recent saves"
+  },
+  "commands": {
+    "open-summaries": {
+      "suggested_key": { "default": "Ctrl+Shift+Y", "mac": "Command+Shift+Y" },
+      "description": "Open Watchlater Summaries"
+    }
   },
   "side_panel": {
     "default_path": "summary-sidebar.html"

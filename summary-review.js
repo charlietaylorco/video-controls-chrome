@@ -26,6 +26,7 @@
     const {add, link, videoMedia, decision} = MVSSummaryViews;
     const $ = id => document.getElementById('review-' + id);
     const dialog = document.getElementById('reviewer'), body = $('body'), heading = $('heading');
+    const split = MVSSummarySplit.create(body,'summariesReviewSplit',feedback);
     const back = $('back'), next = $('next'), check = $('check'), finish = $('finish');
     const range = $('range'), revisit = $('skipped'), tools = $('destinations');
     const notifications = document.querySelector('.feedback'), live = document.getElementById('announcements');
@@ -180,6 +181,7 @@
       if (row) showVideo(row);
       else if (interstitial) showBreak();
       else showChecklist();
+      split.refresh();
       // Focus never lands on Delete when pressing a key or clicking repeatedly.
       if (dialog.open) heading.focus({preventScroll:true});
     }
@@ -239,7 +241,7 @@
       document.body.append(notifications, live);
     };
     dialog.onkeydown = e => {
-      if (committing || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
+      if (committing || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
           e.target.matches('input,textarea,select,[contenteditable]')) return;
       const key = e.key.toLowerCase();
       if (['arrowdown','arrowup','pagedown','pageup'].includes(key)) {
@@ -292,6 +294,7 @@
       choosePeriod();
       dialog.querySelector('.review-actions').append(notifications, live);
       dialog.showModal();
+      split.refresh();
     };
   }
   if (typeof module !== 'undefined') module.exports = {periods};

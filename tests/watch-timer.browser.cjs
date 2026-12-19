@@ -32,16 +32,18 @@ async function fixture({width=1100,theme='light'}={}){
     const url=page.url().includes('youtube.html')?'https://www.youtube.com/watch?v=synthetic':`chrome-extension://fixture/${path.basename(new URL(page.url()).pathname)}`;
     return new Promise(resolve=>listener(message,{id:'fixture',frameId:0,url,tab:{id:1},documentLifecycle:'active'},resolve));
   });
-  await context.addInitScript(()=>{
+  await context.addInitScript(version=>{
     const listeners=new Set(),storage={get(keys,cb){fixtureBridge({kind:'get',keys}).then(cb);},set(patch,cb){fixtureBridge({kind:'set',patch}).then(()=>cb?.());}};
     window.fixtureChange=changes=>{for(const fn of listeners)fn(changes,'local');};
     window.chrome={runtime:{lastError:null,getURL:file=>`chrome-extension://fixture/${file}`,sendMessage(message,cb){fixtureBridge({kind:'message',message}).then(cb);}},storage:{local:storage,sync:{get(keys,cb){cb({});},set(patch,cb){cb?.();}},onChanged:{addListener(fn){listeners.add(fn);},removeListener(fn){listeners.delete(fn);}}}};
+    window.chrome.runtime.getManifest=()=>({version});
     const attach=Element.prototype.attachShadow;Element.prototype.attachShadow=function(init){const result=attach.call(this,init);if(this.id==='mvs-viewing-timer-reminder')window.fixtureReminderRoot=result;return result;};
     window.fixturePlaybackActions=0;HTMLMediaElement.prototype.pause=function(){window.fixturePlaybackActions++;};HTMLMediaElement.prototype.play=function(){window.fixturePlaybackActions++;return Promise.resolve();};
     window.Audio=function(){throw Error('Timer must not attempt autoplay');};
-  });
+  },require('../manifest.json').version);
   await context.route('**/*',route=>{
     const url=new URL(route.request().url());if(url.hostname!=='timer.fixture.test')return route.abort();
+    if(url.pathname==='/icons/watchlater-64.png')return route.fulfill({path:path.join(root,'icons/watchlater-64.png')});
     if(url.pathname==='/youtube.html')return route.fulfill({contentType:'text/html',body:'<!doctype html><title>Synthetic YouTube</title><style>body{font:16px system-ui;margin:28px}#player{height:400px;background:#333}video{width:100%;height:100%}</style><button id="watching">Watching YouTube</button><div id="player"><video></video></div><script src="watch-timer-core.js"></script><script src="watch-timer-client.js"></script><script src="watch-timer-reminder.js"></script>'});
     const file=path.join(root,path.basename(url.pathname));if(!fs.existsSync(file))return route.fulfill({status:404,body:''});
     return route.fulfill({contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html',body:fs.readFileSync(file)});

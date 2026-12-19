@@ -27,6 +27,7 @@
     <nav class="page-actions" aria-label="Summaries">
       <button class="menu-trigger" id="library-toggle" popovertarget="library-menu">Library</button>
       <div class="flyout" id="library-menu" popover>
+        <button aria-controls="picks" aria-expanded="false">What to watch</button>
         <button aria-controls="ask" aria-expanded="false">Ask</button>
         <button aria-controls="takeaways" aria-expanded="false">Takeaways</button>
         <button aria-controls="lists" aria-expanded="false">Lists</button>
@@ -42,6 +43,30 @@
   </header>
   <div id="library-panels" hidden>
     <button id="close-panel" aria-label="Close library panel" title="Close panel">×</button>
+    <section class="library-panel" id="picks" hidden aria-labelledby="picks-heading">
+      <h2 id="picks-heading">What should I watch?</h2>
+      <form id="pick-form">
+        <label>Mood or topic
+          <input id="pick-intent" class="library-input" placeholder="A funny travel story to unwind with…" required maxlength="400" autocomplete="off">
+        </label>
+        <label>Minutes
+          <input id="pick-minutes" class="library-input" type="number" value="20" required min="1" max="360" inputmode="numeric">
+        </label>
+        <label>Speed
+          <span class="select-wrap"><select id="pick-speed" title="Estimate only. Your playback settings stay the same."></select></span>
+        </label>
+        <label>Extra time
+          <span class="select-wrap"><select id="pick-extra">
+            <option value="0">None</option>
+            <option value="5">Up to 5 min</option>
+            <option value="10" selected>Up to 10 min</option>
+          </select></span>
+        </label>
+        <button class="primary" disabled aria-describedby="pick-hint">Suggest videos</button>
+      </form>
+      <p id="pick-hint"></p>
+      <div id="pick-results" role="status"></div>
+    </section>
     <section class="library-panel" id="ask" hidden aria-labelledby="ask-heading">
       <header><h2 id="ask-heading">Ask your library</h2>
         <label><input id="whole-library" type="checkbox"> Search all videos, including hidden lists</label>
@@ -98,11 +123,23 @@
         <option value="failed">Needs attention</option>
       </select></div>
       <div class="select-wrap"><select id="category" aria-label="Filter by category"></select></div>
-      <button class="menu-trigger" id="view-toggle" popovertarget="themes" title="Layout and theme">
+      <button class="menu-trigger" id="view-toggle" popovertarget="themes" title="Sort, layout and theme">
         <svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>
         View
       </button>
-      <div id="themes" class="flyout" popover aria-label="Layout and theme">
+      <div id="themes" class="flyout" popover aria-label="Sort, layout and theme">
+        <fieldset>
+          <legend>Sort by</legend>
+          <div class="select-wrap"><select id="sort" name="summariesSort" aria-label="Sort videos">
+            <option value="saved-new">Saved · newest first</option>
+            <option value="saved-old">Saved · oldest first</option>
+            <option value="published-new">Published · newest first</option>
+            <option value="published-old">Published · oldest first</option>
+            <option value="shortest">Shortest first</option>
+            <option value="longest">Longest first</option>
+            <option value="expiry">Best before · soonest</option>
+          </select></div>
+        </fieldset>
         <fieldset>
           <legend>Layout</legend>
           <div class="layouts" role="group" aria-label="Summary layout">
@@ -168,6 +205,9 @@
         <div class="decision"></div>
       </div>
     </div>
+    <div class="video-splitter" role="separator" aria-orientation="vertical" tabindex="0"
+      aria-label="Resize video and summary columns for all videos"
+      aria-description="Use the arrow keys to resize. Press Enter to reset."></div>
     <div class="video-copy">
       <h3 class="summary-heading">Summary</h3>
       <p class="progress"></p>
@@ -232,9 +272,11 @@
       <div class="review-channels"></div>
       <div class="review-dates"><time class="saved" hidden></time><time class="published" hidden></time></div>
       <div class="review-topics"></div>
+      <div class="decision"></div>
     </div>
-    <div class="decision"></div>
   </div>
+  <span class="video-splitter" role="separator" aria-orientation="vertical" tabindex="0"
+    aria-label="Resize review columns" aria-description="Use the arrow keys to resize. Press Enter to reset."></span>
   <section class="review-summary" aria-label="Summary" tabindex="0">
     <div class="review-label">
       <h3>Summary</h3><span class="review-state"></span>
@@ -243,12 +285,19 @@
     <p class="summary-text"></p>
   </section>
 </template>
-<dialog id="membership" aria-labelledby="membership-heading">
+<div id="membership" class="flyout" popover role="dialog" aria-labelledby="membership-heading" aria-describedby="list-video">
   <h2 id="membership-heading">Save to lists</h2>
-  <p id="list-video"></p>
+  <p id="list-video" class="sr-only"></p>
   <div class="choices"></div>
-  <div class="dialog-actions"><button id="create-list">＋ New list</button><button class="primary" id="lists-done">Done</button></div>
-</dialog>
+  <div class="quick-list">
+    <button id="create-list" class="minor">＋ New list</button>
+    <form id="new-list" hidden>
+      <input class="library-input" id="quick-name" placeholder="List name" aria-label="New list name" required maxlength="60" autocomplete="off">
+      <button class="primary">Add</button>
+    </form>
+    <small id="quick-error" role="alert"></small>
+  </div>
+</div>
 <dialog id="list-editor" aria-labelledby="editor-heading">
   <form>
     <h2 id="editor-heading">New list</h2>
@@ -304,5 +353,6 @@
 <script src="reader-core.js"></script><script src="watch-thumbnail.js"></script><script src="luna-topics.js"></script>
 <script src="luna-insights.js"></script><script src="luna-points.js"></script><script src="summary-views.js"></script>
 <script src="summary-player.js"></script><script src="summary-review.js"></script>
-<script src="summary-lists.js"></script><script src="summary-ask.js"></script><script src="summary-channels.js"></script><script src="summary-library.js"></script><script src="summaries.js"></script>
+<script src="summary-lists.js"></script><script src="summary-ask.js"></script><script src="summary-channels.js"></script><script src="summary-library.js"></script>
+<script src="summary-picks.js"></script><script src="summary-split.js"></script><script src="summaries.js"></script>
 </body></html>

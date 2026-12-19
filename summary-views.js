@@ -73,7 +73,13 @@
     }
     const group = add(parent,'div','','context-row');
     const names = lists.filter(list => row.lists?.includes(list.id)).map(list => list.name);
-    const choose = button(group,names.length ? names.join(' · ') : '＋ Lists',() => pick(row),'minor list-picker');
+    const choose = button(group,names.length ? names.join(' · ') : '＋ Lists',event => {
+      event.preventDefault();
+      pick(row,choose);
+    },'minor list-picker');
+    choose.popoverTargetElement = document.getElementById('membership');
+    choose.setAttribute('aria-haspopup','dialog');
+    choose.setAttribute('aria-expanded','false');
     choose.title = names.length ? 'Edit lists · ' + names.join(', ') : 'Save to lists';
     choose.setAttribute('aria-label','Edit lists for ' + row.title);
     if (!row.summary) return;

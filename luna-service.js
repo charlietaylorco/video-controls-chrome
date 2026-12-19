@@ -152,6 +152,10 @@
           }
           const existing = lists.find(l => l.id === message.id);
           if (message.id && (!existing || existing.revision !== message.revision)) return;
+          // The card popover creates a list and files this save in one write.
+          // Regeneration or deletion in another window cancels both changes.
+          const target = message.video && items.find(row => row.id === message.video.id && row.job === message.video.job);
+          if (message.video && (!target || existing)) return;
           const id = existing?.id || crypto.randomUUID();
           if (message.remove) {
             if (!existing || ['shortlist','archive'].includes(id)) return;
@@ -169,8 +173,9 @@
             const list = {id,name,channels,tags,hidden:message.hidden === true,revision:crypto.randomUUID()};
             if (existing) lists[lists.indexOf(existing)] = list;
             else lists.push(list);
-            if (message.includeExisting) for (const row of items) {
-              if ((matches(row,list) || tagMatch(row,list)) && !row.lists?.includes(id)) videos.put({...row,lists:[...(row.lists || []),id]});
+            if (target || message.includeExisting) for (const row of items) {
+              const include = target === row || message.includeExisting && (matches(row,list) || tagMatch(row,list));
+              if (include && !row.lists?.includes(id)) videos.put({...row,lists:[...(row.lists || []),id]});
             }
           }
           library.put(lists,'lists');
@@ -328,7 +333,7 @@
     const sidebar = api.runtime.getURL('summary-sidebar.html');
     const panelKey = windowId => 'lunaPanel:' + windowId;
     api.windows?.onRemoved?.addListener(id => {
-      void api.storage.session.remove(panelKey(id)).catch(() => {});
+      void api.storage.session.remove([panelKey(id), panelKey(id) + ':seen']).catch(() => {});
     });
     async function openPage(url, windowId) {
       const scope = Number.isInteger(windowId) ? {windowId} : {};
@@ -434,6 +439,40 @@
       }
       return {answers};
     }
+    async function picks(msg) {
+      const {minutes,speed,extra,listId,sources:refs} = msg;
+      const budget = I.pickBudget(msg), intent = clean(msg.intent,401);
+      if (!budget || !intent || intent.length > 400 || !Array.isArray(refs) || !refs.length || refs.length > I.pickLimit ||
+          refs.some(r => typeof r?.id !== 'string' || !r.id || typeof r.job !== 'string' || !r.job) ||
+          new Set(refs.map(ref => ref.id)).size !== refs.length) return {error:'invalid'};
+      // Check membership against the current lists, including when a second
+      // window has hidden a list since the picker was opened.
+      async function readSources() {
+        const {items,lists} = await db.library();
+        if (listId && !lists.some(l => l.id === listId)) return null;
+        const hidden = new Set(lists.filter(l => l.hidden).map(l => l.id));
+        const byId = new Map(items.map(row => [row.id,row]));
+        const sources = [];
+        for (const ref of refs) {
+          const row = byId.get(ref.id);
+          if (!I.pickable(row) || row.job !== ref.job || row.duration > budget.maximum ||
+              (listId ? !row.lists?.includes(listId) : row.lists?.some(id => hidden.has(id)))) return null;
+          sources.push({
+            title:clean(row.title,200), author:clean(I.creators(row).map(c => c.name).join(', '),150),
+            topic:clean(row.topic,60), collection:clean(I.collection(row),60), summary:clean(row.summary,480),
+            duration:row.duration, dated:I.relevance(row).dated
+          });
+        }
+        return sources;
+      }
+      const sources = await readSources();
+      if (!sources) return {error:'changed'};
+      const result = await generate({task:'picks',intent,minutes,speed,extra,sources}).catch(() => ({error:'helper'}));
+      if (!Array.isArray(result?.picks)) return {error:result?.error || 'api'};
+      if (JSON.stringify(await readSources()) !== JSON.stringify(sources)) return {error:'changed'};
+      const picks = I.validPicks(result.picks,sources,budget);
+      return {picks:picks.map(({sources,reason}) => ({ids:sources.map(i=>refs[i].id),reason}))};
+    }
     async function handle(msg, sender) {
       const panel = sender.url === sidebar;
       if (sender.id !== api.runtime.id || (sender.frameId !== 0 && !(panel && sender.frameId === undefined)) || sender.tab?.incognito ||
@@ -450,7 +489,8 @@
         const valid = ownedVariants(record.url).some(url => url === tab.url || url.split('#')[0] === tab.url);
         return {ok:valid && !tab.active && !tab.pendingUrl};
       }
-      const allowed = panel && ['luna-sidebar','luna-scratchpad','luna-retry','luna-open','luna-delete'].includes(msg.type)
+      const saveCurrent = panel && msg.type === 'luna-add' && Number.isInteger(msg.watchTabId);
+      const allowed = saveCurrent || panel && ['luna-sidebar','luna-scratchpad','luna-retry','luna-open','luna-delete'].includes(msg.type)
         || local && !['luna-sidebar','luna-scratchpad'].includes(msg.type)
         || youtube && ['luna-add','luna-open','luna-peek'].includes(msg.type);
       if (!allowed) return {error:'forbidden'};
@@ -466,7 +506,9 @@
       async function selectVideo(receipt) {
         if (!opening) return receipt;
         try {
-          await api.storage.session.set({[panelKey(windowId)]:videoUrl});
+          // Repeating a manual selection must notify a panel that has since
+          // followed another watch page, even if the last click was identical.
+          await api.storage.session.set({[panelKey(windowId)]:{videoUrl, selection:crypto.randomUUID()}});
           if (!await opening) await openPage(sidebar, windowId);
           return receipt;
         } catch {
@@ -482,6 +524,7 @@
       }
       if (msg.type === 'luna-list') return db.library();
       if (msg.type === 'luna-ask') return ask(msg);
+      if (msg.type === 'luna-picks') return picks(msg);
       if (msg.type === 'luna-takeaway') {
         const result = await db.takeaway(msg);
         if (result.ok && !result.exists) notify();
@@ -493,6 +536,14 @@
         return result;
       }
       if (!id || id.length !== 11) return { error: 'invalid' };
+      if (saveCurrent) {
+        // A click can arrive after an activation or navigation but before the
+        // sidebar hears about it. Only save the displayed, active watch page.
+        const tab = await api.tabs.get(msg.watchTabId).catch(() => null);
+        if (!tab?.active || tab.incognito || tab.pendingUrl || !MVSReaderCore.youtubeOrigin(tab.url) ||
+            new URL(tab.url).pathname !== '/watch' || MVSReaderCore.canonical(tab.url) !== videoUrl)
+          return {error:'changed'};
+      }
       if (msg.type === 'luna-show') {
         if (!opening || !(await db(id))) return {error:'changed'};
         return selectVideo({ok:true});

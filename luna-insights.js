@@ -140,6 +140,61 @@
   const reading = row => Math.ceil((row.summary?.trim().split(/\s+/).length || 0) * 60 / 220);
   const savings = row => row.summary && row.duration ? Math.max(0, row.duration - reading(row)) : 0;
   const creators = row => row.channels?.length ? row.channels : row.author ? [{name:row.author}] : [];
+  // The time budget is in viewing minutes. Compare sums of original seconds
+  // before rounding so that short videos don't each cost an extra second.
+  const pickLimit = 24, pickSpeeds = [0.75,1,1.25,1.5,1.75,2,2.25,2.5,3];
+  function pickBudget({minutes,speed,extra}) {
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 360 ||
+        !pickSpeeds.includes(speed) || ![0,5,10].includes(extra)) return null;
+    return {target:minutes*60*speed, maximum:(minutes+extra)*60*speed};
+  }
+  const pickable = row => typeof row?.summary === 'string' && row.summary.trim().length > 0 && askable(row) && !row.readInstead &&
+    Number.isSafeInteger(row.duration) && row.duration > 0;
+  function pickSources(rows,intent,budget) {
+    const candidates = rows.filter(r => pickable(r) && r.duration <= budget.maximum);
+    if (candidates.length <= pickLimit) return candidates;
+    // Leave room for different subjects when a mood has few literal matches.
+    const words = subject(intent);
+    const score = row => {
+      const labels = askTerms([row.title,row.topic,collection(row),
+        ...creators(row).flatMap(c => [c.name,c.handle])].join(' '));
+      return 6 * overlap(words,labels) + 3 * overlap(words,askTerms(row.summary)) +
+        (row.duration <= budget.target ? 2 : 0) + (row.insights?.watch === 'full' ? 1 : 0) -
+        (relevance(row).dated ? 3 : 0);
+    };
+    const ranked = candidates.map(row => ({row,score:score(row)}))
+      .sort((a,b) => b.score-a.score).map(item => item.row);
+    const chosen = new Set(ranked.slice(0,pickLimit / 2));
+    // Keep enough options for groups even when sorted longest first.
+    for (const parts of [1,2,3,4]) {
+      const min = parts === 4 ? 0 : budget.target / (parts + 1);
+      const fits = ranked.filter(row => row.duration > min && row.duration <= budget.target / parts);
+      for (const row of fits.slice(0,parts)) chosen.add(row);
+    }
+    const seen = new Set([...chosen].map(r => r.topic));
+    for (const row of ranked) {
+      if (!seen.has(row.topic)) { chosen.add(row); seen.add(row.topic); }
+      if (chosen.size === pickLimit) break;
+    }
+    return [...new Set([...chosen,...ranked])].slice(0,pickLimit);
+  }
+  // Model output can only choose indexes in the submitted shortlist. Keep a
+  // group intact or discard it, since its explanation depends on every member.
+  function validPicks(picks,sources,budget) {
+    const seen = new Set(), valid = [];
+    for (const pick of picks) {
+      const indexes = pick?.sources;
+      if (!Array.isArray(indexes) || !indexes.length || indexes.length > 4 ||
+          new Set(indexes).size !== indexes.length || typeof pick.reason !== 'string' || !pick.reason.trim() ||
+          indexes.some(i => !Number.isInteger(i) || !sources[i])) continue;
+      const duration = indexes.reduce((total,i) => total + sources[i].duration,0);
+      const key = [...indexes].sort((a,b)=>a-b).join(',');
+      if (duration > budget.maximum || seen.has(key)) continue;
+      seen.add(key);
+      valid.push({sources:indexes,reason:pick.reason.trim().slice(0,280),duration});
+    }
+    return valid.sort((a,b) => (a.duration > budget.target) - (b.duration > budget.target)).slice(0,3);
+  }
   function stats(rows) {
     const channels = new Map(), groups = new Map();
     let read = 0, saved = 0, potential = 0, total = 0;
@@ -164,7 +219,8 @@
     const sorted = map => [...map.values()].sort((a,b) => b.count - a.count);
     return {read, saved, potential, total, channels:sorted(channels), collections:sorted(groups)};
   }
-  const api = { bullet, points, related, rank, askLimit, askable, subject, passages, collection, version, compare, windows, relevance, reading, savings, creators, stats };
+  const api = { bullet, points, related, rank, askLimit, askable, subject, passages, collection, version, compare,
+    windows, relevance, reading, savings, creators, stats, pickLimit, pickSpeeds, pickBudget, pickable, pickSources, validPicks };
   if (typeof module !== 'undefined') module.exports = api;
   else globalThis.MVSLunaInsights = api;
 })();

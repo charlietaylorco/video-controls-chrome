@@ -62,11 +62,12 @@ if (globalThis.MVSRecentSavesCloud && chrome.storage?.local) {
   chrome.alarms?.onAlarm?.addListener(alarm => { if (alarm.name === MVSRecentSavesCloud.ALARM) void getRecentSavesCloud().resume(); });
   chrome.permissions?.onRemoved?.addListener(() => { cloudDestinationRevision++; cloudWatchUrl = null; });
 }
-const openingRecentSaves = new Map();
-const openRecentSaves = (sourceTab) => {
+const openingTabs = new Map();
+const openRecentSaves = tab => openLibraryTab(tab, openWebsiteFromShortcut && cloudWatchUrl || WATCH_URL);
+const openLibraryTab = (sourceTab, destination) => {
   const privateContext = Boolean(sourceTab?.incognito);
-  if (openingRecentSaves.has(privateContext)) return openingRecentSaves.get(privateContext);
-  const destination = openWebsiteFromShortcut && cloudWatchUrl || WATCH_URL;
+  const key = destination + ':' + privateContext;
+  if (openingTabs.has(key)) return openingTabs.get(key);
   const work = new Promise(resolve => {
     const finish = ok => resolve(ok ? { ok: true } : { ok: false, code: "runtime_error" });
     const create = () => {
@@ -93,8 +94,8 @@ const openRecentSaves = (sourceTab) => {
       });
     } catch { create(); }
   });
-  openingRecentSaves.set(privateContext, work);
-  work.finally(() => openingRecentSaves.delete(privateContext));
+  openingTabs.set(key, work);
+  work.finally(() => openingTabs.delete(key));
   return work;
 };
 
@@ -828,4 +829,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 chrome.action?.onClicked?.addListener(tab => {
   void openRecentSaves(tab);
+});
+chrome.commands?.onCommand.addListener((command, tab) => {
+  if (command === 'open-summaries' && !tab?.incognito) void openLibraryTab(tab,SUMMARIES_URL);
 });

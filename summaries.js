@@ -6,10 +6,12 @@
   let rows = [], page = 0, revision = 0, selected, creator;
   const size = 12;
   const statuses = $('#status'), categories = $('#category'), query = $('#query'), notice = $('#notice');
+  const sort = $('#sort');
   const feedback = MVSWatchFeedback.create({ routine: $('#toast'), error: $('#error-toast'), live: $('#announcements') });
   const cards = new Map();
   const grid = $('.videos'), layouts = document.querySelectorAll('.layouts button');
   const wide = matchMedia('(min-width: 741px)');
+  const split = MVSSummarySplit.create(grid,'summariesSplit',feedback);
   function positionTools(node) {
     const extras = node.querySelector('.extras');
     if (wide.matches && grid.dataset.columns === '1') node.querySelector('.card-details').append(extras);
@@ -17,6 +19,7 @@
   }
   function arrangeCards() {
     for (const {node} of cards.values()) positionTools(node);
+    split.refresh();
   }
   wide.onchange = arrangeCards;
   function layout(columns) {
@@ -33,7 +36,9 @@
   };
   $('#themes').onchange = event => {
     const {name,value} = event.target;
+    if (event.target === sort) filter();
     chrome.storage.local.set({[name]:value}).catch(() => {
+      if (event.target === sort) return feedback.show('Couldn’t remember the sort order.',true);
       MVSSummaryClient.applyTheme();
       feedback.show('Couldn’t save the theme.',true);
     });
@@ -42,13 +47,21 @@
     for (const {player} of cards.values()) player?.stop();
   });
   let closeOtherPlayers = false;
-  chrome.storage.local.get({summariesColumns:2,summariesCloseOtherPlayers:false}, settings => {
+  function restoreSort(value) {
+    const old = sort.value;
+    sort.value = value;
+    if (!sort.value) sort.selectedIndex = 0;
+    if (old !== sort.value && rows.length) filter();
+  }
+  chrome.storage.local.get({summariesColumns:2,summariesSort:'saved-new',summariesCloseOtherPlayers:false}, settings => {
     layout(settings.summariesColumns);
+    restoreSort(settings.summariesSort);
     closeOtherPlayers = settings.summariesCloseOtherPlayers === true;
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     if (changes.summariesColumns) layout(changes.summariesColumns.newValue);
+    if (changes.summariesSort) restoreSort(changes.summariesSort.newValue);
     if (changes.summariesCloseOtherPlayers)
       closeOtherPlayers = changes.summariesCloseOtherPlayers.newValue === true;
   });
@@ -68,6 +81,7 @@
   let lists = [], listId;
   const manager = MVSSummaryLists.create({send,load,chooseList,feedback});
   const library = MVSSummaryLibrary.create({send,feedback,errors});
+  const picks = MVSSummaryPicks.create({send,errors,watch:watchPick});
   const review = MVSSummaryReview.create({send,load,showDate,label,destinations,feedback,keepIdea:library.keep});
   function chooseList(id) {
     panel(null);
@@ -84,7 +98,9 @@
       tab.setAttribute('aria-expanded',String(!section.hidden));
     }
     const name = active?.getAttribute('aria-controls');
+    if (name !== 'picks') picks.leave();
     if (name === 'lists') manager.render();
+    else if (name === 'picks') picks.open();
     else if (name === 'collections' || name === 'insights') panels(rows,totals,{chooseCollection,channelLink});
     else if (name) library.open(name);
   }
@@ -97,7 +113,7 @@
     $('#library-menu').hidePopover();
     if (tab.getAttribute('aria-expanded') === 'true') return closePanel();
     panel(tab);
-    ($('#library-panels .library-panel:not([hidden]) :is(#question,#find-idea)') || $('#close-panel')).focus();
+    ($('#library-panels .library-panel:not([hidden]) :is(#pick-intent,#question,#find-idea)') || $('#close-panel')).focus();
   };
   function chooseCollection(name) {
     collection = name;
@@ -184,7 +200,7 @@
   }
   // Only request missing metadata for displayed cards, one at a time per page.
   const attempted = new Set();
-  let visible = [], enriching = false;
+  let found = [], visible = [], enriching = false;
   async function fillDetails() {
     if (enriching) return;
     enriching = true;
@@ -271,6 +287,41 @@
     };
     return node;
   }
+  function watchPick(row) {
+    const index = found.findIndex(item => item.id === row.id && item.job === row.job);
+    if (index < 0) return;
+    if (page !== Math.floor(index / size)) {
+      page = Math.floor(index / size);
+      render();
+    }
+    const {node,player} = cards.get(row.id);
+    node.scrollIntoView({block:'start'});
+    player?.watch();
+    return node.querySelector('.video-details');
+  }
+  function order(items,ages) {
+    // The store already returns newest saves first. A stable sort preserves
+    // that order for ties, and missing metadata always comes after known values.
+    const mode = sort.value;
+    if (mode === 'saved-new') return items;
+    const direction = ['published-new','longest'].includes(mode) ? -1 : 1;
+    function value(row) {
+      if (mode === 'saved-old') return row.savedAt;
+      if (mode.startsWith('published')) {
+        const date = row.publishedAt;
+        return date ? Date.parse(date.length === 10 ? date + 'T00:00:00' : date) : null;
+      }
+      if (mode === 'expiry') {
+        const age = ages.get(row.id);
+        return age.days ? age.end.getTime() : null;
+      }
+      return row.duration;
+    }
+    return items.map(row => ({row,key:value(row)})).sort((a,b) => {
+      const left = Number.isFinite(a.key), right = Number.isFinite(b.key);
+      return left && right ? direction*(a.key-b.key) : right-left;
+    }).map(item => item.row);
+  }
   function render() {
     const view = statuses.value;
     const words = query.value.toLowerCase().trim().split(/\s+/);
@@ -300,9 +351,10 @@
     for (const option of statuses.options) {
       if (option.value !== 'all') option.label = option.text + ' · ' + results[option.value].length;
     }
-    const found = results[view];
-    if (view === 'dated' || view === 'soon') found.sort((a,b) => ages.get(a.id).end - ages.get(b.id).end);
-    library.scope(found.filter(inScope));
+    found = order(results[view],ages);
+    const available = found.filter(inScope);
+    library.scope(available);
+    picks.scope(available,listId);
     const reviewable = found.filter(row => !progress[row.status] && (view === 'dated' || row.summary));
     $('#review').hidden = !reviewable.length;
     $('#review span').textContent = ' ' + reviewable.length + (reviewable.length === 1 ? ' video' : ' videos');
@@ -332,6 +384,8 @@
       if (node.isConnected && grid.moveBefore) grid.moveBefore(node,before);
       else grid.insertBefore(node,before);
     });
+    split.refresh();
+    manager.refreshPicker(cards);
     void fillDetails();
     $('#empty').hidden = found.length > 0;
     const empty = {dated:['Nothing to review','Videos appear here once their relevance window has passed.'],soon:['Nothing urgent','Videos worth watching appear here as they approach the end of their window.']}[view];
@@ -385,7 +439,7 @@
     notice.textContent = result.exists ? 'Already in Summaries.' : '';
     reset();
     await load();
-    const index = rows.findIndex(row => row.videoUrl === pageUrl);
+    const index = found.findIndex(row => row.videoUrl === pageUrl);
     if (index >= 0) { page = Math.floor(index / size); render(); }
   };
   $('#confirm').onsubmit = event => { if (event.submitter?.value === 'delete') void change('delete', selected); };
