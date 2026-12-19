@@ -3,9 +3,9 @@
   const topics = Object.keys(LunaTopics).sort();
   const label = key => key ? key[0].toUpperCase() + key.slice(1) : 'Uncategorised';
   const {errors, progress, send} = MVSSummaryClient;
-  let rows = [], view = 'all', page = 0, revision = 0, selected, creator;
+  let rows = [], page = 0, revision = 0, selected, creator;
   const size = 12;
-  const categories = $('#category'), query = $('#query'), notice = $('#notice');
+  const statuses = $('#status'), categories = $('#category'), query = $('#query'), notice = $('#notice');
   const feedback = MVSWatchFeedback.create({ routine: $('#toast'), error: $('#error-toast'), live: $('#announcements') });
   const cards = new Map();
   const grid = $('.videos'), layouts = document.querySelectorAll('.layouts button');
@@ -28,6 +28,7 @@
   for (const button of layouts) button.onclick = () => {
     const summariesColumns = Number(button.dataset.columns);
     layout(summariesColumns);
+    $('#themes').hidePopover();
     chrome.storage.local.set({summariesColumns}).catch(() => feedback.show('Couldn’t remember this layout.', true));
   };
   $('#themes').onchange = event => {
@@ -71,11 +72,12 @@
   function chooseList(id) {
     panel(null);
     listId = id;
-    view = 'all'; creator = collection = null; query.value = ''; categories.value = '*';
+    statuses.value = 'all'; creator = collection = null; query.value = ''; categories.value = '*';
     filter();
   }
-  const tabs = [...document.querySelectorAll('.page-actions [aria-controls]')];
+  const tabs = [...document.querySelectorAll('#library-menu [aria-controls]')];
   function panel(active) {
+    $('#library-panels').hidden = !active;
     for (const tab of tabs) {
       const section = document.getElementById(tab.getAttribute('aria-controls'));
       section.hidden = tab !== active;
@@ -86,7 +88,17 @@
     else if (name === 'collections' || name === 'insights') panels(rows,totals,{chooseCollection,channelLink});
     else if (name) library.open(name);
   }
-  for (const tab of tabs) tab.onclick = () => panel(tab.getAttribute('aria-expanded') === 'true' ? null : tab);
+  function closePanel() {
+    panel(null);
+    $('#library-toggle').focus();
+  }
+  $('#close-panel').onclick = closePanel;
+  for (const tab of tabs) tab.onclick = () => {
+    $('#library-menu').hidePopover();
+    if (tab.getAttribute('aria-expanded') === 'true') return closePanel();
+    panel(tab);
+    ($('#library-panels .library-panel:not([hidden]) :is(#question,#find-idea)') || $('#close-panel')).focus();
+  };
   function chooseCollection(name) {
     collection = name;
     panel(null);
@@ -189,6 +201,9 @@
     const fresh = $('#card').content.firstElementChild.cloneNode(true);
     const existing = cards.get(row.id);
     const node = existing?.node || fresh;
+    const openMenu = existing?.node.querySelector('.card-tools:popover-open');
+    const focusedTool = openMenu && [...openMenu.querySelectorAll('button,select')].indexOf(document.activeElement);
+    const focusedTrigger = openMenu && node.querySelector('.more-tools:focus');
     if (existing) {
       existing.actions.destroy();
       existing.thumbnail.update(row);
@@ -216,6 +231,14 @@
     const compare = find('.compare');
     if (compare) find('.extras').before(compare);
     positionTools(node);
+    // A rating or a different video's progress refreshes all visible cards.
+    // Keep the menu and keyboard position on this video as its controls update.
+    if (openMenu && find('.card-tools') && !busy) {
+      const more = find('.more-tools'), menu = more.popoverTargetElement;
+      if (focusedTrigger || focusedTool >= 0) more.focus({preventScroll:true});
+      menu.showPopover({source:more});
+      menu.querySelectorAll('button,select')[focusedTool]?.focus({preventScroll:true});
+    }
     showDate(find('.saved'), row.savedAt, 'Saved');
     const actions = destinations.attach(find('.destination-actions'), row.videoUrl, row);
     actions.update(row.title, true);
@@ -249,6 +272,7 @@
     return node;
   }
   function render() {
+    const view = statuses.value;
     const words = query.value.toLowerCase().trim().split(/\s+/);
     const ages = new Map(rows.map(r => [r.id, I.relevance(r)]));
     const selectedList = lists.find(list => list.id === listId);
@@ -273,24 +297,22 @@
       all:scoped, dated:byAge('dated'), soon:byAge('soon'),
       pending:jobs.filter(row => progress[row.status]), failed:jobs.filter(row => row.status === 'failed')
     };
-    for (const [key,title] of [['dated','May be dated'],['soon','Watch soon']]) {
-      const tab = $('[data-view="' + key + '"]');
-      tab.textContent = title + ' ' + results[key].length;
-      tab.title = key === 'dated' ? 'Past the estimated relevance window' : 'Worth watching and nearing the end of its window';
+    for (const option of statuses.options) {
+      if (option.value !== 'all') option.label = option.text + ' · ' + results[option.value].length;
     }
     const found = results[view];
     if (view === 'dated' || view === 'soon') found.sort((a,b) => ages.get(a.id).end - ages.get(b.id).end);
     library.scope(found.filter(inScope));
     const reviewable = found.filter(row => !progress[row.status] && (view === 'dated' || row.summary));
     $('#review').hidden = !reviewable.length;
-    $('#review').textContent = 'Review ' + reviewable.length + (reviewable.length === 1 ? ' video' : ' videos');
+    $('#review span').textContent = ' ' + reviewable.length + (reviewable.length === 1 ? ' video' : ' videos');
     $('#review').onclick = () => review(reviewable,view === 'dated');
     $('#collection-filter').hidden = !collection;
     if (collection) $('#collection-filter').textContent = collection + '  ×';
     $('#total').textContent = found.length === rows.length ? rows.length : found.length + ' of ' + rows.length;
     $('#creator-filter').hidden = !creator;
     if (creator) $('#creator-filter').textContent = creator.name + '  ×';
-    for (const button of document.querySelectorAll('[data-view]')) button.setAttribute('aria-pressed', button.dataset.view === view);
+    $('#clear').hidden = !(query.value || view !== 'all' || categories.value !== '*' || creator || collection || selectedList);
     const pages = Math.ceil(found.length / size);
     page = Math.max(0, Math.min(page, pages - 1));
     visible = found.slice(page * size, (page + 1) * size);
@@ -345,13 +367,12 @@
     render();
   }
   const filter = () => { page = 0; render(); };
-  const reset = () => { query.value = ''; categories.value = '*'; creator = collection = listId = null; view = 'all'; filter(); };
+  const reset = () => { query.value = ''; categories.value = '*'; creator = collection = listId = null; statuses.value = 'all'; filter(); };
   $('#list-filter').onclick = () => chooseList(null);
   $('#collection-filter').onclick = () => chooseCollection(null);
   $('#creator-filter').onclick = () => { creator = null; filter(); };
-  for (const button of document.querySelectorAll('[data-view]')) button.onclick = () => { view = button.dataset.view; filter(); };
-  categories.onchange = query.oninput = filter;
-  $('#clear').onclick = reset;
+  statuses.onchange = categories.onchange = query.oninput = filter;
+  $('#clear').onclick = () => { reset(); query.focus(); };
   $('#add').onclick = () => { $('#invalid').textContent = ''; $('#new-video').showModal(); };
   $('#cancel').onclick = () => $('#new-video').close();
   $('#url-form').onsubmit = async event => {

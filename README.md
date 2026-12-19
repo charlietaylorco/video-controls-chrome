@@ -36,9 +36,9 @@ Summaries and Recent saves share one viewing timer. Use the bookmark, cloud or d
 
 ### Watching from the library
 
-The layout buttons beside the timer remember one, two or three columns. On wide screens, one column groups the video, lists, relevance and ratings on the left and the summary on the right. Two columns is the default. Narrow windows show fewer columns until there’s room again.
+**View** remembers one, two or three columns. On wide screens, the one-column layout places a full-width thumbnail above the video details in the left pane, with the summary on the right. Two columns is the default. Narrow windows show fewer columns until there’s room again.
 
-Use **Theme** to pick Graphite (the default), Ocean, Iris, Ember or Olive. **Auto** follows the extension’s appearance setting. **Light** and **Dark** override it for Summaries, Review and the sidebar.
+Use **View → Colour theme** to pick Graphite (the default), Ocean, Iris, Ember or Olive. **Auto** follows the extension’s appearance setting. **Light** and **Dark** override it for Summaries, Review and the sidebar.
 
 Choose **Watch here** on a thumbnail or click a timestamp, then press **Play** in YouTube’s own player. A signed-in view can appear in [YouTube History](https://support.google.com/youtube/answer/95725) when history is enabled. Click the video title to open YouTube directly. It keeps the selected timestamp while the player is open. You can also Cmd-click any timestamp.
 
@@ -48,11 +48,15 @@ The circular arrow on each card regenerates the summary or retries a failed save
 
 ### Finding and reviewing videos
 
+**Library** opens Ask, Takeaways, Lists, Collections, Insights, Uploads and Recent saves. Use **All videos** to filter by status and see the counts for Watch soon, May be dated, In progress and Needs attention. **Clear filters** appears when a search or filter is active.
+
+On a card, edit lists directly or click a collection name to see related videos. Open **More** to keep an idea, mark a summary as read instead of watched, rate it or change its relevance window. Older summaries can also get insights here.
+
 - Hover a channel for its handle, click to filter or Cmd-click to open YouTube. Hover or activate **+N** for more collaborators. Search includes every captured name and handle. The byline shows publication and the footer shows when you saved it. Hover for local time when available. A date without a time keeps its calendar day. Missing bylines or dates on older cards are looked up one at a time from public YouTube pages as you browse, without cookies or a paid generation.
 - **Lists** are manual groups with optional rules. Shortlist starts visible and Archive starts hidden. A video can belong to several lists. Hidden memberships exclude it from the default library and time filters. Open the list to see those videos. Failed and pending jobs stay accessible. Deleting a list keeps its videos.
 - Use **•••** on a list to select any combination of categories and channels. One match suffices, including a credited collaborator with a matching channel ID. Category changes can add memberships. Removing a rule or changing the category preserves previous memberships. Select **Include existing matches too** to apply the rules to current saves.
 - **Collections** group related subjects. **What’s new?** compares a summary with closely related saves when a useful comparison is available. Timestamp links jump to matching caption passages. Watch recommendations use text and may miss visual details.
-- **Watch soon** shows suggestions to watch in full or in part during the last third of their relevance window, capped at seven days. **May be dated** collects videos past that window, oldest deadline first. This indicates possible loss of relevance, not factual accuracy. The clock starts at publication or, when unavailable, the saved date. Choose a different window or **Evergreen** on the card. No video expires automatically.
+- **Watch soon** shows suggestions to watch in full or in part during the last third of their relevance window, capped at seven days. **May be dated** collects videos past that window, oldest deadline first. The flag estimates when a video might become less relevant. The clock starts at publication or, when unavailable, the saved date. Choose a different window or **Evergreen** under **More → Relevance**. No video expires automatically.
 - **Watch soon**, **May be dated** and **Review** respect the current list, category, channel, collection and search across all pages.
 - On older cards, **Add insights** rereads captions and uses one paid analysis request while preserving the summary.
 - Mark **Useful** or **Already knew this** for channel insights. **Read instead** counts estimated time saved at normal playback speed less reading time at 220 words per minute. Missing durations contribute zero. After deletion only anonymous read counts and aggregate saved seconds from this feature remain.
