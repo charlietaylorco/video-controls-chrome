@@ -22,7 +22,7 @@ Control playback speed on HTML5 videos, including embedded players. Hover a vide
 
 Click the sparkle on a YouTube card or player to save the video. On YouTube `/watch` pages this also opens the Chromium sidebar with progress and the finished summary. On feeds, search results, Shorts and other pages, saving leaves the sidebar alone. Clicking again on a watch page reopens the same save without another Luna request.
 
-**Command-click the sparkle** (Ctrl-click also works) to save a video without opening the sidebar, fetching captions or using API credits. Find these videos in **Summaries → All videos → Saved only**. Like All videos, this filter respects hidden lists. Select a hidden list to see its videos. Choose **Generate summary** on the card or in the sidebar when you want to use credits. Saving again leaves existing summaries intact.
+**Command-click the sparkle** (Ctrl-click also works) to save a video without opening the sidebar, fetching captions or using API credits. Find these videos in **Summaries → Status → Saved only**. Like All videos, this filter respects hidden lists. Select a hidden list to see its videos. Choose **Generate summary** on the card or in the sidebar when you want to use credits. Saving again leaves existing summaries intact.
 
 In **Settings → Prompts**, expand **Summary** or **Chat with** to edit the instructions. Choose **Save prompt** or press Cmd-Enter. **Restore default** previews the original instructions until you save. Each prompt is stored in this browser and sent only with matching requests. Summary edits apply to new or regenerated summaries. Chat edits apply from the next question. English summary instructions, timestamp matching, chat citation rules and the separate analysis step stay in place.
 
@@ -86,13 +86,13 @@ At the bottom of each card, **Regenerate** runs the summary again. In the sideba
 
 ### Finding and reviewing videos
 
-**View settings** (the sliders icon) lists all tools. Select a name to use it once. The eye shows or hides its toolbar shortcut. Drag the handle on the left or focus it and use ↑ or ↓ to reorder tools. Hidden tools keep their position. You can also hide **Add video** here.
+**View settings** (the sliders icon) opens with **Layout**, followed by the toolbar tools. Select a name to use it once. The eye shows or hides its toolbar shortcut. Drag the handle on the left or focus it and use ↑ or ↓ to reorder tools. Hidden tools keep their position. You can also hide **Add video** here.
 
 **Lists** and **Collections** appear beside the filters by default. Scroll the pills or use the arrows to browse. **New list** and **Edit lists** stay on the right. Choose a pill to filter the grid. Click × on the selected pill to return to the choices.
 
 **Ask**, **What to watch** and **Uploads** open below the filters. **Insights** and **Takeaways** open in dialogs. Press Escape to return to your place. Panels and toolbar changes animate unless you prefer reduced motion.
 
-Use **All videos** to filter by status and see the counts for Watch soon, May be dated, In progress and Needs attention. In **All categories**, type the first letters of a category and press Enter to select it. **Clear filters** appears when a search or filter is active.
+**Status** and **Category** keep their names when you filter. Your selections appear as pills below the toolbar. Use × to remove just one filter, or choose **All videos** or **All categories** in the corresponding menu. **Clear filters** resets the entire search. To jump to a category, type its first letters and press Enter.
 
 **View settings → Sort by** starts with the newest saves. Sort by saved or published date in either direction, shortest or longest runtime, or earliest best-before date. The order applies across pages and within each Review pass. Missing values come last. Watchlater remembers your choice in this browser, even when you clear filters.
 

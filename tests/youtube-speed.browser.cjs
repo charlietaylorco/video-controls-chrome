@@ -755,7 +755,8 @@ test('Summaries sidebar opens on the first sparkle from a feed to /watch and fol
   await observer.locator('.video').filter({hasText:'A new video'}).getByRole('button',{name:'Open Scratchpad'}).click();
   await wait(()=>inPanel('#notes')?.value==='Final edit before closing' && !inPanel('#drawer').inert &&
     panel().document.activeElement===inPanel('#notes'));
-  assert.equal(await observer.evaluate(()=>panel().document.documentElement.scrollWidth <= panel().innerWidth),true);
+  // Helium can restore focus before the reopened native panel finishes expanding.
+  await wait(()=>panel().innerWidth>0 && panel().document.documentElement.scrollWidth<=panel().innerWidth);
   await observer.evaluate(()=>{
     Object.defineProperty(panel().navigator,'clipboard',{value:{writeText:async text=>{window.copied=text;}}});
     inPanel('#copy').click();
@@ -1485,6 +1486,9 @@ test('Summaries toolbar keeps filters in line, returns to lists and persists vis
       clip:{x:0,y:0,width:page.viewportSize().width,height:250}});
   };
   await checkLine(true);
+  assert.deepEqual(await page.locator('#toolbar-items select > button').allTextContents(),['Status','Category']);
+  assert.equal(await page.locator('#toolbar-items a[href="watch.html"],#toolbar-order [data-key=recent]').count(),0);
+  assert.equal(await page.locator('#themes > :first-child legend').innerText(),'Layout');
   for (const id of ['status','category']) {
     const select = page.locator('#'+id);
     await select.click();
@@ -1570,7 +1574,8 @@ test('Summaries toolbar keeps filters in line, returns to lists and persists vis
   await page.locator('#category').waitFor({state:'hidden'});
   await page.selectOption('#toolbar-order [data-key=category] select','culture');
   assert.equal(await page.inputValue('#category'),'culture');
-  await page.click('#clear');
+  await page.click('#category-filter');
+  assert.equal(await page.inputValue('#category'),'*');
   await customise();
   await page.click('#toolbar-order [data-key=ask] .visibility-action');
   await page.locator('#toolbar-items [aria-controls=ask]').waitFor();
@@ -2053,6 +2058,7 @@ test('Summaries groups tools under the video, labels regeneration and only bypas
   t.after(() => worker.evaluate(() => chrome.storage.local.remove('summariesColumns')));
   await chooseLayout(page,1);
   const first = page.locator('.video').first();
+  await first.locator('.destination-action[data-action=reader].pinned').waitFor();
   assert.equal(await first.locator('.open-sidebar').count(),0);
   assert.deepEqual(await first.locator('.identity-row .note-actions button, .destination-action:visible, .more-tools').evaluateAll(items=>items.map(el=>
     el.dataset.action || el.getAttribute('aria-label'))),
@@ -2689,6 +2695,20 @@ test('Summaries organises videos by list rules, shows insights and stages dated 
   await card.waitFor();
   const statusCounts = () => page.locator('#status option:is([value=soon],[value=dated])').evaluateAll(options=>options.map(o=>o.label));
   assert.deepEqual(await statusCounts(),['Watch soon · 1','May be dated · 2']);
+  await page.selectOption('#status','soon');
+  await page.selectOption('#category','mindset');
+  assert.equal(await page.innerText('#status-filter'),'Watch soon');
+  assert.equal(await page.innerText('#category-filter'),'Mindset');
+  assert.deepEqual(await page.locator('#toolbar-items select > button').allTextContents(),['Status','Category']);
+  if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'filter-pills.png'),
+    animations:'disabled',clip:{x:0,y:0,width:page.viewportSize().width,height:240}});
+  await page.click('#status-filter');
+  assert.equal(await page.inputValue('#status'),'all');
+  assert.equal(await page.inputValue('#category'),'mindset');
+  await page.fill('#query','habit');
+  await page.click('#category-filter');
+  assert.equal(await page.inputValue('#category'),'*');
+  assert.equal(await page.inputValue('#query'),'habit');
   await page.fill('#query','debate');
   assert.deepEqual(await statusCounts(),['Watch soon · 0','May be dated · 1']);
   await page.selectOption('#status','dated');

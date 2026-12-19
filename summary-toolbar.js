@@ -20,7 +20,7 @@
     const $ = selector=>document.querySelector(selector);
     const menu = $('#themes'), strip = $('#toolbar-items'), order = $('#toolbar-order'), showAdd = $('#show-add');
     const controls = new Map(), rows = new Map();
-    const names = {status:'All videos',category:'All categories'};
+    const names = {status:'Status',category:'Category'};
     const defaults = ['status','category','lists','collections'];
     let keys, pinned;
     const resize = new ResizeObserver(refreshOverflow);
@@ -33,7 +33,7 @@
     };
     for (const control of strip.children) {
       const filter = control.querySelector('select');
-      const key = filter?.id || control.getAttribute('aria-controls') || 'recent';
+      const key = filter?.id || control.getAttribute('aria-controls');
       const name = names[key] || control.textContent;
       controls.set(key,control);
       resize.observe(control);
@@ -47,6 +47,13 @@
       item.hidden = false;
       item.classList.add('run-action');
       if (filter) {
+        // The toolbar names the filter. The removable pill shows its value.
+        if (CSS.supports('appearance','base-select')) {
+          const caption = document.createElement('button');
+          caption.type = 'button';
+          caption.textContent = name;
+          filter.prepend(caption);
+        }
         const select = item.querySelector('select');
         select.removeAttribute('id');
         select.onchange = () => {
@@ -54,7 +61,7 @@
           menu.hidePopover();
           filter.dispatchEvent(new Event('change'));
         };
-      } else if (control.matches('button')) {
+      } else {
         item.onclick = () => {
           menu.hidePopover();
           control.click();

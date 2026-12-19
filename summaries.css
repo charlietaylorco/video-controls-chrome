@@ -143,11 +143,11 @@ time, .channel, .privacy { color: var(--muted); font-size: 12px }
 #toolbar-items { display: flex; align-items: center; gap: 4px; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; scroll-padding-inline: 32px }
 #toolbar-items > * { flex: none; white-space: nowrap }
 #toolbar-items :focus-visible { outline-offset: -2px }
-#toolbar-items > :is(button,a), #view-toggle { display: inline-flex; align-items: center; justify-content: center; height: 34px; padding: 0 11px; font-size: 12px; color: var(--muted); background: none; border: 1px solid transparent; text-decoration: none; border-radius: 8px }
-#toolbar-items > :is(button,a):hover, #toolbar-items > [aria-expanded=true], #view-toggle:hover, #view-toggle:has(+ :popover-open) { background: var(--surface); border-color: var(--line); color: var(--text) }
+#toolbar-items > button, #view-toggle { display: inline-flex; align-items: center; justify-content: center; height: 34px; padding: 0 11px; font-size: 12px; color: var(--muted); background: none; border: 1px solid transparent; text-decoration: none; border-radius: 8px }
+#toolbar-items > button:hover, #toolbar-items > [aria-expanded=true], #view-toggle:hover, #view-toggle:has(+ :popover-open) { background: var(--surface); border-color: var(--line); color: var(--text) }
 #view-toggle { flex: none; padding: 0; width: 34px }
 #view-toggle::after { display: none }
-#toolbar-prefs { padding-bottom: 10px; border-bottom: 1px solid var(--line); margin-bottom: 10px }
+#toolbar-prefs { padding-block: 10px; border-bottom: 1px solid var(--line); margin-bottom: 10px }
 #toolbar-prefs header { display: flex; align-items: center; justify-content: space-between; padding: 0 7px 5px }
 #toolbar-prefs .run-action {
   display: flex; align-items: center; height: 32px; text-decoration: none; font-size: 13px;
@@ -162,7 +162,8 @@ time, .channel, .privacy { color: var(--muted); font-size: 12px }
 .visibility-action[aria-pressed=true] .slash { display: none }
 .visibility-action[aria-pressed=false] { opacity: .6 }
 .filter-tools select { field-sizing: content; color: var(--muted); border-radius: 8px; background: none; border-color: transparent; padding-block: 7px }
-.filter-tools select:hover, .filter-tools select:not(:has(option:first-child:checked)) { background: var(--surface); color: var(--text); border-color: var(--line) }
+#toolbar-items select > button { color: inherit; font: inherit }
+.filter-tools select:hover, .filter-tools select:not(:has(option:first-of-type:checked)) { background: var(--surface); color: var(--text); border-color: var(--line) }
 /* Share the menu treatment without replacing native keyboard selection. */
 @supports (appearance: base-select) {
   :is(.filter-tools,.organize-scroll,#pick-form) select, :is(.filter-tools,.organize-scroll,#pick-form) select::picker(select) { appearance: base-select }
@@ -248,8 +249,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .published { white-space: nowrap }
 .byline:has(.channels:not(:empty)) .published::before, .channels > .channel + .channel::before { content: '·'; margin-right: 7px }
 .channels > .channel + .channel::before { display: inline-block }
-.more-channels, #creator-filter { padding: 2px 8px; font-size: 12px; border: 0; background: var(--chip); color: var(--accent); border-radius: 14px }
-#creator-filter { padding: 5px 12px; margin: -4px 0 16px; max-width: 100%; overflow-wrap: anywhere }
+.more-channels { padding: 2px 8px; font-size: 12px; border: 0; background: var(--chip); color: var(--accent); border-radius: 14px }
 .collaborators { position: fixed; inset: auto; margin: 0; padding: 6px; width: min(260px, calc(100vw - 24px)); max-height: min(280px, 65vh); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 22px #0003 }
 .collaborators .channel { display: block; width: 100%; padding: 6px 10px; color: var(--text); border-radius: 6px }
 .collaborators small { display: block; color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis }
@@ -352,14 +352,15 @@ a[href*="&t="], .player-heading a[href*="&t="]:hover { text-decoration: none }
 .card-tools .relevance { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; font-size: 12px; color: var(--muted); padding: 10px 6px 5px 10px; gap: 4px }
 .lifetime select { field-sizing: content; font-size: 11px; color: var(--muted); padding-block: 4px; background: var(--surface) }
 .lifetime::after { color: var(--muted); width: 5px; height: 5px }
-.minor, .collection, #collection-filter, #list-filter { font-size: 12px; padding: 4px 0; border: 0; color: var(--muted); background: transparent; max-width: 100%; overflow-wrap: anywhere }
+.minor, .collection, #filter-choices > button { font-size: 12px; padding: 4px 0; border: 0; color: var(--muted); background: transparent; max-width: 100%; overflow-wrap: anywhere }
 .minor:hover, .collection:hover { color: var(--text); text-decoration: underline }
-.collection, #collection-filter, #list-filter { padding: 5px 10px; background: var(--chip); color: var(--accent); border-radius: 15px }
-#filter-choices { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; height: 32px }
+.collection, #filter-choices > button { padding: 5px 10px; background: var(--chip); color: var(--accent); border-radius: 15px }
+#filter-choices { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; min-height: 32px }
 #filter-choices:not(:has(> :not([hidden]))) { display: none }
-#filter-choices > button { flex-shrink: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#filter-choices > button { position: relative; padding-right: 28px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#filter-choices > button::after { content: "×"; position: absolute; right: 10px }
 #filter-choices:has(#lists:not([hidden])) #list-filter, #filter-choices:has(#collections:not([hidden])) #collection-filter { display: none }
-.browse-strip { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1 }
+.browse-strip { order: 1; display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1 1 min(320px,100%) }
 .browse-strip .toolbar-scroll { flex: 1 }
 .browse-strip .groups { scroll-padding-inline: 32px; margin: 0; display: flex; align-items: center; flex-wrap: nowrap; gap: 8px; overflow-x: auto; scrollbar-width: none; min-width: 0; height: 32px; overscroll-behavior-x: contain }
 .browse-strip .collection { flex: none; white-space: nowrap; max-width: none }

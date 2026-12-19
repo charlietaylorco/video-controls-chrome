@@ -408,14 +408,19 @@
       return left && right ? direction*(a.key-b.key) : right-left;
     }).map(item => item.row);
   }
+  function showFilter(id,name) {
+    const pill = $('#'+id+'-filter');
+    pill.hidden = !name;
+    if (!name) return;
+    pill.textContent = name;
+    pill.ariaLabel = 'Remove filter · ' + name;
+  }
   function render() {
     const view = statuses.value;
     const words = query.value.toLowerCase().trim().split(/\s+/);
     const ages = new Map(rows.map(r => [r.id, I.relevance(r)]));
     const selectedList = lists.find(list => list.id === listId);
     const hidden = new Set(lists.filter(list => list.hidden).map(list => list.id));
-    $('#list-filter').hidden = !selectedList;
-    if (selectedList) $('#list-filter').textContent = selectedList.name + '  ×';
     const inScope = row => selectedList ? row.lists?.includes(listId) : !row.lists?.some(id => hidden.has(id));
     const matching = rows.filter(row => {
       if (categories.value !== '*' && categories.value !== row.topic) return false;
@@ -446,11 +451,12 @@
     $('#review').hidden = !reviewable.length;
     $('#review span').textContent = ' ' + reviewable.length + (reviewable.length === 1 ? ' video' : ' videos');
     $('#review').onclick = () => review(reviewable,view === 'dated');
-    $('#collection-filter').hidden = !collection;
-    if (collection) $('#collection-filter').textContent = collection + '  ×';
+    for (const select of [statuses,categories])
+      showFilter(select.id,select.selectedIndex>0 && select.selectedOptions[0].text);
+    showFilter('creator',creator?.name);
+    showFilter('collection',collection);
+    showFilter('list',selectedList?.name);
     $('#total').textContent = found.length === rows.length ? rows.length : found.length + ' of ' + rows.length;
-    $('#creator-filter').hidden = !creator;
-    if (creator) $('#creator-filter').textContent = creator.name + '  ×';
     $('#clear').hidden = !(query.value || view !== 'all' || categories.value !== '*' || creator || collection || selectedList);
     const pages = Math.ceil(found.length / size);
     page = Math.max(0, Math.min(page, pages - 1));
@@ -506,7 +512,8 @@
     if ($('#insights').open) showInsights(rows,totals,channelLink);
     const current = categories.options.length ? categories.value : '*';
     const used = new Set(rows.map(row => row.topic));
-    categories.replaceChildren(new Option('All categories', '*'));
+    categories.options.length = 0;
+    categories.add(new Option('All categories', '*'));
     for (const key of [...topics, '']) if (used.has(key)) categories.add(new Option(label(key), key));
     categories.value = used.has(current) ? current : '*';
     render();
@@ -525,6 +532,13 @@
     strip.onkeydown = event=>{ if (event.key === 'Escape') closePanel(); };
   }
   $('#creator-filter').onclick = () => { creator = null; filter(); };
+  for (const select of [statuses,categories]) {
+    $('#'+select.id+'-filter').onclick = () => {
+      select.selectedIndex = 0;
+      filter();
+      (select.parentElement.hidden ? $('#view-toggle') : select).focus({preventScroll:true});
+    };
+  }
   statuses.onchange = categories.onchange = query.oninput = filter;
   $('#clear').onclick = () => { reset(); query.focus(); };
   $('#add').onclick = () => { $('#invalid').textContent = ''; $('#new-video').showModal(); };
