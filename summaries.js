@@ -106,8 +106,9 @@
   const manager = MVSSummaryLists.create({send,load,chooseList,feedback,showScrollArrows});
   const library = MVSSummaryLibrary.create({send,feedback,errors});
   const picks = MVSSummaryPicks.create({send,errors,watch:watchPick});
-  const chat = MVSSummaryChat.create({watch:(row,link,seconds)=>cards.get(row.id)?.player?.seek(link,seconds)});
-  const review = MVSSummaryReview.create({chat,noteActions,send,load,showDate,label,destinations,feedback,keepIdea:library.keep});
+  const videoTools = MVSSummaryTools.library((row,link,seconds)=>cards.get(row.id)?.player?.seek(link,seconds));
+  const {chat} = videoTools;
+  const review = MVSSummaryReview.create({videoTools,send,load,showDate,label,destinations,feedback,keepIdea:library.keep});
   function chooseList(id) {
     panel(null);
     listId = id;
@@ -273,20 +274,15 @@
     mark(group.querySelector('.open-scratchpad'),row.hasNotes,'Saved notes');
     mark(group.querySelector('.open-chat'),row.hasChat,'Saved conversation');
   }
-  function noteActions(row, inReview = false) {
+  function noteActions(row) {
     const group = $('#note-actions').content.firstElementChild.cloneNode(true);
     group.dataset.video = row.id;
-    // A review keeps its original queue while the library can refresh behind it.
-    showActivity(group, rows.find(item => item.id === row.id) || row);
+    showActivity(group,row);
     const button = group.querySelector('.open-chat');
-    if (inReview) group.prepend(button);
     button.hidden = !I.askable(row);
-    button.onclick = () => chat.open(row,button,'',inReview);
-    group.querySelector('.open-scratchpad').onclick = async () => {
-      const result = await send('show', {pageUrl:row.videoUrl, scratchpad:true});
-      if (result.sidebarError) feedback.show('Couldn’t open Scratchpad. Try again.', true);
-      else if (result.error) feedback.show(errors[result.error] || errors.storage, true);
-    };
+    button.onclick = () => chat.open(row,button);
+    const notes = group.querySelector('.open-scratchpad');
+    notes.onclick = () => videoTools.notes(row,notes);
     return group;
   }
   function card(row) {
@@ -501,7 +497,7 @@
     if (ticket !== revision) return;
     if (!result.items) { notice.textContent = errors[result.error] || errors.storage; return; }
     rows = result.items;
-    chat.sync(rows);
+    videoTools.sync(rows);
     library.update(rows,result.takeaways || []);
     lists = result.lists || [];
     if (!lists.some(l => l.id === listId)) listId = null;
@@ -567,6 +563,7 @@
       if (!item) return;
       item.hasNotes = msg.hasNotes;
       item.hasChat = msg.hasChat;
+      videoTools.sync(rows);
       for (const group of document.querySelectorAll('.note-actions')) {
         if (group.dataset.video === item.id) showActivity(group,item);
       }

@@ -670,7 +670,7 @@
       }
       const saveCurrent = panel && msg.type === 'luna-add' && Number.isInteger(msg.watchTabId);
       const allowed = saveCurrent || panel && ['luna-chat','luna-sidebar','luna-scratchpad','luna-retry','luna-open','luna-delete'].includes(msg.type)
-        || local && !['luna-sidebar','luna-scratchpad'].includes(msg.type)
+        || local && msg.type !== 'luna-sidebar'
         || youtube && (['luna-add','luna-open','luna-peek'].includes(msg.type) ||
           msg.type === 'luna-membership' && typeof msg.add === 'boolean' && typeof msg.job === 'string');
       if (!allowed) return {error:'forbidden'};
@@ -736,11 +736,18 @@
         return selectVideo({ok:true});
       }
       if (msg.type === 'luna-sidebar') return db.sidebar(id);
+      if (msg.type === 'luna-notes') {
+        const {item,text,revision} = await db.sidebar(id);
+        if (!item || item.savedAt !== msg.savedAt) return {error:'changed'};
+        return {text,revision};
+      }
       if (msg.type === 'luna-scratchpad') {
         if (typeof msg.text !== 'string' || msg.text.length > 50000 || typeof msg.editor !== 'string' ||
             !/^[\w-]{1,64}$/.test(msg.editor) || !Number.isSafeInteger(msg.sequence) || msg.sequence < 1 ||
             !Number.isFinite(msg.savedAt) || typeof msg.revision !== 'string') return {error:'invalid'};
-        return db.sidebar(id,msg);
+        const result = await db.sidebar(id,msg);
+        if (result.ok) void api.runtime.sendMessage({type:'summary-notes-changed',id,editor:msg.editor}).catch(()=>{});
+        return result;
       }
       if (msg.type === 'luna-details') {
         if (!lookups.has(msg.job)) lookups.set(msg.job, enrich(id, msg.job, videoUrl).finally(() => lookups.delete(msg.job)));

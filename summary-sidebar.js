@@ -1,10 +1,8 @@
 (() => {
   const $ = selector => document.querySelector(selector);
   const {send, errors, progress} = MVSSummaryClient;
-  const notes = $('#notes'), toggle = $('#toggle'), pad = $('#pad');
   const confirm = $('#confirm');
-  let pageUrl, watchUrl, watchTab, row, actions, draft, request = 0, noticeTimer;
-  const drafts = new Map();
+  let pageUrl, watchUrl, watchTab, row, actions, request = 0, noticeTimer;
   let openPadFor;
 
   function notice(text, error = false) {
@@ -40,106 +38,19 @@
       notice('Couldn’t jump in this player. Try again or ⌘-click to open a new tab.',true);
   });
 
-  const chat = MVSSummaryChat.create({toggle:$('#chat-toggle'),beforeOpen:()=>expand(false)});
-  function expand(open) {
-    if (open) chat.close();
-    toggle.setAttribute('aria-expanded', String(open));
-    $('#drawer').inert = !open;
-    if (open) notes.focus({preventScroll:true});
-  }
-  toggle.onclick = () => expand(toggle.getAttribute('aria-expanded') !== 'true');
-  pad.onkeydown = event => {
-    if (event.key === 'Escape' && !$('#drawer').inert) {
-      event.preventDefault();
-      expand(false);
-      toggle.focus();
-    }
-  };
-  function padStatus() {
-    const {error, pending, text, temporary} = draft;
-    const conflict = error === 'conflict' || error === 'changed';
-    pad.dataset.temporary = String(!!temporary);
-    pad.dataset.filled = String(Boolean(text));
-    pad.dataset.error = String(Boolean(error));
-    $('#pad-status').textContent = temporary ? 'Temporary' : error ? 'Unsaved' : pending ? 'Saving…' : text ? 'Saved' : '';
-    $('#pad-hint').textContent = temporary && draft.hasNotes ? 'Saved notes exist. Copy your text before switching.'
-      : temporary ? 'Not saved. Clears when you leave this video or close the sidebar.'
-      : conflict ? 'Changed elsewhere. Copy your draft before reloading.'
-      : error ? 'Couldn’t save in this browser.' : 'Only in this browser';
-    $('#copy').textContent = 'Copy';
-    $('#copy').disabled = !text;
-    $('#reload').hidden = temporary ? !row || (!draft.hasNotes && !!text) : !conflict;
-    $('#reload').textContent = temporary ? 'Use saved pad' : 'Reload notes';
-    $('#save').hidden = temporary ? !row || draft.hasNotes || !text : !error || conflict;
-    $('#save').textContent = temporary ? 'Save notes' : 'Retry save';
-  }
-  function bindPad(item, result) {
-    const key = item.id + ':' + item.savedAt;
-    draft = drafts.get(key) || {key, pageUrl:item.videoUrl, savedAt:item.savedAt,
-      editor:crypto.randomUUID(), sequence:0, text:result.text, revision:result.revision};
-    notes.value = draft.text;
-    pad.hidden = false;
-    padStatus();
-  }
-  async function save() {
-    const current = draft, sequence = ++current.sequence;
-    const {key, pageUrl, savedAt, editor, revision} = current;
-    current.text = notes.value;
-    current.pending = true;
-    current.error = '';
-    drafts.set(key,current);
-    padStatus();
-    // Dispatch on input. A debounce here would lose the last keystrokes when
-    // Chromium tears down a panel. Replies belong to this video and edit only.
-    const result = await send('scratchpad',{pageUrl, savedAt, editor, sequence, revision, text:current.text});
-    if (current.sequence !== sequence) return;
-    current.pending = false;
-    if (result.ok) {
-      current.revision = result.revision;
-      drafts.delete(key);
-    } else current.error = result.error || 'storage';
-    if (draft === current) padStatus();
-  }
-  notes.oninput = () => {
-    if (!draft) return;
-    if (!draft.temporary) return void save();
-    draft.text = notes.value;
-    padStatus();
-  };
-  $('#save').onclick = () => {
-    if (!draft) return;
-    if (draft.temporary) {
-      if (!row || draft.hasNotes) return;
-      bindPad(row,{text:draft.text,revision:''});
-    }
-    void save();
-  };
-  $('#reload').onclick = () => refresh(true);
-  $('#copy').onclick = async () => {
-    const current = draft, text = notes.value;
-    try {
-      await navigator.clipboard.writeText(text);
-      if (current === draft && text === notes.value) $('#copy').textContent = 'Copied';
-    } catch {
-      if (current !== draft) return;
-      notes.select();
-      $('#pad-hint').textContent = 'Press ⌘C or Ctrl+C to copy.';
-    }
-  };
+  const tools = MVSSummaryTools.create({refresh});
+  const {chat,expand} = tools;
 
   function clearVideo() {
     if (confirm.open) confirm.close('cancel');
-    chat.bind(null);
-    row = draft = null;
+    tools.reset();
+    row = null;
     actions?.destroy();
     $('#destinations').replaceChildren();
     $('#video').hidden = true;
     $('#empty').hidden = true;
     $('#unsaved').hidden = true;
     $('#welcome').hidden = false;
-    expand(false);
-    pad.hidden = true;
-    notes.value = '';
     $('#content').scrollTop = 0;
     notice('');
   }
@@ -147,7 +58,7 @@
     const same = row && row.title === item.title && row.author === item.author && row.duration === item.duration;
     if (confirm.open && row?.job !== item.job) confirm.close('cancel');
     row = item;
-    chat.bind(item);
+    tools.bind(item);
     chat.selection($('.summary-text'),item);
     // Consume the card request only once the matching pad has loaded. Focus
     // refreshes can supersede the original lookup while the panel is opening.
@@ -197,42 +108,28 @@
   }
 
   async function refresh(reloadPad = false) {
-    const ticket = ++request, previous = draft, sequence = draft?.sequence, saving = draft?.pending;
+    const ticket = ++request, previous = tools.snapshot();
     if (!pageUrl) { $('#empty').hidden = false; return; }
     const result = await send('sidebar',{pageUrl});
     if (ticket !== request) return;
     if (result.error) { notice(errors[result.error] || errors.storage,true); return; }
-    const item = result.item;
+    const item = result.item, draft = tools.draft;
     if (!item) {
       if (draft?.temporary && !row && pageUrl === watchUrl) return;
-      if (draft) drafts.delete(draft.key);
+      tools.forget();
       clearVideo();
       $('#empty').hidden = false;
       if (pageUrl === watchUrl) {
         $('#welcome').hidden = true;
         $('#unsaved').hidden = false;
         $('#summarise').disabled = false;
-        draft = {temporary:true, text:''};
-        pad.hidden = false;
-        padStatus();
+        tools.temporary();
       }
       return;
     }
-    // Saving a video never opts existing temporary text into autosave.
-    if (draft?.temporary && draft.text && !reloadPad && (!row || row.savedAt === item.savedAt)) {
-      draft.hasNotes = Boolean(result.revision || drafts.has(item.id + ':' + item.savedAt));
-      render(item);
-      padStatus();
-      return;
-    }
-    if (!row || draft?.temporary || row.savedAt !== item.savedAt) {
-      clearVideo();
-      bindPad(item,result);
-    } else if (previous === draft && sequence === draft.sequence && !saving && !draft.pending &&
-               (reloadPad || !draft.error && draft.revision !== result.revision)) {
-      drafts.delete(draft.key);
-      bindPad(item,result);
-    }
+    const keepTemporary = draft?.temporary && draft.text && !reloadPad && (!row || row.savedAt === item.savedAt);
+    if (!keepTemporary && (!row || draft?.temporary || row.savedAt !== item.savedAt)) clearVideo();
+    tools.update(item,result,previous,reloadPad,keepTemporary);
     render(item);
   }
   function select(url, scratchpad = false) {
@@ -242,11 +139,11 @@
     void refresh();
   }
   $('#summarise').onclick = async () => {
-    if (!draft?.temporary || row || !pageUrl || pageUrl !== watchUrl) return;
-    const current = draft;
+    if (!tools.draft?.temporary || row || !pageUrl || pageUrl !== watchUrl) return;
+    const current = tools.draft;
     $('#summarise').disabled = true;
     const result = await send('add',{pageUrl, watchTabId:watchTab});
-    if (current !== draft) return;
+    if (current !== tools.draft) return;
     $('#summarise').disabled = false;
     if (result.error) notice(errors[result.error] || errors.storage,true);
     else void refresh();
@@ -300,7 +197,7 @@
       watchUrl = next;
       if (initial?.videoUrl && initial.selection !== seen) choose(initial);
       else if (changed && next) select(next);
-      else if (!next && (!row || draft?.temporary)) select(initial?.videoUrl || null);
+      else if (!next && (!row || tools.draft?.temporary)) select(initial?.videoUrl || null);
     }
     chrome.tabs.onUpdated.addListener((id, changes, tab) => {
       if (!changes.url || !tab.active || tab.windowId !== current.id) return;
@@ -321,7 +218,7 @@
       }
     });
     chrome.runtime.onMessage.addListener(message => {
-      if (pageUrl && (message.type === 'luna-changed' || message.type === 'summary-notes-changed' && row?.id === message.id)) void refresh();
+      if (pageUrl && (message.type === 'luna-changed' || message.type === 'summary-notes-changed' && row?.id === message.id && message.editor !== tools.draft?.editor)) void refresh();
     });
     window.addEventListener('focus', () => { if (pageUrl) void refresh(); });
     const [selection, [active]] = await Promise.all([

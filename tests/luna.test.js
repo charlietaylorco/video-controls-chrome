@@ -237,7 +237,7 @@ test('A sidebar can save only its current active YouTube watch video', async()=>
   assert.deepEqual(await save(),{ok:true,exists:true});
 });
 
-test('Scratchpads are panel-only, independent of generation, and removed with the save', async () => {
+test('Scratchpads are private to the library and panel, independent of generation, and removed with the save', async () => {
   let finish;
   const payloads = [];
   const f = fixture({generate:async payload=>{
@@ -248,13 +248,17 @@ test('Scratchpads are panel-only, independent of generation, and removed with th
   const initial = await f.wait('generating');
   const text = '  My private scratchpad\n\n<em>plain text</em>  ';
   const edit = {savedAt:initial.savedAt,text,revision:'',editor:'one',sequence:1};
-  for (const other of [source,sender,{...panel,frameId:1},{...panel,url:panel.url+'?copy'},{...panel,tab:{incognito:true}}]) {
-    for (const type of ['sidebar','scratchpad']) assert.equal((await f.call(type,edit,other)).error,'forbidden');
+  for (const other of [source,{...sender,frameId:1},{...sender,url:sender.url+'?copy'},{...panel,frameId:1},{...panel,url:panel.url+'?copy'},{...panel,tab:{incognito:true}}]) {
+    for (const type of ['sidebar','scratchpad','notes']) assert.equal((await f.call(type,edit,other)).error,'forbidden');
   }
   for (const type of ['list','add','ask','manage-list','show']) assert.equal((await f.call(type,{},panel)).error,'forbidden');
   for (const invalid of [{text:null},{text:'a'.repeat(50001)},{sequence:0},{editor:''},{savedAt:undefined}])
     assert.equal((await f.call('scratchpad',{...edit,...invalid},panel)).error,'invalid');
-  assert.equal((await f.call('scratchpad',edit,panel)).ok,true);
+  assert.equal((await f.call('sidebar')).error,'forbidden');
+  assert.equal((await f.call('notes',{savedAt:edit.savedAt-1})).error,'changed');
+  assert.equal((await f.call('scratchpad',edit)).ok,true);
+  const notes = await f.call('notes',{savedAt:edit.savedAt});
+  assert.deepEqual(notes,{text,revision:(await f.call('sidebar',{},panel)).revision});
   assert.equal(payloads.length,1);
   finish({summary:'First'});
   const ready = await f.wait('ready');

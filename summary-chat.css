@@ -8,7 +8,7 @@
   background: var(--surface); color: var(--text); text-align: left; font-size: 14px;
 }
 body.chat-open { --chat-width: clamp(356px,30vw,460px) }
-body.chat-open > #video-chat {
+body.chat-open > #video-panel {
   position: fixed; inset: 0 0 0 auto; width: min(100%,var(--chat-width)); z-index: 6;
   border-left: 1px solid var(--line);
 }
@@ -16,25 +16,24 @@ body.chat-open > #video-chat {
   body.chat-open { padding-right: var(--chat-width) }
 }
 @media (max-width: 1100px) {
-  body.chat-open > #video-chat { box-shadow: -10px 0 38px #0002 }
+  body.chat-open > #video-panel { box-shadow: -10px 0 38px #0002 }
 }
 @media (min-width: 1101px) and (max-width: 1430px) {
   body.chat-open .videos[data-columns="3"] { grid-template-columns: repeat(2,minmax(0,1fr)) }
 }
-dialog.review-chat {
-  padding: 0; margin: 0 0 0 auto; width: min(100%,430px); max-width: 100%;
-  height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0;
+#video-panel {
+  display: flex; flex-direction: column; background: var(--surface);
+  --gutter: 18px; --inset: var(--gutter); overflow: auto;
 }
-.review-chat #video-chat { height: 100% }
+#video-panel .chat-video strong { flex: 1 }
 .chat-editor { width: min(400px,100% - 32px); padding: 20px }
 .chat-editor h2 { font-size: 18px; margin: 0 0 12px }
 .chat-editor p { font-size: 13px; color: var(--muted) }
 .chat-editor textarea { width: 100%; resize: vertical }
-.chat-heading, .chat-video {
+.chat-video {
   display: flex; align-items: center; gap: 12px; padding: 15px var(--inset);
   border-bottom: 1px solid var(--line);
 }
-.chat-heading strong { font-size: 16px; letter-spacing: -.02em; margin-right: auto }
 .chat-close, .chat-quote button {
   border: 0; background: none; font-size: 20px; color: var(--muted);
   width: 26px; height: 26px; padding: 0; line-height: 1; flex: none;
@@ -172,22 +171,75 @@ dialog.review-chat {
   .chat-picker:enabled:active, .chat-submit:enabled:active { transform: scale(.96) }
   .chat-models label:hover .model-mark { transform: scale(1.07) rotate(-5deg) }
 }
-#chat-toggle {
-  display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 42px;
+#video-tools { flex: none; width: 100%; min-width: 0; background: var(--surface); color: var(--text); font-size: 14px }
+#video-tools :is(#chat-toggle,#toggle) {
+  display: flex; align-items: center; gap: 6px; width: 100%; height: 42px;
   border: 0; border-top: 1px solid var(--line); background: var(--surface); color: var(--muted);
   font-size: 13px; font-weight: 550; padding: 0 var(--gutter); border-radius: 0; outline-offset: -3px;
 }
-#chat-toggle:hover, #chat-toggle[aria-expanded=true] { color: var(--text) }
-#chat-toggle[aria-expanded=true] svg { transform: rotate(180deg) }
-#chat-toggle + #video-chat { position: relative; --inset: var(--gutter); flex: 0 1 min(55dvh,630px) }
-#chat-toggle + #video-chat .chat-video, #chat-toggle + #video-chat .chat-close,
-#chat-toggle + #video-chat .chat-heading strong, #chat-toggle + #video-chat .chat-heading:has(.chat-clear[hidden]) { display: none }
-#chat-toggle + #video-chat .chat-heading {
-  position: absolute; top: -35px; right: calc(var(--gutter) + 30px); padding: 0; border: none;
+#video-tools :is(#chat-toggle,#toggle):is(:hover,[aria-expanded=true]) { color: var(--text) }
+#video-tools :is(#chat-toggle,#toggle) svg { margin-left: auto }
+#video-tools [aria-expanded=true]:is(#chat-toggle,#toggle) svg { transform: rotate(180deg) }
+#chat-toggle[data-filled=true][aria-expanded=false]::after,
+#pad[data-filled=true][data-error=false][data-temporary=false] #toggle[aria-expanded=false] #pad-status::before {
+  content: ""; display: block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
 }
-#chat-toggle + #video-chat .chat-turn:first-child { padding-top: 6px }
+#chat-toggle svg { order: 1 }
+#video-tools #video-chat { position: relative; --inset: var(--gutter) }
+#video-tools .chat-log { min-height: 32px }
+#video-tools .chat-form { min-height: 0; overflow-y: auto; scrollbar-width: thin }
+.compact-tools .chat-starters strong { display: none }
+.compact-tools .chat-starters button { padding-block: 6px }
+.compact-tools .chat-form { margin-block: 4px 8px; padding: 4px }
+.compact-tools .chat-quote span { max-height: 26px }
+.compact-tools .chat-entry textarea { max-height: 46px }
+.compact-tools .chat-status:not(:empty) { max-height: 38px; overflow: auto }
+.compact-tools #notes { min-height: 42px }
+.compact-tools .pad-actions { padding-block: 0 4px }
+.chat-heading { position: absolute; top: -35px; right: calc(var(--gutter) + 30px) }
+.chat-turn:first-child { padding-top: 6px }
 .chat-context { font-size: 13px; color: var(--muted); font-weight: 600 }
 @media (max-width: 240px) {
-  #chat-toggle + #video-chat .chat-heading { position: static; justify-content: flex-end; padding-inline: var(--gutter) }
+  .chat-heading { position: static; text-align: right; padding-inline: var(--gutter) }
 }
-#chat-toggle + #video-chat .chat-starters { padding-top: 4px }
+#video-chat .chat-starters { padding-top: 4px }
+.tool-resize {
+  cursor: ns-resize; touch-action: none; position: relative; height: 12px; margin: -6px 0;
+  display: grid; place-items: center; z-index: 1; outline: none;
+}
+.tool-resize::before { content: ""; width: 36px; height: 4px; border-radius: 6px; background: var(--line) }
+.tool-resize:is(:hover,:active,:focus-visible)::before { background: var(--accent); width: 52px }
+.tool-resize:focus-visible::before { outline: 2px solid var(--focus); outline-offset: 2px }
+.resizing-tools { user-select: none }
+#drawer { padding-inline: var(--gutter); overflow: auto }
+.drawer-content { display: flex; flex-direction: column; height: 100% }
+.pad-actions { display: flex; align-items: center }
+#copy, #reload, #save { color: var(--accent); font-weight: 550; flex-shrink: 0 }
+#pad-status, #pad-hint { font-weight: 400; color: var(--muted); font-size: 11px }
+#pad-status { margin-left: 4px }
+#pad[data-error=false][data-temporary=false] #toggle[aria-expanded=false] #pad-status { font-size: 0 }
+#pad[data-temporary=true] #pad-status { display: flex; align-items: center; gap: 6px }
+#pad[data-error=true] #pad-status, #pad[data-error=true] #pad-hint { color: var(--error) }
+#notes {
+  display: block;
+  width: 100%;
+  flex: 1; min-height: 50px;
+  resize: none;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+#notes:focus { outline: 0; border-color: var(--accent) }
+#notes::placeholder { color: var(--muted) }
+.pad-actions { padding: 5px 0 8px; flex-wrap: wrap; justify-content: flex-end; gap: 4px 12px }
+#pad-hint { flex: 1 1 110px }
+.pad-actions:has(:is(#save, #reload):not([hidden])) #pad-hint { flex-basis: 100% }
+@media (prefers-reduced-motion: no-preference) {
+  .tool-resize::before { transition: width .18s, background-color .18s }
+  #video-tools :is(#chat-toggle,#toggle) svg { transition: transform .2s ease }
+  #video-tools :is(#video-chat,#drawer):not([hidden]) { animation: tool-in .2s ease-out }
+  @keyframes tool-in { from { opacity: 0; translate: 0 4px } }
+}

@@ -32,7 +32,7 @@ A highlighted sparkle means the video is in your local library. Hover it for 300
 
 A red slashed sparkle means you previously deleted this video from Summaries. Each deletion leaves a local marker keyed by video ID. Markers have no fixed count limit. They contain no title, summary or notes. Clicking the sparkle again clears the marker and requests a new summary. The Reader bookmark tracks its own history separately.
 
-Choose **Summaries ↗** in the sidebar or **Recent saves → Summaries** in the extension for the full library. **Add video** accepts a link. The notepad icon above the summary opens that video’s Scratchpad alongside the library and places the cursor in the notes. If the browser can’t open a native panel, Watchlater uses a compact extension tab. The toolbar still opens Recent saves. Hide or move the sparkle in **Settings → Video overlay**.
+Choose **Summaries ↗** in the sidebar or **Recent saves → Summaries** in the extension for the full library. **Add video** accepts a link. The notepad icon above the summary opens Scratchpad inside Summaries and places the cursor in the notes. The toolbar still opens Recent saves. Hide or move the sparkle in **Settings → Video overlay**.
 
 **Scratchpad** opens from the bottom of the sidebar. An unsaved video gets a blank **Temporary** pad. Its text stays in memory until you leave the video or close the sidebar. If you save the video while typing, you can still copy the text. Choose **Save notes** to keep it. If another window already saved notes, copy your text before switching to the saved pad.
 
@@ -44,7 +44,7 @@ Summaries and Recent saves share one viewing timer. Use the bookmark, cloud or d
 
 ### Chat with video
 
-Expand **Chat with video** above Scratchpad or choose the speech bubble on a Summaries card. On wide screens the conversation sits alongside the library. Opening it keeps existing players running. Select text in a summary in either view or in Review and choose **Ask about this** to attach the passage. You can remove the quote or edit your question before sending. Suggested questions fill the composer. Press Enter to send, Shift+Enter for a new line or Escape to close chat.
+Choose the speech bubble on a Summaries card or expand **Chat with video** above **Scratchpad**. You can keep both open in Summaries, Review and the sidebar. Drag the divider above Scratchpad to change the split. In Review and the sidebar, drag above Chat to make more room for the summary. Focus a divider and use ↑ or ↓ to resize, or double-click to reset. Select text in a summary in either view or in Review and choose **Ask about this** to attach the passage. You can remove the quote or edit your question before sending. Suggested questions fill the composer. Press Enter to send, Shift+Enter for a new line or Escape to close chat.
 
 The picker beside **Send** shows the model generation and reasoning effort. Choose GPT-6 Luna, GPT-6.1 Terra, GPT-6.2 Sol or GPT-6.3 Astra and set Low, Medium, High, X-high or Max. Chat starts with GPT-6 Luna at Low for speed. Higher reasoning levels allow more time and tokens and can cost more. Model availability depends on your API project.
 
@@ -125,7 +125,7 @@ Open **Review** and choose a period under **Saved**. Counts use your local save 
 
 The thumbnail and player fill the left pane edge to edge. Drag the divider or focus it and press ← or → to resize. Double-click or press Enter to reset. Review remembers its own split independently of the library. Narrow screens stack the panes.
 
-Below the summary, choose **Chat with video** to ask a question before deciding. Press Esc to return to the same item. **Scratchpad** opens that video’s notes in the sidebar. Both buttons show the same saved content indicators as the library.
+Below the scrollable summary, expand **Chat with video** or **Scratchpad** to ask questions and take notes before deciding. A dot on a collapsed tool indicates saved content. Escape in either editor collapses it and keeps you on the current video.
 
 Review starts with new and undecided summaries. Before showing previously kept videos, it pauses with a count. Choose **Review again** to revisit them, change the date range, or finish. **Keep** persists across sessions for this version of the summary. Regenerating a summary makes it new again. Adding insights alone keeps your review decision.
 

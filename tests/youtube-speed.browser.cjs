@@ -731,10 +731,15 @@ test('Summaries sidebar opens on the first sparkle from a feed to /watch and fol
   assert.deepEqual(await observer.evaluate(()=>[inPanel('#toggle').getAttribute('aria-expanded'),inPanel('#notes').value]),['false','']);
   await observer.evaluate(()=>{ inPanel('#toggle').click(); edit('second video only'); });
   await observer.bringToFront();
-  await observer.locator('.video').filter({hasText:'A new video'}).getByRole('button',{name:'Open Scratchpad'}).click();
+  const selectInPanel = video => observer.evaluate(pageUrl=>chrome.runtime.sendMessage({type:'luna-show',pageUrl,scratchpad:true}),video);
+  const openNotes = () => observer.locator('.video').filter({hasText:'A new video'}).getByRole('button',{name:'Open Scratchpad'}).click();
+  await openNotes();
+  await wait(()=>document.activeElement.id==='notes' && document.activeElement.value==='here is a private idea\n\n✓');
+  assert.equal(await observer.evaluate(()=>inPanel('#title').textContent),'Another video');
+  await observer.click('.chat-close');
+  await selectInPanel(url);
   await wait(()=>inPanel('#title').textContent==='A new video' && !inPanel('#drawer').inert &&
     panel().document.activeElement===inPanel('#notes'));
-  assert.equal(await observer.evaluate(()=>inPanel('#notes').value),'here is a private idea\n\n✓');
   await observer.click('#view-toggle');
   await observer.locator('#themes label').filter({hasText:'Ocean'}).click();
   await observer.locator('#themes label').filter({hasText:'Dark'}).click();
@@ -752,7 +757,7 @@ test('Summaries sidebar opens on the first sparkle from a feed to /watch and fol
     else panel().location.reload();
   });
   await wait(()=>!chrome.sidePanel.close || !panel());
-  await observer.locator('.video').filter({hasText:'A new video'}).getByRole('button',{name:'Open Scratchpad'}).click();
+  await selectInPanel(url);
   await wait(()=>inPanel('#notes')?.value==='Final edit before closing' && !inPanel('#drawer').inert &&
     panel().document.activeElement===inPanel('#notes'));
   // Helium can restore focus before the reopened native panel finishes expanding.
@@ -783,7 +788,7 @@ test('Summaries sidebar opens on the first sparkle from a feed to /watch and fol
     inPanel('#confirm [value=cancel]').click();
     inPanel('#remove').click();
   });
-  await observer.locator('.video').filter({hasText:'Another video'}).getByRole('button',{name:'Open Scratchpad'}).click();
+  await selectInPanel('https://www.youtube.com/watch?v='+other);
   await wait(()=>inPanel('#title').textContent==='Another video' && !inPanel('#confirm').open &&
     !inPanel('#drawer').inert && panel().document.activeElement===inPanel('#notes'));
   assert.equal(await worker.evaluate(async id=>(await MVSLuna.storage(indexedDB).sidebar(id)).text,id),'Another window');
@@ -1302,6 +1307,95 @@ async function reviewFixture(t, {review = true,extra = 0} = {}) {
   if (review) await page.click('#review');
   return {page,worker,ids};
 }
+
+test('Summaries shares resizable chat and Scratchpad across the library, sidebar and Review',async t=>{
+  const {page,worker,ids} = await reviewFixture(t,{review:false});
+  const panel = await context.newPage();
+  const session = await worker.evaluate(async id=>{
+    const key = 'lunaPanel:'+(await chrome.windows.getCurrent()).id;
+    await chrome.storage.session.set({[key]:{videoUrl:'https://www.youtube.com/watch?v='+id,selection:'tool-test'}});
+    return key;
+  },ids[1]);
+  t.after(()=>worker.evaluate(key=>chrome.storage.session.remove([key,key+':seen']),session));
+  await panel.setViewportSize({width:360,height:780});
+  await panel.goto(new URL('summary-sidebar.html',worker.url()).href);
+  await panel.click('#chat-toggle');
+  await panel.click('#toggle');
+  const shot = async (view,name)=>{
+    if (process.env.MVS_TEST_OUTPUT) await view.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,name+'.png'),animations:'disabled'});
+  };
+  async function checkSplit(view) {
+    await view.locator('.chat-starters').waitFor();
+    await view.evaluate(()=>Promise.allSettled(document.getAnimations().map(a=>a.finished)));
+    const bar = view.getByRole('separator',{name:'Resize Scratchpad'});
+    const chat = view.locator('#video-chat'), notes = view.locator('#notes');
+    const grip = await bar.boundingBox(), height = async el=>(await el.boundingBox()).height;
+    const before = await height(notes), conversation = await height(chat);
+    assert.ok(grip.y>(await chat.boundingBox()).y && grip.y<(await notes.boundingBox()).y);
+    await view.mouse.move(grip.x+grip.width/2,grip.y+6);
+    await view.mouse.down();
+    await view.mouse.move(grip.x+grip.width/2,grip.y-24,{steps:5});
+    await view.mouse.up();
+    assert.equal(await height(notes),before+30);
+    assert.equal(await height(chat),conversation-30);
+    await bar.press('ArrowDown');
+    assert.equal(await height(notes),before+10);
+    await bar.press('Enter');
+    assert.equal(await height(notes),before);
+  }
+  await checkSplit(panel);
+  await page.bringToFront();
+  await page.emulateMedia({colorScheme:'dark'});
+  const card = page.locator('.video').nth(1);
+  await card.locator('.open-scratchpad').click();
+  await page.locator('#video-panel #notes:focus:not([readonly])').waitFor();
+  assert.ok(await page.locator('#video-chat').isHidden());
+  await page.fill('#notes','A note from the library');
+  await panel.waitForFunction(()=>document.querySelector('#notes').value==='A note from the library');
+  await card.locator('.open-chat').click();
+  await page.fill('.chat-entry textarea','How would I practise this?');
+  await checkSplit(page);
+  await shot(page,'tools-library');
+  await page.click('#chat-toggle');
+  assert.equal(await page.inputValue('#notes'),'A note from the library');
+  await page.click('#chat-toggle');
+  assert.equal(await page.inputValue('.chat-entry textarea'),'How would I practise this?');
+  await panel.fill('#notes','A note from the sidebar');
+  await page.waitForFunction(()=>document.querySelector('#notes').value==='A note from the sidebar');
+  await shot(panel,'tools-sidebar');
+  await page.click('#review');
+  await page.click('#review-next');
+  await page.click('#reviewer #chat-toggle');
+  await page.click('#reviewer #toggle');
+  await page.locator('#reviewer #notes:not([readonly])').waitFor();
+  assert.equal(await page.inputValue('#notes'),'A note from the sidebar');
+  await checkSplit(page);
+  const summary = page.locator('.review-summary');
+  const h = (await summary.boundingBox()).height;
+  await page.getByRole('separator',{name:'Resize chat'}).press('ArrowDown');
+  assert.equal((await summary.boundingBox()).height,h+20);
+  await summary.press('PageDown');
+  assert.ok(await summary.evaluate(el=>el.scrollTop>0));
+  await page.fill('#notes','A note from Review');
+  await page.locator('#pad-status').getByText('Saved',{exact:true}).waitFor();
+  await shot(page,'tools-review');
+  await page.setViewportSize({width:320,height:568});
+  await page.waitForFunction(()=>document.querySelector('#video-tools').classList.contains('compact-tools'));
+  await shot(page,'tools-narrow');
+  assert.ok(await page.locator('#reviewer').evaluate(dialog=>['#notes','#chat-toggle','.chat-form','#review-keep'].every(selector=>{
+    const rect = dialog.querySelector(selector).getBoundingClientRect();
+    return rect.top>=0 && rect.bottom<=innerHeight && rect.left>=0 && rect.right<=innerWidth;
+  })));
+  await page.click('#review-back');
+  await page.click('#toggle');
+  await page.locator('#notes:not([readonly])').waitFor();
+  assert.equal(await page.inputValue('#notes'),'');
+  await page.click('#review-close');
+  await card.locator('.open-scratchpad').click();
+  await page.waitForFunction(()=>document.querySelector('#notes').value==='A note from Review');
+  await page.click('#toggle');
+  await page.locator('#video-panel').waitFor({state:'hidden'});
+});
 
 test('Summaries sorts across pages, puts missing dates and runtimes last, and passes the order to Review',async t=>{
   const {page,worker,ids} = await reviewFixture(t,{review:false,extra:6});
@@ -3055,30 +3149,29 @@ test('Summaries video chat attaches selections, streams and shares saved answers
   await page.click('#review');
   await page.locator('#review-body .review-title').filter({hasText:'Photography lesson 1'}).waitFor();
   const heading = await page.locator('#review-heading').innerText();
-  const tools = page.locator('#review-body .summary-text + .note-actions');
-  await tools.locator('.open-scratchpad[data-filled=true]').waitFor();
-  await tools.locator('.open-chat[data-filled=false]').click();
-  await page.locator('.review-chat[open] textarea').fill('Should I watch this?');
+  const tools = page.locator('#review-body #video-tools');
+  await tools.locator('#pad[data-filled=true]').waitFor();
+  await tools.locator('#chat-toggle[data-filled=false]').click();
+  await input.fill('Should I watch this?');
   await picker.click();
   await choose(page,'Astra');
   await choose(page,'Max');
   await fits(page);
   await page.keyboard.press('Escape');
-  assert.equal(await page.locator('.review-chat[open] textarea').inputValue(),'Should I watch this?');
-  await page.locator('.review-chat[open] textarea').press('Enter');
-  await page.locator('.review-chat .chat-time').waitFor();
+  assert.equal(await input.inputValue(),'Should I watch this?');
+  await input.press('Enter');
+  await tools.locator('.chat-time').waitFor();
   await worker.evaluate(()=>respondChat({done:true}));
   await checkReplyActions(page);
   await page.keyboard.press('Escape');
-  assert.ok(await tools.locator('.open-chat').evaluate(el=>el===document.activeElement));
+  assert.ok(await tools.locator('#chat-toggle').evaluate(el=>el===document.activeElement));
   assert.equal(await page.locator('#review-heading').innerText(),heading);
   await select(page.locator('#review-body .summary-text'));
-  await page.locator('.review-chat[open] .chat-close').click();
-  if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'review-tools.png')});
-  await tools.locator('.open-scratchpad').click();
-  await page.waitForFunction(()=>chrome.extension.getViews().some(win =>
-    win.location.pathname==='/summary-sidebar.html' && win.document.activeElement?.id==='notes' &&
-    win.document.activeElement.value==='The light shifts.'));
+  await tools.locator('#toggle').click();
+  await page.waitForFunction(()=>document.activeElement.id==='notes' && document.activeElement.value==='The light shifts.');
+  assert.ok(await input.isVisible());
+  assert.equal(await page.evaluate(()=>chrome.extension.getViews().some(win=>win.location.pathname==='/summary-sidebar.html')),false);
+  if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'review-tools.png'),animations:'disabled'});
   assert.equal(await page.locator('#review-heading').innerText(),heading);
   assert.ok(await page.locator('#reviewer').isVisible());
   await page.evaluate(async()=>chrome.sidePanel.close?.({windowId:(await chrome.windows.getCurrent()).id}));
