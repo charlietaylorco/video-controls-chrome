@@ -1027,9 +1027,10 @@ test('Summaries caps manual Ask selections, honours suggestions and drops out-of
   }
 });
 
-async function reviewFixture(t, {review = true} = {}) {
+async function reviewFixture(t, {review = true,extra = 0} = {}) {
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
   const days = [0, 0, 1, 2, 3, 9, 10, 31];
+  for (let i=0; i<extra; i++) days.push(32+i);
   const ids = days.map((_, i) => 'review' + String(i).padStart(5,'0'));
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
@@ -1068,6 +1069,39 @@ async function reviewFixture(t, {review = true} = {}) {
   if (review) await page.click('#review');
   return {page,worker,ids};
 }
+
+test('Summaries sorts across pages, puts missing dates and runtimes last, and passes the order to Review',async t=>{
+  const {page,worker,ids} = await reviewFixture(t,{review:false,extra:6});
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesSort')));
+  await worker.evaluate(async ids=>{
+    const db=MVSLuna.storage(indexedDB);
+    for (const [i,fields] of [[0,{publishedAt:''}],[2,{publishedAt:'2026-12-01',duration:1900,windowDays:30}],
+      [12,{publishedAt:'2017-02-11',duration:100,windowDays:7}]]) await db(ids[i],old=>({...old,...fields}));
+  },ids);
+  await page.reload();
+  const top = () => page.locator('.video h2 a').first().getAttribute('href');
+  const sort = async value=>{
+    await page.click('#view-toggle');
+    await page.selectOption('#sort',value);
+    await page.keyboard.press('Escape');
+  };
+  const id = i=>'https://www.youtube.com/watch?v='+ids[i];
+  assert.equal(await top(),id(0));
+  for (const [order,i] of [['saved-old',13],['published-new',2],['published-old',12],['expiry',12],
+    ['longest',2],['shortest',12]]) {
+    await sort(order);
+    assert.equal(await top(),id(i),order);
+    if (order.startsWith('published') || order==='longest' || order==='shortest') {
+      await page.click('#next');
+      assert.equal(await page.locator('.video h2 a').last().getAttribute('href'),id(0));
+    }
+  }
+  await page.reload();
+  await page.waitForFunction(()=>document.querySelector('#sort').value==='shortest');
+  assert.equal(await top(),id(12));
+  await page.click('#review');
+  assert.equal(await page.locator('.review-title').getAttribute('href'),id(12));
+});
 
 test('Summaries keeps secondary tools tucked away and opens each menu beside its trigger', async t => {
   const {page} = await reviewFixture(t,{review:false});
@@ -1311,7 +1345,7 @@ test('Summaries remembers the palette and appearance for the library and Review'
   await page.click('#view-toggle');
   const menu = await page.locator('#themes').boundingBox();
   assert.ok(menu.x>=0 && menu.y>=0 && menu.x+menu.width<=320 && menu.y+menu.height<=450);
-  assert.deepEqual(await page.locator('#themes :checked').evaluateAll(els => els.map(el => el.value)),['iris','dark']);
+  assert.deepEqual(await page.locator('#themes input:checked').evaluateAll(els => els.map(el => el.value)),['iris','dark']);
   await page.keyboard.press('Escape');
   await page.click('#review');
   assert.equal(await page.locator('.review-details').evaluate(el=>getComputedStyle(el).backgroundColor),
@@ -1397,7 +1431,7 @@ test('Summaries player keeps the thumbnail and title geometry in each layout and
 
 test('Summaries grid keeps concurrent native players across updates, with optional single-player mode', async t => {
   const {page,worker,ids} = await reviewFixture(t,{review:false});
-  t.after(() => worker.evaluate(() => chrome.storage.local.remove(['summariesColumns','summariesCloseOtherPlayers'])));
+  t.after(() => worker.evaluate(() => chrome.storage.local.remove(['summariesColumns','summariesCloseOtherPlayers','summariesSort'])));
   const requests = [];
   await page.route('https://www.youtube.com/embed/**',async route=>{
     requests.push(route.request().url());
@@ -1419,6 +1453,13 @@ test('Summaries grid keeps concurrent native players across updates, with option
     'https://www.youtube.com/embed/review00001?playsinline=1&rel=0&start=62'
   ]);
   assert.match(await card(1).locator('h2 a').getAttribute('href'),/review00001&t=62s$/);
+  await page.click('#view-toggle');
+  await page.selectOption('#sort','saved-old');
+  assert.match(await page.locator('.video:last-child h2 a').getAttribute('href'),/review00000$/);
+  await playing(0);
+  await playing(1);
+  await page.selectOption('#sort','saved-new');
+  await page.keyboard.press('Escape');
   for (const n of [3,1,2]) await chooseLayout(page,n);
   await card(0).locator('select').first().selectOption('science');
   await page.waitForFunction(() => document.querySelector('.videos select').value==='science');

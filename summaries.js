@@ -6,6 +6,7 @@
   let rows = [], page = 0, revision = 0, selected, creator;
   const size = 12;
   const statuses = $('#status'), categories = $('#category'), query = $('#query'), notice = $('#notice');
+  const sort = $('#sort');
   const feedback = MVSWatchFeedback.create({ routine: $('#toast'), error: $('#error-toast'), live: $('#announcements') });
   const cards = new Map();
   const grid = $('.videos'), layouts = document.querySelectorAll('.layouts button');
@@ -35,7 +36,9 @@
   };
   $('#themes').onchange = event => {
     const {name,value} = event.target;
+    if (event.target === sort) filter();
     chrome.storage.local.set({[name]:value}).catch(() => {
+      if (event.target === sort) return feedback.show('Couldn’t remember the sort order.',true);
       MVSSummaryClient.applyTheme();
       feedback.show('Couldn’t save the theme.',true);
     });
@@ -44,13 +47,21 @@
     for (const {player} of cards.values()) player?.stop();
   });
   let closeOtherPlayers = false;
-  chrome.storage.local.get({summariesColumns:2,summariesCloseOtherPlayers:false}, settings => {
+  function restoreSort(value) {
+    const old = sort.value;
+    sort.value = value;
+    if (!sort.value) sort.selectedIndex = 0;
+    if (old !== sort.value && rows.length) filter();
+  }
+  chrome.storage.local.get({summariesColumns:2,summariesSort:'saved-new',summariesCloseOtherPlayers:false}, settings => {
     layout(settings.summariesColumns);
+    restoreSort(settings.summariesSort);
     closeOtherPlayers = settings.summariesCloseOtherPlayers === true;
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     if (changes.summariesColumns) layout(changes.summariesColumns.newValue);
+    if (changes.summariesSort) restoreSort(changes.summariesSort.newValue);
     if (changes.summariesCloseOtherPlayers)
       closeOtherPlayers = changes.summariesCloseOtherPlayers.newValue === true;
   });
@@ -186,7 +197,7 @@
   }
   // Only request missing metadata for displayed cards, one at a time per page.
   const attempted = new Set();
-  let visible = [], enriching = false;
+  let found = [], visible = [], enriching = false;
   async function fillDetails() {
     if (enriching) return;
     enriching = true;
@@ -273,6 +284,29 @@
     };
     return node;
   }
+  function order(items,ages) {
+    // The store already returns newest saves first. A stable sort preserves
+    // that order for ties, and missing metadata always comes after known values.
+    const mode = sort.value;
+    if (mode === 'saved-new') return items;
+    const direction = ['published-new','longest'].includes(mode) ? -1 : 1;
+    function value(row) {
+      if (mode === 'saved-old') return row.savedAt;
+      if (mode.startsWith('published')) {
+        const date = row.publishedAt;
+        return date ? Date.parse(date.length === 10 ? date + 'T00:00:00' : date) : null;
+      }
+      if (mode === 'expiry') {
+        const age = ages.get(row.id);
+        return age.days ? age.end.getTime() : null;
+      }
+      return row.duration;
+    }
+    return items.map(row => ({row,key:value(row)})).sort((a,b) => {
+      const left = Number.isFinite(a.key), right = Number.isFinite(b.key);
+      return left && right ? direction*(a.key-b.key) : right-left;
+    }).map(item => item.row);
+  }
   function render() {
     const view = statuses.value;
     const words = query.value.toLowerCase().trim().split(/\s+/);
@@ -302,9 +336,9 @@
     for (const option of statuses.options) {
       if (option.value !== 'all') option.label = option.text + ' · ' + results[option.value].length;
     }
-    const found = results[view];
-    if (view === 'dated' || view === 'soon') found.sort((a,b) => ages.get(a.id).end - ages.get(b.id).end);
-    library.scope(found.filter(inScope));
+    found = order(results[view],ages);
+    const available = found.filter(inScope);
+    library.scope(available);
     const reviewable = found.filter(row => !progress[row.status] && (view === 'dated' || row.summary));
     $('#review').hidden = !reviewable.length;
     $('#review span').textContent = ' ' + reviewable.length + (reviewable.length === 1 ? ' video' : ' videos');
@@ -389,7 +423,7 @@
     notice.textContent = result.exists ? 'Already in Summaries.' : '';
     reset();
     await load();
-    const index = rows.findIndex(row => row.videoUrl === pageUrl);
+    const index = found.findIndex(row => row.videoUrl === pageUrl);
     if (index >= 0) { page = Math.floor(index / size); render(); }
   };
   $('#confirm').onsubmit = event => { if (event.submitter?.value === 'delete') void change('delete', selected); };
