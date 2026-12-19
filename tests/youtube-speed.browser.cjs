@@ -60,11 +60,14 @@ async function fixture(url = 'https://www.youtube.com/watch?v=alpha') {
     served = true;
     return route.fulfill({ contentType: 'text/html', body: html });
   });
+  const firstCommit = page.waitForEvent('framenavigated', frame => frame === page.mainFrame())
+    .then(frame => frame.url(), () => null);
   try { await page.goto(url); }
   catch (error) {
-    // Helium can commit its startup blank page over the first navigation.
-    // Retry once only if the fixture never received a request.
-    if (served || page.url() !== 'about:blank' || !error.message.includes('net::ERR_ABORTED')) throw error;
+    // Helium can abort the navigation before its startup blank page commits.
+    // Only retry after that exact commit, and only for an unserved fixture.
+    if (!/net::ERR_ABORTED|interrupted by another navigation to "about:blank"/.test(error.message) ||
+        await firstCommit !== 'about:blank' || served || page.url() !== 'about:blank') throw error;
     await page.goto(url);
   }
   await page.waitForSelector('#minimal-video-speed-root', { state: 'attached' });
