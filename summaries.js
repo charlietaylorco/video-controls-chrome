@@ -96,7 +96,11 @@
   async function change(action, row, values = {}) {
     notice.textContent = '';
     const result = await send(action, { pageUrl: row.videoUrl, job: row.job, ...values });
-    if (result.error) notice.textContent = errors[result.error] || errors.storage;
+    if (result.error) {
+      const text = errors[result.error] || errors.storage;
+      if (document.body.classList.contains('focus-open')) feedback.show(text,true);
+      else notice.textContent = text;
+    }
     await load();
   }
   const I = MVSLunaInsights, { creators } = I;
@@ -106,7 +110,7 @@
   const manager = MVSSummaryLists.create({send,load,chooseList,feedback,showScrollArrows});
   const library = MVSSummaryLibrary.create({send,feedback,errors});
   const picks = MVSSummaryPicks.create({send,errors,watch:watchPick});
-  const videoTools = MVSSummaryTools.library((row,link,seconds)=>cards.get(row.id)?.player?.seek(link,seconds));
+  const videoTools = MVSSummaryTools.library((row,link,seconds)=>cards.get(row.id)?.player?.seek(link,seconds),feedback,exitFeed);
   const {chat} = videoTools;
   const review = MVSSummaryReview.create({videoTools,send,load,showDate,label,destinations,feedback,keepIdea:library.keep});
   function chooseList(id) {
@@ -252,7 +256,35 @@
   }
   // Only request missing metadata for displayed cards, one at a time per page.
   const attempted = new Set();
-  let found = [], visible = [], enriching = false;
+  let found = [], visible = [], enriching = false, feedLimit = 0;
+  // Continue through the current results in batches, wrapping to earlier pages
+  // once. Keep the normal page size and the live player when leaving this view.
+  function batch(offset,count) {
+    const start = page * size + offset;
+    return Array.from({length:Math.min(count,found.length-offset)},(_,i)=>found[(start+i)%found.length]);
+  }
+  function moreVideos() {
+    if (!document.body.classList.contains('focus-open') || visible.length >= found.length ||
+        grid.scrollHeight-grid.scrollTop-grid.clientHeight > 400) return;
+    const next = batch(visible.length,size);
+    feedLimit = visible.length + next.length;
+    for (const item of next) grid.append(card(item));
+    visible.push(...next);
+    void fillDetails();
+  }
+  grid.addEventListener('scroll',moreVideos);
+  new ResizeObserver(moreVideos).observe(grid);
+  function exitFeed(card) {
+    if (feedLimit) {
+      feedLimit = 0;
+      const index = found.findIndex(item=>cards.get(item.id)?.node === card);
+      if (index >= 0) {
+        page = Math.floor(index/size);
+        render();
+      }
+    }
+    split.refresh();
+  }
   async function fillDetails() {
     if (enriching) return;
     enriching = true;
@@ -333,6 +365,8 @@
           if (other.node !== node) other.player?.stop();
         }
       });
+      const expand = find('.expand-video');
+      if (expand) expand.onclick = () => videoTools.expand(expand);
       cards.set(row.id,{node,thumbnail,player,actions});
     }
     chat.selection(find('.summary-text'),row);
@@ -458,11 +492,16 @@
     $('#clear').hidden = !(query.value || view !== 'all' || categories.value !== '*' || creator || collection || selectedList);
     const pages = Math.ceil(found.length / size);
     page = Math.max(0, Math.min(page, pages - 1));
-    visible = found.slice(page * size, (page + 1) * size);
+    visible = feedLimit ? batch(0,feedLimit) : found.slice(page * size, (page + 1) * size);
     // Keep each visible player connected across queue, metadata and filter
     // updates. Replacing its parent would restart a playing YouTube video.
+    const ids = new Set(visible.map(item=>item.id));
     for (const [id, entry] of cards) {
-      if (visible.some(item => item.id === id)) continue;
+      if (ids.has(id)) continue;
+      if (entry.node.classList.contains('focus-video')) {
+        videoTools.close();
+        return render();
+      }
       entry.player?.stop();
       entry.thumbnail.destroy();
       entry.actions.destroy();
@@ -516,7 +555,11 @@
     categories.value = used.has(current) ? current : '*';
     render();
   }
-  const filter = () => { page = 0; render(); };
+  const filter = () => {
+    if (document.body.classList.contains('focus-open')) videoTools.close();
+    page = 0;
+    render();
+  };
   const reset = () => { query.value = ''; categories.value = '*'; creator = collection = listId = null; statuses.value = 'all'; filter(); };
   for (const [name,clear] of [['lists',()=>{listId=null;}],['collections',()=>{collection=null;}]]) {
     const strip = $('#'+name);

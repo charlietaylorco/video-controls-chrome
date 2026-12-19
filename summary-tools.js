@@ -261,9 +261,11 @@
     return layout;
   }
 
-  function library(watch) {
+  function library(watch,feedback,onExit) {
     const panel = document.querySelector('#video-panel'), host = document.querySelector('#video-tools');
-    let current, trigger, thumbnail, request = 0;
+    const grid = document.querySelector('.videos');
+    const split = MVSSummarySplit.create(document.body,'summariesToolsSplit',feedback,{panel:true});
+    let current, focused, thumbnail, request = 0;
     const tools = create({refresh,watch,beforeOpen:show,collapsed() {
       if (!panel.hidden && !host.querySelector('[aria-expanded=true]')) dismiss();
     }});
@@ -275,28 +277,73 @@
       if (result.error) tools.loadError(result.error);
       else tools.update(current,result,previous,reload);
     }
-    function close() {
+    // Keep the original card attached. Moving a live iframe would reload YouTube.
+    function focus(button,standalone) {
+      const card = button.closest('.video');
+      const scroll = focused?.scroll ?? window.scrollY;
+      if (focused) {
+        focused.card.classList.remove('focus-video');
+        labelExpand('Expand video');
+      }
+      focused = {card,button,standalone,scroll};
+      card.classList.add('focus-video');
+      document.body.classList.add('focus-open');
+      grid.scrollTop = 0;
+    }
+    function labelExpand(label) {
+      const expand = focused.card.querySelector('.expand-video');
+      if (expand) expand.title = expand.ariaLabel = label;
+      return expand;
+    }
+    function setPanel(open) {
+      panel.hidden = !open;
+      document.body.classList.toggle('chat-open',open);
+      split.refresh();
+      labelExpand(open ? 'Expand video' : 'Back to summaries');
+    }
+    function expand(button) {
+      if (focused?.card.contains(button) && panel.hidden) return close();
+      if (focused && !focused.card.contains(button)) resetTools();
+      focus(button,true);
+      setPanel(false);
+    }
+    function resetTools() {
       request++;
       current = null;
       thumbnail?.destroy();
       thumbnail = null;
-      panel.hidden = true;
-      document.body.classList.remove('chat-open');
       tools.reset();
       if (!panel.contains(host)) panel.append(host);
     }
+    function close() {
+      resetTools();
+      if (!focused) return;
+      const {card,button,scroll} = focused;
+      const expand = labelExpand('Expand video');
+      focused = null;
+      panel.hidden = true;
+      document.body.classList.remove('focus-open','chat-open');
+      card.classList.remove('focus-video');
+      grid.scrollTop = 0;
+      onExit(card);
+      window.scrollTo({top:scroll,behavior:'instant'});
+      (button.isConnected && button.matches('button') ? button : expand)?.focus({preventScroll:true});
+    }
     function show(item,button,review) {
       if (current?.id === item.id && current.savedAt === item.savedAt && !review) {
-        if (button?.closest('.video')) trigger = button;
+        if (focused && panel.hidden) {
+          setPanel(true);
+          grid.scrollTop = 0;
+        }
         return;
       }
-      close();
+      if (current || review) resetTools();
       current = item;
       if (review) review.append(host);
       else {
-        trigger = button;
-        panel.hidden = false;
-        document.body.classList.add('chat-open');
+        if (!focused?.card.contains(button)) focus(button,false);
+        setPanel(true);
+        grid.scrollTop = 0;
         panel.querySelector('strong').textContent = item.title;
         const image = panel.querySelector('img');
         image.hidden = false;
@@ -306,21 +353,22 @@
       void refresh();
     }
     function dismiss() {
-      close();
-      trigger?.focus({preventScroll:true});
+      if (!focused?.standalone || panel.hidden) return close();
+      setPanel(false);
+      focused.card.querySelector('.expand-video')?.focus({preventScroll:true});
     }
     panel.querySelector('.chat-close').onclick = dismiss;
-    panel.onkeydown = event=>{
-      if (event.key==='Escape' && !event.isComposing && !event.defaultPrevented) {
-        event.preventDefault();
-        dismiss();
-      }
-    };
+    document.addEventListener('keydown',event=>{
+      if (!focused || event.key!=='Escape' || event.isComposing || event.defaultPrevented ||
+          document.querySelector('dialog[open],:popover-open') || document.fullscreenElement) return;
+      event.preventDefault();
+      dismiss();
+    });
     chrome.runtime.onMessage.addListener(msg=>{
       if (msg.type==='summary-notes-changed' && current?.id===msg.id && (!msg.editor || msg.editor!==tools.draft?.editor)) void refresh();
     });
     window.addEventListener('focus',()=>{ if (current) void refresh(); });
-    return {chat:tools.chat,close,
+    return {chat:tools.chat,close,expand,
       notes(item,button) { show(item,button); tools.expand(true); },
       review(item,container) { show(item,null,container); },
       sync(rows) {

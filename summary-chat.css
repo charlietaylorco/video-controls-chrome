@@ -7,19 +7,69 @@
   display: flex; flex-direction: column; min-height: 0; overflow-wrap: anywhere;
   background: var(--surface); color: var(--text); text-align: left; font-size: 14px;
 }
-body.chat-open { --chat-width: clamp(356px,30vw,460px) }
+body.focus-open {
+  --stage-width: 100vw;
+  --stage-height: max(200px,min(calc(var(--stage-width) * 9 / 16),68dvh));
+  overflow: hidden; overflow-anchor: none;
+}
+body.focus-open .watch-app > :not(.videos) { visibility: hidden }
+/* The original player stays attached, outside the feed's scrolling area. */
+body.focus-open .videos {
+  position: fixed; inset: var(--stage-height) auto 0 0; width: var(--stage-width); min-height: 0;
+  z-index: 5; display: flex; flex-direction: column; gap: 18px; overflow: auto;
+  overscroll-behavior: contain; scrollbar-width: none; padding-bottom: 28px;
+}
+body.focus-open .videos .video {
+  flex: none; position: static; display: block; margin-inline: auto;
+  width: min(100% - 32px,1000px); container-type: inline-size;
+}
+body.focus-open .videos .focus-video {
+  order: -1; width: 100%; container-type: normal; border: 0; border-radius: 0; overflow: visible;
+}
+body.focus-open .videos .video-details { position: static }
+body.focus-open .focus-video .video-media {
+  position: fixed; inset: 0 auto auto 0; width: var(--stage-width); height: var(--stage-height);
+  z-index: 1; background: #000;
+}
+body.focus-open .videos :is(.video-splitter,.summary-heading) { display: none }
+body.focus-open .videos :is(.card-details,.video-copy) {
+  max-width: 880px; margin-inline: auto; padding: 0 clamp(16px,3vw,32px); border: 0;
+}
+body.focus-open .videos .card-details { padding-top: 18px }
+body.focus-open .videos .video-copy { padding-bottom: 16px }
+body.focus-open .focus-video .summary-text { font-size: 16px; line-height: 1.7; min-height: 0 }
+@container (min-width: 610px) {
+  body.focus-open .videos .video:not(.focus-video) .video-media {
+    float: left; width: 240px; margin: 18px 0 12px 18px; border-radius: 8px; overflow: hidden;
+  }
+  body.focus-open .videos .video:not(.focus-video) .video-media:not(:has(iframe)) { min-height: auto }
+  body.focus-open .videos .video:not(.focus-video) :is(.card-details,.video-copy) { margin-left: 258px; padding-inline: 20px }
+}
 body.chat-open > #video-panel {
-  position: fixed; inset: 0 0 0 auto; width: min(100%,var(--chat-width)); z-index: 6;
+  position: fixed; inset: 0 0 0 var(--focus-width,70%); z-index: 6;
   border-left: 1px solid var(--line);
 }
-@media (min-width: 1101px) {
-  body.chat-open { padding-right: var(--chat-width) }
+.panel-splitter { display: none }
+@media (min-width: 741px) {
+  body.chat-open { --stage-width: var(--focus-width,70vw) }
+  body.chat-open .panel-splitter {
+    display: grid; place-items: center; position: fixed; inset-block: 0; left: var(--focus-width,70%);
+    transform: translateX(-50%); width: 12px; z-index: 7; cursor: col-resize; touch-action: none; outline: none;
+  }
+  .panel-splitter::before {
+    content: ""; width: 4px; height: 42px; border-radius: 4px; background: var(--line);
+    box-shadow: 0 0 0 1px var(--surface); transition: background .16s;
+  }
+  .panel-splitter:is(:hover,:focus-visible,:active)::before { background: var(--accent) }
 }
-@media (max-width: 1100px) {
-  body.chat-open > #video-panel { box-shadow: -10px 0 38px #0002 }
-}
-@media (min-width: 1101px) and (max-width: 1430px) {
-  body.chat-open .videos[data-columns="3"] { grid-template-columns: repeat(2,minmax(0,1fr)) }
+@media (max-width: 740px) {
+  body.chat-open { --focus-height: max(200px,min(56.25vw,35dvh)) }
+  body.chat-open .videos { top: 0; height: var(--focus-height) }
+  body.chat-open .focus-video .video-media { position: relative; height: var(--focus-height) }
+  body.chat-open > #video-panel { inset: var(--focus-height) 0 0; border: 0; border-top: 1px solid var(--line) }
+  #video-panel .chat-video { padding-block: 6px }
+  #video-panel .chat-video img { display: none }
+  #video-panel .chat-video strong { -webkit-line-clamp: 1 }
 }
 #video-panel {
   display: flex; flex-direction: column; background: var(--surface);
@@ -31,7 +81,7 @@ body.chat-open > #video-panel {
 .chat-editor p { font-size: 13px; color: var(--muted) }
 .chat-editor textarea { width: 100%; resize: vertical }
 .chat-video {
-  display: flex; align-items: center; gap: 12px; padding: 15px var(--inset);
+  display: flex; flex: none; align-items: center; gap: 12px; padding: 15px var(--inset);
   border-bottom: 1px solid var(--line);
 }
 .chat-close, .chat-quote button {

@@ -217,12 +217,24 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .video-media .thumbnail-link[data-thumbnail-unavailable=true]::after { display: none }
 .thumbnail-link span { position: absolute; color: white; background: #090c09cd; border: 1px solid #fff4; border-radius: 24px; padding: 9px 16px; font-size: 13px; font-weight: 600 }
 .thumbnail-link:hover span, .thumbnail-link:focus-visible span { background: #090c09 }
-.video .thumbnail-link:not([data-thumbnail-unavailable=true]) span { bottom: 10px; left: 12px; padding: 5px 11px; font-size: 12px }
+.video .video-media { display: flex; align-items: end; gap: 7px; padding: 10px 12px }
+.video .thumbnail-link { position: static; display: block }
+.video .thumbnail-link span, .video-media .expand-video {
+  position: relative; display: grid; place-items: center; height: 30px; padding: 0 11px;
+  font-size: 12px; color: white; background: #090c09cd; border: 1px solid #fff4; border-radius: 24px;
+}
+.video-media .expand-video { width: 30px; padding: 0; transition: background .16s, transform .16s }
+.video-media .expand-video:is(:hover,:focus-visible) { background: #090c09; transform: scale(1.07) }
+.expand-video path:last-child,
+body.focus-open:not(.chat-open) .focus-video .expand-video path:first-child { display: none }
+body.focus-open:not(.chat-open) .focus-video .expand-video path:last-child { display: block }
 .video-media:has(iframe) { background: #000 }
 .video-media iframe { position: absolute; inset: 0; border: none; width: 100%; height: 100% }
 .player-heading { position: relative; padding-inline-end: 30px }
-.player-close { position: absolute; inset: 0 0 auto auto; width: 24px; height: 24px; padding: 0; display: grid; place-items: center; border: 0; background: transparent; color: var(--muted) }
-.player-close:hover { background: var(--chip); color: var(--text) }
+.video .player-heading { padding-inline-end: 58px }
+.player-close, .player-heading .expand-video { position: absolute; inset: 0 0 auto auto; width: 24px; height: 24px; padding: 0; display: grid; place-items: center; border: 0; background: transparent; color: var(--muted) }
+.player-heading .expand-video { right: 29px }
+.player-heading :is(.player-close,.expand-video):hover { background: var(--chip); color: var(--text) }
 .player-error { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; margin: 0; text-align: center; color: var(--error); font-size: 13px }
 .card-details { container-type: inline-size; padding: 20px 22px 0 }
 .video-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; padding-top: 0 }

@@ -65,6 +65,7 @@
     const badge = media.querySelector('.duration-badge');
     const controls = document.getElementById('player-controls').content.cloneNode(true);
     const close = controls.querySelector('.player-close'), error = controls.querySelector('.player-error');
+    const expand = parent.matches('.video') && controls.querySelector('.expand-video');
     let current;
 
     function syncHeading() {
@@ -74,6 +75,7 @@
       title.title = 'Open YouTube in a new tab with the sidebar · ⌘-click or Ctrl-click for just the video';
       if (current) heading.append(close);
       else close.remove();
+      if (expand) (current ? heading : media).append(expand);
     }
 
     function stop() {

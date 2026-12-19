@@ -1308,6 +1308,107 @@ async function reviewFixture(t, {review = true,extra = 0} = {}) {
   return {page,worker,ids};
 }
 
+test('Summaries focuses one video with or without tools and keeps the same player and library position',async t=>{
+  const {page,worker} = await reviewFixture(t,{review:false});
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove(['summariesToolsSplit','summariesColumns'])));
+  let loads = 0;
+  await page.route('https://www.youtube.com/embed/**',route=>{
+    loads++;
+    return route.fulfill({contentType:'text/html',body:'<button>Play video</button>'});
+  });
+  await chooseLayout(page,1);
+  const card = page.locator('.videos .video').nth(4);
+  const expand = card.locator('.expand-video'), panel = page.locator('#video-panel');
+  const divider = page.getByRole('separator',{name:'Resize video and tools'});
+  const media = card.locator('.video-media');
+  await media.evaluate(el=>el.scrollIntoView({block:'center'}));
+  const start = await page.evaluate(()=>scrollY);
+  assert.ok(start>0);
+  await expand.click();
+  assert.equal(await page.locator('.videos .focus-video:visible').count(),1);
+  assert.ok(await panel.isHidden());
+  assert.equal(loads,0);
+  const initial = await media.boundingBox();
+  assert.deepEqual([initial.x,initial.y,initial.width],[0,0,1200]);
+  assert.ok(initial.height <= 820-200);
+  if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'video-expanded.png')});
+  await card.locator('.thumbnail-link').click();
+  await page.frameLocator('iframe').getByText('Play video').waitFor();
+  await card.locator('.open-chat').click();
+  await page.fill('.chat-entry textarea','What should I look for?');
+  const frame = card.locator('iframe');
+  const check = async width=>{
+    const video = await frame.boundingBox(), tools = await panel.boundingBox();
+    assert.deepEqual([video.x,video.y,video.width,tools.x,tools.width],[0,0,width,width,1200-width]);
+  };
+  await check(840);
+  const grip = await divider.boundingBox();
+  await page.mouse.move(grip.x+grip.width/2,310);
+  await page.mouse.down();
+  await page.mouse.move(720,310,{steps:6});
+  await page.mouse.up();
+  await check(720);
+  await divider.press('ArrowLeft');
+  await check(708);
+  await expand.click();
+  assert.ok(await panel.isHidden());
+  await card.locator('.open-chat').click();
+  assert.equal(await page.inputValue('.chat-entry textarea'),'What should I look for?');
+  await page.click('.chat-close');
+  assert.ok(await panel.isHidden());
+  assert.equal((await frame.boundingBox()).width,1200);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(()=>scrollY),start);
+  assert.equal(await page.locator('.videos .video:visible').count(),8);
+  await card.locator('.open-scratchpad').click();
+  await check(708);
+  await divider.dblclick();
+  await check(840);
+  await page.setViewportSize({width:390,height:750});
+  assert.ok(await divider.isHidden());
+  assert.equal((await frame.boundingBox()).width,390);
+  assert.ok((await panel.boundingBox()).y >= (await frame.boundingBox()).height-1);
+  await page.click('.chat-close');
+  assert.ok(await page.locator('#query').isVisible());
+  assert.equal(loads,1);
+});
+
+test('Summaries keeps the player and notes pinned while browsing and deleting across pages',async t=>{
+  const {page} = await reviewFixture(t,{review:false,extra:5});
+  await page.emulateMedia({colorScheme:'dark'});
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:'<button>Play</button>'}));
+  const first = page.locator('.videos .video').first();
+  await first.locator('.open-scratchpad').click();
+  await page.locator('#notes:not([readonly])').waitFor();
+  await page.fill('#notes','Stay here');
+  await page.locator('#pad-status').getByText('Saved',{exact:true}).waitFor();
+  const grid = page.locator('.videos');
+  await grid.evaluate(el=>el.scrollTop=el.querySelector('.focus-video').offsetHeight+18);
+  const second = grid.locator('.video').nth(1);
+  if (process.env.MVS_TEST_OUTPUT) {
+    await page.mouse.move(0,0);
+    await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'browse-videos.png'),animations:'disabled'});
+  }
+  assert.ok((await second.locator('h2').boundingBox()).y >= (await first.locator('.video-media').boundingBox()).height);
+  await first.locator('.thumbnail-link').click();
+  const frame = first.locator('iframe');
+  await page.frameLocator('iframe').getByText('Play').waitFor();
+  const position = await frame.boundingBox();
+  await page.frameLocator('iframe').getByText('Play').evaluate(el=>el.textContent='Still playing');
+  await grid.evaluate(el=>el.scrollTop=el.scrollHeight);
+  const last = grid.locator('.video').filter({hasText:'Photography lesson 13'});
+  await last.locator('.trash').click();
+  await page.click('#confirm [value=delete]');
+  await last.waitFor({state:'detached'});
+  assert.deepEqual(await frame.boundingBox(),position);
+  assert.equal(position.y,0);
+  await page.frameLocator('iframe').getByText('Still playing').waitFor();
+  assert.equal(await page.inputValue('#notes'),'Stay here');
+  await page.click('.chat-close');
+  assert.equal(await grid.locator('.video').count(),12);
+  await page.frameLocator('iframe').getByText('Still playing').waitFor();
+});
+
 test('Summaries shares resizable chat and Scratchpad across the library, sidebar and Review',async t=>{
   const {page,worker,ids} = await reviewFixture(t,{review:false});
   const panel = await context.newPage();
@@ -1352,7 +1453,7 @@ test('Summaries shares resizable chat and Scratchpad across the library, sidebar
   assert.ok(await page.locator('#video-chat').isHidden());
   await page.fill('#notes','A note from the library');
   await panel.waitForFunction(()=>document.querySelector('#notes').value==='A note from the library');
-  await card.locator('.open-chat').click();
+  await page.click('#chat-toggle');
   await page.fill('.chat-entry textarea','How would I practise this?');
   await checkSplit(page);
   await shot(page,'tools-library');
@@ -1363,6 +1464,7 @@ test('Summaries shares resizable chat and Scratchpad across the library, sidebar
   await panel.fill('#notes','A note from the sidebar');
   await page.waitForFunction(()=>document.querySelector('#notes').value==='A note from the sidebar');
   await shot(panel,'tools-sidebar');
+  await page.click('.chat-close');
   await page.click('#review');
   await page.click('#review-next');
   await page.click('#reviewer #chat-toggle');
