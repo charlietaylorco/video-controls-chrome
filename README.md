@@ -86,15 +86,17 @@ At the bottom of each card, **Regenerate** runs the summary again. In the sideba
 
 ### Finding and reviewing videos
 
-**Lists** and **Collections** sit beside the filters by default. Choose a pill below search to filter the grid. Click × on the selected pill to return to the choices.
+**View settings** (the sliders icon) lists all tools. Select a name to use it once. The eye shows or hides its toolbar shortcut. Drag the handle on the left or focus it and use ↑ or ↓ to reorder tools. Hidden tools keep their position. You can also hide **Add video** here.
 
-**View settings → Customise toolbar** lets you hide Add video, pin or unpin Library tools, and drag handles to reorder the row. Focus a handle and use ↑ or ↓ to move it with the keyboard. All videos and All categories stay available. The sliders button stays on the right.
+**Lists** and **Collections** appear beside the filters by default. Scroll the pills or use the arrows to browse. **New list** and **Edit lists** stay on the right. Choose a pill to filter the grid. Click × on the selected pill to return to the choices.
 
-**Library** holds the remaining tools and Recent saves. Ask, Takeaways, What to watch, Uploads and Insights open below the filters and above the videos, including when pinned. Use **All videos** to filter by status and see the counts for Watch soon, May be dated, In progress and Needs attention. In **All categories**, type the first letters of a category and press Enter to select it. **Clear filters** appears when a search or filter is active.
+**Ask**, **What to watch** and **Uploads** open below the filters. **Insights** and **Takeaways** open in dialogs. Press Escape to return to your place. Panels and toolbar changes animate unless you prefer reduced motion.
+
+Use **All videos** to filter by status and see the counts for Watch soon, May be dated, In progress and Needs attention. In **All categories**, type the first letters of a category and press Enter to select it. **Clear filters** appears when a search or filter is active.
 
 **View settings → Sort by** starts with the newest saves. Sort by saved or published date in either direction, shortest or longest runtime, or earliest best-before date. The order applies across pages and within each Review pass. Missing values come last. Watchlater remembers your choice in this browser, even when you clear filters.
 
-On a card, click **Lists** or the current list names to open a checklist. Changes save as you tick. **＋ New list** creates a list and adds this video. Click outside or press Escape to close the popover.
+On a card, open the category or list menu and type the first letters of a name to jump to it. Enter selects a category. Space toggles a list and saves the change immediately. **New list** creates a list and adds this video. Click outside or press Escape to close the popover.
 
 Click a collection name to see related videos. Open **•••** to keep an idea, mark a summary as read instead of watched, rate it or change its relevance window. Older summaries can also get insights here.
 
@@ -109,7 +111,9 @@ Click a collection name to see related videos. Open **•••** to keep an ide
 
 ### Find something to watch
 
-Open **Library → What to watch** and describe a mood, topic or idea. Try “A quiet escape to the coast, ideally two short videos.” Minutes start from the viewing timer. The default estimate is **2×** with up to **10 extra minutes**. Choose five minutes or no extra time for a tighter limit. Watchlater remembers the speed and allowance. Changing the estimate leaves playback settings alone.
+Open **View settings → What to watch** and describe a mood, topic or idea. Try “A quiet escape to the coast, ideally two short videos.” Minutes start from the viewing timer. The default estimate is **2×** with up to **10 extra minutes**. Choose five minutes or no extra time for a tighter limit. Watchlater remembers the speed and allowance. Changing the estimate leaves playback settings alone.
+
+The count updates immediately when you change the minutes, speed, extra time or library filters. It counts each video that fits on its own, including the extra time. The mood helps choose suggestions after you submit.
 
 Each suggestion is one video or a group of up to four. The time applies to the whole group. With 20 minutes at 2×, Watchlater aims for up to 40 minutes of original footage and flags any overrun in viewing time. Use **Watch here**, **Next video** and **Back to suggestions** to move through a group at your own pace.
 

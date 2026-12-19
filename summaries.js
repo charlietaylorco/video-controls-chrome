@@ -20,7 +20,7 @@
     for (const {target} of entries) showScrollArrows(target);
   });
   function organize(strip, offset) {
-    const scroll = direction => strip.scrollBy({left:direction * (strip.clientWidth - 48)});
+    const scroll = direction => strip.scrollBy({left:direction * Math.max(48,strip.clientWidth - 48)});
     strip.previousElementSibling.onclick = () => scroll(-1);
     strip.nextElementSibling.onclick = () => scroll(1);
     strip.onscroll = () => showScrollArrows(strip);
@@ -98,10 +98,10 @@
     await load();
   }
   const I = MVSLunaInsights, { creators } = I;
-  const {decision,extras,panels,videoMedia} = MVSSummaryViews;
+  const {decision,extras,showCollections,showInsights,videoMedia} = MVSSummaryViews;
   let collection, comparisons = new Map(), totals = {read:0,saved:0};
   let lists = [], listId;
-  const manager = MVSSummaryLists.create({send,load,chooseList,feedback});
+  const manager = MVSSummaryLists.create({send,load,chooseList,feedback,showScrollArrows});
   const library = MVSSummaryLibrary.create({send,feedback,errors});
   const picks = MVSSummaryPicks.create({send,errors,watch:watchPick});
   const chat = MVSSummaryChat.create({watch:(row,link,seconds)=>cards.get(row.id)?.player?.seek(link,seconds)});
@@ -112,10 +112,15 @@
     statuses.value = 'all'; creator = collection = null; query.value = ''; categories.value = '*';
     filter();
   }
-  const tabs = [...document.querySelectorAll('#library-menu [aria-controls]')];
+  const tabs = [...document.querySelectorAll('#toolbar-items [aria-expanded]')];
   const toolbarStrip = $('#toolbar-items');
   organize(toolbarStrip);
-  MVSSummaryToolbar.create(feedback,()=>showScrollArrows(toolbarStrip));
+  for (const groups of document.querySelectorAll('.browse-strip .groups')) {
+    groups.before(toolbarStrip.previousElementSibling.cloneNode(true));
+    groups.after(toolbarStrip.nextElementSibling.cloneNode(true));
+    organize(groups);
+  }
+  const syncToolbar = MVSSummaryToolbar.create(feedback,()=>showScrollArrows(toolbarStrip));
   function panel(active) {
     const name = active?.getAttribute('aria-controls');
     const browsing = name === 'lists' || name === 'collections';
@@ -128,22 +133,32 @@
     if (name !== 'picks') picks.leave();
     if (name === 'lists') manager.render();
     else if (name === 'picks') picks.open();
-    else if (name === 'collections' || name === 'insights') panels(rows,totals,{chooseCollection,channelLink});
+    else if (name === 'collections') showCollections(rows,chooseCollection);
     else if (name) library.open(name);
+    if (browsing) showScrollArrows(document.querySelector('#'+name+' .groups'));
   }
   function closePanel() {
     const active = tabs.find(tab=>tab.getAttribute('aria-expanded') === 'true');
     panel(null);
-    (active?.closest('#toolbar-items') ? active : $('#library-toggle')).focus();
+    (active && !active.hidden ? active : $('#view-toggle')).focus();
   }
   $('#close-panel').onclick = closePanel;
+  for (const trigger of toolbarStrip.querySelectorAll('[aria-haspopup=dialog]')) {
+    const dialog = document.getElementById(trigger.getAttribute('aria-controls'));
+    trigger.onclick = () => {
+      if (dialog.id === 'insights') showInsights(rows,totals,channelLink);
+      else library.open(dialog.id);
+      (trigger.hidden ? $('#view-toggle') : trigger).focus({preventScroll:true});
+      dialog.showModal();
+    };
+    dialog.querySelector('header button').onclick = () => dialog.close();
+  }
   for (const tab of tabs) tab.onclick = () => {
-    $('#library-menu').hidePopover();
     if (tab.getAttribute('aria-expanded') === 'true') return closePanel();
     panel(tab);
     const target = document.getElementById(tab.getAttribute('aria-controls'));
     if (target.classList.contains('browse-strip')) {
-      target.querySelector('button')?.focus({preventScroll:true});
+      target.querySelector('.collection, #new-list-action')?.focus({preventScroll:true});
       return;
     }
     ($('#library-panels .library-panel:not([hidden]) :is(#pick-intent,#question,#find-idea)') || $('#close-panel')).focus();
@@ -175,6 +190,7 @@
       if (channel.url && (event.metaKey || event.ctrlKey || event.shiftKey)) return;
       event.preventDefault();
       creator = channel;
+      link.closest('dialog')?.close();
       panel(null);
       filter();
       $('#creator-filter').focus({ preventScroll: true });
@@ -421,6 +437,7 @@
     for (const option of statuses.options) {
       if (option.value !== 'all') option.label = option.text + ' · ' + results[option.value].length;
     }
+    syncToolbar();
     found = order(results[view],ages);
     const available = found.filter(inScope);
     library.scope(available);
@@ -485,6 +502,8 @@
     comparisons = I.compare(rows);
     const active = tabs.find(tab => tab.getAttribute('aria-expanded') === 'true');
     if (active && active.getAttribute('aria-controls') !== 'ask') panel(active);
+    if ($('#takeaways').open) library.open('takeaways');
+    if ($('#insights').open) showInsights(rows,totals,channelLink);
     const current = categories.options.length ? categories.value : '*';
     const used = new Set(rows.map(row => row.topic));
     categories.replaceChildren(new Option('All categories', '*'));
@@ -501,7 +520,7 @@
       clear();
       filter();
       panel(tab);
-      strip.querySelector('button')?.focus({preventScroll:true});
+      strip.querySelector('.collection, #new-list-action')?.focus({preventScroll:true});
     };
     strip.onkeydown = event=>{ if (event.key === 'Escape') closePanel(); };
   }

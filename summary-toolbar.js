@@ -1,87 +1,133 @@
-// Move the original controls so filtering, dialogs and keyboard behaviour stay shared.
+// The sliders menu always offers every tool, including hidden shortcuts.
 (() => {
+  const motion = matchMedia('(prefers-reduced-motion: no-preference)');
+  const timing = {duration:360,easing:'cubic-bezier(.2,.75,.25,1)'};
+
+  function animatePanels() {
+    const space = document.querySelector('#library-space');
+    let previous, transition;
+    new ResizeObserver(([{contentRect:{width,height}}])=>{
+      const from = transition?.playState === 'running' ? space.getBoundingClientRect().height : previous?.height;
+      transition?.cancel();
+      if (motion.matches && previous?.width === width && from !== height) {
+        transition = space.animate([{height:from+'px'},{height:height+'px'}],timing);
+      }
+      previous = {width,height};
+    }).observe(space.firstElementChild);
+  }
+
   function create(feedback,refreshOverflow) {
     const $ = selector=>document.querySelector(selector);
-    const menu = $('#library-menu'), strip = $('#toolbar-items'), prefs = $('#toolbar-prefs');
-    const order = $('#toolbar-order'), other = $('#toolbar-other'), showAdd = $('#show-add');
-    const required = ['status','category'], defaults = [...required,'lists','collections'];
-    const controls = new Map(required.map(id=>[id,$('#'+id).parentElement]));
-    for (const tool of [...menu.children]) controls.set(tool.getAttribute('aria-controls') || 'recent',tool);
-    const rows = new Map();
-    let pinned;
+    const menu = $('#themes'), strip = $('#toolbar-items'), order = $('#toolbar-order'), showAdd = $('#show-add');
+    const controls = new Map(), rows = new Map();
+    const names = {status:'All videos',category:'All categories'};
+    const defaults = ['status','category','lists','collections'];
+    let keys, pinned;
     const resize = new ResizeObserver(refreshOverflow);
-    const save = keys => {
-      const value = {pinned:keys,add:showAdd.checked};
+    const save = (nextOrder,nextVisible) => {
+      const value = {order:nextOrder,pinned:nextVisible,add:showAdd.checked};
       chrome.storage.local.set({summariesToolbar:value}).catch(()=>{
         showAdd.checked = !$('#add').hidden;
         feedback.show('Couldn’t save the toolbar. Try again.',true);
       });
     };
-    for (const [key,control] of controls) {
+    for (const control of strip.children) {
+      const filter = control.querySelector('select');
+      const key = filter?.id || control.getAttribute('aria-controls') || 'recent';
+      const name = names[key] || control.textContent;
+      controls.set(key,control);
       resize.observe(control);
-      const name = {status:'All videos',category:'All categories'}[key] || control.textContent;
-      const row = $('#action-choice').content.firstElementChild.cloneNode(true);
+      const row = $('#toolbar-choice').content.firstElementChild.cloneNode(true);
       rows.set(key,row);
       row.dataset.key = key;
-      const handle = row.querySelector('.move-action');
+      const handle = row.querySelector('.move-action'), eye = row.querySelector('.visibility-action');
       handle.title = handle.ariaLabel = 'Move ' + name + ' · Drag or use ↑ ↓';
-      const label = row.querySelector('.run-action'), pin = row.querySelector('.pin-action');
-      label.textContent = name;
-      if (required.includes(key)) {
-        pin.remove();
-        label.replaceWith(Object.assign(document.createElement('span'),{className:'run-action',textContent:name}));
-      } else {
-        label.onclick = pin.onclick = () => save(pinned.includes(key) ? pinned.filter(id=>id !== key) : [...pinned,key]);
+      eye.onclick = () => save(keys,pinned.includes(key) ? pinned.filter(id=>id!==key) : [...pinned,key]);
+      const item = control.cloneNode(true);
+      item.hidden = false;
+      item.classList.add('run-action');
+      if (filter) {
+        const select = item.querySelector('select');
+        select.removeAttribute('id');
+        select.onchange = () => {
+          filter.value = select.value;
+          menu.hidePopover();
+          filter.dispatchEvent(new Event('change'));
+        };
+      } else if (control.matches('button')) {
+        item.onclick = () => {
+          menu.hidePopover();
+          control.click();
+        };
       }
+      eye.before(item);
       order.append(row);
     }
+    // Copy live option counts and selection only when the menu is in use.
+    function sync() {
+      for (const [key,control] of controls) {
+        const item = rows.get(key).querySelector('.run-action');
+        if (item.matches('button')) item.ariaExpanded = control.ariaExpanded;
+        const select = item.querySelector('select');
+        if (!select) continue;
+        const original = control.querySelector('select');
+        select.replaceChildren(...Array.from(original.options,option=>option.cloneNode(true)));
+        select.value = original.value;
+      }
+    }
+    menu.addEventListener('beforetoggle',event=>{
+      if (event.newState==='open') sync();
+      else menu.scrollTop = 0;
+    });
     MVSSummaryActions.reorder(order,(key,index)=>{
-      if (index < 0 || index >= pinned.length) return;
-      const next = pinned.filter(id=>id !== key);
+      if (index < 0 || index >= keys.length) return;
+      const next = keys.filter(id=>id !== key);
       next.splice(index,0,key);
-      save(next);
+      save(next,pinned);
     });
     function render(value) {
-      const keys = Array.isArray(value?.pinned) ? value.pinned.filter(key=>controls.has(key)) : defaults;
-      pinned = [...new Set([...keys,...required])];
+      // Earlier settings stored just the visible controls in their chosen order.
+      const valid = list => Array.isArray(list) ? list.filter(key=>controls.has(key)) : defaults;
+      pinned = valid(value?.pinned);
+      keys = [...new Set([...valid(value?.order ?? pinned),...controls.keys()])];
+      const focused = document.activeElement, oldScroll = strip.scrollLeft;
+      const positions = new Map();
+      if (motion.matches && menu.matches(':popover-open')) {
+        for (const element of [...rows.values(),...controls.values()]) {
+          if (!element.hidden) positions.set(element,element.getBoundingClientRect());
+        }
+      }
       showAdd.checked = value?.add !== false;
       $('#add').hidden = !showAdd.checked;
-      const focused = document.activeElement, oldScroll = strip.scrollLeft;
-      for (const key of new Set([...pinned,...controls.keys()])) {
-        const active = pinned.includes(key), row = rows.get(key);
-        (active ? strip : menu).append(controls.get(key));
-        (active ? order : other).append(row);
-        const pin = row.querySelector('.pin-action');
-        if (pin) {
-          pin.ariaPressed = String(active);
-          pin.title = pin.ariaLabel = (active ? 'Unpin ' : 'Pin ') + row.querySelector('.run-action').textContent;
-          row.querySelector('.run-action').ariaPressed = String(active);
-        }
-        row.querySelector('.move-action').hidden = !active;
+      for (const [index,key] of keys.entries()) {
+        const active = pinned.includes(key), row = rows.get(key), control = controls.get(key);
+        control.hidden = !active;
+        if (strip.children[index] !== control) strip.insertBefore(control,strip.children[index]);
+        if (order.children[index] !== row) order.insertBefore(row,order.children[index]);
+        const eye = row.querySelector('.visibility-action');
+        const name = names[key] || control.textContent;
+        eye.ariaPressed = String(active);
+        eye.title = eye.ariaLabel = (active ? 'Hide ' : 'Show ') + name + ' on toolbar';
       }
-      strip.scrollTo({left:oldScroll,behavior:"instant"});
+      strip.scrollTo({left:oldScroll,behavior:'instant'});
       refreshOverflow();
-      $('#library-toggle').hidden = other.previousElementSibling.hidden = !other.childElementCount;
-      if (prefs.contains(focused)) focused.focus();
+      if (order.contains(focused)) focused.focus({preventScroll:true});
+      for (const [element,before] of positions) {
+        if (element.hidden) continue;
+        const after = element.getBoundingClientRect();
+        const x = before.x-after.x, y = before.y-after.y;
+        if (x || y) element.animate([{translate:x+'px '+y+'px'},{translate:'none'}],timing);
+      }
     }
-    showAdd.onchange = () => save(pinned);
-    $('#toolbar-defaults').onclick = () => { showAdd.checked = true; save(defaults); };
-    function customise(edit,focus=true) {
-      $('#view-options').hidden = edit;
-      prefs.hidden = !edit;
-      $('#themes').scrollTop = 0;
-      if (focus) $(edit ? '#toolbar-back' : '#customise-toolbar').focus({preventScroll:true});
-    }
-    $('#customise-toolbar').onclick = ()=>customise(true);
-    $('#toolbar-back').onclick = ()=>customise(false);
-    $('#themes').addEventListener('beforetoggle',event=>{
-      if (event.newState === 'open') customise(false,false);
-    });
+    showAdd.onchange = () => save(keys,pinned);
+    $('#toolbar-defaults').onclick = () => { showAdd.checked = true; save(defaults,defaults); };
+    animatePanels();
     render();
     chrome.storage.local.get('summariesToolbar').then(data=>render(data.summariesToolbar));
     chrome.storage.onChanged.addListener((changes,area)=>{
       if (area === 'local' && changes.summariesToolbar) render(changes.summariesToolbar.newValue);
     });
+    return () => { if (menu.matches(':popover-open')) sync(); };
   }
   globalThis.MVSSummaryToolbar = {create};
 })();

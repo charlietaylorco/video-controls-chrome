@@ -27,9 +27,9 @@
       preview();
     }
     function preview() {
-      const budget = I.pickBudget(settings());
+      const options = settings(), budget = I.pickBudget(options);
       const known = rows.filter(I.pickable);
-      const count = budget && Math.min(I.pickLimit,known.filter(row=>row.duration <= budget.maximum).length);
+      const count = budget && known.filter(row=>row.duration <= budget.maximum).length;
       submit.disabled = busy || !count || !intent.value.trim();
       submit.textContent = busy ? 'Choosing…' : 'Suggest videos';
       if (!budget) hint.textContent = 'Choose between 1 and 360 minutes.';
@@ -39,7 +39,11 @@
         const shortest = known.reduce((min,row)=>Math.min(min,row.duration),Infinity);
         hint.textContent = 'Nothing fits yet. The shortest video needs ' + clock(shortest/Number(speed.value)) + ' at ' + speed.value + '×.';
       } else {
-        hint.textContent = count + (count === 1 ? ' eligible video' : ' eligible videos') + ' · GPT-6.2 Sol · Uses API credits';
+        const limit = options.minutes + options.extra;
+        hint.textContent = count + (count === 1 ? ' video fits' : ' videos each fit') +
+          ' within ' + limit + ' min at ' + options.speed + '×' +
+          (options.extra ? ' including extra time' : '') + '.' +
+          (count > I.pickLimit ? ' Suggestions consider up to ' + I.pickLimit + ' of them.' : '');
       }
     }
     function clear() {
