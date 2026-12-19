@@ -491,6 +491,14 @@ test('Command-click saves without a job and the sparkle preview changes lists in
   await observer.goto(new URL('summaries.html',worker.url()).href);
   t.after(()=>worker.evaluate(id=>MVSLuna.storage(indexedDB)(id,()=>null),id));
   await page.bringToFront();
+  await page.locator('#main').evaluate(async (video,id)=>{
+    document.querySelector('ytd-watch-flexy').setAttribute('video-id',id);
+    const canvas = document.createElement('canvas');
+    video.srcObject = canvas.captureStream();
+    canvas.getContext('2d').fillRect(0,0,32,32);
+    await video.play();
+  },id);
+  await page.waitForFunction(()=>document.querySelector('#main').played.length>0);
   await page.locator('#main').hover();
   const sparkle = page.locator('#minimal-video-speed-root [data-action=luna]');
   await sparkle.click({modifiers:['Meta']});
@@ -500,6 +508,8 @@ test('Command-click saves without a job and the sparkle preview changes lists in
   await card.locator('.retry',{hasText:'Generate summary'}).waitFor();
   assert.equal(await observer.evaluate(async()=> (await chrome.runtime.getContexts({contextTypes:['SIDE_PANEL']})).length),0);
   assert.equal(await worker.evaluate(async id=>(await MVSLuna.storage(indexedDB)(id)).status,id),'saved');
+  await observer.selectOption('#status','watching');
+  await card.waitFor();
   await page.bringToFront();
   await page.locator('#main').hover();
   await sparkle.hover();
@@ -737,6 +747,7 @@ test('Summaries sidebar opens on the first sparkle from a feed to /watch and fol
   await wait(()=>document.activeElement.id==='notes' && document.activeElement.value==='here is a private idea\n\n✓');
   assert.equal(await observer.evaluate(()=>inPanel('#title').textContent),'Another video');
   await observer.click('.chat-close');
+  await observer.keyboard.press('Escape');
   await selectInPanel(url);
   await wait(()=>inPanel('#title').textContent==='A new video' && !inPanel('#drawer').inert &&
     panel().document.activeElement===inPanel('#notes'));
@@ -1367,6 +1378,14 @@ test('Summaries focuses one video with or without tools and keeps the same playe
   assert.equal(await page.locator('.videos .video:visible').count(),8);
   await card.locator('.open-scratchpad').click();
   await check(708);
+  for (const tool of ['.open-scratchpad','.open-chat']) {
+    if (tool === '.open-chat') await card.locator(tool).click();
+    await card.locator(tool).click();
+    assert.ok(await panel.isHidden());
+    assert.equal((await frame.boundingBox()).width,1200);
+    await card.locator(tool).click();
+    await check(708);
+  }
   await divider.dblclick();
   await check(840);
   await page.setViewportSize({width:390,height:750});
@@ -1377,6 +1396,9 @@ test('Summaries focuses one video with or without tools and keeps the same playe
   assert.equal((await frame.boundingBox()).y,0);
   if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'browse-narrow.png'),animations:'disabled'});
   await page.click('.chat-close');
+  assert.ok(await panel.isHidden());
+  assert.ok(await page.locator('#query').isHidden());
+  await page.keyboard.press('Escape');
   assert.ok(await page.locator('#query').isVisible());
   assert.equal(loads,1);
 });
@@ -1454,6 +1476,8 @@ test('Summaries keeps the player and notes pinned while browsing and deleting ac
   await page.waitForFunction(()=>document.querySelector('.videos').scrollTop===0);
   assert.equal(await page.inputValue('#notes'),'Stay here');
   await page.click('.chat-close');
+  assert.ok(await first.evaluate(el=>el.classList.contains('focus-video')));
+  await first.locator('.expand-video').click();
   assert.equal(await grid.locator('.video').count(),12);
   assert.equal(await grid.locator('.video-copy .decision').count(),0);
   await page.frameLocator('iframe').getByText('Still playing').waitFor();
@@ -1501,6 +1525,7 @@ test('Summaries shows saved transcripts on demand in the library, sidebar and Re
   await page.locator('#transcript a').last().click();
   await page.locator('.focus-video iframe[src*="start=25"]').waitFor();
   await page.click('.chat-close');
+  await page.keyboard.press('Escape');
   await page.click('#review');
   await page.click('#review-body #transcript-toggle');
   await page.locator('#transcript a').last().click();
@@ -1575,6 +1600,7 @@ test('Summaries shares resizable chat and Scratchpad across the library, sidebar
   await page.waitForFunction(()=>document.querySelector('#notes').value==='A note from the sidebar');
   await shot(panel,'tools-sidebar');
   await page.click('.chat-close');
+  await page.keyboard.press('Escape');
   await page.click('#review');
   await page.click('#review-next');
   await page.click('#reviewer #chat-toggle');
@@ -2525,6 +2551,85 @@ async function checkTimestampLink(link) {
   }),['none','pointer']);
 }
 
+// A short, seekable audio track in a real video element, without loading external media.
+const seekable = `<div id="movie_player"><video class="html5-main-video" muted></video></div><script>
+  const samples = 8000*20;
+  const bytes = new Uint8Array(44+samples).fill(128,44);
+  const header = new DataView(bytes.buffer);
+  const tag = (at,text)=>bytes.set(new TextEncoder().encode(text),at);
+  tag(0,'RIFF'); tag(8,'WAVEfmt '); tag(36,'data');
+  for (const [at,value] of [[4,36+samples],[16,16],[24,8000],[28,8000],[40,samples]]) header.setUint32(at,value,true);
+  for (const [at,value] of [[20,1],[22,1],[32,1],[34,8]]) header.setUint16(at,value,true);
+  const video = document.querySelector('video');
+  video.src = URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));
+  video.onloadedmetadata = ()=>video.dataset.ready='yes';
+</script>`;
+
+test('Summaries seeks by seconds or tenths and opens YouTube at the playhead',async t=>{
+  const {page,ids} = await reviewFixture(t,{review:false});
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:seekable}));
+  const card = page.locator('.video').first();
+  await card.locator('.thumbnail-link').click();
+  const media = card.frameLocator('iframe').locator('video[data-ready]');
+  await media.waitFor();
+  const child = page.frames().find(frame=>frame.url().includes('/embed/'));
+  const at = expected=>child.waitForFunction(time=>Math.abs(document.querySelector('video').currentTime-time)<.05,expected);
+  await card.locator('.summary-text').click();
+  for (const [key,time] of [['ArrowRight',5],['1',2],['ArrowLeft',0],['5',10],['9',18],['0',0],['8',16],['ArrowLeft',11]]) {
+    await page.keyboard.press(key);
+    await at(time);
+  }
+  assert.ok(await media.evaluate(v=>v.paused));
+  await page.keyboard.press('Shift+ArrowRight');
+  const url = 'https://www.youtube.com/watch?v='+ids[0]+'&t=11s';
+  const serve = route=>route.fulfill({contentType:'text/html',body:'Watch'});
+  await context.route(url,serve);
+  t.after(()=>context.unroute(url,serve));
+  const [opened] = await Promise.all([context.waitForEvent('page',{timeout:5000}),page.keyboard.press('o')]);
+  await opened.waitForURL(url,{timeout:5000});
+  await opened.close();
+  await page.click('#review');
+  await page.click('#reviewer .thumbnail-link');
+  await page.frameLocator('#reviewer iframe').locator('video[data-ready]').waitFor();
+  await page.keyboard.press('ArrowRight');
+  await page.frames().find(frame=>frame!==child && frame.url().includes('/embed/'))
+    .waitForFunction(()=>document.querySelector('video').currentTime===5);
+  assert.equal(await page.locator('#reviewer .review-title').getAttribute('href'),'https://www.youtube.com/watch?v='+ids[0]);
+});
+
+test('Summaries In progress tracks actual playback in the library and YouTube, independently of generation',async t=>{
+  const {page,ids} = await reviewFixture(t,{review:false});
+  const serve = route=>route.fulfill({contentType:'text/html',body:seekable});
+  await page.route('https://www.youtube.com/embed/**',serve);
+  const count = n=>page.waitForFunction(n=>document.querySelector('#status option[value=watching]').label==='In progress · '+n,n);
+  await page.locator('.thumbnail-link').first().click();
+  const video = page.frameLocator('iframe').locator('video[data-ready]');
+  await video.waitFor();
+  await count(0);
+  await video.evaluate(v=>v.play());
+  await count(1);
+  await video.evaluate(v=>v.pause());
+  await page.reload();
+  await count(1);
+  await page.selectOption('#status','watching');
+  assert.equal(await page.locator('.video').count(),1);
+  const watch = await context.newPage();
+  const url = 'https://www.youtube.com/watch?v='+ids[1];
+  await watch.route(url,serve);
+  await watch.goto(url);
+  const other = watch.locator('video[data-ready]');
+  await other.evaluate(v=>v.play());
+  await count(2);
+  assert.equal(await page.locator('.video').count(),2);
+  await other.evaluate(v=>v.currentTime=v.duration);
+  await count(1);
+  await watch.close();
+  await page.locator('.thumbnail-link').click();
+  await video.evaluate(async v=>{ await v.play(); v.currentTime=v.duration; });
+  await count(0);
+  await page.locator('#empty').waitFor();
+});
+
 test('Summaries Space controls the expanded embed without scrolling or stealing keys from editors',async t=>{
   const {page} = await reviewFixture(t,{review:false});
   await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:`
@@ -2553,14 +2658,15 @@ test('Summaries Space controls the expanded embed without scrolling or stealing 
   const faster = 'Shift+>', slower = 'Shift+<';
   await frame.locator('video').evaluate(v=>{
     window.addEventListener('message',e=>{
-      if (['faster','slower'].includes(e.data?.action)) v.dataset.stepped='yes';
+      if (['faster','slower','rewind','forward','percentage','position'].includes(e.data?.action)) v.dataset.stepped='yes';
     });
   });
   const type = async field=>{
     await field.press('Space');
     await field.press(faster);
     await field.press(slower);
-    assert.equal(await field.inputValue(),' ><');
+    for (const key of ['o','1','0','ArrowLeft','ArrowRight']) await field.press(key);
+    assert.equal(await field.inputValue(),' ><o10');
   };
   await type(page.locator('#notes'));
   await page.locator('#chat-toggle').press('Space');
@@ -2578,6 +2684,7 @@ test('Summaries Space controls the expanded embed without scrolling or stealing 
   await frame.locator('video[data-rate="1"]').waitFor();
   assert.equal(await frame.locator('video').evaluate(v=>v.playbackRate),1);
   await page.click('.chat-close');
+  await page.keyboard.press('Escape');
   await page.locator('#query').focus();
   await page.keyboard.press('Space');
   assert.equal(await page.inputValue('#query'),' ');
@@ -3086,6 +3193,9 @@ test('Summaries Review loads one native YouTube player on demand and limits iden
   assert.deepEqual(requests,[target,target.split('&start')[0]]);
   assert.equal(await frame.count(),1);
   await page.keyboard.press('ArrowLeft');
+  assert.equal(await frame.count(),1);
+  await page.click('#reviewer .player-close');
+  await page.keyboard.press('ArrowLeft');
   assert.equal(await frame.count(),0);
   await checkTimestampLink(page.locator('#reviewer .verdict a'));
   await page.click('#reviewer .verdict a');
@@ -3416,6 +3526,7 @@ test('Summaries video chat attaches selections, streams and shares saved answers
   await page.bringToFront();
   await page.setViewportSize({width:1200,height:820});
   if (await page.locator('.chat-close').isVisible()) await page.click('.chat-close');
+  if (await page.locator('.focus-video').count()) await page.keyboard.press('Escape');
   await page.fill('#query','Photography lesson 1');
   await page.click('#review');
   await page.locator('#review-body .review-title').filter({hasText:'Photography lesson 1'}).waitFor();

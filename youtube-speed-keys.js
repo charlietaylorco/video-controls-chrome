@@ -47,6 +47,20 @@
       ? video : null;
   };
 
+  function watchVideo() {
+    const video = currentVideo();
+    if (video && !location.hash.startsWith('#mvs-luna-') && !video.closest('.ad-showing, .ad-interrupting')) return video;
+  }
+  // A sparkle save can come after the first playing event.
+  window.MVSYouTubeSpeedKeys.started = () => {
+    const video = watchVideo();
+    return !!video && !video.ended && video.played.length > 0;
+  };
+  for (const type of ['playing','ended']) document.addEventListener(type,event=>{
+    if (!event.isTrusted || event.target !== watchVideo() || !chrome.runtime?.id) return;
+    void chrome.runtime.sendMessage({type:'luna-playback',pageUrl:location.href,watching:type === 'playing'}).catch(()=>{});
+  },true);
+
   // Reuse the same live player and SPA navigation checks as the speed keys.
   chrome.runtime.onMessage.addListener((message,sender,reply) => {
     if (message?.type !== 'summary-seek' || sender.id !== chrome.runtime.id ||

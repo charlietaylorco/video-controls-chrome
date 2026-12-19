@@ -415,14 +415,14 @@
       else tools.update(current,result,previous,reload);
     }
     // Keep the original card attached. Moving a live iframe would reload YouTube.
-    function focus(button,standalone) {
+    function focus(button) {
       const card = button.closest('.video');
       const scroll = focused?.scroll ?? window.scrollY;
       if (focused) {
         focused.card.classList.remove('focus-video');
         labelExpand('Expand video');
       }
-      focused = {card,button,standalone,scroll,height:focused?.height};
+      focused = {card,button,scroll,height:focused?.height};
       card.classList.add('focus-video');
       document.body.classList.add('focus-open');
       onFocusChange(card,true);
@@ -443,7 +443,7 @@
     function expand(button) {
       if (focused?.card.contains(button) && panel.hidden) return close();
       if (focused && !focused.card.contains(button)) resetTools();
-      focus(button,true);
+      focus(button);
       setPanel(false);
     }
     function resetTools() {
@@ -482,7 +482,7 @@
       current = item;
       if (review) review.append(host);
       else {
-        if (!focused?.card.contains(button)) focus(button,false);
+        if (!focused?.card.contains(button)) focus(button);
         setPanel(true);
         grid.scrollTop = 0;
         panel.querySelector('strong').textContent = item.title;
@@ -494,9 +494,11 @@
       void refresh();
     }
     function dismiss() {
-      if (!focused?.standalone || panel.hidden) return close();
+      if (!focused || panel.hidden) return close();
       setPanel(false);
-      focused.card.querySelector('.expand-video')?.focus({preventScroll:true});
+      const media = focused.card.querySelector('.video-media');
+      media.tabIndex = -1;
+      media.focus({preventScroll:true});
     }
     panel.querySelector('.chat-close').onclick = dismiss;
     panel.querySelector('.jump-summary').onclick = ()=>{
@@ -514,7 +516,14 @@
     });
     window.addEventListener('focus',()=>{ if (current) void refresh(); });
     return {chat:tools.chat,close,expand,
-      notes(item,button) { show(item,button); tools.expand(true); },
+      toggle(item,button) {
+        const chat = button.classList.contains('open-chat');
+        const section = host.querySelector(chat ? '#video-chat' : '#drawer');
+        if (!panel.hidden && focused?.card.contains(button) && !section.hidden) return dismiss();
+        if (chat) return tools.chat.open(item,button);
+        show(item,button);
+        tools.expand(true);
+      },
       review(item,container,player) { show(item,null,container); reviewPlayer = player; },
       sync(rows) {
         if (!current) return;

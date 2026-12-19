@@ -14,7 +14,10 @@
   }
   function report(event) {
     if (event && !(event.target instanceof HTMLVideoElement)) return;
-    window.parent.postMessage({type:'summary-playback',playing:!!playing(),pip:!!document.pictureInPictureElement},origin);
+    const video = event?.target;
+    const watching = video && video === playerVideo() && !video.closest('.ad-showing, .ad-interrupting') &&
+      ['playing','ended'].includes(event.type) ? event.type === 'playing' : undefined;
+    window.parent.postMessage({type:'summary-playback',playing:!!playing(),pip:!!document.pictureInPictureElement,watching},origin);
   }
   function restore() {
     if (automatic && document.pictureInPictureElement === automatic)
@@ -43,11 +46,23 @@
   window.addEventListener('message',event=>{
     if (!event.isTrusted || event.source !== window.parent || event.origin !== origin || event.data?.type !== 'summary-pip') return;
     const action = event.data.action;
-    if (action === 'faster' || action === 'slower') {
-      const video = playerVideo();
+    const video = playerVideo();
+    const ready = video?.readyState && !video.closest('.ad-showing, .ad-interrupting');
+    if (action === 'position') {
+      event.ports[0]?.postMessage(ready ? Math.floor(video.currentTime) : null);
+    } else if (action === 'pause') {
+      video?.pause();
+    } else if (['rewind','forward','percentage'].includes(action)) {
+      if (!ready || !Number.isFinite(video.duration)) return;
+      const digit = event.data.digit;
+      if (action === 'percentage' && (!Number.isInteger(digit) || digit < 0 || digit > 9)) return;
+      const time = action === 'percentage' ? video.duration * digit / 10 :
+        video.currentTime + (action === 'forward' ? 5 : -5);
+      video.currentTime = Math.max(0,Math.min(video.duration,time));
+    } else if (action === 'faster' || action === 'slower') {
       if (video && !video.closest('.ad-showing, .ad-interrupting')) stepRate?.(video,action === 'faster' ? .25 : -.25);
     } else if (action === 'toggle-playback') {
-      const video = playerVideo(), play = document.querySelector('.ytp-large-play-button');
+      const play = document.querySelector('.ytp-large-play-button');
       if (video && !video.paused) return video.pause();
       if (play?.getClientRects().length) return play.click();
       if (video) void video.play().catch(()=>{});

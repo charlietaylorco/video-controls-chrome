@@ -319,9 +319,9 @@
     showActivity(group,row);
     const button = group.querySelector('.open-chat');
     button.hidden = !I.askable(row);
-    button.onclick = () => chat.open(row,button);
+    button.onclick = () => videoTools.toggle(row,button);
     const notes = group.querySelector('.open-scratchpad');
-    notes.onclick = () => videoTools.notes(row,notes);
+    notes.onclick = () => videoTools.toggle(row,notes);
     return group;
   }
   function card(row) {
@@ -455,6 +455,7 @@
     pill.textContent = name;
     pill.ariaLabel = 'Remove filter · ' + name;
   }
+  let scoped = [];
   function render() {
     const view = statuses.value;
     const words = query.value.toLowerCase().trim().split(/\s+/);
@@ -471,11 +472,12 @@
       const haystack = [row.title, ...channels.flatMap(c => [c.name, c.handle]), group, row.summary, label(row.topic)].join(' ').toLowerCase();
       return words.every(word => haystack.includes(word));
     });
-    const scoped = matching.filter(inScope);
+    scoped = matching.filter(inScope);
     const byAge = key => scoped.filter(row => ages.get(row.id)[key]);
     // Jobs in hidden lists still need a way to be found and retried.
     const jobs = selectedList ? scoped : matching;
     const results = {
+      watching:scoped.filter(row => row.watching),
       all:scoped, saved:scoped.filter(row => row.status === 'saved'), dated:byAge('dated'), soon:byAge('soon'),
       pending:jobs.filter(row => progress[row.status]), failed:jobs.filter(row => row.status === 'failed')
     };
@@ -609,6 +611,17 @@
   for (const [id, step] of [['previous', -1], ['next', 1]]) $('#' + id).onclick = () => { page += step; render(); scrollTo(0, 0); };
   chrome.runtime.onMessage.addListener(msg => {
     if (msg.type === 'luna-changed') void load();
+    if (msg.type === 'summary-playback-changed') {
+      const item = rows.find(row => row.id === msg.id && row.savedAt === msg.savedAt);
+      if (!item || item.watching === msg.watching) return;
+      item.watching = msg.watching;
+      if (statuses.value === 'watching') render();
+      else {
+        // Starting playback should not rebuild cards or disturb the current selection.
+        const option = statuses.querySelector('[value=watching]');
+        option.label = option.text + ' · ' + scoped.filter(row => row.watching).length;
+      }
+    }
     if (msg.type === 'summary-activity') {
       const item = rows.find(r => r.id === msg.id && r.savedAt === msg.savedAt);
       if (!item) return;

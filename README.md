@@ -74,13 +74,13 @@ Choose **Watch here** on a thumbnail or click a timestamp, then press **Play** i
 
 In Summaries, choose **Expand video** beside **Watch here** or beside the loaded player’s close button. The video stays at the top while you scroll through its summary and the other videos in your filtered library. More cards load as you scroll, starting on the current page and continuing through earlier pages after you reach the end. You can organise or delete other cards without interrupting playback.
 
-When the page has focus, **Space** plays or pauses the expanded video. **Shift+Period** and **Shift+Comma** change speed by 0.25×. These shortcuts also work with one loaded player in the grid or Review. Inputs, editors and menus keep their normal keys.
+When the page has focus, **Space** plays or pauses the expanded video. **← / →** seek five seconds. **1–9** jump to 10–90% and **0** returns to the start. **Shift+Period** and **Shift+Comma** change speed by 0.25×. **O** opens YouTube in a new tab without the sidebar and pauses the embed. It uses the current playback position when available, falling back to the selected link. These shortcuts also work with one loaded player in the grid or Review. Inputs, editors and menus keep their normal keys.
 
 Drag the bottom edge of the player up for more reading space. Double-click the handle or press Enter to restore the original height. Each expanded session starts at the default height. Below the player, each card keeps its details under the thumbnail with the viewing recommendation and summary alongside them. The two sides stack when space is tight. This leaves your usual library layout unchanged.
 
 Turn on **Settings → Reader & saves → Show transcript** to add **Transcript** below Scratchpad in Summaries, Review and the sidebar. Open it to read the full caption text stored in this browser. Timestamps jump to the video when available. Older saves and videos saved without a summary may have no stored captions. Opening the viewer never fetches captions or uses API credits. Turning it off hides the viewer and leaves the saved captions available for chat.
 
-Opening Chat or Scratchpad puts the tools alongside the video. Click the thumbnail or title at the top of the panel to scroll back to the current summary. Drag the vertical divider to set the panel width, or double-click to reset it. Narrow windows stack the tools below the video. Closing the panel takes you back to the view you opened it from. Use **Back to summaries** or Escape to leave the full-width view. Switching views keeps the same player and leaves playback up to you.
+Opening Chat or Scratchpad puts the tools alongside the video. Click the thumbnail or title at the top of the panel to scroll back to the current summary. Drag the vertical divider to set the panel width, or double-click to reset it. Narrow windows stack the tools below the video. Click **×** or the same open tool’s icon to hide the panel and keep the full-width video. Click the other icon to open that section alongside the first. With the panel closed, use **Back to summaries** or Escape to return to the grid. Switching views keeps the same player and leaves playback up to you.
 
 Several cards can play independently. Changing layout or receiving a summary keeps visible players open. The **×** beside the title closes the player. Paging or filtering a video out of the grid also closes it. To close the other players in the grid whenever you open one, enable **Settings → Reader & Recent saves → Close other players**.
 
@@ -114,6 +114,7 @@ Click a collection name to see related videos. Open **•••** to keep an ide
 - **Lists** are manual groups with optional rules. Shortlist starts visible and Archive starts hidden. A video can belong to several lists. Hidden memberships exclude it from the default library and time filters. Open the list to see those videos. Failed and pending jobs stay accessible. Deleting a list keeps its videos.
 - Choose **Edit lists** and click a list to select any combination of categories and channels. One match suffices, including a credited collaborator with a matching channel ID. Category changes can add memberships. Removing a rule or changing the category preserves previous memberships. Select **Include existing matches too** to apply the rules to current saves.
 - **Collections** group related subjects. **What’s new?** compares a summary with closely related saves when a useful comparison is available. Timestamp links jump to matching caption passages. Watch recommendations use text and may miss visual details.
+- **Status → In progress** shows saved videos that started playing in Summaries, Review or on a YouTube watch page in this browser. Pausing or leaving keeps the video here until playback ends. Saving with the sparkle while watching counts too. This stores a local flag on each save. It doesn’t import YouTube history or store a resume position. **Generating summaries** shows queued and running summary jobs.
 - **Watch soon** shows suggestions to watch in full or in part during the last third of their relevance window, capped at seven days. **May be dated** collects videos past that window. Select **Best before · soonest** to review the most overdue videos first. The flag estimates when a video might become less relevant. The clock starts at publication or, when unavailable, the saved date. Choose a different window or **Evergreen** under **••• → Relevance**. No video expires automatically.
 - **Watch soon**, **May be dated** and **Review** respect the current list, category, channel, collection and search across all pages.
 - On older cards, **Add insights** rereads captions and uses one paid analysis request while preserving the summary.
@@ -141,7 +142,7 @@ Review starts with new and undecided summaries. Before showing previously kept v
 
 | Key | Action |
 | --- | --- |
-| ← / → | Move between videos without changing your choices. Left also resumes from the checklist. |
+| ← / → | Seek five seconds when a player is loaded. Otherwise move between videos without changing your choices. Left also resumes from the checklist. |
 | ↑ / ↓ or Page Up / Page Down | Scroll through a long summary. |
 | **S** | Leave the video unreviewed, including on a second pass. Choose **Review skipped** at the end to revisit undecided videos. |
 | **K** | Keep the video, clear any deletion mark and remember it as reviewed. |

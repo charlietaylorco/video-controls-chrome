@@ -3,7 +3,8 @@
   // cards and manually opened PiP windows must not be disturbed.
   const youtube = 'https://www.youtube.com';
   const playing = new Set(), inPip = new Set();
-  const tell = (frame,action) => frame.contentWindow?.postMessage({type:'summary-pip',action},youtube);
+  const tell = (frame,action,digit) => frame.contentWindow?.postMessage({type:'summary-pip',action,digit},youtube);
+  const sources = new WeakMap();
   function forget(frame) {
     playing.delete(frame);
     inPip.delete(frame);
@@ -12,17 +13,53 @@
     if (event.origin !== youtube || event.data?.type !== 'summary-playback') return;
     const frame = [...document.querySelectorAll('.video-media iframe')].find(f=>f.contentWindow === event.source);
     if (!frame) return;
-    const {playing:active,pip} = event.data;
+    const {playing:active,pip,watching} = event.data;
+    const source = sources.get(frame);
+    if (source && typeof watching === 'boolean')
+      void MVSSummaryClient.send('playback',{...source,watching});
     if (active) playing.add(frame);
     else playing.delete(frame);
     if (pip) inPip.add(frame);
     else inPip.delete(frame);
   });
+  async function openOnYouTube(link,frame) {
+    const url = new URL(link.href);
+    if (frame) {
+      // Ask only for a position. A loading or unavailable player falls back to the card link.
+      const {port1,port2} = new MessageChannel();
+      const seconds = await new Promise(resolve=>{
+        const timer = setTimeout(()=>resolve(null),350);
+        port1.onmessage = event=>{ clearTimeout(timer); resolve(event.data); };
+        frame.contentWindow.postMessage({type:'summary-pip',action:'position'},youtube,[port2]);
+      });
+      port1.close();
+      if (!frame.isConnected) return;
+      if (Number.isSafeInteger(seconds) && seconds >= 0) {
+        if (seconds) url.searchParams.set('t',seconds+'s');
+        else url.searchParams.delete('t');
+      }
+    }
+    // Switching tabs here is a handoff, so don't pop the outgoing player into PiP.
+    const wasPlaying = playing.delete(frame);
+    try {
+      await chrome.tabs.create({url:url.href,active:true});
+      if (frame) tell(frame,'pause');
+    } catch {
+      if (wasPlaying && frame.isConnected) playing.add(frame);
+      document.querySelector('#notice').textContent = 'Couldn’t open the video.';
+    }
+  }
   // A key in the iframe already belongs to YouTube. Only handle page keys
   // when the player is unambiguous and no form or menu owns the shortcut.
   document.addEventListener('keydown',event=>{
     let action;
-    if (!event.shiftKey && event.code === 'Space') action = 'toggle-playback';
+    if (!event.shiftKey) {
+      if (event.code === 'Space') action = 'toggle-playback';
+      if (event.key.toLowerCase() === 'o') action = 'open';
+      if (event.key === 'ArrowLeft') action = 'rewind';
+      if (event.key === 'ArrowRight') action = 'forward';
+      if (/^[0-9]$/.test(event.key)) action = 'percentage';
+    }
     if (event.shiftKey && (event.key === '>' || event.key === '.')) action = 'faster';
     if (event.shiftKey && (event.key === '<' || event.key === ',')) action = 'slower';
     if (!action || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
@@ -31,11 +68,21 @@
         [...event.composedPath(),document.activeElement].some(node=>node instanceof Element && (node.isContentEditable || node.matches(
           'input,textarea,select,button,a,summary,[contenteditable],[role=button],[role=separator],[role=textbox],[role=combobox],[role=searchbox],#video-tools'
         )))) return;
-    const scope = document.querySelector('#reviewer[open],.focus-video') || document;
+    const scope = document.querySelector('#reviewer[open]') || document.querySelector('.focus-video') || document;
     const frames = scope.querySelectorAll('.video-media iframe');
+    if (action === 'open') {
+      if (frames.length > 1) return;
+      const card = frames[0]?.closest('.video,#review-body') || scope;
+      const links = card.querySelectorAll('.player-heading a');
+      if (links.length !== 1 || !MVSReaderCore.canonical(links[0].href)) return;
+      event.preventDefault();
+      if (!event.repeat) void openOnYouTube(links[0],frames[0]);
+      return;
+    }
     if (frames.length !== 1) return;
     event.preventDefault();
-    if (!event.repeat || action !== 'toggle-playback') tell(frames[0],action);
+    if (!event.repeat || !['toggle-playback','percentage'].includes(action))
+      tell(frames[0],action,action === 'percentage' ? Number(event.key) : undefined);
   });
   let enabled = true;
   chrome.storage.local.get('summariesAutoPip').then(data=>{ enabled = data.summariesAutoPip !== false; });
@@ -134,6 +181,7 @@
         attempt.release = release;
         if (current !== attempt) { release(); return; }
         const frame = document.createElement('iframe');
+        sources.set(frame,{pageUrl:url,savedAt:row.savedAt});
         attempt.frame = frame;
         frame.title = 'YouTube player · ' + row.title;
         frame.referrerPolicy = 'strict-origin-when-cross-origin';

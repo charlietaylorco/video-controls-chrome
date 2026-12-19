@@ -671,7 +671,7 @@
       const saveCurrent = panel && msg.type === 'luna-add' && Number.isInteger(msg.watchTabId);
       const allowed = saveCurrent || panel && ['luna-chat','luna-sidebar','luna-scratchpad','luna-transcript','luna-retry','luna-open','luna-delete'].includes(msg.type)
         || local && msg.type !== 'luna-sidebar'
-        || youtube && (['luna-add','luna-open','luna-peek'].includes(msg.type) ||
+        || youtube && (['luna-add','luna-open','luna-peek','luna-playback'].includes(msg.type) ||
           msg.type === 'luna-membership' && typeof msg.add === 'boolean' && typeof msg.job === 'string');
       if (!allowed) return {error:'forbidden'};
       const videoUrl = MVSReaderCore.canonical(msg.pageUrl);
@@ -681,6 +681,8 @@
       // original feed, and the clicked card points to /watch even on a feed.
       // The tab carries the current route without awaiting a browser call.
       const tabUrl = sender.tab?.url ?? sender.url;
+      const watchingPage = youtube && videoUrl && MVSReaderCore.canonical(tabUrl) === videoUrl &&
+        new URL(tabUrl).pathname === '/watch' && !new URL(tabUrl).hash.startsWith('#mvs-luna-');
       const saveOnly = msg.type === 'luna-add' && msg.saveOnly === true;
       const show = local && msg.type === 'luna-show' ||
         youtube && msg.type === 'luna-add' && !saveOnly && msg.sidebar === true &&
@@ -722,6 +724,16 @@
         return result;
       }
       if (!id || id.length !== 11) return { error: 'invalid' };
+      if (msg.type === 'luna-playback') {
+        if (typeof msg.watching !== 'boolean' || (local ? !Number.isFinite(msg.savedAt) : !watchingPage))
+          return {error:'invalid'};
+        const item = await db(id,old=>{
+          if (!old || (local && old.savedAt !== msg.savedAt) || !!old.watching === msg.watching) return;
+          return {...old,watching:msg.watching};
+        });
+        if (item) void api.runtime.sendMessage({type:'summary-playback-changed',id,savedAt:item.savedAt,watching:item.watching}).catch(()=>{});
+        return {ok:true};
+      }
       if (msg.type === 'luna-transcript') {
         const {source,error} = await db.chat(id,msg.job,{loadSource:true});
         if (error) return {error};
@@ -774,6 +786,7 @@
         if (msg.type === 'luna-add') {
           if (old) return;
           return { id, videoUrl, job: crypto.randomUUID(), status: saveOnly ? 'saved' : 'queued', savedAt: Date.now(), sortOnSave:true,
+            ...(watchingPage && msg.watching === true ? {watching:true} : {}),
             title: clean(msg.title, 500) || 'YouTube · ' + id, author: clean(msg.author, 200),
             duration: MVSReaderCore.durationSeconds(msg.durationSeconds), summary: '', topic: '' };
         }

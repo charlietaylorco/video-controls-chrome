@@ -49,6 +49,26 @@ test('Luna uses a single local record across concurrent aliases, isolates captio
   assert.equal((await f.call('list')).items.length,1);
 });
 
+test('Playback only changes an existing save for the current watch page or matching library entry', async()=>{
+  const f = fixture();
+  const watch = {...source,tab:{id:5,url:video}};
+  const play = {watching:true};
+  await f.call('playback',play,watch);
+  assert.deepEqual(await f.db(),[]);
+  await f.call('add',{saveOnly:true});
+  const {savedAt} = await f.wait('saved');
+  for (const url of [video+'#mvs-luna-temp',video.replace('abcdefghijk','abcdefghijl'),'https://www.youtube.com/'])
+    assert.equal((await f.call('playback',play,{...source,tab:{id:5,url}})).error,'invalid');
+  await f.call('playback',{...play,savedAt:savedAt-1});
+  assert.equal((await f.db())[0].watching,undefined);
+  await f.call('playback',play,watch);
+  assert.equal((await f.db())[0].watching,true);
+  await f.call('playback',{savedAt,watching:false});
+  const [row] = await f.db();
+  assert.equal(row.watching,false);
+  assert.equal(row.status,'saved');
+});
+
 test('Save only stays local through restart, list changes and repeated saves until explicit generation', async()=>{
   const calls = [];
   const options = {

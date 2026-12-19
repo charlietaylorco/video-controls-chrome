@@ -252,6 +252,7 @@
       if (committing || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
           e.target.closest('input,textarea,select,[contenteditable],#video-tools')) return;
       const key = e.key.toLowerCase();
+      if ((key === 'arrowleft' || key === 'arrowright') && body.querySelector('.video-media iframe')) return;
       if (['arrowdown','arrowup','pagedown','pageup'].includes(key)) {
         // The heading and pinned controls stay focused when stepping between videos.
         const column = e.target.closest('.review-details') || body.querySelector('.review-summary');
