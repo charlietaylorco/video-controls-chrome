@@ -485,13 +485,20 @@ test('sparkle preview follows the saved card and watch player, not a recycled th
   assert.deepEqual(errors, []);
 });
 
-test('Summaries sidebar follows trusted sparkles, live generation and saved cards in the native panel', async t => {
+test('Summaries sidebar opens on the first sparkle from a feed to /watch and follows live generation and saved cards', async t => {
   const id = 'panelNote01', other = 'panelNote02', url = 'https://www.youtube.com/watch?v=' + id;
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
   const captions = route => route.fulfill({contentType:'text/html',body:
     '<ytd-watch-flexy video-id="'+id+'"><ytd-watch-metadata><h1>A new video</h1></ytd-watch-metadata>'+
     '<div hidden><ytd-transcript-segment-renderer><span class="segment-text">Fixture captions</span></ytd-transcript-segment-renderer></div></ytd-watch-flexy>'});
-  const page = await fixture(url);
+  // A direct load does not reproduce the stale sender URL on YouTube.
+  const page = await fixture('https://www.youtube.com/feed/subscriptions');
+  const navigate = path => page.evaluate(path=>{
+    document.dispatchEvent(new Event('yt-navigate-start'));
+    history.pushState({},'',path);
+    document.dispatchEvent(new Event('yt-navigate-finish'));
+  },path);
+  await navigate(url);
   // Keep the player and card in view. Scrolling intentionally cancels hover intent.
   await page.setViewportSize({width:1280,height:1200});
   const captionPage = target => target.href.startsWith(url);
@@ -569,11 +576,6 @@ test('Summaries sidebar follows trusted sparkles, live generation and saved card
   await page.evaluate(id=>document.body.insertAdjacentHTML('afterbegin',
     '<ytd-video-renderer style="display:block;width:330px;height:215px"><a id="thumbnail" href="/watch?v='+id+
     '" style="display:block;width:330px;height:200px;background:#444"></a></ytd-video-renderer>'),other);
-  // YouTube reuses the same document when moving between watch pages and feeds.
-  const navigate = path => page.evaluate(path=>{
-    history.pushState({},'',path);
-    document.dispatchEvent(new Event('yt-navigate-finish'));
-  },path);
   // A watch-to-watch navigation must work without a click or another request to Luna.
   const unsaved = 'panelFree01', otherUrl = '/watch?v=' + other;
   await navigate(otherUrl);

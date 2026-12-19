@@ -131,6 +131,24 @@ test('Watch page sparkles open before startup awaits, select per window and reus
   assert.equal(generations,1);
 });
 
+test('Sparkles use the current tab route when YouTube reuses the original document', async () => {
+  const opened = [], session = {};
+  const browser = {...api,sidePanel:{open:async opts=>opened.push(opts)},
+    storage:{session:{get:async()=>session,set:async fields=>Object.assign(session,fields)}}};
+  const f = fixture({browser});
+  const click = (url,current) => f.call('add',{sidebar:true},{...source,url,tab:{id:3,windowId:14,url:current}});
+  const feed = 'https://www.youtube.com/feed/subscriptions';
+  assert.equal((await click(feed,video)).ok,true);
+  assert.deepEqual(opened,[{windowId:14}]);
+  const selection = session['lunaPanel:14'];
+  for (const current of [feed,'https://www.youtube.com/shorts/abcdefghijk','https://example.org/watch?v=abcdefghijk','about:blank']) {
+    assert.equal((await click(video,current)).exists,true);
+    assert.equal(session['lunaPanel:14'],selection);
+  }
+  assert.equal(opened.length,1);
+  assert.equal((await f.wait('ready')).videoUrl,video);
+});
+
 test('When native opening fails, reuse the compact page in the click’s window and keep the save', async () => {
   const calls = [], tabs = [];
   const browser = {...api, sidePanel:{open:async () => { throw new Error('unavailable'); }},
