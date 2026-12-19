@@ -252,7 +252,8 @@ test('structured analysis reuses the second call, binds only real cues and never
   const data = {...sample, content:'Test the prototype. Ask for feedback.', cues:[[0,0],[20,40],[22,99]],duration:60,
     related:[{title:'Prototype tips',summary:'Compare designs',rating:'PRIVATE'}]};
   const answer = {topic:'design', collection:'Prototyping', watch:'highlights', why:'See the prototype.',
-    days:0,reason:'',anchors:[0,1,999],highlight:1,comparisons:[{prior:0,novel:'Adds testing.'},{prior:42,novel:'Bad reference'}]};
+    days:0,reason:'',anchors:[0,1,999],highlight:1,comparisons:[{prior:0,novel:'Adds testing.'},{prior:42,novel:'Bad reference'}],
+    actions:[{point:1,text:'  Get feedback. '},{point:3,text:'Unrelated'},{point:0,text:' '}]};
   const calls = [];
   const request = async (_,init) => {
     const body = JSON.parse(init.body); calls.push(body);
@@ -266,6 +267,7 @@ test('structured analysis reuses the second call, binds only real cues and never
   assert.equal(result.summary,summary);
   assert.deepEqual(result.insights.times,[0,40,null]);
   assert.equal(result.insights.highlight,40);
+  assert.deepEqual(result.insights.actions,[{point:1,text:'Get feedback.'}]);
   assert.equal(result.insights.comparisons.length,1);
   calls.length = 0;
   const updated = await generate({...data,existing:summary},'mock',request);
@@ -454,4 +456,122 @@ test('a comparison cannot reintroduce material removed while analysis was pendin
   await db(source.id,()=>null);
   await db(videoId,()=>({id:videoId,job:'current',summary:'Kept',insights:{comparisons:[{version:'prior',novel:'Old comparison'}]}}));
   assert.deepEqual((await db(videoId)).insights.comparisons,[]);
+});
+
+test('library search ranks topics, titles and collaborators locally and bounds broad queries',()=>{
+  const rows = Array.from({length:10},(_,savedAt)=>({savedAt,status:'ready',summary:'Start here',title:'Intro'}));
+  rows[0].channels = [{name:'Guest',handle:'@designlab'}];
+  rows[1].insights = {collection:'Prototype testing'};
+  rows[2].summary = 'Use a prototype.';
+  rows[3].title = 'Designlab prototype testing';
+  rows[4].title = 'Designlab'; rows[4].status = 'generating';
+  const rank = q => MVSLunaInsights.rank(rows,q).map(r=>r.savedAt);
+  assert.deepEqual(rank('What does Designlab say?'),[3,0]);
+  assert.deepEqual(rank('What does @DesignLab say?'),[0]);
+  assert.deepEqual(rank('What does @other think of prototypes?'),[]);
+  assert.deepEqual(rank('Prototype testing'),[3,1]);
+  assert.deepEqual(rank('Prototype'),[3,1]);
+  assert.deepEqual(rank('What should I do?'),[9,8,7,6,5,3,2,1]);
+  assert.deepEqual(rank('How do I tune a violin?'),[]);
+  assert.deepEqual(rank('What do these videos agree on?'),rank('What should I do?'));
+});
+
+test('Ask distinguishes a specific subject from incidental word matches and keeps short keywords',()=>{
+  const rows = [
+    ['UK free speech debate','Views on speech restrictions'],
+    ['Legal commentary','UK rules on free expression and speech'],
+    ['Become debt free','Invest steadily'],
+    ['UK walking tour','A day in London'],
+    ['Learn to focus','Plan the day'],
+    ['Company news','The firm lost its focus and plans to improve logistics'],
+    ['Policy news','Officials claim the UK could act'],
+  ].map(([title,summary],id)=>({id,title,summary,savedAt:id,status:'ready'}));
+  const rank = q => MVSLunaInsights.rank(rows,q).map(r=>r.id);
+  assert.deepEqual(rank('What do the UK free speech videos have in common?'),[0,1]);
+  assert.deepEqual(rank('What do the free speech videos have in common?'),[0,1]);
+  assert.deepEqual(rank('What do both UK free speech videos claim, and where do they differ?'),[0,1]);
+  assert.deepEqual(rank('What can I do to improve my focus?'),[4]);
+  assert.deepEqual(rank('Which videos cover the UK?'),[3,0]);
+  assert.deepEqual(rank('What are they saying about expression?'),[1]);
+  assert.deepEqual(rank('What about logistics?'),[5]);
+  assert.deepEqual(rank('How can I learn SQL?'),[]);
+});
+
+test('Ask takes only current local sources, filters bad references and resolves timestamp zero locally',async()=>{
+  let sent;
+  const f = fixture({generate:async data => {
+    sent = data;
+    return {answers:[{text:'Build it',source:0,point:0,seconds:999,videoUrl:'bad'},
+      {text:'Overview',source:0,point:-1},{text:'Invalid',source:4,point:0},{text:'Bad cue',source:0,point:1}]};
+  }});
+  const row = {id:'abcdefghijk',job:'v1',title:'Example',author:'Author',summary:'- Prototype',publishedAt:'2026-01-01',
+    status:'ready',videoUrl:video,insights:{times:[0]},lists:['secret'],rating:'useful'};
+  await f.db(row.id,()=>row);
+  const query = {question:'How?',sources:[{id:row.id,job:row.job,summary:'injected'}]};
+  assert.equal((await f.call('ask',query,source)).error,'forbidden');
+  assert.equal((await f.call('ask',{...query,question:' '})).error,'invalid');
+  assert.equal((await f.call('ask',{...query,sources:Array(9).fill(row)})).error,'invalid');
+  assert.equal((await f.call('ask',{...query,sources:[{id:row.id,job:'other'}]})).error,'changed');
+  assert.equal(sent,undefined);
+  const result = await f.call('ask',query);
+  assert.deepEqual(sent,{task:'ask',question:'How?',sources:[{title:'Example',author:'Author',publishedAt:'2026-01-01',summary:'- Prototype'}]});
+  assert.deepEqual(result.answers.map(a=>[a.videoUrl,a.seconds]),[[video,0],[video,null]]);
+  assert.deepEqual(result.answers.map(a=>a.point),[0,-1]);
+  assert.ok(!JSON.stringify(await f.call('list')).includes('How?'));
+});
+
+test('Ask discards an answer when its source disappears during generation',async()=>{
+  const f = fixture({generate:async () => {
+    await f.db('abcdefghijk',()=>null);
+    return {answers:[{text:'Old answer',source:0,point:-1}]};
+  }});
+  const row = {id:'abcdefghijk',job:'v1',summary:'Old summary',status:'ready'};
+  await f.db(row.id,()=>row);
+  assert.deepEqual(await f.call('ask',{question:'What?',sources:[row]}),{error:'changed'});
+});
+
+test('native Ask runs once, rejects invalid citations and supports no evidence',async()=>{
+  const {generate} = await import('../scripts/luna-host.mjs');
+  let body, count = 0;
+  const data = {task:'ask',question:'How?',sources:[{title:'Demo',summary:'- Test it',lists:['secret']}]};
+  const request = async (_,init) => {
+    body = JSON.parse(init.body); count++;
+    const answers = [{text:'Try it.',source:0,point:0},{text:'Invalid',source:0,point:2},{text:'Missing',source:1,point:-1}];
+    return Response.json({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({answers})}]}]});
+  };
+  assert.deepEqual(await generate(data,'fake',request),{answers:[{text:'Try it.',source:0,point:0}]});
+  assert.equal(count,1);
+  assert.equal(body.store,false);
+  assert.equal(body.text.format.name,'watchlater_answer');
+  assert.equal(body.input.split('Test it').length,2);
+  assert.ok(!body.input.includes('secret'));
+  assert.deepEqual(await generate(data,'fake',async()=>Response.json({status:'completed',
+    output:[{content:[{type:'output_text',text:'{"answers":[]}'}]}]})),{answers:[]});
+  assert.deepEqual(await generate(data,'fake',async()=>new Response('',{status:429})),{error:'limit'});
+});
+
+test('takeaways are independent local copies, deduplicated and bound to real source points',async()=>{
+  const f = fixture();
+  const row = {id:'abcdefghijk',job:'v1',title:'Study',author:'Tutor',status:'ready',videoUrl:video,
+    summary:'- Test it\n- Something else',insights:{times:[0,null]}};
+  await f.db(row.id,()=>row);
+  const action = {action:'save',job:row.job,videoId:row.id,text:'  Run a test  ',point:0,seconds:123};
+  assert.equal((await f.call('takeaway',action,source)).error,'forbidden');
+  assert.equal((await f.call('takeaway',{...action,point:2})).error,'changed');
+  assert.equal((await f.call('takeaway',{...action,job:'old'})).error,'changed');
+  await Promise.all([f.call('takeaway',action),f.call('takeaway',action)]);
+  await f.call('delete',row);
+  const {takeaways,items} = await f.call('list');
+  assert.deepEqual(items,[]);
+  assert.equal(takeaways.length,1);
+  const [idea] = takeaways;
+  assert.equal(idea.text,'Run a test');
+  assert.equal(idea.videoUrl,video);
+  assert.equal(idea.seconds,0);
+  assert.ok(!JSON.stringify(idea).includes('Something else'));
+  assert.equal((await f.call('takeaway',action)).error,'changed');
+  await f.call('takeaway',{action:'done',id:idea.id,done:true});
+  assert.equal((await f.call('list')).takeaways[0].done,true);
+  await f.call('takeaway',{action:'delete',id:idea.id});
+  assert.deepEqual((await f.call('list')).takeaways,[]);
 });

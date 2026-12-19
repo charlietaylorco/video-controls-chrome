@@ -11,6 +11,12 @@
   ];
   const matches = (row, list) => list.channels.some(c => row.channels?.some(ch => ch.id === c.id));
   const tagMatch = (row, list) => row.topic && list.tags?.includes(row.topic);
+  const validPoint = (row,point) => point === -1 || Number.isInteger(point) && Boolean(I.points(row.summary)[point]);
+  function citation(row,point) {
+    const seconds = row.insights?.times?.[point];
+    return {title:row.title,author:row.author,videoUrl:row.videoUrl,
+      seconds:point >= 0 && Number.isInteger(seconds) && seconds >= 0 ? seconds : null};
+  }
   function storage(indexedDB) {
     let opening;
     function open() {
@@ -90,12 +96,13 @@
       return new Promise((resolve,reject) => {
         const tx = db.transaction(['library','videos'], message ? 'readwrite' : 'readonly');
         const library = tx.objectStore('library'), videos = tx.objectStore('videos');
-        const configs = library.get('lists'), totals = library.get('removed'), all = videos.getAll();
+        const configs = library.get('lists'), totals = library.get('removed');
+        const ideas = !message && library.get('takeaways'), all = videos.getAll();
         let result = {error:'changed'};
         all.onsuccess = () => {
           const lists = configs.result || defaults(), items = all.result;
           if (!message) {
-            result = {lists, items:items.sort((a,b) => b.savedAt-a.savedAt), totals:totals.result || {read:0,saved:0}};
+            result = {lists, items:items.sort((a,b) => b.savedAt-a.savedAt), takeaways:ideas.result || [], totals:totals.result || {read:0,saved:0}};
             return;
           }
           const existing = lists.find(l => l.id === message.id);
@@ -123,6 +130,37 @@
           }
           library.put(lists,'lists');
           result = {ok:true,id};
+        };
+        tx.oncomplete = () => resolve(result);
+        tx.onabort = () => reject(tx.error);
+      });
+    };
+    transact.takeaway = async message => {
+      const db = await open();
+      return new Promise((resolve,reject) => {
+        const tx = db.transaction(['library','videos'],'readwrite');
+        const library = tx.objectStore('library');
+        const source = message.action === 'save' && tx.objectStore('videos').get(message.videoId);
+        const request = library.get('takeaways');
+        let result = {error:'changed'};
+        request.onsuccess = () => {
+          const ideas = request.result || [];
+          if (source) {
+            const row = source.result, text = clean(message.text,600);
+            if (!text || !row?.summary || pending(row) || row.job !== message.job || !validPoint(row,message.point)) return;
+            if (ideas.some(i => i.videoUrl === row.videoUrl && i.text === text)) {
+              result = {ok:true,exists:true}; return;
+            }
+            ideas.unshift({id:crypto.randomUUID(),text,done:false,savedAt:Date.now(),...citation(row,message.point)});
+          } else {
+            const index = ideas.findIndex(i => i.id === message.id);
+            if (index < 0) return;
+            if (message.action === 'delete') ideas.splice(index,1);
+            else if (message.action === 'done' && typeof message.done === 'boolean') ideas[index].done = message.done;
+            else return;
+          }
+          library.put(ideas,'takeaways');
+          result = {ok:true};
         };
         tx.oncomplete = () => resolve(result);
         tx.onabort = () => reject(tx.error);
@@ -291,6 +329,28 @@
       const next = await update(row, metadata(row, details));
       return { ok: Boolean(next) };
     }
+    async function ask(msg) {
+      const question = clean(msg.question,601), refs = msg.sources;
+      if (!question || question.length > 600 || !Array.isArray(refs) || !refs.length || refs.length > I.askLimit ||
+          refs.some(r => !r?.id || typeof r.id !== 'string') || new Set(refs.map(r => r.id)).size !== refs.length)
+        return {error:'invalid'};
+      const readSources = () => Promise.all(refs.map(ref => db(ref.id)));
+      const rows = await readSources();
+      if (rows.some((row,i) => !row?.summary || pending(row) || row.job !== refs[i].job)) return {error:'changed'};
+      const sources = rows.map(({title,author,publishedAt,summary}) => ({title,author,publishedAt,summary}));
+      const result = await generate({task:'ask',question,sources}).catch(() => ({error:'helper'}));
+      if (!Array.isArray(result?.answers)) return {error:result?.error || 'api'};
+      const current = await readSources();
+      if (current.some((row,i) => row?.job !== refs[i].job || row?.summary !== rows[i].summary)) return {error:'changed'};
+      const answers = [];
+      for (const answer of result.answers) {
+        const row = Number.isInteger(answer?.source) && rows[answer.source];
+        const text = clean(answer?.text,900);
+        if (row && text && validPoint(row,answer.point)) answers.push({text,point:answer.point,...citation(row,answer.point)});
+        if (answers.length === 5) break;
+      }
+      return {answers};
+    }
     async function handle(msg, sender) {
       if (sender.id !== api.runtime.id || sender.frameId !== 0 || sender.tab?.incognito ||
           sender.documentLifecycle && sender.documentLifecycle !== 'active') return { error: 'forbidden' };
@@ -315,6 +375,12 @@
         return { ok: true };
       }
       if (msg.type === 'luna-list') return db.library();
+      if (msg.type === 'luna-ask') return ask(msg);
+      if (msg.type === 'luna-takeaway') {
+        const result = await db.takeaway(msg);
+        if (result.ok && !result.exists) notify();
+        return result;
+      }
       if (msg.type === 'luna-manage-list') {
         const result = await db.library(msg);
         if (result.ok) notify();

@@ -25,13 +25,53 @@
       </div>
     </div>
     <nav class="page-actions">
+      <button class="text-action" aria-controls="ask" aria-expanded="false">Ask</button>
+      <button class="text-action" aria-controls="takeaways" aria-expanded="false">Takeaways</button>
       <button class="text-action" aria-controls="lists" aria-expanded="false">Lists</button>
       <button class="text-action" aria-controls="collections" aria-expanded="false">Collections</button>
       <button class="text-action" aria-controls="insights" aria-expanded="false">Insights</button>
-      <a class="yt-lists-link" href="watch.html">Recent saves</a><a class="yt-lists-link" href="feed.html">YT Lists</a>
+      <button class="text-action" aria-controls="uploads" aria-expanded="false">Uploads</button>
+      <a class="yt-lists-link" href="watch.html">Recent saves</a>
       <button id="add" class="primary">＋ Add video</button>
     </nav>
   </header>
+  <section class="library-panel" id="ask" hidden aria-labelledby="ask-heading">
+    <header><h2 id="ask-heading">Ask your library</h2>
+      <label><input id="whole-library" type="checkbox"> Search all videos, including hidden lists</label>
+    </header>
+    <form id="ask-form">
+      <input id="question" class="library-input" aria-label="Question" placeholder="What do these videos agree on?" required maxlength="600" autocomplete="off">
+      <button class="primary">Ask Luna</button>
+    </form>
+    <details id="sources">
+      <summary></summary>
+      <div class="source-tools">
+        <input class="library-input" type="search" id="find-source" aria-label="Find sources" placeholder="Find a video or channel">
+        <button class="minor" id="clear-sources">Select none</button>
+        <button class="minor" id="auto-sources">Use suggestions</button>
+      </div>
+      <p id="source-hint"></p>
+      <ol aria-label="Choose sources"></ol>
+    </details>
+    <p>Asking sends your question and selected summaries with titles, channels and publication dates to Luna. Uses API credits.</p>
+    <div id="answer" role="status"></div>
+  </section>
+  <section class="library-panel" id="takeaways" hidden aria-labelledby="ideas-heading">
+    <header><h2 id="ideas-heading">Takeaways</h2>
+      <input id="find-idea" class="library-input" type="search" aria-label="Search takeaways" placeholder="Search ideas, videos or channels">
+    </header>
+    <p>Use Keep idea on a video. Your takeaways stay here even if you delete the summary.</p>
+    <div id="ideas"></div>
+  </section>
+  <section class="library-panel" id="uploads" hidden aria-labelledby="uploads-heading">
+    <header><h2 id="uploads-heading">Uploads from YT Lists</h2>
+      <div id="upload-groups"></div>
+      <button id="choose-channels" aria-haspopup="dialog">＋ Add channels</button>
+      <a href="feed.html" target="_blank" rel="noopener">Open YT Lists ↗</a>
+    </header>
+    <p id="upload-note">Recent uploads from your last feed refresh, excluding saved and archived videos. Summarising uses API credits.</p>
+    <div id="upload-results" aria-live="polite"></div>
+  </section>
   <section class="library-panel" id="lists" hidden aria-label="Your lists"></section>
   <section class="library-panel" id="collections" hidden aria-label="Smart collections"></section>
   <section class="library-panel" id="insights" hidden aria-label="Library insights"></section>
@@ -44,12 +84,12 @@
       <button data-view="failed" aria-pressed="false">Needs attention</button>
     </div>
     <div class="select-wrap"><select id="category" aria-label="Filter by category"></select></div>
+    <button id="review" aria-haspopup="dialog" hidden>Review videos</button>
     <div class="search-field"><input id="query" type="search" aria-label="Search summaries" placeholder="Search titles, channels, summaries…"><button id="clear">Clear</button></div>
   </section>
   <button id="creator-filter" hidden></button>
   <button id="collection-filter" hidden></button>
   <button id="list-filter" hidden></button>
-  <button id="review" hidden>Review videos</button>
   <p id="notice" role="status"></p>
   <section id="empty" class="empty" hidden>
     <svg viewBox="0 0 24 24" width="36" aria-hidden="true"><path d="M10 4c1 6 2 7 8 8-6 1-7 2-8 8-1-6-2-7-8-8 6-1 7-2 8-8ZM19 2v6m-3-3h6"/></svg>
@@ -92,10 +132,14 @@
   </form>
 </dialog>
 <dialog id="reviewer" aria-labelledby="review-heading">
-  <header><h2 id="review-heading">Review dated videos</h2><button id="review-close" aria-label="Cancel review">×</button></header>
+  <header><h2 id="review-heading">Review videos</h2>
+    <button id="review-check" class="minor" hidden>Review marked</button>
+    <button id="review-close" aria-label="Cancel review">×</button>
+  </header>
   <div id="review-body" aria-live="polite"></div>
   <div class="review-actions">
     <button id="review-back">Undo</button><span id="review-count"></span>
+    <button id="review-keep" aria-haspopup="dialog">Keep idea</button>
     <button id="review-skip">Skip</button><button id="review-trash">Mark for deletion</button>
     <button id="review-finish" class="primary" hidden>Done</button>
   </div>
@@ -126,14 +170,38 @@
     </div>
   </form>
 </dialog>
+<dialog id="feed-channels" aria-labelledby="feed-title">
+  <form>
+    <h2 id="feed-title">Add channels to YT Lists</h2>
+    <p>Choose channels from your filtered summaries, including collaborators. This updates your local feed. You decide which uploads to summarise.</p>
+    <div id="feed-destination" class="select-wrap"><select aria-label="Destination in YT Lists"></select></div>
+    <input class="library-input" id="new-feed" aria-label="New YT Lists name" placeholder="New list name" maxlength="60">
+    <input class="library-input" id="find-feed-channel" type="search" aria-label="Find a saved channel" placeholder="Find a channel or @handle">
+    <div class="choices" id="feed-choices"></div>
+    <p id="feed-empty" hidden></p>
+    <p id="feed-error" role="alert"></p>
+    <div class="dialog-actions"><button type="button" id="cancel-feed">Cancel</button><button class="primary">Add channels</button></div>
+  </form>
+</dialog>
+<dialog id="keep" aria-labelledby="keep-title">
+  <form>
+    <h2 id="keep-title">Keep an idea</h2>
+    <div id="suggestions"></div>
+    <label for="idea-text">Your takeaway</label>
+    <textarea class="library-input" id="idea-text" required maxlength="600" rows="4" placeholder="Choose a point or write your own…" autofocus></textarea>
+    <p id="idea-origin"></p>
+    <p id="idea-error" role="alert"></p>
+    <div class="dialog-actions"><button type="button" id="cancel-idea">Cancel</button><button class="primary">Save takeaway</button></div>
+  </form>
+</dialog>
 <dialog id="confirm" aria-labelledby="delete-title">
   <form method="dialog"><h2 id="delete-title">Delete this summary?</h2><p id="name"></p>
-    <p>This removes only the local entry. Reader is unaffected.</p>
+    <p>Saved takeaways and Reader entries will stay in place.</p>
     <div class="dialog-actions"><button value="cancel" autofocus>Cancel</button><button class="destructive" value="delete">Delete</button></div>
   </form>
 </dialog>
 <script src="watch-timer-core.js"></script><script src="watch-timer-client.js"></script><script src="watch-timer.js"></script>
 <script src="watch-feedback.js"></script><script src="watch-card-actions.js"></script>
 <script src="reader-core.js"></script><script src="watch-thumbnail.js"></script><script src="luna-topics.js"></script>
-<script src="luna-insights.js"></script><script src="luna-points.js"></script><script src="summary-views.js"></script><script src="summary-review.js"></script><script src="summary-lists.js"></script><script src="summaries.js"></script>
+<script src="luna-insights.js"></script><script src="luna-points.js"></script><script src="summary-views.js"></script><script src="summary-review.js"></script><script src="summary-lists.js"></script><script src="summary-ask.js"></script><script src="summary-channels.js"></script><script src="summary-library.js"></script><script src="summaries.js"></script>
 </body></html>

@@ -9,6 +9,7 @@ time, .channel, .privacy { color: var(--muted); font-size: 12px }
 .select-wrap select { display: block; appearance: none; font-size: 12px; padding: 6px 32px 6px 13px; border-radius: 18px; max-width: 100% }
 .select-wrap::after { content: ""; position: absolute; right: 14px; top: 50%; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-70%) rotate(45deg); pointer-events: none }
 .toolbar .select-wrap { margin-right: auto }
+.toolbar .search-field { flex: 1 1 210px; max-width: 310px; min-width: min(180px,100%) }
 #notice:empty, .progress:empty, .summary-text:empty { display: none }
 #notice { color: var(--accent) }
 svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
@@ -93,8 +94,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .minor, .collection, #collection-filter, #list-filter, #review { font-size: 12px; padding: 4px 0; border: 0; color: var(--muted); background: transparent; max-width: 100%; overflow-wrap: anywhere }
 .minor:hover, .collection:hover { color: var(--text); text-decoration: underline }
 .collection, #collection-filter, #list-filter, #review { padding: 5px 10px; background: var(--chip); color: var(--accent); border-radius: 15px }
-#collection-filter, #list-filter, #review { margin: -4px 6px 16px 0 }
-#review { background: var(--accent); color: var(--accent-text); padding-inline: 14px; font-weight: 600 }
+#collection-filter, #list-filter { margin: -4px 6px 16px 0 }
+#review { padding: 6px 14px; font-weight: 600 }
 .rate { gap: 4px 14px }
 .rate .minor { font-size: 11px }
 .rate .minor:last-child { margin-left: auto }
@@ -105,6 +106,50 @@ summary { color: var(--accent); font-weight: 550; cursor: pointer }
 .compare a { font-size: 11px; text-underline-offset: 2px }
 .library-panel { margin-bottom: 20px; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface) }
 .library-panel h2 { font-size: 16px; margin: 0 }
+.library-panel input, #keep textarea { accent-color: var(--accent); vertical-align: middle }
+.library-panel a, .origin { color: var(--accent); text-decoration: none }
+.library-panel a:hover, .origin:hover { text-decoration: underline }
+.library-input { background: var(--bg); color: var(--text); font: inherit; border: 1px solid var(--line); padding: 10px 12px; border-radius: 8px; min-width: 0; max-width: 100% }
+#ask-form { display: flex; gap: 8px; margin: 14px 0; flex-wrap: wrap }
+#question { flex: 1 1 200px; font-size: 14px }
+#sources summary, #suggestions summary { cursor: pointer; color: var(--accent) }
+.source-tools { display: flex; gap: 6px 14px; align-items: center; flex-wrap: wrap; margin-top: 10px }
+#find-source { flex: 1 1 180px; max-width: min(100%,345px); padding-block: 6px }
+#sources ol { max-height: min(30vh,280px); padding: 0; overflow: auto; list-style: none; margin: 6px 0 }
+#sources label { display: flex; gap: 8px; align-items: baseline; cursor: pointer; border-radius: 6px; padding: 6px }
+#sources label:hover { background: var(--chip) }
+#sources input { margin: 0 }
+#sources small { font-size: inherit; color: var(--muted) }
+#source-hint { margin: 6px 0 }
+#sources .expired, #answer .expired { color: var(--dated) }
+#answer .minor { flex-shrink: 0; color: var(--accent); padding: 0 }
+#answer details { margin-top: 6px; font-size: 12px }
+#answer details summary { font-weight: normal }
+#answer details p { margin: 4px 0 }
+#find-idea { width: 260px }
+#ideas, #upload-results { max-height: 48vh; overflow: auto }
+#upload-groups { margin-right: auto; max-width: 100% }
+#choose-channels { padding: 6px 10px; color: var(--accent) }
+#feed-channels { font-size: 13px; overflow-wrap: anywhere }
+#feed-channels p { color: var(--muted) }
+#feed-channels .library-input { width: 100%; margin-top: 10px }
+#feed-channels #feed-error { color: var(--error) }
+#feed-channels #feed-error:empty { display: none }
+#feed-destination { width: fit-content }
+#feed-channels label:has(:disabled) { color: var(--muted); cursor: default }
+.library-item { display: flex; gap: 12px; align-items: baseline; border-top: 1px solid var(--line); padding: 12px 0; font-size: 14px }
+.library-item > div { flex: 1; min-width: 0 }
+.library-item:last-child { padding-bottom: 0 }
+.library-item small, .origin { display: block; margin-top: 4px; font-size: 12px; color: var(--muted) }
+.library-item button { font-size: 12px }
+.library-item input:checked + div span { text-decoration: line-through; color: var(--muted) }
+#ideas span { white-space: pre-line }
+#keep { width: min(520px,calc(100vw - 24px)); overflow-wrap: anywhere }
+#suggestions { max-height: 32vh; overflow: auto; margin-bottom: 12px }
+#suggestions details { margin: 8px 0 }
+.suggestion { display: block; width: 100%; text-align: left; font-size: 13px; margin: 6px 0; background: var(--chip); overflow-wrap: anywhere }
+#idea-text { display: block; width: 100%; margin-top: 6px; resize: vertical }
+#idea-error { color: var(--error) }
 .library-panel p, #review-note, #list-editor p, #list-video { color: var(--muted); font-size: 12px; line-height: 1.55 }
 .library-panel p:last-child { margin-bottom: 0 }
 .library-panel header, #reviewer header { justify-content: space-between }
@@ -126,6 +171,9 @@ summary { color: var(--accent); font-weight: 550; cursor: pointer }
 #reviewer[open] { display: flex; flex-direction: column }
 #reviewer h2, #review-note { margin: 0 }
 #reviewer h2 { color: var(--muted); font-size: 13px; font-weight: 500 }
+#review-check { color: var(--accent); margin-left: auto }
+#review-body label { display: flex; gap: 7px; align-items: baseline; cursor: pointer; padding: 8px 0; border-top: 1px solid var(--line) }
+#review-body input { accent-color: var(--accent) }
 #review-close { padding: 0 6px; background: transparent; border: 0; font-size: 20px }
 #review-body { overflow: auto; margin: 12px 0; min-height: min(40vh, 270px); padding-right: 6px }
 #review-body p { margin-top: 8px }
@@ -133,6 +181,7 @@ summary { color: var(--accent); font-weight: 550; cursor: pointer }
 .review-title:hover { text-decoration: underline }
 .review-actions { border-top: 1px solid var(--line); padding: 14px 0 8px }
 #review-count { color: var(--muted); margin-right: auto }
+#review-keep { color: var(--accent) }
 #review-finish { order: -1 }
 #list-name, #find-channel { width: 100%; padding: 9px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 7px; margin: 4px 0 10px; font: inherit }
 #list-editor h4 { margin: 14px 0 4px }
@@ -144,6 +193,12 @@ summary { color: var(--accent); font-weight: 550; cursor: pointer }
 #tag-rules .choices { display: grid; grid-template-columns: repeat(auto-fit,minmax(155px,1fr)) }
 #remove-list, #create-list { margin-right: auto }
 @media (max-width: 520px) {
+  #reviewer { padding: 16px }
+  #review-count { flex: 1 0 45% }
+  #reviewer .review-actions { gap: 8px }
+  #reviewer .review-actions button { padding: 7px 8px }
+  #review-body { min-height: min(25vh,180px) }
+  .toolbar .search-field { flex-basis: 100%; max-width: 100% }
   .page-actions { justify-content: flex-start; margin: 0; gap: 6px 14px }
   .page-actions #add { margin-right: auto }
   .toolbar .filters { flex-basis: 100% }
