@@ -112,6 +112,22 @@ select { width: 142px; flex-shrink: 0; }
 .number-control input:focus-visible { outline-offset: -2px; }
 #watch-timer-default-minutes { scroll-margin-top: 100px; }
 
+.prompt[open] { padding-bottom: 18px; }
+.prompt summary { display: flex; align-items: center; gap: 10px; cursor: pointer; padding: 18px 0; font-size: 13px; font-weight: 550; }
+.prompt summary span { margin-left: auto; color: var(--muted); font-size: 11px; font-weight: 400; }
+.prompt summary::after { content: ""; width: 6px; height: 6px; border-right: 1.5px solid; border-bottom: 1.5px solid; transform: rotate(45deg); margin: 0 4px 3px; transition: transform .16s; }
+.prompt[open] summary::after { transform: rotate(225deg); }
+.prompt summary:hover { color: var(--accent); }
+.prompt .hint { margin: -10px 0 12px; }
+.prompt textarea { display: block; width: 100%; field-sizing: content; resize: vertical; min-height: 150px; max-height: min(50vh, 440px); padding: 14px; font: inherit; font-size: 13px; line-height: 1.6; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+.prompt textarea:focus, .prompt summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.prompt-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; font-size: 12px; }
+.prompt-actions span { color: var(--muted); font-size: 11px; }
+.prompt-actions button:not(.save-button) { border: 0; background: transparent; padding: 6px 0; }
+.prompt-actions .restore { margin-right: auto; }
+.prompt-actions .save-button:not(:disabled) { background: var(--accent); color: var(--accent-text); }
+.prompt-actions .save-button:hover:not(:disabled) { background: var(--accent); filter: brightness(.94); }
+.prompt-actions button:not(.save-button):enabled:hover { color: var(--accent); }
 .hover-switch { padding-inline: 24px; }
 #hover-settings { border-top: 1px solid var(--line); }
 .hover-layout { position: relative; cursor: crosshair; touch-action: pan-y; }

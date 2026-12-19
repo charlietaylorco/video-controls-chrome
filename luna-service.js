@@ -4,7 +4,7 @@
   const I = globalThis.MVSLunaInsights;
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
   const clean = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
-  const pending = row => ['queued', 'captions', 'generating'].includes(row?.status);
+  const pending = row => ['queued', 'captions', 'translating', 'generating'].includes(row?.status);
   const defaults = () => [
     {id:'shortlist', name:'Shortlist', hidden:false, channels:[]},
     {id:'archive', name:'Archive', hidden:true, channels:[]}
@@ -17,14 +17,42 @@
     return {title:row.title,author:row.author,videoUrl:row.videoUrl,
       seconds:point >= 0 && Number.isInteger(seconds) && seconds >= 0 ? seconds : null};
   }
-  function storage(indexedDB) {
+  function storage(indexedDB, onActivity) {
+    // Store only presence on each video. A note edit that leaves the icon
+    // unchanged should neither rewrite the summary nor notify the library.
+    function mark(tx, row, field, present) {
+      if (Boolean(row[field]) === present) return;
+      row[field] = present;
+      tx.objectStore('videos').put(row);
+      tx.addEventListener('complete', () => onActivity?.({
+        id:row.id, savedAt:row.savedAt, hasNotes:!!row.hasNotes, hasChat:!!row.hasChat
+      }));
+    }
     let opening;
     function open() {
       return opening ||= new Promise((resolve, reject) => {
-        const req = indexedDB.open('mvs-luna-v1', 2);
+        const req = indexedDB.open('mvs-luna-v1', 3);
         req.onupgradeneeded = event => {
           if (!event.oldVersion) req.result.createObjectStore('videos', { keyPath: 'id' });
-          req.result.createObjectStore('library');
+          if (event.oldVersion < 2) {
+            req.result.createObjectStore('library');
+            return;
+          }
+          // Backfill existing notes and conversations once, without reading captions.
+          const library = req.transaction.objectStore('library');
+          const cursor = req.transaction.objectStore('videos').openCursor();
+          cursor.onsuccess = () => {
+            const entry = cursor.result;
+            if (!entry) return;
+            const row = entry.value;
+            const pad = library.get('scratchpad:' + row.id), chat = library.get('chat:' + row.id);
+            chat.onsuccess = () => {
+              if (pad.result?.text.trim()) row.hasNotes = true;
+              if (chat.result?.turns.length) row.hasChat = true;
+              if (row.hasNotes || row.hasChat) entry.update(row);
+              entry.continue();
+            };
+          };
         };
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => { opening = null; reject(req.error); };
@@ -46,7 +74,7 @@
           if (result === null) {
             const old = request.result;
             store.delete(id);
-            tx.objectStore('library').delete('scratchpad:' + id);
+            for (const key of ['scratchpad:', 'transcript:', 'chat:']) tx.objectStore('library').delete(key + id);
             if (!old) return;
             // One marker per ID. No summary, title, notes or history scan.
             tx.objectStore('library').put(true,'deleted:' + id);
@@ -95,13 +123,15 @@
         tx.onabort = () => reject(tx.error);
       });
     }
-    transact.peek = async id => {
+    transact.peek = async (id, withLists) => {
       const db = await open();
       return new Promise((resolve,reject) => {
         const tx = db.transaction(['videos','library']);
         const video = tx.objectStore('videos').get(id);
         const deleted = tx.objectStore('library').get('deleted:' + id);
-        tx.oncomplete = () => resolve({item:video.result,deleted:deleted.result === true});
+        const lists = withLists && tx.objectStore('library').get('lists');
+        tx.oncomplete = () => resolve({item:video.result,deleted:deleted.result === true,
+          lists:lists && (lists.result || defaults())});
         tx.onabort = () => reject(tx.error);
       });
     };
@@ -130,7 +160,39 @@
           }
           const revision = crypto.randomUUID();
           notes.put({text, editor, sequence, revision}, key);
+          mark(tx,item,'hasNotes',Boolean(text.trim()));
           result = {ok:true, revision};
+        };
+        tx.oncomplete = () => resolve(result);
+        tx.onabort = () => reject(tx.error);
+      });
+    };
+    // Heavy captions and private turns stay out of grid, preview and library reads.
+    // Bind each operation to the current generation, including delayed model replies.
+    transact.chat = async (id, job, {transcript, loadSource, edit} = {}) => {
+      const db = await open();
+      return new Promise((resolve,reject) => {
+        const tx = db.transaction(['videos','library'], transcript || edit ? 'readwrite' : 'readonly');
+        const store = tx.objectStore('library'), key = 'chat:' + id;
+        const video = tx.objectStore('videos').get(id);
+        const source = loadSource && store.get('transcript:' + id);
+        const request = store.get(key);
+        let result = {error:'changed'};
+        request.onsuccess = () => {
+          const row = video.result;
+          if (!row || row.job !== job) return;
+          let thread = request.result || {turns:[],revision:''};
+          if (transcript) {
+            const {content,cues} = transcript;
+            store.put({content,cues},'transcript:' + id);
+          }
+          if (edit) {
+            if (thread.revision !== edit.revision) return;
+            thread = {revision:crypto.randomUUID(),turns:edit.turn ? [...thread.turns,edit.turn] : []};
+            store.put(thread,key);
+            mark(tx,row,'hasChat',Boolean(thread.turns.length));
+          }
+          result = {row,thread,source:source?.result};
         };
         tx.oncomplete = () => resolve(result);
         tx.onabort = () => reject(tx.error);
@@ -185,7 +247,7 @@
         tx.onabort = () => reject(tx.error);
       });
     };
-    transact.takeaway = async message => {
+    transact.takeaway = async (message,chatTime) => {
       const db = await open();
       return new Promise((resolve,reject) => {
         const tx = db.transaction(['library','videos'],'readwrite');
@@ -201,7 +263,9 @@
             if (ideas.some(i => i.videoUrl === row.videoUrl && i.text === text)) {
               result = {ok:true,exists:true}; return;
             }
-            ideas.unshift({id:crypto.randomUUID(),text,done:false,savedAt:Date.now(),...citation(row,message.point)});
+            const origin = citation(row,message.point);
+            if (Number.isInteger(chatTime)) origin.seconds = chatTime;
+            ideas.unshift({id:crypto.randomUUID(),text,done:false,savedAt:Date.now(),...origin});
           } else {
             const index = ideas.findIndex(i => i.id === message.id);
             if (index < 0) return;
@@ -241,13 +305,15 @@
     await api.declarativeNetRequest.updateSessionRules({ removeRuleIds: [RULE] });
     await api.storage.session.remove(OWNER);
   }
-  async function extract(api, row) {
+  async function extract(api, row, signal) {
     const marker = '#mvs-luna-' + crypto.randomUUID();
     const blank = 'about:blank' + marker, url = row.videoUrl + marker;
     const { id: tabId } = await api.tabs.create({ active: false, url: blank });
     const record = { url, tabId, blank };
     let abort;
     const activated = new Promise(resolve => { abort = resolve; });
+    const onStop = () => abort({error:'stopped'});
+    signal?.addEventListener('abort',onStop);
     const onActivate = info => {
       if (info.tabId !== tabId) return;
       record.adopted = true;
@@ -265,6 +331,7 @@
       const blankDeadline = Date.now() + 5000;
       for (;;) {
         const tab = await api.tabs.get(tabId);
+        if (signal?.aborted) return {error:'stopped'};
         if (record.adopted || tab.active || (tab.pendingUrl || tab.url) !== blank || Date.now() >= blankDeadline)
           return {error:'interrupted'};
         if (!tab.pendingUrl && tab.status !== 'loading') break;
@@ -275,6 +342,7 @@
       let canRetry = true;
       while (Date.now() < deadline) {
         await pause(400);
+        if (signal?.aborted) return {error:'stopped'};
         const current = await api.tabs.get(tabId);
         // Startup can cancel the first navigation. Retry once only if we are
         // still on our own untouched blank page, before any caption request.
@@ -302,6 +370,7 @@
       }
       return { error: 'no_captions' };
     } finally {
+      signal?.removeEventListener('abort',onStop);
       api.tabs.onActivated?.removeListener(onActivate);
       await release(api, record);
     }
@@ -320,6 +389,64 @@
     const publishedAt = row.publishedAt?.includes('T') && !details.publishedAt?.includes('T')
       ? row.publishedAt : details.publishedAt || row.publishedAt;
     return { channels, publishedAt, author: channels?.[0]?.name || clean(details.author, 200) || row.author };
+  }
+
+  // Detect the language of the actual captions, independent of the title or browser locale.
+  async function language(api,text) {
+    try {
+      const {languages,isReliable} = await api.i18n.detectLanguage(text);
+      const best = languages[0];
+      if (isReliable && best?.percentage >= 90 && best.language !== 'und') return best.language;
+    } catch { /* Let the translator handle uncertain text. */ }
+  }
+
+  async function englishCaptions(api,transcript,translate) {
+    const {content,cues = []} = transcript;
+    // Keep times out of model output. Split oversized untimed spans as well as
+    // normal caption lines, then recompute offsets in the translated text.
+    const spans = [{offset:0}];
+    for (const [offset,time] of cues) {
+      if (!Number.isInteger(offset) || offset < spans.at(-1).offset || offset >= content.length) continue;
+      if (offset > spans.at(-1).offset) spans.push({offset});
+      spans.at(-1).time = time;
+    }
+    const lines = [], times = [];
+    for (const [i,span] of spans.entries()) {
+      let text = content.slice(span.offset,spans[i+1]?.offset).trim();
+      if (span.time != null) times.push([lines.length,span.time]);
+      while (text.length > 3000) {
+        let cut = text.lastIndexOf(' ',3000);
+        if (cut < 1500) cut = 3000 - Number(/[\uD800-\uDBFF]/.test(text[2999]));
+        lines.push(text.slice(0,cut));
+        text = text.slice(cut).trimStart();
+      }
+      if (text) lines.push(text);
+    }
+    let changed = false;
+    for (let start=0; start<lines.length;) {
+      let end = start, length = 0;
+      while (end < lines.length && end-start < 100 && length + lines[end].length <= 4000)
+        length += lines[end++].length;
+      const batch = lines.slice(start,end);
+      const detected = await language(api,batch.join(' '));
+      if (detected !== 'en') {
+        const result = await translate(batch);
+        if (result.error) return result;
+        lines.splice(start,batch.length,...result.lines);
+        changed = true;
+      }
+      start = end;
+    }
+    if (!changed) return transcript;
+    const translated = lines.join(' ');
+    if (translated.length > 1000000) return {error:'too_long'};
+    let offset = 0;
+    const offsets = lines.map(text => {
+      const start = offset;
+      offset += text.length + 1;
+      return start;
+    });
+    return {...transcript,content:translated,cues:times.map(([line,time])=>[offsets[line],time])};
   }
 
   function create(api, db, read = extract, generate = data => api.runtime.sendNativeMessage(HOST, data), lookup = publicDetails) {
@@ -353,11 +480,48 @@
       if (next) notify();
       return next;
     };
+    async function translate(lines) {
+      const result = await generate({task:'translate',lines}).catch(()=>({error:'helper'}));
+      if (result?.error) return result;
+      const translated = result?.lines;
+      if (!Array.isArray(translated) || translated.length !== lines.length ||
+          translated.some(text => typeof text !== 'string' || !text.trim())) return {error:'translation'};
+      const output = await language(api,translated.join(' '));
+      return output && output !== 'en' ? {error:'translation'} : result;
+    }
+    // Both summary generation and first chats on older saves use the same
+    // temporary-tab owner and blocking rule. Never overlap caption reads.
+    let reading = Promise.resolve();
+    function captions(row,signal) {
+      const result = reading.then(async () => {
+        if (signal?.aborted || (await db(row.id))?.job !== row.job) return {error:'changed'};
+        const raw = await read(api,row,signal);
+        if (signal?.aborted) return {error:'stopped'};
+        if (raw.error) return raw;
+        let translating = false;
+        const transcript = await englishCaptions(api,raw,async lines=>{
+          if (signal?.aborted) return {error:'stopped'};
+          if (!signal && !translating) {
+            if (!await update(row,{status:'translating'})) return {error:'changed'};
+            translating = true;
+          } else if ((await db(row.id))?.job !== row.job) return {error:'changed'};
+          if (signal?.aborted) return {error:'stopped'};
+          return translate(lines);
+        });
+        if (signal?.aborted) return {error:'stopped'};
+        if (transcript.error) return transcript;
+        const saved = await db.chat(row.id,row.job,{transcript});
+        return saved.error ? saved : transcript;
+      });
+      reading = result.then(() => {},() => {});
+      return result;
+    }
+    const chat = MVSLunaChat.create(api,HOST,db,captions,notify);
     const queue = [];
     let running = false;
     async function run(row) {
       if (!await update(row, { status: 'captions' })) return;
-      const transcript = await read(api, row);
+      const transcript = await captions(row);
       if (transcript.error) return update(row, { status: 'failed', error: transcript.error });
       const title = clean(transcript.title, 500) || row.title;
       const fields = metadata(row, transcript);
@@ -373,14 +537,29 @@
       if (fields.publishedAt) data.publishedAt = fields.publishedAt;
       if (row.duration || transcript.duration) data.duration = row.duration || transcript.duration;
       if (row.analyseOnly) data.existing = row.summary;
+      else {
+        const custom = I.customPrompt((await api.storage.local?.get('summaryPrompt'))?.summaryPrompt);
+        if (custom) data.summaryPrompt = custom;
+      }
       if (related.length) data.related = related.map(({title,summary}) => ({title,summary:summary.slice(0,1600)}));
       if (collections.length) data.collections = collections;
       const result = await generate(data).catch(() => ({ error: 'helper' }));
       if (!result?.summary) return update(row, { status: 'failed', error: result?.error || 'api' });
+      let summary = result.summary;
+      const output = !row.analyseOnly && await language(api,summary);
+      if (output && output !== 'en') {
+        if ((await db(row.id))?.job !== row.job) return;
+        // Preserve blank lines and the point order already used for timestamp anchors.
+        const lines = summary.split('\n');
+        const translated = await translate(lines.filter(line=>line.trim()));
+        if (translated.error) return update(row,{status:'failed',error:translated.error});
+        let index = 0;
+        summary = lines.map(line=>line.trim() ? translated.lines[index++] : line).join('\n');
+      }
       const insights = result.insights;
       if (insights) insights.comparisons = insights.comparisons.flatMap(({prior,novel}) =>
         related[prior] ? [{ version:I.version(related[prior]), novel }] : []);
-      await update(row, { status: 'ready', summary: result.summary, insights, analyseOnly:false,
+      await update(row, { status: 'ready', summary, insights, analyseOnly:false,
         summaryVersion: row.analyseOnly ? I.version(row) : row.job,
         topic: row.manual || row.analyseOnly && row.topic ? row.topic : result.topic || '' });
     }
@@ -409,7 +588,7 @@
     const lookups = new Map();
     async function enrich(id, job, videoUrl) {
       const row = await db(id);
-      if (!row || row.videoUrl !== videoUrl || row.job !== job || pending(row)) return { error: 'changed' };
+      if (!row || row.videoUrl !== videoUrl || row.job !== job || pending(row) || row.status === 'saved') return { error: 'changed' };
       if (row.channels?.length && row.publishedAt) return { ok: true };
       const details = await lookup(row).catch(() => ({}));
       if (row.channels?.length) details.channels = row.channels;
@@ -490,9 +669,10 @@
         return {ok:valid && !tab.active && !tab.pendingUrl};
       }
       const saveCurrent = panel && msg.type === 'luna-add' && Number.isInteger(msg.watchTabId);
-      const allowed = saveCurrent || panel && ['luna-sidebar','luna-scratchpad','luna-retry','luna-open','luna-delete'].includes(msg.type)
+      const allowed = saveCurrent || panel && ['luna-chat','luna-sidebar','luna-scratchpad','luna-retry','luna-open','luna-delete'].includes(msg.type)
         || local && !['luna-sidebar','luna-scratchpad'].includes(msg.type)
-        || youtube && ['luna-add','luna-open','luna-peek'].includes(msg.type);
+        || youtube && (['luna-add','luna-open','luna-peek'].includes(msg.type) ||
+          msg.type === 'luna-membership' && typeof msg.add === 'boolean' && typeof msg.job === 'string');
       if (!allowed) return {error:'forbidden'};
       const videoUrl = MVSReaderCore.canonical(msg.pageUrl);
       const id = videoUrl && new URL(videoUrl).searchParams.get('v');
@@ -501,8 +681,9 @@
       // original feed, and the clicked card points to /watch even on a feed.
       // The tab carries the current route without awaiting a browser call.
       const tabUrl = sender.tab?.url ?? sender.url;
+      const saveOnly = msg.type === 'luna-add' && msg.saveOnly === true;
       const show = local && msg.type === 'luna-show' ||
-        youtube && msg.type === 'luna-add' && msg.sidebar === true &&
+        youtube && msg.type === 'luna-add' && !saveOnly && msg.sidebar === true &&
           MVSReaderCore.youtubeOrigin(tabUrl) && new URL(tabUrl).pathname === '/watch';
       // Chromium requires the click's user activation. Open synchronously,
       // before waiting for startup or the IndexedDB commit.
@@ -512,7 +693,8 @@
         try {
           // Repeating a manual selection must notify a panel that has since
           // followed another watch page, even if the last click was identical.
-          await api.storage.session.set({[panelKey(windowId)]:{videoUrl, selection:crypto.randomUUID()}});
+          const scratchpad = local && msg.type === 'luna-show' && msg.scratchpad === true;
+          await api.storage.session.set({[panelKey(windowId)]:{videoUrl, selection:crypto.randomUUID(), scratchpad}});
           if (!await opening) await openPage(sidebar, windowId);
           return receipt;
         } catch {
@@ -540,6 +722,7 @@
         return result;
       }
       if (!id || id.length !== 11) return { error: 'invalid' };
+      if (msg.type === 'luna-chat') return chat.handle(id,msg);
       if (saveCurrent) {
         // A click can arrive after an activation or navigation but before the
         // sidebar hears about it. Only save the displayed, active watch page.
@@ -564,18 +747,21 @@
         return lookups.get(msg.job);
       }
       if (msg.type === 'luna-peek') {
-        const {item:row,deleted} = await db.peek(id);
+        const {item:row,deleted,lists} = await db.peek(id, msg.withLists === true);
         if (deleted) return {item:null,deleted:true};
         if (!row || row.videoUrl !== videoUrl) return { item: null };
         const { title, summary, status, topic, insights } = row;
-        return { item: { videoUrl, title, summary, status, topic, ...(insights ? {
+        return { item: { videoUrl, title, summary, status, topic,
+          ...(lists ? {job:row.job,lists:lists.map(({id,name,hidden}) =>
+            ({id,name,hidden,selected:!!row.lists?.includes(id)}))} : {}),
+          ...(insights ? {
           times:insights.times, watch:insights.watch, why:insights.why, dated:I.relevance(row).dated
         } : {}) } };
       }
       const next = await db(id, (old,lists) => {
         if (msg.type === 'luna-add') {
           if (old) return;
-          return { id, videoUrl, job: crypto.randomUUID(), status: 'queued', savedAt: Date.now(), sortOnSave:true,
+          return { id, videoUrl, job: crypto.randomUUID(), status: saveOnly ? 'saved' : 'queued', savedAt: Date.now(), sortOnSave:true,
             title: clean(msg.title, 500) || 'YouTube · ' + id, author: clean(msg.author, 200),
             duration: MVSReaderCore.durationSeconds(msg.durationSeconds), summary: '', topic: '' };
         }
@@ -596,7 +782,7 @@
         if (msg.type === 'luna-rating' && ['', 'useful', 'familiar'].includes(msg.rating)) return {...old, rating:msg.rating};
         if (msg.type === 'luna-read-instead' && old.summary && typeof msg.value === 'boolean') return {...old, readInstead:msg.value};
         if (msg.type === 'luna-retry' || msg.type === 'luna-analyse' && old.summary)
-          return { ...old, summaryVersion:I.version(old), analyseOnly:msg.type === 'luna-analyse' || Boolean(old.analyseOnly),
+          return { ...old, summaryVersion:I.version(old), analyseOnly:msg.type === 'luna-analyse',
             job: crypto.randomUUID(), status: 'queued', error: '' };
       });
       if (next === undefined) {
@@ -610,6 +796,7 @@
         return {ok:true};
       }
       notify();
+      if (msg.type !== 'luna-add' && next?.job !== msg.job) chat.cancel(id,msg.job);
       if (next?.status === 'queued' && msg.type !== 'luna-membership') { queue.push(next); void drain(); }
       return selectVideo({ok:true});
     }

@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="watch.css">
   <link rel="stylesheet" href="summaries.css">
   <link rel="stylesheet" href="summary-sidebar.css">
+  <link rel="stylesheet" href="summary-chat.css">
 </head>
 <body>
   <header class="panel-header">
@@ -34,17 +35,23 @@
       <h1><a id="title" target="_blank" rel="noreferrer"></a></h1>
       <div id="byline"></div>
       <div class="decision"></div>
-      <div id="progress" role="status"></div>
-      <button id="retry" class="minor" hidden>Retry summary</button>
+      <div id="progress" role="status" hidden><span></span><button id="retry" class="minor inline-retry" hidden>Retry</button></div>
       <p class="summary-text" dir="auto"></p>
       <footer>
         <time id="saved"></time>
-        <button id="remove" class="minor" aria-label="Delete summary" title="Delete summary · ⌘-click to delete immediately, including the scratchpad">
+        <button id="regenerate" class="minor" aria-label="Regenerate summary" title="Regenerate summary · Uses API credits" hidden>
+          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M20 10a8.1 8.1 0 1 0-1.6 7M20 4v6h-6"/></svg>
+        </button>
+        <button id="remove" class="minor" aria-label="Delete summary" title="Delete summary · ⌘-click to delete immediately, including chat, captions and scratchpad">
           <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
         </button>
       </footer>
     </article>
   </main>
+  <button id="chat-toggle" aria-expanded="false" aria-controls="video-chat" hidden>
+    Chat with video
+    <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>
+  </button>
   <section id="pad" aria-label="Scratchpad" hidden>
     <button id="toggle" aria-controls="drawer" aria-expanded="false">
       Scratchpad <span id="pad-status"></span>
@@ -66,7 +73,7 @@
     <form method="dialog">
       <h2 id="delete-title">Delete this summary?</h2>
       <p id="delete-name"></p>
-      <p>This also deletes the scratchpad. Your takeaways and Reader saves will stay in place.</p>
+      <p>This also deletes the chat, captions and scratchpad. Your takeaways and Reader saves will stay in place.</p>
       <div class="dialog-actions">
         <button value="cancel" autofocus>Cancel</button>
         <button value="delete" class="destructive">Delete</button>
@@ -79,6 +86,7 @@
   <script src="summary-views.js"></script>
   <script src="watch-card-actions.js"></script>
   <script src="summary-client.js"></script>
+  <script src="summary-chat-picker.js"></script><script src="summary-chat.js"></script>
   <script src="summary-sidebar.js"></script>
 </body>
 </html>

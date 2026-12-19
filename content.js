@@ -328,8 +328,8 @@
       }
 
       .icon-button svg {
-        width: 14px;
-        height: 14px;
+        width: 16px;
+        height: 16px;
         fill: none;
         stroke: currentColor;
         stroke-linecap: round;
@@ -493,7 +493,7 @@
         </button>
         <button class="icon-button" data-action="reader" type="button" aria-label="Save page to Reader" title="Save page to Reader">
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path class="reader-bookmark" d="M8 4.5h8A1.5 1.5 0 0 1 17.5 6v13l-5.5-3.25L6.5 19V6A1.5 1.5 0 0 1 8 4.5Z"></path>
+            <path class="reader-bookmark" d="M7 3h10a2 2 0 0 1 2 2v16l-7-4-7 4V5a2 2 0 0 1 2-2Z"></path>
             <path class="reader-slash-gap" d="M3 3 21 21"></path><path class="reader-slash" d="M3 3 21 21"></path>
           </svg>
         </button>
@@ -2756,15 +2756,16 @@
       const source = getCurrentContextSource();
       const pageUrl = getAssociatedPageUrl(source);
       const card = getVideoCardContainer(source);
+      const saveOnly = event.metaKey || event.ctrlKey;
       const { response } = await sendRuntimeMessage({
-        type: "luna-add", sidebar: location.pathname === "/watch", pageUrl,
+        type: "luna-add", saveOnly, sidebar: !saveOnly && location.pathname === "/watch", pageUrl,
         title: getAssociatedTitle(source), author: getAssociatedAuthor(source),
         ...globalThis.MVSReaderDuration?.capture({ source: card || source, videoUrl: pageUrl, card: Boolean(card) })
       });
       if (getCurrentContextSource() !== source || getAssociatedPageUrl(source) !== pageUrl) return;
       setButtonStatus(button, response?.ok ? "success" : "error");
       if (response?.sidebarError) showFeedback("error", "Saved in Summaries. Couldn’t open the sidebar.", "#luna", "View");
-      else if (response?.ok) showFeedback("success", response.exists ? "Already in Summaries" : "Added to Summaries", "#luna", "View");
+      else if (response?.ok) showFeedback("success", response.exists ? "Already in Summaries" : saveOnly ? "Saved without summary" : "Added to Summaries", "#luna", "View");
       else showFeedback("error", "Couldn’t add this video to Summaries");
       return;
     }
@@ -2927,7 +2928,7 @@
     const savedLabel = location.pathname === "/watch" ? "Open summary in sidebar" : "Saved in Summaries";
     const label = deletedUrl ? "Deleted from Summaries. Click to summarise again" :
       item ? savedLabel : "Summarise in Watchlater";
-    lunaButton.title = label;
+    lunaButton.title = item ? label : label + " · ⌘-click to save without a summary";
     lunaButton.setAttribute("aria-label", label);
     lunaPreview?.update();
   };
@@ -2939,7 +2940,7 @@
     if (previous && previous !== videoUrl) setLunaItem(null);
     if (!videoUrl) return;
     const source = getCurrentContextSource();
-    const { response } = await sendRuntimeMessage({ type: "luna-peek", pageUrl: videoUrl });
+    const { response } = await sendRuntimeMessage({ type: "luna-peek", pageUrl: videoUrl, withLists: true });
     if (request !== lunaRequest || panel.dataset.visible !== "true" ||
         source !== getCurrentContextSource() || MVSReaderCore.canonical(getAssociatedPageUrl(source)) !== videoUrl) return;
     if (response?.deleted) setLunaItem(null,videoUrl);

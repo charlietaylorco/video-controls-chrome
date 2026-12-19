@@ -4,7 +4,7 @@
     const C = globalThis.MVSReaderCore, rows = new Set(), pending = new Set(), statuses = new Map(), statusTimers = new Map();
     const specs = {
       ...(summaries ? { reader: { flags: 'readerSavedUrls', idle: 'Save to Reader', done: 'Open in Reader', working: 'Saving to Reader…',
-        path: 'M8 4.5h8A1.5 1.5 0 0 1 17.5 6v13l-5.5-3.25L6.5 19V6A1.5 1.5 0 0 1 8 4.5Z' } } : {}),
+        path: 'M7 3h10a2 2 0 0 1 2 2v16l-7-4-7 4V5a2 2 0 0 1 2-2Z' } } : {}),
       raindrop: { setting: 'showRaindrop', flags: 'raindropSavedUrls', idle: summaries ? 'Save to Raindrop' : 'Save video to Raindrop', done: 'Saved in Raindrop', working: 'Saving to Raindrop…',
         path: 'M6 19h12a4 4 0 0 0 .7-7.94A7 7 0 0 0 5.2 9.1 5 5 0 0 0 6 19Z' },
       downie: { setting: 'showDownie', flags: 'downieSentUrls', idle: summaries ? 'Open in Downie' : 'Send to Downie', done: 'Sent to Downie', working: 'Sending to Downie…',
@@ -15,20 +15,25 @@
     const saved = { reader: new Set(), raindrop: new Set(), downie: new Set() };
     const visible = spec => ready && (summaries || config[spec.setting] !== false);
     const readFlags = (action, flags) => { saved[action] = new Set(Object.entries(flags && typeof flags === 'object' ? flags : {}).filter(([, at]) => at).map(([url]) => C.canonical(url)).filter(Boolean)); };
+    const isSaved = (action, url) => {
+      const flagged = saved[action].has(url);
+      return action === 'reader' ? C.readerSaveState(config.readerDocuments?.[url], config.readerDeletedVideos?.[url], flagged).saved : flagged;
+    };
     const render = row => {
       for (const [action, button] of Object.entries(row.buttons)) {
         const spec = specs[action], key = `${action}:${row.url}`, busy = pending.has(key);
         button.hidden = !visible(spec);
         button.disabled = !row.enabled || busy;
-        const label = busy ? spec.working : saved[action].has(row.url) ? spec.done : spec.idle;
+        const marked = isSaved(action,row.url);
+        const label = busy ? spec.working : marked ? spec.done : spec.idle;
         button.title = label; button.setAttribute('aria-label', `${label}: ${row.title}`);
-        button.setAttribute('aria-busy', String(busy)); button.dataset.saved = String(saved[action].has(row.url));
+        button.setAttribute('aria-busy', String(busy)); button.dataset.saved = String(marked);
         button.dataset.status = busy ? 'loading' : statuses.get(key) || '';
       }
       row.group.hidden = Object.values(row.buttons).every(button => button.hidden);
     };
     const renderAll = () => rows.forEach(render);
-    chrome.storage.local.get({ showRaindrop: true, showDownie: true, raindropSavedUrls: {}, downieSentUrls: {}, ...(summaries ? { readerSavedUrls: {} } : {}) }, data => {
+    chrome.storage.local.get({ showRaindrop: true, showDownie: true, raindropSavedUrls: {}, downieSentUrls: {}, ...(summaries ? { readerSavedUrls: {}, readerDocuments: {}, readerDeletedVideos: {} } : {}) }, data => {
       if (chrome.runtime.lastError) { config = { showRaindrop: false, showDownie: false }; ready = true; renderAll(); return; }
       config = { ...data, ...initialChanges }; ready = true;
       for (const [action, spec] of Object.entries(specs)) readFlags(action, config[spec.flags]);
@@ -36,6 +41,11 @@
     });
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
+      if (summaries) for (const key of ['readerDocuments','readerDeletedVideos']) {
+        if (!changes[key]) continue;
+        config[key] = changes[key].newValue;
+        if (!ready) initialChanges[key] = config[key];
+      }
       for (const [action, spec] of Object.entries(specs)) {
         if (changes[spec.setting]) { config[spec.setting] = changes[spec.setting].newValue; if (!ready) initialChanges[spec.setting] = changes[spec.setting].newValue; }
         if (changes[spec.flags]) { readFlags(action, changes[spec.flags].newValue); if (!ready) initialChanges[spec.flags] = changes[spec.flags].newValue; }
@@ -60,7 +70,7 @@
       const origin = row.buttons[action], hadFocus = document.activeElement === origin;
       clearTimeout(statusTimers.get(key)); statuses.delete(key);
       pending.add(key); renderAll();
-      const openExisting = action === 'reader' && saved.reader.has(row.url);
+      const openExisting = action === 'reader' && isSaved(action,row.url);
       const message = { type: 'watch-card-action', action, pageUrl: row.url };
       if (action === 'reader') Object.assign(message, { title: row.title, author: row.author, durationSeconds: row.duration, openExisting });
       const reply = await send(message);

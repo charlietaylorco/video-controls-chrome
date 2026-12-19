@@ -9,6 +9,7 @@
     <script src="options-ui.js" defer></script>
     <script src="recent-saves-cloud.js" defer></script>
     <script src="options.js" defer></script>
+    <script src="options-prompts.js" defer></script>
     <script src="options-raindrop.js" defer></script>
   </head>
   <body>
@@ -25,12 +26,13 @@
 <a href="#overlay"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M6 7h5M6 10h2"/></svg><span>Video overlay</span></a>
 <a href="#focus"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="6"/><circle cx="10" cy="10" r="2"/></svg><span>Focus mode</span></a>
 <a href="#reader"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M5 3h10v14l-5-3-5 3Z"/></svg><span>Reader &amp; saves</span></a>
+<a href="#prompts"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h14v10H8l-5 3Z M6 8h8M6 11h5"/></svg><span>Prompts</span></a>
 <a href="#connections"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="m7 13 6-6M7 7l1-1a4 4 0 0 1 6 6l-1 1M13 13l-1 1a4 4 0 0 1-6-6l1-1"/></svg><span>Connections</span></a>
 </nav>
-        <p class="sidebar-note">Preferences save automatically.<br>Save API tokens separately.</p>
+        <p class="sidebar-note">Prompts and API tokens have their own Save buttons.</p>
       </aside>
       <main id="settings" tabindex="-1">
-        <header class="page-header"><div><h1>Settings</h1><p class="page-intro">Set your pace. Keep your focus.</p></div><p class="autosave-note">Preferences save automatically</p></header>
+        <header class="page-header"><div><h1>Settings</h1><p class="page-intro">Set your pace. Keep your focus.</p></div><p class="autosave-note">Controls save automatically</p></header>
         <section class="settings-section" id="playback" aria-labelledby="playback-heading" tabindex="-1">
 <div class="section-heading">
           <h2 id="playback-heading">Playback</h2>
@@ -263,6 +265,13 @@
           <div class="setting-copy"><label for="watch-timer-default-minutes">Default viewing timer</label><span class="setting-hint">1–180 whole minutes. A one-off timer won’t change this default.</span></div>
           <div class="number-control"><input id="watch-timer-default-minutes" type="number" min="1" max="180" step="1" value="15" inputmode="numeric" aria-label="Default viewing timer minutes"><span aria-hidden="true">min</span></div>
         </div>
+        <label class="toggle-item" for="summaries-auto-pip">
+          <span class="setting-copy">
+            <span class="setting-title">Automatic picture-in-picture</span>
+            <span class="setting-hint">Pop out a video when you switch tabs from Summaries or Review. Some browsers require a recent click in the player.</span>
+          </span>
+          <input class="toggle-input" id="summaries-auto-pip" type="checkbox" checked>
+        </label>
         <label class="toggle-item" for="close-other-players">
           <span class="setting-copy">
             <span class="setting-title">Close other players</span>
@@ -294,6 +303,31 @@
         </div>
         </div></div>
 </section>
+        <section class="settings-section" id="prompts" aria-labelledby="prompts-heading" tabindex="-1">
+          <div class="section-heading">
+            <h2 id="prompts-heading">Prompts</h2>
+            <p>Set the voice, length and focus of future responses. Prompts are saved locally and sent to the model with matching requests.</p>
+          </div>
+          <div class="settings-card settings-rows">
+            <details class="prompt" data-kind="summary">
+              <summary>Summary<span></span></summary>
+              <p class="hint">Applies to new and regenerated summaries. We add the transcript and keep English and timestamp instructions in place.</p>
+            </details>
+            <details class="prompt" data-kind="chat">
+              <summary>Chat with<span></span></summary>
+              <p class="hint">Applies to your next message in any video chat. We include the available source and keep citation rules in place.</p>
+            </details>
+          </div>
+          <template id="prompt-editor">
+            <textarea rows="10" maxlength="6000" disabled></textarea>
+            <div class="prompt-actions">
+              <button type="button" class="restore">Restore default</button>
+              <span role="status"></span>
+              <button type="button" class="discard" hidden>Cancel</button>
+              <button type="button" class="save-button" disabled>Save prompt</button>
+            </div>
+          </template>
+        </section>
         <section class="settings-section" id="connections" aria-labelledby="connections-heading" tabindex="-1">
 <div class="section-heading"><h2 id="connections-heading">Connections</h2><p>Connect your services. Tokens are saved only when you choose Save token.</p></div><div class="connections"><article class="settings-card connection-card" aria-labelledby="reader-connection-heading">
       <div class="connection-header"><span class="service-mark"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M5 3h10v14l-5-3-5 3Z"/></svg></span><div><h3 id="reader-connection-heading">Readwise Reader</h3><p>Save videos, read summaries and keep your notes.</p></div></div>

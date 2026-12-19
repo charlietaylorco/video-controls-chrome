@@ -382,6 +382,12 @@ chrome.storage.local.get(["iconOrder", "showRaindrop", "showLuna"], (result) => 
   showLunaInput.checked = result.showLuna !== false;
 });
 showLunaInput.addEventListener("change", () => saveToggle("showLuna", showLunaInput.checked, "Summaries visibility saved"));
+const autoPipInput = document.getElementById("summaries-auto-pip");
+chrome.storage.local.get(["summariesAutoPip"], ({ summariesAutoPip }) => {
+  autoPipInput.checked = summariesAutoPip !== false;
+});
+autoPipInput.addEventListener("change", () =>
+  saveToggle("summariesAutoPip", autoPipInput.checked, "Summaries playback preference saved"));
 const closeOtherPlayersInput = document.getElementById("close-other-players");
 chrome.storage.local.get(["summariesCloseOtherPlayers"], ({ summariesCloseOtherPlayers }) => {
   closeOtherPlayersInput.checked = summariesCloseOtherPlayers === true;

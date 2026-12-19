@@ -66,21 +66,37 @@
       root = host.attachShadow({ mode: 'closed' });
       const style = node('style', '', root);
       style.textContent = `
-        .moment{text-decoration:none}.moment span{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;text-decoration:underline}
+        .list-heading{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+        .lists-toggle{display:flex;align-items:center;gap:5px;font-size:12px;padding:2px 7px;border-radius:6px}
+        .lists-toggle::after{content:"";width:5px;height:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:-3px 2px 0}
+        .lists-toggle[aria-expanded=true]{background:var(--hover)}.lists-toggle[aria-expanded=true]::after{transform:rotate(225deg);margin-top:2px}
+        .lists label{display:flex;align-items:center;gap:8px;padding:6px;border-radius:6px;cursor:pointer}
+        .lists label:hover,.lists label:focus-within{background:var(--hover)}
+        .lists input{margin:0;cursor:pointer;flex-shrink:0}.lists small{margin-left:auto;color:var(--muted)}
+        .moment{text-decoration:none}.moment span{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
         :host{position:fixed;z-index:2147483001;width:min(340px,calc(100vw - 16px));height:min(292px,calc(100dvh - 16px));font:13px/1.6 Roboto,Arial,sans-serif;color:var(--fg);color-scheme:light;--bg:#fff;--fg:#202124;--muted:#5f6368;--border:#dadce0;--hover:#e5e7eb;--error:#b3261e;--focus:#8a5b00}
         :host(#mvs-luna-preview){font-family:"Cornelius Sans",Roboto,Arial,sans-serif}
         :host([hidden]){display:none}:host([data-theme=dark]){color-scheme:dark;--bg:#202124;--fg:#f1f3f4;--muted:#bcc1c8;--border:#54575d;--hover:#3c4047;--error:#ffb4ab;--focus:#e8ba62}*{box-sizing:border-box}[hidden]{display:none!important}
         .popover{height:100%;display:grid;grid-template-rows:35px minmax(0,1fr) 29px;border:1px solid var(--border);border-radius:10px;background:var(--bg);box-shadow:0 7px 28px #0003;overflow:hidden}header{display:flex;gap:2px;align-items:center;padding:4px 6px;border-bottom:1px solid var(--border)}header>span{flex:1;min-width:0;font-size:12px;font-weight:600}button,a{font:inherit;color:inherit;cursor:pointer}button{border:0;background:transparent}button:hover,a:hover{background:var(--hover)}button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}button:disabled{opacity:.4;cursor:default}.icon{display:grid;place-items:center;width:25px;height:25px;border-radius:5px;padding:4px}svg{width:17px;height:17px}.body{padding:10px 12px;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}.title{font-size:12px;font-weight:600;margin:0 0 8px;white-space:pre-wrap}.summary{white-space:pre-wrap;user-select:text}footer{padding:3px 12px;font-size:11px;color:var(--muted);border-top:1px solid var(--border);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.error{color:var(--error)}.confirmation{font-size:12px}.identity{font-size:10px;color:var(--muted);user-select:text}.confirmation p{margin:0 0 8px}.buttons{display:flex;gap:8px;justify-content:flex-end}.small{padding:4px 9px;border:1px solid var(--border);border-radius:14px}.destructive{color:var(--error);border-color:currentColor}
       `;
       const box = node('section', '', root, { class: 'popover', role: 'dialog', 'aria-modal': 'false', 'aria-label': local ? 'Watchlater summary' : 'Reader card summary' });
-      const header = node('header', '', box); node('span', local ? 'Watchlater summary' : 'Reader summary', header);
+      const header = node('header', '', box);
+      const heading = node('span', local ? 'Watchlater summary' : 'Reader summary', header, {class:'list-heading'});
       const iconButton = (label, paths) => { const el = node('button', '', header, { class: 'icon', type: 'button', title: label, 'aria-label': label }); glyph(el, paths); return el; };
       const body = node('div', '', box, { class: 'body', tabindex: '0' });
       const display = node('div', '', body), title = node('p', '', display, { class: 'title' }), summary = node('div', '', display, { class: 'summary' });
       const status = node('footer', '', box, { role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' });
       const openGlyph = ['M14 3h7v7', 'M10 14 21 3', 'M10 3H4v17h17v-6'];
-      ui = { body, display, title, summary, status };
+      ui = { body, display, title, summary, status, heading };
       if (local) {
+        ui.toggle = node('button','Lists',header,{class:'lists-toggle',type:'button','aria-controls':'lists','aria-expanded':'false'});
+        ui.lists = node('div','',body,{id:'lists',class:'lists',role:'group','aria-label':'Video lists'});
+        ui.toggle.addEventListener('click',()=>{
+          if (!session || !valid(session)) return close();
+          session.choosing = !session.choosing;
+          ui.body.scrollTop = 0;
+          renderLocal();
+        });
         const open = iconButton('Open Summaries', openGlyph);
         open.addEventListener('click', () => {
           if (session && valid(session)) void send({ type: 'luna-open' });
@@ -125,11 +141,52 @@
       link.addEventListener('click', event => { if (!session || !valid(session)) { event.preventDefault(); close(); } });
       Object.assign(ui, { refresh, trash, link, confirmation, deleteTitle, identity, cancel, confirm });
     };
+    const renderLists = (s,item) => {
+      const lists = item.lists || [], count = lists.filter(list=>list.selected).length;
+      ui.heading.textContent = s.choosing ? item.title || s.title : 'Watchlater summary';
+      ui.heading.title = ui.heading.textContent;
+      ui.toggle.hidden = !lists.length;
+      ui.toggle.textContent = count ? 'Lists · ' + count : 'Lists';
+      ui.toggle.title = lists.filter(list=>list.selected).map(list=>list.name).join(', ') || 'Edit lists';
+      ui.toggle.setAttribute('aria-expanded',String(!!s.choosing));
+      ui.display.hidden = !!s.choosing;
+      ui.lists.hidden = !s.choosing;
+      if (!s.choosing) return;
+      const key = JSON.stringify([item.job,lists.map(({id,name,hidden})=>[id,name,hidden])]);
+      if (key !== s.listKey) {
+        s.listKey = key;
+        ui.lists.replaceChildren();
+        s.checks = lists.map(list=>{
+          const label = node('label','',ui.lists);
+          const check = node('input','',label,{type:'checkbox'});
+          node('span',list.name,label);
+          if (list.hidden) node('small','Hidden',label);
+          check.addEventListener('change',async event=>{
+            if (!event.isTrusted || !valid(s) || getTarget().item.job !== item.job) return close();
+            // Keep keyboard focus inside the preview while the write is pending.
+            if (check.ariaBusy === 'true') { check.checked = !check.checked; return; }
+            const add = check.checked;
+            check.ariaBusy = 'true';
+            const result = await send({type:'luna-membership',pageUrl:s.url,job:item.job,listId:list.id,add});
+            if (!valid(s) || s.listKey !== key) return;
+            check.ariaBusy = 'false';
+            if (!result.ok) {
+              check.checked = !add;
+              ui.status.textContent = 'Couldn’t update lists. Reopen the preview to retry.';
+            }
+          });
+          return check;
+        });
+      }
+      lists.forEach((list,i)=>{ if (s.checks[i].ariaBusy !== 'true') s.checks[i].checked = list.selected; });
+      ui.status.textContent = 'Changes save automatically';
+      ui.status.title = '';
+    };
     const renderLocal = () => {
       const item = getTarget()?.item;
       if (!item || item.videoUrl !== session.url) { close(); return; }
-      const state = { queued: 'Queued', captions: 'Reading YouTube captions', generating: 'Summarising with Luna', failed: 'Open Summaries to retry' }[item.status];
-      const text = item.summary || (item.status === 'failed' ? 'Couldn’t generate this summary.' : 'Your summary will appear here when it’s ready.');
+      const state = { saved: 'Saved only', queued: 'Queued', captions: 'Reading YouTube captions', translating: 'Translating captions to English', generating: 'Summarising with Luna', failed: 'Open Summaries to retry' }[item.status];
+      const text = item.summary || (item.status === 'saved' ? 'Saved without a summary. Choose Generate summary in Summaries when you’re ready.' : item.status === 'failed' ? 'Couldn’t generate this summary.' : 'Your summary will appear here when it’s ready.');
       ui.title.textContent = item.title || session.title;
       const points = globalThis.MVSLunaPoints;
       const key = JSON.stringify([item.videoUrl, text, item.times]);
@@ -141,6 +198,7 @@
       const topic = item.topic ? item.topic[0].toUpperCase() + item.topic.slice(1) : '';
       ui.status.textContent = state || [item.dated && 'May be dated', points?.verdict[item.watch], topic].filter(Boolean).join(' · ') || 'Saved in Summaries';
       ui.status.title = item.why || '';
+      renderLists(session,item);
       place();
     };
     const render = () => {
@@ -262,6 +320,7 @@
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape' && session && (owns(event) || event.composedPath().includes(button))) {
         event.preventDefault(); event.stopPropagation();
+        if (session.choosing) { session.choosing = false; renderLocal(); ui.toggle.focus(); return; }
         if (session.confirm) { session.confirm = false; render(); ui.trash.focus(); } else close(true);
       }
     }, true);
@@ -339,7 +398,8 @@
       if (local && session?.started) renderLocal();
       button.setAttribute('aria-haspopup', target?.saved ? 'dialog' : 'false');
       if (!session) button.setAttribute('aria-expanded', 'false');
-      if (target?.saved) button.setAttribute('aria-description', local ? 'Hover or press ArrowDown for the saved summary.' : 'Hover or press ArrowDown for the summary. Click to open Reader.');
+      if (target?.saved) button.setAttribute('aria-description', local ? 'Hover or press ArrowDown to preview and edit lists.' : 'Hover or press ArrowDown for the summary. Click to open Reader.');
+      else if (local) button.setAttribute('aria-description','Command-click to save without generating a summary.');
       else button.removeAttribute('aria-description');
       if (!session && !suppressFocus && target?.saved && (button.matches(':hover') || button.getRootNode().activeElement === button)) begin();
     } };

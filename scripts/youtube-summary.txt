@@ -1,26 +1,4 @@
-Title: {{ document.title }}
-Author: {{ document.author }}
-Domain: {{ document.domain }}
-
-
-
 Your goal is to relay the information in this transcript so the user doesn't have to watch it. First, summarise this video transcript in one sentence to help me see the big picture using verbs. Then provide a bulleted list summary. Focus on capturing the essence concisely and clearly. Do not begin with "The" or "A" or "Summarize". NEVER use the phrases "The text" or "This text". Finally, tie everything together with a closing sentence. Important: limit your response to a maximum of 800 characters.
-
-{#- Finally, for a final 1 line, act as a forensic analyst of persuasive writing. Identify the authors:
-Intent: Core intention (what outcome benefits the author?)
-Selling: What is being sold (directly or indirectly)? Ignore ad reads or sponsored sections UNLESS it disrupts the integrity of the message.
-Strip rhetoric. Be terse. You do not need to use full sentences. Be dispassionate. No fluff. Structural incentives only. Use a maximum of 12 words. -#}
-
-Here is the transcript:
-"""
-{{ document.content }}
-"""
-
-
-
-# Notes
-
-
 
 - Use words economically, emphasizing clarity and brevity. Be terse.
 - Use dashes for bulleted lists and do not add punctuation to the end of your bullets.

@@ -4,6 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Summaries · Watchlater</title>
   <link rel="stylesheet" href="watch.css"><link rel="stylesheet" href="summaries.css"><link rel="stylesheet" href="summary-review.css">
+  <link rel="stylesheet" href="summary-chat.css">
 </head>
 <body>
 <main class="watch-app">
@@ -117,6 +118,7 @@
     <div class="filter-tools">
       <div class="select-wrap"><select id="status" aria-label="Filter by status">
         <option value="all">All videos</option>
+        <option value="saved">Saved only</option>
         <option value="soon" title="Worth watching and nearing the end of its window">Watch soon</option>
         <option value="dated" title="Past the estimated relevance window">May be dated</option>
         <option value="pending">In progress</option>
@@ -181,7 +183,7 @@
   </section>
   <section class="videos" data-columns="2" aria-label="Video summaries"></section>
   <nav class="pagination" hidden><button id="previous">Previous</button><span id="page-label"></span><button id="next">Next</button></nav>
-  <footer class="privacy">Stored in this browser · GPT-6 Luna receives video details, captions and up to four related summaries for comparison. Transcripts aren’t saved.</footer>
+  <footer class="privacy">This browser stores summaries, captions and chats. Luna receives video details, captions and up to four related summaries for comparison. Caption translation may use extra credits. Your chosen chat model receives video context and recent messages.</footer>
 </main>
 <aside class="feedback" aria-label="Notifications"><div id="error-toast" class="toast error-toast" hidden><p></p><button type="button" aria-label="Dismiss error"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m3 3 10 10M13 3 3 13"/></svg></button></div><div id="toast" class="toast" hidden><p></p><button type="button" aria-label="Dismiss notification"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m3 3 10 10M13 3 3 13"/></svg></button></div></aside><p id="announcements" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
 <template id="video-media">
@@ -193,6 +195,29 @@
   </button>
   <p class="player-error" role="alert">Couldn’t load the player. Click the video title to watch on YouTube.</p>
 </template>
+<template id="note-actions">
+  <div class="note-actions">
+    <button class="open-scratchpad" aria-label="Open Scratchpad" title="Open Scratchpad">
+      <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><rect class="shape" x="4" y="4" width="16" height="17" rx="2"/><path d="M8 2v4m4-4v4m4-4v4"/><path class="lines" d="M8 11h8m-8 4h6"/></svg>
+      <span>Scratchpad</span>
+    </button>
+    <button class="open-chat" aria-label="Chat with video" title="Chat with video" aria-controls="video-chat">
+      <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><path class="shape" d="M8 18H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-5l-5 4z"/><path class="lines" d="M8 9h8M8 13h5"/></svg>
+      <span>Chat with video</span>
+    </button>
+  </div>
+</template>
+<template id="action-choice">
+  <div class="action-choice">
+    <button class="run-action"><span></span></button>
+    <button class="pin-action">
+      <svg width="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v7l3 3v2H6v-2l3-3zM7 4h10M12 16v5"/></svg>
+    </button>
+    <button class="move-action" draggable="true">
+      <svg width="14" viewBox="0 0 16 20" aria-hidden="true"><path stroke-width="3" d="M5 5h0m6 0h0M5 10h0m6 0h0M5 15h0m6 0h0"/></svg>
+    </button>
+  </div>
+</template>
 <template id="card">
   <article class="video">
     <div class="video-details">
@@ -200,7 +225,24 @@
         <div class="player-heading"><h2><a target="_blank" rel="noreferrer"></a></h2></div>
         <div class="identity-row">
           <div class="byline"><div class="channels"></div><time class="published" hidden></time></div>
-          <div class="select-wrap"><select aria-label="Category"></select></div>
+        </div>
+        <div class="context-row">
+          <div class="organize">
+            <button class="scroll-back" aria-label="Scroll left" hidden><svg viewBox="0 0 20 20" width="16" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg></button>
+            <div class="organize-scroll">
+              <div class="select-wrap"><select aria-label="Category"></select></div>
+            </div>
+            <button class="scroll-forward" aria-label="Scroll right" hidden><svg viewBox="0 0 20 20" width="16" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button>
+          </div>
+          <div class="video-actions" role="group" aria-label="Video actions">
+            <div class="location-actions destination-actions"></div>
+            <button class="shortcut" data-command="regenerate" title="Regenerate" aria-label="Regenerate">
+              <svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path d="M20 10a8.1 8.1 0 1 0-1.6 7M20 4v6h-6"/></svg>
+            </button>
+            <button class="shortcut" data-command="delete" aria-label="Delete summary" title="Delete summary · ⌘-click to delete immediately">
+              <svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
+            </button>
+          </div>
         </div>
         <div class="decision"></div>
       </div>
@@ -212,28 +254,20 @@
       <h3 class="summary-heading">Summary</h3>
       <p class="progress"></p>
       <p class="summary-text"></p>
-      <div class="extras"></div>
-      <div class="card-footer"><time class="saved"></time>
-        <div class="location-actions destination-actions"></div>
-        <button class="open-sidebar" aria-label="Open summary in sidebar" title="Open summary in sidebar">
-          <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
-        </button>
+      <footer class="summary-footer">
+        <time class="saved"></time>
         <div class="summary-actions">
-          <button class="retry" aria-label="Regenerate" title="Regenerate">
-            <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><path d="M20 10a8.1 8.1 0 1 0-1.6 7M20 4v6h-6"/></svg>
-          </button>
-          <button class="trash" aria-label="Delete summary" title="Delete summary · ⌘-click to delete immediately, including the scratchpad">
-            <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
-          </button>
+          <button class="retry">Regenerate</button>
+          <button class="trash" aria-label="Delete summary" title="Delete summary · ⌘-click to delete immediately, including chat, captions and scratchpad">Delete</button>
         </div>
-      </div>
+      </footer>
     </div>
   </article>
 </template>
 <dialog id="new-video" aria-labelledby="add-title">
   <form id="url-form"><h2 id="add-title">Summarise a video</h2>
     <label for="url">YouTube link</label><input id="url" type="url" required autofocus placeholder="https://www.youtube.com/watch?v=…">
-    <p>Helium opens a muted tab for captions. Luna can compare this video with up to four related summaries. Generation uses your OpenAI API credits.</p>
+    <p>Helium opens a muted tab and saves captions in this browser for chat. Luna can compare this video with up to four related summaries. Generation uses your OpenAI API credits. Translating captions into English can use extra credits.</p>
     <p id="invalid" role="alert"></p>
     <div class="dialog-actions"><button type="button" id="cancel">Cancel</button><button class="primary" type="submit">Summarise</button></div>
   </form>
@@ -343,7 +377,7 @@
 </dialog>
 <dialog id="confirm" aria-labelledby="delete-title">
   <form method="dialog"><h2 id="delete-title">Delete this summary?</h2><p id="name"></p>
-    <p>This also deletes the video’s scratchpad. Saved takeaways and Reader entries will stay in place.</p>
+    <p>This also deletes the video’s chat, captions and scratchpad. Saved takeaways and Reader entries will stay in place.</p>
     <div class="dialog-actions"><button value="cancel" autofocus>Cancel</button><button class="destructive" value="delete">Delete</button></div>
   </form>
 </dialog>
@@ -354,5 +388,6 @@
 <script src="luna-insights.js"></script><script src="luna-points.js"></script><script src="summary-views.js"></script>
 <script src="summary-player.js"></script><script src="summary-review.js"></script>
 <script src="summary-lists.js"></script><script src="summary-ask.js"></script><script src="summary-channels.js"></script><script src="summary-library.js"></script>
-<script src="summary-picks.js"></script><script src="summary-split.js"></script><script src="summaries.js"></script>
+<script src="summary-picks.js"></script><script src="summary-split.js"></script><script src="summary-chat-picker.js"></script><script src="summary-chat.js"></script>
+<script src="summary-actions.js"></script><script src="summaries.js"></script>
 </body></html>

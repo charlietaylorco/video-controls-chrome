@@ -22,6 +22,12 @@
     } catch { return null; }
   };
   const validId = (id) => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(id);
+  // A confirmed deletion overrides stale save flags until a different document replaces it.
+  const readerSaveState = (mapped, marker, flagged) => {
+    const newer = validId(mapped?.id) && mapped.id !== marker?.id && mapped.at >= (marker?.at || 0);
+    const deleted = validId(marker?.id) && !newer;
+    return { saved: !deleted && (validId(mapped?.id) || flagged), deleted };
+  };
   const pageKey = value => youtubeOrigin(value) ? new URL(value).href : null;
   const readerUrl = (id) => validId(id) ? `https://read.readwise.io/read/${id}` : null;
   const locations = Object.freeze({ later: 'Later', shortlist: 'Shortlist', archive: 'Archive' });
@@ -100,7 +106,7 @@
     }
     return await deletionContent(doc) === content;
   };
-  const api = { fingerprint, deletionVersion, deletionContent, matchesDeletionVersion, youtubeOrigin, pageKey, canonical, validId, readerUrl, locations, locationLabel, rateLimitMessage, summaryMessage, durationSeconds, formatVideoDuration, cleanDocument, draft, edit, receive, saved, removed };
+  const api = { fingerprint, deletionVersion, deletionContent, matchesDeletionVersion, youtubeOrigin, pageKey, canonical, validId, readerSaveState, readerUrl, locations, locationLabel, rateLimitMessage, summaryMessage, durationSeconds, formatVideoDuration, cleanDocument, draft, edit, receive, saved, removed };
   globalThis.MVSReaderCore = api;
   if (typeof module !== 'undefined') module.exports = api;
 })();

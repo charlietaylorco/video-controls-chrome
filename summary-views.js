@@ -62,34 +62,37 @@
   }
   const windows = ['Evergreen','1 week','2 weeks','3 weeks','30 days','90 days'];
   function extras(parent, row, matches, {change, chooseCollection, lists, pick, keep}) {
-    const busy = !['ready','failed'].includes(row.status);
+    const busy = !['ready','failed','saved'].includes(row.status);
     if (matches?.length) {
-      const section = add(parent,'details','','compare');
+      const section = add(parent.querySelector('.video-copy'),'details','','compare');
+      parent.querySelector('.summary-footer').before(section);
       add(section,'summary','What’s new?');
       for (const {other,text} of matches) {
         add(section,'p',text);
         link(section,'Compared with ' + other.title,other.videoUrl);
       }
     }
-    const group = add(parent,'div','','context-row');
+    const group = parent.querySelector('.organize-scroll');
     const names = lists.filter(list => row.lists?.includes(list.id)).map(list => list.name);
-    const choose = button(group,names.length ? names.join(' · ') : '＋ Lists',event => {
+    const choose = button(group,names.length ? names.join(' · ') : 'Lists',event => {
       event.preventDefault();
       pick(row,choose);
-    },'minor list-picker');
+    },'list-picker');
     choose.popoverTargetElement = document.getElementById('membership');
     choose.setAttribute('aria-haspopup','dialog');
     choose.setAttribute('aria-expanded','false');
     choose.title = names.length ? 'Edit lists · ' + names.join(', ') : 'Save to lists';
     choose.setAttribute('aria-label','Edit lists for ' + row.title);
-    if (!row.summary) return;
-    const name = I.collection(row);
+    const name = row.summary && I.collection(row);
     if (name) button(group,name,() => chooseCollection(name),'collection').title = name;
-    const more = add(group,'button','More','menu-trigger more-tools');
+    const actions = parent.querySelector('.video-actions');
+    const more = add(actions,'button','•••','menu-trigger more-tools');
+    more.title = 'More actions';
     more.setAttribute('aria-label','More actions for ' + row.title);
-    const menu = add(group,'div','','flyout card-tools');
+    const menu = add(actions,'div','','flyout card-tools');
     menu.popover = 'auto';
     more.popoverTargetElement = menu;
+    if (!row.summary) return;
     button(menu,'Keep idea',() => {
       menu.hidePopover();
       keep(row);

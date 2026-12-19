@@ -19,7 +19,7 @@ if (existsSync('.git')) {
     const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
     const changes = git('diff', '--name-only', git('merge-base', base, 'HEAD'), '--',
       'manifest.json', ':(glob)*.js', ':(glob)*.css', ':(glob)*.html', 'icons/',
-      'scripts/luna-host.mjs', 'scripts/install-luna-host.mjs', 'scripts/youtube-summary.txt');
+      'scripts/luna-host.mjs', 'scripts/luna-chat.mjs', 'scripts/install-luna-host.mjs', 'scripts/youtube-summary.txt', 'scripts/youtube-chat.txt');
     const previous = JSON.parse(git('show', base + ':manifest.json')).version;
     if (changes) assert(manifest.version.localeCompare(previous, 'en', {numeric:true}) > 0,
       `Increase manifest.json version above ${previous} for this extension change.`);

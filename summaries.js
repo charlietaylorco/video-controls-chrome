@@ -9,22 +9,27 @@
   const sort = $('#sort');
   const feedback = MVSWatchFeedback.create({ routine: $('#toast'), error: $('#error-toast'), live: $('#announcements') });
   const cards = new Map();
+  const shortcuts = MVSSummaryActions.create(feedback);
   const grid = $('.videos'), layouts = document.querySelectorAll('.layouts button');
-  const wide = matchMedia('(min-width: 741px)');
   const split = MVSSummarySplit.create(grid,'summariesSplit',feedback);
-  function positionTools(node) {
-    const extras = node.querySelector('.extras');
-    if (wide.matches && grid.dataset.columns === '1') node.querySelector('.card-details').append(extras);
-    else node.querySelector('.card-footer').before(extras);
+  function showScrollArrows(strip) {
+    strip.previousElementSibling.hidden = strip.scrollLeft <= 1;
+    strip.nextElementSibling.hidden = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 1;
   }
-  function arrangeCards() {
-    for (const {node} of cards.values()) positionTools(node);
-    split.refresh();
+  const strips = new ResizeObserver(entries => {
+    for (const {target} of entries) showScrollArrows(target);
+  });
+  function organize(strip, offset) {
+    const scroll = direction => strip.scrollBy({left:direction * (strip.clientWidth - 48)});
+    strip.previousElementSibling.onclick = () => scroll(-1);
+    strip.nextElementSibling.onclick = () => scroll(1);
+    strip.onscroll = () => showScrollArrows(strip);
+    if (offset) strip.scrollTo({left:offset,behavior:'instant'});
+    strips.observe(strip);
   }
-  wide.onchange = arrangeCards;
   function layout(columns) {
     grid.dataset.columns = String([1, 3].includes(columns) ? columns : 2);
-    arrangeCards();
+    split.refresh();
     for (const button of layouts)
       button.setAttribute('aria-pressed', String(button.dataset.columns === grid.dataset.columns));
   }
@@ -69,6 +74,24 @@
     if (!error) feedback.clearError(key);
     feedback.show($('#reviewer').open ? text + ' · ' + title : text, error, key);
   });
+  // Open the panel immediately in the windows.create callback while Chromium
+  // still associates it with the title click. The sidebar follows its own tab.
+  document.addEventListener('click',event=>{
+    const title = event.target.closest('.player-heading a');
+    if (!title || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey ||
+        event.shiftKey || event.altKey || !MVSReaderCore.canonical(title.href)) return;
+    event.preventDefault();
+    const url = title.href;
+    chrome.windows.create({url,type:'normal',focused:true},win=>{
+      if (chrome.runtime.lastError || !win) {
+        void chrome.tabs.create({url}).catch(()=>feedback.show('Couldn’t open the video.',true));
+        return;
+      }
+      chrome.sidePanel.open({windowId:win.id}).catch(()=>{
+        feedback.show('Video opened. Click its sparkle to open the sidebar.',true);
+      });
+    });
+  });
   async function change(action, row, values = {}) {
     notice.textContent = '';
     const result = await send(action, { pageUrl: row.videoUrl, job: row.job, ...values });
@@ -82,7 +105,8 @@
   const manager = MVSSummaryLists.create({send,load,chooseList,feedback});
   const library = MVSSummaryLibrary.create({send,feedback,errors});
   const picks = MVSSummaryPicks.create({send,errors,watch:watchPick});
-  const review = MVSSummaryReview.create({send,load,showDate,label,destinations,feedback,keepIdea:library.keep});
+  const chat = MVSSummaryChat.create({watch:(row,link,seconds)=>cards.get(row.id)?.player?.seek(link,seconds)});
+  const review = MVSSummaryReview.create({chat,noteActions,send,load,showDate,label,destinations,feedback,keepIdea:library.keep});
   function chooseList(id) {
     panel(null);
     listId = id;
@@ -206,17 +230,45 @@
     enriching = true;
     try {
       while (true) {
-        const row = visible.find(r => !progress[r.status] && (!r.publishedAt || !r.channels?.length) && !attempted.has(r.job));
+        const row = visible.find(r => r.status !== 'saved' && !progress[r.status] && (!r.publishedAt || !r.channels?.length) && !attempted.has(r.job));
         if (!row) return;
         attempted.add(row.job);
         await send('details', { pageUrl: row.videoUrl, job: row.job });
       }
     } finally { enriching = false; }
   }
+  function showActivity(group, row) {
+    const mark = (button, filled, description) => {
+      button.dataset.filled = Boolean(filled);
+      button.title = button.ariaLabel + (filled ? ' · ' + description : '');
+      button.ariaDescription = filled ? description : '';
+    };
+    mark(group.querySelector('.open-scratchpad'),row.hasNotes,'Saved notes');
+    mark(group.querySelector('.open-chat'),row.hasChat,'Saved conversation');
+  }
+  function noteActions(row, inReview = false) {
+    const group = $('#note-actions').content.firstElementChild.cloneNode(true);
+    group.dataset.video = row.id;
+    // A review keeps its original queue while the library can refresh behind it.
+    showActivity(group, rows.find(item => item.id === row.id) || row);
+    const button = group.querySelector('.open-chat');
+    if (inReview) group.prepend(button);
+    button.hidden = !I.askable(row);
+    button.onclick = () => chat.open(row,button,'',inReview);
+    group.querySelector('.open-scratchpad').onclick = async () => {
+      const result = await send('show', {pageUrl:row.videoUrl, scratchpad:true});
+      if (result.sidebarError) feedback.show('Couldn’t open Scratchpad. Try again.', true);
+      else if (result.error) feedback.show(errors[result.error] || errors.storage, true);
+    };
+    return group;
+  }
   function card(row) {
     const fresh = $('#card').content.firstElementChild.cloneNode(true);
     const existing = cards.get(row.id);
     const node = existing?.node || fresh;
+    const oldStrip = existing?.node.querySelector('.organize-scroll');
+    const offset = oldStrip?.scrollLeft;
+    if (oldStrip) strips.unobserve(oldStrip);
     const openMenu = existing?.node.querySelector('.card-tools:popover-open');
     const focusedTool = openMenu && [...openMenu.querySelectorAll('button,select')].indexOf(document.activeElement);
     const focusedTrigger = openMenu && node.querySelector('.more-tools:focus');
@@ -243,18 +295,9 @@
     if (row.status === 'failed') status.classList.add('failed');
     decision(find('.decision'),row);
     MVSLunaPoints.render(find('.summary-text'),row.videoUrl,row.summary,row.insights?.times);
-    extras(find('.extras'),row,comparisons.get(row.id),{change,chooseCollection,lists,pick:manager.pick,keep:library.keep});
-    const compare = find('.compare');
-    if (compare) find('.extras').before(compare);
-    positionTools(node);
-    // A rating or a different video's progress refreshes all visible cards.
-    // Keep the menu and keyboard position on this video as its controls update.
-    if (openMenu && find('.card-tools') && !busy) {
-      const more = find('.more-tools'), menu = more.popoverTargetElement;
-      if (focusedTrigger || focusedTool >= 0) more.focus({preventScroll:true});
-      menu.showPopover({source:more});
-      menu.querySelectorAll('button,select')[focusedTool]?.focus({preventScroll:true});
-    }
+    extras(node,row,comparisons.get(row.id),{change,chooseCollection,lists,pick:manager.pick,keep:library.keep});
+    organize(find('.organize-scroll'),offset);
+    find('.identity-row').append(noteActions(row));
     showDate(find('.saved'), row.savedAt, 'Saved');
     const actions = destinations.attach(find('.destination-actions'), row.videoUrl, row);
     actions.update(row.title, true);
@@ -269,22 +312,40 @@
       });
       cards.set(row.id,{node,thumbnail,player,actions});
     }
-    find('.open-sidebar').onclick = async () => {
-      const result = await send('show', {pageUrl:row.videoUrl});
-      if (result.sidebarError) feedback.show('Couldn’t open the sidebar. Try again.', true);
-      else if (result.error) feedback.show(errors[result.error] || errors.storage, true);
-    };
+    chat.selection(find('.summary-text'),row);
     const retry = find('.retry');
-    retry.hidden = busy;
-    retry.title = row.status === 'failed' ? 'Retry' : 'Regenerate';
-    retry.setAttribute('aria-label',retry.title);
-    retry.onclick = () => { retry.disabled = true; void change('retry', row); };
-    find('.trash').onclick = event => {
+    const missingCaptions = row.status === 'failed' && row.error === 'no_captions';
+    retry.hidden = busy || missingCaptions;
+    if (row.status === 'saved') {
+      status.textContent = 'Saved without a summary';
+      retry.title = 'Read captions and generate a summary · Uses API credits';
+    }
+    retry.textContent = row.status === 'saved' ? 'Generate summary' : row.status === 'failed' ? 'Retry' : 'Regenerate';
+    const regenerate = () => {
+      if (busy || retry.disabled) return;
+      retry.disabled = true;
+      void change('retry',row);
+    };
+    retry.onclick = regenerate;
+    if (missingCaptions) {
+      MVSSummaryViews.button(status,'Retry',regenerate,'minor inline-retry');
+    }
+    const remove = event => {
       if (MVSSummaryClient.quickDelete(event)) { void change('delete',row); return; }
       selected = row;
       $('#name').textContent = row.title;
       $('#confirm').showModal();
     };
+    find('.trash').onclick = remove;
+    shortcuts.attach(node, {regenerate,remove,busy,label:retry.textContent});
+    // A rating or a different video's progress refreshes all visible cards.
+    // Keep the menu and keyboard position on this video as its controls update.
+    if (openMenu && find('.card-tools') && !busy) {
+      const more = find('.more-tools'), menu = more.popoverTargetElement;
+      if (focusedTrigger || focusedTool >= 0) more.focus({preventScroll:true});
+      menu.showPopover({source:more});
+      menu.querySelectorAll('button,select')[focusedTool]?.focus({preventScroll:true});
+    }
     return node;
   }
   function watchPick(row) {
@@ -345,7 +406,7 @@
     // Jobs in hidden lists still need a way to be found and retried.
     const jobs = selectedList ? scoped : matching;
     const results = {
-      all:scoped, dated:byAge('dated'), soon:byAge('soon'),
+      all:scoped, saved:scoped.filter(row => row.status === 'saved'), dated:byAge('dated'), soon:byAge('soon'),
       pending:jobs.filter(row => progress[row.status]), failed:jobs.filter(row => row.status === 'failed')
     };
     for (const option of statuses.options) {
@@ -375,6 +436,7 @@
       entry.player?.stop();
       entry.thumbnail.destroy();
       entry.actions.destroy();
+      strips.unobserve(entry.node.querySelector('.organize-scroll'));
       entry.node.remove();
       cards.delete(id);
     }
@@ -388,7 +450,7 @@
     manager.refreshPicker(cards);
     void fillDetails();
     $('#empty').hidden = found.length > 0;
-    const empty = {dated:['Nothing to review','Videos appear here once their relevance window has passed.'],soon:['Nothing urgent','Videos worth watching appear here as they approach the end of their window.']}[view];
+    const empty = {saved:['No videos saved without a summary','Command-click the sparkle on a YouTube video to save it here.'],dated:['Nothing to review','Videos appear here once their relevance window has passed.'],soon:['Nothing urgent','Videos worth watching appear here as they approach the end of their window.']}[view];
     const allHidden = view === 'all' && !selectedList && rows.length && !rows.some(inScope);
     $('#empty h2').textContent = allHidden ? 'All videos are in hidden lists' : rows.length ? empty?.[0] || 'No matching videos' : 'What would you like to summarise?';
     $('#empty p').textContent = allHidden ? 'Open a list to see its videos or change its visibility.' : rows.length ? empty?.[1] || 'Try a different category or search.' : 'Paste a YouTube link here or click the sparkle beside the Reader bookmark on a video. You can keep browsing while the summary arrives.';
@@ -405,6 +467,7 @@
     if (ticket !== revision) return;
     if (!result.items) { notice.textContent = errors[result.error] || errors.storage; return; }
     rows = result.items;
+    chat.sync(rows);
     library.update(rows,result.takeaways || []);
     lists = result.lists || [];
     if (!lists.some(l => l.id === listId)) listId = null;
@@ -446,6 +509,15 @@
   for (const [id, step] of [['previous', -1], ['next', 1]]) $('#' + id).onclick = () => { page += step; render(); scrollTo(0, 0); };
   chrome.runtime.onMessage.addListener(msg => {
     if (msg.type === 'luna-changed') void load();
+    if (msg.type === 'summary-activity') {
+      const item = rows.find(r => r.id === msg.id && r.savedAt === msg.savedAt);
+      if (!item) return;
+      item.hasNotes = msg.hasNotes;
+      item.hasChat = msg.hasChat;
+      for (const group of document.querySelectorAll('.note-actions')) {
+        if (group.dataset.video === item.id) showActivity(group,item);
+      }
+    }
     if (msg.type === 'summary-review-changed') {
       const item = rows.find(r => r.id === msg.id && r.job === msg.job);
       if (item) item.reviewedVersion = msg.reviewedVersion;
