@@ -10,6 +10,7 @@
   const cards = new Map();
   const grid = $('.videos'), layouts = document.querySelectorAll('.layouts button');
   const wide = matchMedia('(min-width: 741px)');
+  const split = MVSSummarySplit.create(grid,'summariesSplit',feedback);
   function positionTools(node) {
     const extras = node.querySelector('.extras');
     if (wide.matches && grid.dataset.columns === '1') node.querySelector('.card-details').append(extras);
@@ -17,6 +18,7 @@
   }
   function arrangeCards() {
     for (const {node} of cards.values()) positionTools(node);
+    split.refresh();
   }
   wide.onchange = arrangeCards;
   function layout(columns) {
@@ -332,6 +334,7 @@
       if (node.isConnected && grid.moveBefore) grid.moveBefore(node,before);
       else grid.insertBefore(node,before);
     });
+    split.refresh();
     manager.refreshPicker(cards);
     void fillDetails();
     $('#empty').hidden = found.length > 0;

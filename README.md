@@ -40,6 +40,8 @@ Press **⌘⇧Y** on Mac or **Ctrl+Shift+Y** elsewhere to open Summaries in your
 
 **View** remembers one, two or three columns. On wide screens, the one-column layout places a full-width thumbnail above the video details in the left pane, with the summary on the right. Two columns is the default. Narrow windows show fewer columns until there’s room again.
 
+Drag any divider to resize every video and summary together. The split is remembered across pages and sessions. You can also focus the divider and use ← or →. Hold Shift for larger steps. Double-click or press Enter to restore the original width. Escape cancels a drag.
+
 Use **View → Colour theme** to pick Graphite (the default), Ocean, Iris, Ember or Olive. **Auto** follows the extension’s appearance setting. **Light** and **Dark** override it for Summaries, Review and the sidebar.
 
 Choose **Watch here** on a thumbnail or click a timestamp, then press **Play** in YouTube’s own player. A signed-in view can appear in [YouTube History](https://support.google.com/youtube/answer/95725) when history is enabled. Click the video title to open YouTube directly. It keeps the selected timestamp while the player is open. You can also Cmd-click any timestamp.
@@ -68,6 +70,8 @@ Click a collection name to see related videos. Open **More** to keep an idea, ma
 ### Review a batch
 
 Open **Review** and choose a period under **Saved**. Counts use your local save dates when you open Review. Weeks start on Monday. The last 7 and 30 days include today. The video details and summary scroll separately on wide screens. The controls stay in place as you move through the batch.
+
+The thumbnail and player fill the left pane edge to edge. Drag the divider or focus it and press ← or → to resize. Double-click or press Enter to reset. Review remembers its own split independently of the library. Narrow screens stack the panes.
 
 Review starts with new and undecided summaries. Before showing previously kept videos, it pauses with a count. Choose **Review again** to revisit them, change the date range, or finish. **Keep** persists across sessions for this version of the summary. Regenerating a summary makes it new again. Adding insights alone keeps your review decision.
 

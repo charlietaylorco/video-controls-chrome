@@ -1177,6 +1177,75 @@ test('Summaries keyboard shortcut is registered with Chromium', async () => {
   assert.match(command.shortcut,/Y$/i);
 });
 
+test('Summaries split follows every card, stays anchored during a drag and remembers the chosen width', async t => {
+  const {page,worker} = await reviewFixture(t,{review:false});
+  t.after(() => worker.evaluate(() => chrome.storage.local.remove(['summariesColumns','summariesSplit'])));
+  const cards = page.locator('.videos .video');
+  const handles = cards.getByRole('separator',{name:/Resize/});
+  const card = cards.nth(4), handle = handles.nth(4);
+  const widths = () => cards.evaluateAll(nodes=>nodes.map(node=>
+    Math.round(100 * node.querySelector('.video-media').getBoundingClientRect().width / node.clientWidth)));
+  const allAt = async value => {
+    assert.deepEqual(await widths(),Array(8).fill(value));
+    assert.deepEqual(await handles.evaluateAll(nodes=>nodes.map(n=>Number(n.ariaValueNow))),Array(8).fill(value));
+  };
+  await cards.first().waitFor();
+  assert.equal(await handles.count(),0);
+  await chooseLayout(page,1);
+  assert.equal(await handles.count(),8);
+  await allAt(46);
+  const requests = [];
+  await page.route('https://www.youtube.com/embed/**',async route=>{
+    requests.push(route.request().url());
+    await route.fulfill({contentType:'text/html',body:'<button>Play video</button>'});
+  });
+  await card.getByRole('link',{name:/Watch here/}).click();
+  await page.frameLocator('iframe').getByText('Play video').waitFor();
+  await card.evaluate(el=>el.scrollIntoView({block:'center'}));
+  const start = await card.boundingBox();
+  const drag = async delta => {
+    const box = await handle.boundingBox();
+    const x = box.x + box.width/2, y = box.y + 70;
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    await page.mouse.move(x + delta*(start.width-2)/100,y,{steps:6});
+  };
+  await drag(14);
+  await allAt(60);
+  assert.ok(Math.abs((await card.boundingBox()).y-start.y)<2,'the card under the pointer stays in place');
+  await page.mouse.up();
+  await drag(-18);
+  await allAt(42);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await allAt(60);
+  await handle.press('ArrowRight');
+  await allAt(61);
+  assert.equal(await card.locator('iframe').count(),1);
+  assert.equal(requests.length,1,'resizing keeps the player connected');
+  await chooseLayout(page,2);
+  assert.equal(await handles.count(),0);
+  await page.reload();
+  await cards.first().waitFor();
+  await chooseLayout(page,1);
+  await allAt(61);
+  await page.setViewportSize({width:740,height:800});
+  assert.equal(await handles.count(),0);
+  await page.setViewportSize({width:741,height:800});
+  await handle.waitFor();
+  for (const key of ['Home','End']) {
+    await handle.press(key);
+    assert.ok(await cards.evaluateAll(nodes=>nodes.every(card=>
+      ['.video-details','.video-copy'].every(selector=>card.querySelector(selector).offsetWidth>=280) &&
+      card.scrollWidth<=card.clientWidth+1)));
+  }
+  await handle.dblclick();
+  await allAt(46);
+  await page.reload();
+  await handle.waitFor();
+  await allAt(46);
+});
+
 test('Summaries grid remembers one, two and three columns, including a split reading view', async t => {
   const {page,worker} = await reviewFixture(t,{review:false});
   t.after(() => worker.evaluate(() => chrome.storage.local.remove('summariesColumns')));
@@ -1383,6 +1452,56 @@ test('Summaries grid keeps concurrent native players across updates, with option
   await page.fill('#query','no matching rows');
   assert.equal(await page.locator('iframe').count(),0);
   await page.waitForFunction(async()=>!(await chrome.declarativeNetRequest.getSessionRules()).length);
+});
+
+test('Summaries Review fills the media pane and keeps an independent split through navigation', async t => {
+  const {page,worker} = await reviewFixture(t);
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove(['summariesReviewSplit','summariesColumns'])));
+  const separator = page.locator('#review-body .video-splitter');
+  const size = () => page.locator('#review-body').evaluate(body=>{
+    const pane = body.querySelector('.review-details');
+    const rect = pane.getBoundingClientRect(), media = pane.querySelector('.video-media').getBoundingClientRect();
+    return {
+      width:Math.round(100*rect.width/body.clientWidth),
+      insets:[media.top-rect.top,media.left-rect.left,pane.clientWidth-media.width].map(n=>Math.round(Math.abs(n))),
+      footer:document.querySelector('.review-actions').getBoundingClientRect().top
+    };
+  });
+  const original = await size();
+  assert.deepEqual(original.insets,[0,0,0]);
+  assert.equal(original.width,46);
+  const drag = async () => {
+    const rect = await separator.boundingBox();
+    await page.mouse.move(rect.x+rect.width/2,rect.y+70);
+    await page.mouse.down();
+    await page.mouse.move(rect.x+rect.width/2+115,rect.y+70,{steps:4});
+  };
+  await drag();
+  assert.deepEqual(await size(),{...original,width:56});
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  assert.deepEqual(await size(),original);
+  await drag();
+  await page.mouse.up();
+  await page.keyboard.press('ArrowRight');
+  assert.match(await page.locator('.review-title').innerText(), /longer look/);
+  await separator.press('Shift+ArrowLeft');
+  await separator.press('ArrowRight');
+  assert.equal(await page.locator('#review-heading').innerText(),'Review · 2 of 8');
+  assert.deepEqual(await size(),{...original,width:52});
+  if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'review-split.png')});
+  await page.click('#review-close');
+  await page.reload();
+  await chooseLayout(page,1);
+  await page.locator('.videos .video-splitter').first().waitFor();
+  assert.equal(await page.locator('.videos .video-splitter').first().getAttribute('aria-valuenow'),'46');
+  await page.click('#review');
+  assert.deepEqual(await size(),{...original,width:52});
+  await separator.dblclick();
+  assert.deepEqual(await size(),original);
+  await page.setViewportSize({width:390,height:700});
+  assert.ok(await separator.isHidden());
+  assert.deepEqual((await size()).insets,[0,0,0]);
 });
 
 test('Summaries Review keeps controls still between short and long summaries', async t => {

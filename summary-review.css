@@ -27,9 +27,11 @@
 #review-close:hover { color: var(--text) }
 #review-progress { background: var(--accent); margin-top: -1px }
 #review-body, .review-details, .review-summary { overflow: auto; overscroll-behavior: contain }
-.review-grid { display: grid; grid-template-columns: 46% minmax(0,1fr) }
-.review-details { background: var(--bg); padding: var(--pad); border-right: 1px solid var(--line) }
-.review-details .video-media { border-radius: 10px; overflow: hidden; margin-bottom: 18px }
+.review-grid { display: grid; position: relative; grid-template-columns: var(--video-width,46%) minmax(0,1fr) }
+.review-grid .video-splitter { display: block }
+.review-details { background: var(--bg); border-right: 1px solid var(--line) }
+.review-details .video-media { overflow: hidden }
+.review-meta { padding: 18px var(--pad) var(--pad) }
 .review-title { display: block; color: var(--text); text-decoration: none; font-weight: 650; font-size: 20px; letter-spacing: -.02em; line-height: 1.33 }
 .review-title:hover, .review-channels a:hover { text-decoration: underline }
 .review-channels, .review-dates, .review-topics { display: flex; flex-wrap: wrap; gap: 3px 14px; margin-top: 10px }
@@ -80,7 +82,9 @@
   #reviewer { width: calc(100vw - 20px); height: calc(100dvh - 20px); max-height: none; --pad: 16px }
   #reviewer header { padding-block: 10px; gap: 8px }
   .review-grid { display: block }
-  .review-details, .review-summary { overflow: visible; padding: var(--pad); border-right: 0 }
+  .review-grid .video-splitter { display: none }
+  .review-details, .review-summary { overflow: visible; border-right: 0 }
+  .review-summary, .review-meta { padding: var(--pad) }
   .review-details { border-bottom: 1px solid var(--line) }
   .review-title { font-size: 17px }
   .review-summary .summary-text { font-size: 15px }
