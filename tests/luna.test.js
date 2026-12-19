@@ -84,13 +84,29 @@ test('deleted sparkle markers survive reloads, disappear on re-save and do not f
   assert.deepEqual(await peek(),{item:null,deleted:true});
 });
 
-test('Sparkles open before startup awaits, select per window and reuse an existing job', async () => {
+test('Sparkles away from /watch save without opening or changing a sidebar, even with a watch link', async () => {
+  const opened = [], session = {'lunaPanel:14':'https://www.youtube.com/watch?v=otherCard02'};
+  const browser = {...api, sidePanel:{open:async opts => opened.push(opts)},
+    storage:{session:{get:async()=>session, set:async fields=>Object.assign(session,fields)}}};
+  const f = fixture({browser});
+  for (const path of ['/','/results?search_query=watch','/feed/subscriptions','/@creator/videos',
+    '/shorts/abcdefghijk','/live/abcdefghijk','/embed/abcdefghijk','/watchlater']) {
+    const from = {...source,url:'https://www.youtube.com'+path,tab:{id:3,windowId:14}};
+    assert.ok((await f.call('add',{sidebar:true},from)).ok);
+    assert.deepEqual(opened,[],path);
+    assert.equal(session['lunaPanel:14'],'https://www.youtube.com/watch?v=otherCard02',path);
+  }
+  assert.equal((await f.wait('ready')).videoUrl,video);
+  assert.equal((await f.db()).length,1);
+});
+
+test('Watch page sparkles open before startup awaits, select per window and reuse an existing job', async () => {
   const opened = [], session = {};
   let generations = 0;
   const browser = {...api, sidePanel:{open:async opts => opened.push(opts)},
     storage:{session:{get:async()=>session, set:async fields=>Object.assign(session,fields)}}};
   const f = fixture({browser, generate:async()=>{ generations++; return {summary:'Fresh'}; }});
-  const from = {...source,tab:{id:3,windowId:14}};
+  const from = {...source,url:video+'&list=PL1&t=30#chapter',tab:{id:3,windowId:14}};
   const first = f.call('add',{sidebar:true,windowId:222},from);
   assert.deepEqual(opened,[{windowId:14}]);
   await first;
@@ -119,7 +135,7 @@ test('When native opening fails, reuse the compact page in the click’s window 
     tabs:{query:async scope=>{calls.push(scope);return tabs;}, create:async tab=>tabs.push({...tab,id:34}),
       update:async (id,opts)=>calls.push([id,opts])}};
   const f = fixture({browser});
-  const from = {...source, tab:{id:5,windowId:7}};
+  const from = {...source,url:video,tab:{id:5,windowId:7}};
   await f.call('add',{sidebar:true},from);
   await f.wait('ready');
   assert.equal((await f.call('add',{sidebar:true},from)).exists,true);
@@ -130,7 +146,7 @@ test('When native opening fails, reuse the compact page in the click’s window 
 test('Sidebar selection errors cannot turn a committed save into a failed one', async () => {
   const browser = {...api,sidePanel:{open:async()=>{}},storage:{session:{get:async()=>({}),set:async()=>{throw Error('full');}}}};
   const f = fixture({browser});
-  const from = {...source,tab:{id:5,windowId:17}};
+  const from = {...source,url:video,tab:{id:5,windowId:17}};
   assert.deepEqual(await f.call('add',{sidebar:true},from),{ok:true,sidebarError:true});
   const row = await f.wait('ready');
   assert.deepEqual(await f.call('add',{sidebar:true},from),{ok:true,exists:true,sidebarError:true});

@@ -20,7 +20,7 @@ Control playback speed on HTML5 videos, including embedded players. Hover a vide
 
 ## Local YouTube summaries in Helium
 
-Click the sparkle on a YouTube card or player to save the video and open its summary in the Chromium sidebar. The sidebar shows progress and updates when the summary is ready. A second click reopens the same save without another Luna request. Each window follows its last selection. Browsing YouTube never auto-saves a video.
+Click the sparkle on a YouTube card or player to save the video. On YouTube `/watch` pages this also opens the Chromium sidebar with progress and the finished summary. On feeds, search results, Shorts and other pages, saving leaves the sidebar alone. Clicking again on a watch page reopens the same save without another Luna request. Each window follows its last selection. Browsing YouTube never auto-saves a video.
 
 A highlighted sparkle means the video is in your local library. Hover it for 300 ms or focus it and press **ArrowDown** for a preview. Move into the preview to scroll or select text. It shows the category and updates as a summary finishes. Clicking the sparkle dismisses the preview until you hover again or request it with the keyboard. Hovering reads only the matching local entry and never requests captions or calls Luna.
 

@@ -565,8 +565,23 @@ test('Summaries sidebar follows trusted sparkles, live generation and saved card
   await page.evaluate(id=>document.body.insertAdjacentHTML('afterbegin',
     '<ytd-video-renderer style="display:block;width:330px;height:215px"><a id="thumbnail" href="/watch?v='+id+
     '" style="display:block;width:330px;height:200px;background:#444"></a></ytd-video-renderer>'),other);
+  // YouTube reuses the same document when moving between watch pages and feeds.
+  const navigate = path => page.evaluate(path=>{
+    history.pushState({},'',path);
+    document.dispatchEvent(new Event('yt-navigate-finish'));
+  },path);
+  await navigate('/feed/subscriptions');
   await page.locator('#thumbnail').hover();
-  await page.locator('.panel[data-mode=card] [data-luna-saved=true]').hover();
+  await page.locator('.panel[data-mode=card] [data-luna-saved=true]').waitFor();
+  assert.equal(await sparkle.getAttribute('aria-label'),'Saved in Summaries');
+  await sparkle.click();
+  await page.locator('#minimal-video-speed-root .feedback-text').filter({hasText:'Already in Summaries'}).waitFor();
+  assert.equal(await worker.evaluate(async key=>(await chrome.storage.session.get(key))[key],'lunaPanel:'+windowId),url);
+  assert.equal(await observer.evaluate(()=>inPanel('#notes').value),'here is a private idea\n\n✓');
+  await page.mouse.move(0,0);
+  await navigate(url);
+  await page.locator('#thumbnail').hover();
+  await page.locator('.panel[data-mode=card] [aria-label="Open summary in sidebar"]').hover();
   await preview.waitFor();
   assert.equal(await observer.evaluate(()=>inPanel('#title').textContent),'A new video');
   await sparkle.click();

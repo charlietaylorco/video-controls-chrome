@@ -2757,7 +2757,8 @@
       const pageUrl = getAssociatedPageUrl(source);
       const card = getVideoCardContainer(source);
       const { response } = await sendRuntimeMessage({
-        type: "luna-add", sidebar: true, pageUrl, title: getAssociatedTitle(source), author: getAssociatedAuthor(source),
+        type: "luna-add", sidebar: location.pathname === "/watch", pageUrl,
+        title: getAssociatedTitle(source), author: getAssociatedAuthor(source),
         ...globalThis.MVSReaderDuration?.capture({ source: card || source, videoUrl: pageUrl, card: Boolean(card) })
       });
       if (getCurrentContextSource() !== source || getAssociatedPageUrl(source) !== pageUrl) return;
@@ -2923,8 +2924,9 @@
     lunaButton.dataset.lunaSaved = String(Boolean(item));
     lunaButton.dataset.lunaDeleted = String(Boolean(deletedUrl));
     if (deletedUrl && feedbackLink.getAttribute("href") === "#luna") clearFeedback();
+    const savedLabel = location.pathname === "/watch" ? "Open summary in sidebar" : "Saved in Summaries";
     const label = deletedUrl ? "Deleted from Summaries. Click to summarise again" :
-      item ? "Open summary in sidebar" : "Summarise in Watchlater";
+      item ? savedLabel : "Summarise in Watchlater";
     lunaButton.title = label;
     lunaButton.setAttribute("aria-label", label);
     lunaPreview?.update();

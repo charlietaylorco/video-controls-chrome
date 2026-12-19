@@ -457,7 +457,9 @@
       const videoUrl = MVSReaderCore.canonical(msg.pageUrl);
       const id = videoUrl && new URL(videoUrl).searchParams.get('v');
       const windowId = sender.tab?.windowId;
-      const show = local && msg.type === 'luna-show' || youtube && msg.type === 'luna-add' && msg.sidebar === true;
+      // The card's link points to /watch even when the click came from a feed.
+      const show = local && msg.type === 'luna-show' ||
+        youtube && msg.type === 'luna-add' && msg.sidebar === true && new URL(sender.url).pathname === '/watch';
       // Chromium requires the click's user activation. Open synchronously,
       // before waiting for startup or the IndexedDB commit.
       const opening = show && id?.length === 11 && Number.isInteger(windowId) && openSidebar(windowId);
