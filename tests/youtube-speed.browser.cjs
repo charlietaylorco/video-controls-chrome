@@ -920,8 +920,9 @@ test('a recycled thumbnail updates its saved indicator and never borrows the wat
 });
 
 async function libraryPanel(page,name) {
-  await page.click('#library-toggle');
-  await page.click('#library-menu [aria-controls="'+name+'"]');
+  const button = page.locator('[aria-controls="'+name+'"]');
+  if (!await button.isVisible()) await page.click('#library-toggle');
+  await button.click();
 }
 
 async function chooseLayout(page,columns) {
@@ -1427,6 +1428,87 @@ test('Summaries picks timed groups from all filtered pages on demand and opens t
   assert.ok(await submit.isDisabled());
 });
 
+test('Summaries toolbar keeps filters in line, returns to lists and persists pinning and order', async t=>{
+  const {page,worker,ids} = await reviewFixture(t,{review:false});
+  const keys = ['summariesToolbar','summariesPalette','summariesAppearance','summariesColumns'];
+  t.after(()=>worker.evaluate(keys=>chrome.storage.local.remove(keys),keys));
+  await worker.evaluate(async ids=>{
+    await chrome.storage.local.set({summariesColumns:3,summariesPalette:'ocean',summariesAppearance:'dark'});
+    const db = MVSLuna.storage(indexedDB);
+    await db(ids[0],row=>({...row,lists:['shortlist'],insights:{...row.insights,collection:'A long photography collection for checking arrow alignment'}}));
+    await chrome.runtime.sendMessage({type:'luna-changed'});
+  },ids);
+  await page.setViewportSize({width:1680,height:1050});
+  await page.locator('html[data-theme=dark][data-palette=ocean] .videos[data-columns="3"] .video').first().waitFor();
+  const header = () => page.locator('.page-actions > button:visible').evaluateAll(buttons=>buttons.map(b=>[b.offsetWidth,b.offsetHeight]));
+  const sizes = await header();
+  assert.equal(sizes.length,3);
+  assert.ok(sizes.every(([w,h])=>w===sizes[0][0] && h===sizes[0][1]));
+  const checkLine = async wide=>{
+    const actual = await page.evaluate(wide=>{
+      const items = [...document.querySelectorAll('#toolbar-items > *,#view-toggle')];
+      if (wide) items.push(document.querySelector('.search-field'));
+      const centers = items.map(item=>{ const r=item.getBoundingClientRect(); return r.top+r.height/2; });
+      return {range:Math.max(...centers)-Math.min(...centers),overflow:document.documentElement.scrollWidth-innerWidth,
+        visible:document.querySelector('#view-toggle svg').getBoundingClientRect().width};
+    },wide);
+    assert.ok(actual.range<=1 && actual.overflow<=0 && actual.visible>0,JSON.stringify(actual));
+  };
+  const shot = async name=>{
+    if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,name+'.png'),
+      clip:{x:0,y:0,width:page.viewportSize().width,height:250}});
+  };
+  await checkLine(true);
+  await libraryPanel(page,'lists');
+  await shot('toolbar-lists');
+  const top = async()=> (await page.locator('.videos').boundingBox()).y;
+  const baseline = await top();
+  await page.locator('#lists .collection').first().click();
+  assert.equal(await page.locator('.video').count(),1);
+  assert.equal(await top(),baseline);
+  await page.click('#list-filter');
+  await page.locator('#lists .collection').first().waitFor();
+  assert.equal(await top(),baseline);
+  await page.getByRole('button',{name:'Edit lists',exact:true}).click();
+  await page.locator('#lists .collection').first().click();
+  await page.locator('#list-editor[open]').waitFor();
+  await page.click('#cancel-list');
+  await libraryPanel(page,'lists');
+  const customise = async()=>{ await page.click('#view-toggle'); await page.click('#customise-toolbar'); };
+  await customise();
+  await page.uncheck('#show-add');
+  await page.locator('#add').waitFor({state:'hidden'});
+  await page.click('#toolbar-other [data-key=ask] .pin-action');
+  await page.locator('#toolbar-items [aria-controls=ask]').waitFor();
+  const handle = page.locator('#toolbar-order [data-key=ask] .move-action');
+  await handle.press('ArrowUp');
+  await page.locator('#toolbar-order [data-key=ask]:nth-child(4)').waitFor();
+  await handle.dragTo(page.locator('#toolbar-order [data-key=status]'));
+  await page.locator('#toolbar-items [aria-controls=ask]:first-child').waitFor();
+  await page.reload();
+  await page.locator('#toolbar-items [aria-controls=ask]:first-child').waitFor();
+  assert.ok(await page.locator('#add').isHidden());
+  await checkLine(true);
+  await libraryPanel(page,'ask');
+  await page.click('#close-panel');
+  assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('aria-controls')),'ask');
+  await customise();
+  await page.click('#toolbar-defaults');
+  await page.locator('#add').waitFor();
+  await page.keyboard.press('Escape');
+  for (const width of [1024,840,768,460,360,320]) {
+    await page.setViewportSize({width,height:800});
+    await checkLine(width>820);
+    if (width===360) await shot('toolbar-compact');
+  }
+  await page.click('.toolbar-scroll .scroll-forward');
+  await page.locator('.toolbar-scroll .scroll-forward').waitFor({state:'hidden'});
+  await page.click('#toolbar-items [aria-controls=collections]');
+  await page.locator('#collections .collection').first().click();
+  await page.click('#collection-filter');
+  await page.locator('#collections .collection').first().waitFor();
+});
+
 test('Summaries keeps secondary tools tucked away and opens each menu beside its trigger', async t => {
   const {page} = await reviewFixture(t,{review:false});
   await page.locator('.video').first().waitFor();
@@ -1673,7 +1755,7 @@ test('Summaries remembers the palette and appearance for the library and Review'
   await page.click('#view-toggle');
   const menu = await page.locator('#themes').boundingBox();
   assert.ok(menu.x>=0 && menu.y>=0 && menu.x+menu.width<=320 && menu.y+menu.height<=450);
-  assert.deepEqual(await page.locator('#themes input:checked').evaluateAll(els => els.map(el => el.value)),['iris','dark']);
+  assert.deepEqual(await page.locator('#themes input[type=radio]:checked').evaluateAll(els => els.map(el => el.value)),['iris','dark']);
   await page.keyboard.press('Escape');
   await page.click('#review');
   for (const selector of ['h1', '#pick-intent', '.review-summary .summary-text', '#review-choices kbd']) {
@@ -1705,7 +1787,7 @@ test('Summaries keeps Category and Lists in reach and only scrolls the labels wh
         rect('.select-wrap').left >= rect('.organize').left,
         wrapped:rect('.video-actions').top >= rect('.organize').bottom};
     });
-    assert.deepEqual(layout,{visible:true,wrapped:columns===3});
+    assert.deepEqual(layout,{visible:true,wrapped:false});
     assert.ok(await page.locator('.video').nth(1).locator('.scroll-forward').isHidden());
     const actions = await first.locator('.video-actions').boundingBox();
     if (process.env.MVS_TEST_OUTPUT) await first.locator('.card-details').screenshot({
@@ -2533,7 +2615,7 @@ test('Summaries organises videos by list rules, shows insights and stages dated 
   assert.deepEqual(await statusCounts(),['Watch soon · 0','May be dated · 2']);
   await page.click('#collection-filter');
   await libraryPanel(page,'lists');
-  await page.locator('#lists header button').click();
+  await page.locator('#lists .list-management button:first-child').click();
   await page.fill('#list-name','News');
   await page.check('#list-hidden');
   await page.click('#tag-rules summary');

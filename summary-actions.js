@@ -2,6 +2,41 @@
 (() => {
   const defaults = ['reader','raindrop','downie','regenerate','delete'];
   const template = document.querySelector('#action-choice');
+  function reorder(list,move) {
+    let dragged;
+    const index = key => [...list.children].findIndex(item=>item.dataset.key === key);
+    for (const row of list.children) {
+      const key = row.dataset.key, handle = row.querySelector('.move-action');
+      handle.onkeydown = event => {
+        if (!['ArrowUp','ArrowDown'].includes(event.key)) return;
+        event.preventDefault();
+        move(key,index(key)+(event.key === 'ArrowUp' ? -1 : 1));
+      };
+      handle.ondragstart = event => {
+        dragged = key;
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain',key);
+        event.dataTransfer.setDragImage(row,row.clientWidth-15,15);
+      };
+      handle.ondragend = () => {
+        dragged = null;
+        for (const item of list.children) delete item.dataset.drop;
+      };
+      row.ondragover = event => {
+        if (!dragged || key === dragged) return;
+        event.preventDefault();
+        row.dataset.drop = index(dragged) < index(key) ? 'after' : 'before';
+      };
+      row.ondragleave = event => {
+        if (!row.contains(event.relatedTarget)) delete row.dataset.drop;
+      };
+      row.ondrop = event => {
+        if (!dragged) return;
+        event.preventDefault();
+        move(dragged,index(key));
+      };
+    }
+  }
   function create(feedback) {
     let pinned = 'reader', order = defaults;
     function apply(card) {
@@ -53,7 +88,7 @@
       retry.title = retry.ariaLabel = label;
       retry.onclick = regenerate;
       toolbar.querySelector('[data-command=delete]').onclick = remove;
-      let dragged, timer, hovering;
+      let timer, hovering;
       const sync = [];
       for (const key of defaults) {
         const button = toolbar.querySelector('[data-action="'+key+'"],[data-command="'+key+'"]');
@@ -78,35 +113,8 @@
         pin.onclick = () => save({order,pinned:key === pinned ? null : key});
         const handle = row.querySelector('.move-action');
         handle.title = handle.ariaLabel = 'Move ' + (key === 'delete' ? 'Delete' : button.title) + ' · Drag or use ↑ ↓';
-        handle.onkeydown = event => {
-          if (!['ArrowUp','ArrowDown'].includes(event.key)) return;
-          event.preventDefault();
-          move(key,order.indexOf(key)+(event.key === 'ArrowUp' ? -1 : 1));
-        };
-        handle.ondragstart = event => {
-          dragged = key;
-          event.dataTransfer.effectAllowed = 'move';
-          event.dataTransfer.setData('text/plain',key);
-          event.dataTransfer.setDragImage(row,row.clientWidth-15,15);
-        };
-        handle.ondragend = () => {
-          dragged = null;
-          for (const item of list.children) delete item.dataset.drop;
-        };
-        row.ondragover = event => {
-          if (!dragged || key === dragged) return;
-          event.preventDefault();
-          row.dataset.drop = order.indexOf(dragged) < order.indexOf(key) ? 'after' : 'before';
-        };
-        row.ondragleave = event => {
-          if (!row.contains(event.relatedTarget)) delete row.dataset.drop;
-        };
-        row.ondrop = event => {
-          if (!dragged) return;
-          event.preventDefault();
-          move(dragged,order.indexOf(key));
-        };
       }
+      reorder(list,move);
       const refresh = () => sync.forEach(update=>update());
       refresh();
       apply(card);
@@ -149,5 +157,5 @@
     }
     return {attach};
   }
-  globalThis.MVSSummaryActions = {create};
+  globalThis.MVSSummaryActions = {create,reorder};
 })();

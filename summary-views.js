@@ -132,7 +132,6 @@
     const stats = I.stats(rows);
     const collections = document.querySelector('#collections'), insights = document.querySelector('#insights');
     collections.replaceChildren();
-    add(collections,'h2','Smart collections');
     const groups = add(collections,'div','','groups');
     if (!stats.collections.length) add(groups,'p','Collections appear as Luna finds subjects in your summaries.');
     for (const {name,count} of stats.collections) {

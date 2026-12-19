@@ -35,7 +35,6 @@
         <button aria-controls="collections" aria-expanded="false">Collections</button>
         <button aria-controls="insights" aria-expanded="false">Insights</button>
         <button aria-controls="uploads" aria-expanded="false">Uploads</button>
-        <hr>
         <a href="watch.html">Recent saves</a>
       </div>
       <button id="review" aria-haspopup="dialog" hidden>Review<span></span></button>
@@ -105,8 +104,6 @@
       <p id="upload-note">Recent uploads from your last feed refresh, excluding saved and archived videos. Summarising uses API credits.</p>
       <div id="upload-results" aria-live="polite"></div>
     </section>
-    <section class="library-panel" id="lists" hidden aria-label="Your lists"></section>
-    <section class="library-panel" id="collections" hidden aria-label="Smart collections"></section>
     <section class="library-panel" id="insights" hidden aria-label="Library insights"></section>
   </div>
   <section class="toolbar" aria-label="Find summaries">
@@ -116,66 +113,87 @@
       <button id="clear" hidden>Clear filters</button>
     </div>
     <div class="filter-tools">
-      <div class="select-wrap"><select id="status" aria-label="Filter by status">
-        <option value="all">All videos</option>
-        <option value="saved">Saved only</option>
-        <option value="soon" title="Worth watching and nearing the end of its window">Watch soon</option>
-        <option value="dated" title="Past the estimated relevance window">May be dated</option>
-        <option value="pending">In progress</option>
-        <option value="failed">Needs attention</option>
-      </select></div>
-      <div class="select-wrap"><select id="category" aria-label="Filter by category"></select></div>
-      <button class="menu-trigger" id="view-toggle" popovertarget="themes" title="Sort, layout and theme">
-        <svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>
-        View
-      </button>
-      <div id="themes" class="flyout" popover aria-label="Sort, layout and theme">
-        <fieldset>
-          <legend>Sort by</legend>
-          <div class="select-wrap"><select id="sort" name="summariesSort" aria-label="Sort videos">
-            <option value="saved-new">Saved · newest first</option>
-            <option value="saved-old">Saved · oldest first</option>
-            <option value="published-new">Published · newest first</option>
-            <option value="published-old">Published · oldest first</option>
-            <option value="shortest">Shortest first</option>
-            <option value="longest">Longest first</option>
-            <option value="expiry">Best before · soonest</option>
+      <div class="toolbar-scroll">
+        <button class="scroll-back" aria-label="Scroll left" hidden><svg viewBox="0 0 20 20" width="16" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg></button>
+        <div id="toolbar-items">
+          <div class="select-wrap"><select id="status" aria-label="Filter by status">
+            <option value="all">All videos</option>
+            <option value="saved">Saved only</option>
+            <option value="soon" title="Worth watching and nearing the end of its window">Watch soon</option>
+            <option value="dated" title="Past the estimated relevance window">May be dated</option>
+            <option value="pending">In progress</option>
+            <option value="failed">Needs attention</option>
           </select></div>
-        </fieldset>
-        <fieldset>
-          <legend>Layout</legend>
-          <div class="layouts" role="group" aria-label="Summary layout">
-            <button data-columns="1" aria-pressed="false" aria-label="1 column" title="1 column · Video beside summary">
-              <svg viewBox="0 0 20 18" aria-hidden="true"><rect x="2" y="2" width="16" height="14" rx="2"/></svg>
-            </button>
-            <button data-columns="2" aria-pressed="true" aria-label="2 columns" title="2 columns">
-              <svg viewBox="0 0 20 18" aria-hidden="true"><rect x="2" y="2" width="16" height="14" rx="2"/><path d="M10 2v14"/></svg>
-            </button>
-            <button data-columns="3" aria-pressed="false" aria-label="3 columns" title="3 columns">
-              <svg viewBox="0 0 20 18" aria-hidden="true"><rect x="2" y="2" width="16" height="14" rx="2"/><path d="M7.3 2v14m5.4-14v14"/></svg>
-            </button>
-          </div>
-        </fieldset>
-        <fieldset class="palette">
-          <legend>Colour theme</legend>
-          <label><input type="radio" name="summariesPalette" value="graphite" checked><span class="swatch" data-palette="graphite"></span>Graphite</label>
-          <label><input type="radio" name="summariesPalette" value="ocean"><span class="swatch" data-palette="ocean"></span>Ocean</label>
-          <label><input type="radio" name="summariesPalette" value="iris"><span class="swatch" data-palette="iris"></span>Iris</label>
-          <label><input type="radio" name="summariesPalette" value="ember"><span class="swatch" data-palette="ember"></span>Ember</label>
-          <label><input type="radio" name="summariesPalette" value="olive"><span class="swatch" data-palette="olive"></span>Olive</label>
-        </fieldset>
-        <fieldset class="appearance">
-          <legend>Appearance</legend>
-          <label title="Follow the extension’s appearance setting"><input type="radio" name="summariesAppearance" value="auto" checked>Auto</label>
-          <label><input type="radio" name="summariesAppearance" value="light">Light</label>
-          <label><input type="radio" name="summariesAppearance" value="dark">Dark</label>
-        </fieldset>
+          <div class="select-wrap"><select id="category" aria-label="Filter by category"></select></div>
+        </div>
+        <button class="scroll-forward" aria-label="Scroll right" hidden><svg viewBox="0 0 20 20" width="16" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button>
+      </div>
+      <button class="menu-trigger" id="view-toggle" popovertarget="themes" title="View settings" aria-label="View settings">
+        <svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>
+      </button>
+      <div id="themes" class="flyout" popover aria-label="View settings">
+        <div id="view-options">
+          <button id="customise-toolbar">Customise toolbar <span aria-hidden="true">›</span></button>
+          <fieldset>
+            <legend>Sort by</legend>
+            <div class="select-wrap"><select id="sort" name="summariesSort" aria-label="Sort videos">
+              <option value="saved-new">Saved · newest first</option>
+              <option value="saved-old">Saved · oldest first</option>
+              <option value="published-new">Published · newest first</option>
+              <option value="published-old">Published · oldest first</option>
+              <option value="shortest">Shortest first</option>
+              <option value="longest">Longest first</option>
+              <option value="expiry">Best before · soonest</option>
+            </select></div>
+          </fieldset>
+          <fieldset>
+            <legend>Layout</legend>
+            <div class="layouts" role="group" aria-label="Summary layout">
+              <button data-columns="1" aria-pressed="false" aria-label="1 column" title="1 column · Video beside summary">
+                <svg viewBox="0 0 20 18" aria-hidden="true"><rect x="2" y="2" width="16" height="14" rx="2"/></svg>
+              </button>
+              <button data-columns="2" aria-pressed="true" aria-label="2 columns" title="2 columns">
+                <svg viewBox="0 0 20 18" aria-hidden="true"><rect x="2" y="2" width="16" height="14" rx="2"/><path d="M10 2v14"/></svg>
+              </button>
+              <button data-columns="3" aria-pressed="false" aria-label="3 columns" title="3 columns">
+                <svg viewBox="0 0 20 18" aria-hidden="true"><rect x="2" y="2" width="16" height="14" rx="2"/><path d="M7.3 2v14m5.4-14v14"/></svg>
+              </button>
+            </div>
+          </fieldset>
+          <fieldset class="palette">
+            <legend>Colour theme</legend>
+            <label><input type="radio" name="summariesPalette" value="graphite" checked><span class="swatch" data-palette="graphite"></span>Graphite</label>
+            <label><input type="radio" name="summariesPalette" value="ocean"><span class="swatch" data-palette="ocean"></span>Ocean</label>
+            <label><input type="radio" name="summariesPalette" value="iris"><span class="swatch" data-palette="iris"></span>Iris</label>
+            <label><input type="radio" name="summariesPalette" value="ember"><span class="swatch" data-palette="ember"></span>Ember</label>
+            <label><input type="radio" name="summariesPalette" value="olive"><span class="swatch" data-palette="olive"></span>Olive</label>
+          </fieldset>
+          <fieldset class="appearance">
+            <legend>Appearance</legend>
+            <label title="Follow the extension’s appearance setting"><input type="radio" name="summariesAppearance" value="auto" checked>Auto</label>
+            <label><input type="radio" name="summariesAppearance" value="light">Light</label>
+            <label><input type="radio" name="summariesAppearance" value="dark">Dark</label>
+          </fieldset>
+        </div>
+        <div id="toolbar-prefs" hidden>
+          <button id="toolbar-back"><span aria-hidden="true">‹</span> View settings</button>
+          <label><input type="checkbox" id="show-add" checked>Show Add video</label>
+          <h3>Toolbar</h3>
+          <div id="toolbar-order"></div>
+          <h3>Library</h3>
+          <div id="toolbar-other"></div>
+          <button class="minor" id="toolbar-defaults">Restore defaults</button>
+        </div>
       </div>
     </div>
   </section>
+  <div id="filter-choices">
+  <section id="lists" class="browse-strip" hidden aria-label="Lists"></section>
+  <section id="collections" class="browse-strip" hidden aria-label="Collections"></section>
   <button id="creator-filter" hidden></button>
   <button id="collection-filter" hidden></button>
   <button id="list-filter" hidden></button>
+  </div>
   <p id="notice" role="status"></p>
   <section id="empty" class="empty" hidden>
     <svg viewBox="0 0 24 24" width="36" aria-hidden="true"><path d="M10 4c1 6 2 7 8 8-6 1-7 2-8 8-1-6-2-7-8-8 6-1 7-2 8-8ZM19 2v6m-3-3h6"/></svg>
@@ -389,5 +407,5 @@
 <script src="summary-player.js"></script><script src="summary-review.js"></script>
 <script src="summary-lists.js"></script><script src="summary-ask.js"></script><script src="summary-channels.js"></script><script src="summary-library.js"></script>
 <script src="summary-picks.js"></script><script src="summary-split.js"></script><script src="summary-chat-picker.js"></script><script src="summary-chat.js"></script>
-<script src="summary-actions.js"></script><script src="summaries.js"></script>
+<script src="summary-actions.js"></script><script src="summary-toolbar.js"></script><script src="summaries.js"></script>
 </body></html>

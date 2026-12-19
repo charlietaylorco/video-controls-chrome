@@ -41,6 +41,7 @@
   };
   $('#themes').onchange = event => {
     const {name,value} = event.target;
+    if (!name) return;
     if (event.target === sort) filter();
     chrome.storage.local.set({[name]:value}).catch(() => {
       if (event.target === sort) return feedback.show('Couldn’t remember the sort order.',true);
@@ -114,14 +115,18 @@
     filter();
   }
   const tabs = [...document.querySelectorAll('#library-menu [aria-controls]')];
+  const toolbarStrip = $('#toolbar-items');
+  organize(toolbarStrip);
+  MVSSummaryToolbar.create(feedback,()=>showScrollArrows(toolbarStrip));
   function panel(active) {
-    $('#library-panels').hidden = !active;
+    const name = active?.getAttribute('aria-controls');
+    const browsing = name === 'lists' || name === 'collections';
+    $('#library-panels').hidden = !active || browsing;
     for (const tab of tabs) {
       const section = document.getElementById(tab.getAttribute('aria-controls'));
       section.hidden = tab !== active;
       tab.setAttribute('aria-expanded',String(!section.hidden));
     }
-    const name = active?.getAttribute('aria-controls');
     if (name !== 'picks') picks.leave();
     if (name === 'lists') manager.render();
     else if (name === 'picks') picks.open();
@@ -129,14 +134,20 @@
     else if (name) library.open(name);
   }
   function closePanel() {
+    const active = tabs.find(tab=>tab.getAttribute('aria-expanded') === 'true');
     panel(null);
-    $('#library-toggle').focus();
+    (active?.closest('#toolbar-items') ? active : $('#library-toggle')).focus();
   }
   $('#close-panel').onclick = closePanel;
   for (const tab of tabs) tab.onclick = () => {
     $('#library-menu').hidePopover();
     if (tab.getAttribute('aria-expanded') === 'true') return closePanel();
     panel(tab);
+    const target = document.getElementById(tab.getAttribute('aria-controls'));
+    if (target.classList.contains('browse-strip')) {
+      target.querySelector('button')?.focus({preventScroll:true});
+      return;
+    }
     ($('#library-panels .library-panel:not([hidden]) :is(#pick-intent,#question,#find-idea)') || $('#close-panel')).focus();
   };
   function chooseCollection(name) {
@@ -485,8 +496,17 @@
   }
   const filter = () => { page = 0; render(); };
   const reset = () => { query.value = ''; categories.value = '*'; creator = collection = listId = null; statuses.value = 'all'; filter(); };
-  $('#list-filter').onclick = () => chooseList(null);
-  $('#collection-filter').onclick = () => chooseCollection(null);
+  for (const [name,clear] of [['lists',()=>{listId=null;}],['collections',()=>{collection=null;}]]) {
+    const strip = $('#'+name);
+    const tab = tabs.find(tab=>tab.getAttribute('aria-controls') === name);
+    $('#'+name.slice(0,-1)+'-filter').onclick = ()=>{
+      clear();
+      filter();
+      panel(tab);
+      strip.querySelector('button')?.focus({preventScroll:true});
+    };
+    strip.onkeydown = event=>{ if (event.key === 'Escape') closePanel(); };
+  }
   $('#creator-filter').onclick = () => { creator = null; filter(); };
   statuses.onchange = categories.onchange = query.oninput = filter;
   $('#clear').onclick = () => { reset(); query.focus(); };
