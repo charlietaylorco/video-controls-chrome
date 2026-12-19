@@ -55,9 +55,20 @@
     if (!event.isTrusted || event.source !== window.parent || event.origin !== origin || event.data?.type !== 'summary-pip') return;
     const action = event.data.action;
     const video = playerVideo();
-    const ready = video?.readyState && !video.closest('.ad-showing, .ad-interrupting');
+    const ad = video?.closest('.ad-showing, .ad-interrupting');
+    const ready = video?.readyState && !ad;
     if (action === 'position') {
       event.ports[0]?.postMessage(ready ? Math.floor(video.currentTime) : null);
+    } else if (action === 'seek') {
+      const {seconds} = event.data;
+      const reply = result=>event.ports[0]?.postMessage(result);
+      if (ad || !Number.isSafeInteger(seconds) || seconds < 0) return reply('unavailable');
+      if (!ready) return reply('unloaded');
+      if (video.error || seconds >= video.duration) return reply('unavailable');
+      try {
+        video.currentTime = seconds;
+        reply('sought');
+      } catch { reply('unavailable'); }
     } else if (action === 'pause') {
       video?.pause();
     } else if (action === 'toggle-mute') {

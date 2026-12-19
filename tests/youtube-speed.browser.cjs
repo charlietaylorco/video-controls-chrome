@@ -1499,7 +1499,7 @@ test('Summaries shows saved transcripts on demand in the library, sidebar and Re
     await chrome.storage.local.remove('summariesShowTranscript');
     await chrome.storage.session.remove([key,key+':seen']);
   },key));
-  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:'Video'}));
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:seekableMedia(90)}));
   const sidebar = await context.newPage();
   await sidebar.goto(new URL('summary-sidebar.html',worker.url()).href);
   await sidebar.locator('#toggle').waitFor();
@@ -1524,12 +1524,14 @@ test('Summaries shows saved transcripts on demand in the library, sidebar and Re
   if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'transcript.png'),animations:'disabled'});
   await page.locator('#transcript a').last().click();
   await page.locator('.focus-video iframe[src*="start=25"]').waitFor();
+  await checkExistingSeek(page.locator('.focus-video iframe'),page.locator('#transcript a').first(),0);
   await page.click('.chat-close');
   await page.keyboard.press('Escape');
   await page.click('#review');
   await page.click('#review-body #transcript-toggle');
   await page.locator('#transcript a').last().click();
   await page.locator('#review-body iframe[src*="start=25"]').waitFor();
+  await checkExistingSeek(page.locator('#review-body iframe'),page.locator('#transcript a').first(),0);
   await page.click('#review-next');
   await page.click('#transcript-toggle');
   await page.locator('#transcript').getByText('A transcript without timestamps.').waitFor();
@@ -2552,8 +2554,8 @@ async function checkTimestampLink(link) {
 }
 
 // A short, seekable audio track in a real video element, without loading external media.
-const seekable = `<div id="movie_player"><video class="html5-main-video" muted></video></div><script>
-  const samples = 8000*20;
+const seekableMedia = seconds=>`<div id="movie_player"><video class="html5-main-video" muted></video></div><script>
+  const samples = 8000*${seconds};
   const bytes = new Uint8Array(44+samples).fill(128,44);
   const header = new DataView(bytes.buffer);
   const tag = (at,text)=>bytes.set(new TextEncoder().encode(text),at);
@@ -2564,6 +2566,73 @@ const seekable = `<div id="movie_player"><video class="html5-main-video" muted><
   video.src = URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));
   video.onloadedmetadata = ()=>video.dataset.ready='yes';
 </script>`;
+const seekable = seekableMedia(20);
+
+async function checkExistingSeek(iframe,link,seconds) {
+  const frame = await (await iframe.elementHandle()).contentFrame();
+  await frame.locator('video[data-ready]').evaluate(v=>v.currentTime=5);
+  await link.click();
+  await frame.waitForFunction(t=>document.querySelector('video').currentTime===t,seconds);
+}
+
+test('Summaries timestamps seek in the matching player without replacing it or changing playback',async t=>{
+  const {page,ids} = await reviewFixture(t,{review:false});
+  let loads = 0;
+  await page.route('https://www.youtube.com/embed/**',route=>{
+    loads++;
+    return route.fulfill({contentType:'text/html',body:seekableMedia(90)});
+  });
+  const cards = page.locator('.videos .video');
+  const card = cards.nth(1);
+  await card.locator('.thumbnail-link').click();
+  const video = card.frameLocator('iframe').locator('video[data-ready]');
+  await video.waitFor();
+  const child = page.frames().find(frame=>frame.url().includes('/embed/'+ids[1]));
+  await cards.first().locator('.thumbnail-link').click();
+  const other = cards.first().frameLocator('iframe').locator('video[data-ready]');
+  await other.waitFor();
+  await video.evaluate(async v=>{
+    v.playbackRate = 1.75;
+    await v.play();
+  });
+  await card.locator('.moment strong').first().click();
+  await child.waitForFunction(()=>document.querySelector('video').currentTime>=62);
+  const state = await video.evaluate(v=>[v.paused,v.playbackRate,v.muted]);
+  assert.deepEqual(state,[false,1.75,true]);
+  assert.equal(await other.evaluate(v=>v.currentTime),0);
+  assert.equal(loads,2);
+  assert.match(await card.locator('h2 a').getAttribute('href'),/review00001&t=62s$/);
+  await video.evaluate(v=>{ v.pause(); v.currentTime = 2; });
+  await page.keyboard.press('ArrowRight');
+  await child.waitForFunction(()=>document.querySelector('video').currentTime===7);
+  await card.locator('.expand-video').click();
+  await card.locator('.verdict a').click();
+  await child.waitForFunction(()=>document.querySelector('video').currentTime===62);
+  assert.ok(await video.evaluate(v=>v.paused));
+  assert.equal(loads,2);
+});
+
+test('Summaries loads a timestamp from an unstarted embed and leaves an ad alone',async t=>{
+  const {page} = await reviewFixture(t,{review:false});
+  const requests = [];
+  await page.route('https://www.youtube.com/embed/**',route=>{
+    requests.push(route.request().url());
+    return route.fulfill({contentType:'text/html',body:requests.length === 1 ?
+      '<button>Play video</button>' : seekableMedia(90)});
+  });
+  const card = page.locator('.video').first();
+  await card.locator('.thumbnail-link').click();
+  const frame = card.frameLocator('iframe');
+  await frame.getByText('Play video').waitFor();
+  await card.locator('.verdict a').click();
+  const video = frame.locator('video[data-ready]');
+  await video.evaluate(v=>v.parentElement.classList.add('ad-showing'));
+  assert.match(requests[1],/&start=62$/);
+  await card.locator('.verdict a').click();
+  await page.locator('#toast').getByText(/Couldn’t jump/).waitFor();
+  assert.equal(await video.evaluate(v=>v.currentTime),0);
+  assert.equal(requests.length,2);
+});
 
 test('Summaries seeks by seconds or tenths and opens YouTube at the playhead',async t=>{
   const {page,ids} = await reviewFixture(t,{review:false});
@@ -3448,7 +3517,7 @@ test('Summaries video chat attaches selections, streams and shares saved answers
   await panel.click('#chat-toggle');
   await panel.locator('.chat-starters').waitFor();
   await page.bringToFront();
-  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:'Playing'}));
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:seekableMedia(90)}));
   const first = page.locator('.video').filter({hasText:'Photography lesson 1'}).first();
   await first.locator('.thumbnail-link').click();
   await first.locator('iframe').waitFor();
@@ -3560,6 +3629,7 @@ test('Summaries video chat attaches selections, streams and shares saved answers
   await checkTimestampLink(page.locator('.chat-time'));
   await page.click('.chat-time');
   await first.locator('iframe[src*="start=62"]').waitFor();
+  await checkExistingSeek(first.locator('iframe'),page.locator('.chat-time'),62);
   await page.click('.chat-clear');
   await page.click('.chat-editor [value=save]');
   await panel.locator('.chat-starters').waitFor();
@@ -3603,6 +3673,8 @@ test('Summaries video chat attaches selections, streams and shares saved answers
   if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'review-tools.png'),animations:'disabled'});
   assert.equal(await page.locator('#review-heading').innerText(),heading);
   assert.ok(await page.locator('#reviewer').isVisible());
+  await page.click('#reviewer .thumbnail-link');
+  await checkExistingSeek(page.locator('#review-body iframe'),tools.locator('.chat-time'),62);
   await page.evaluate(async()=>chrome.sidePanel.close?.({windowId:(await chrome.windows.getCurrent()).id}));
 });
 

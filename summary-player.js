@@ -31,17 +31,21 @@
     if (pip) inPip.add(frame);
     else inPip.delete(frame);
   });
+  async function requestPlayer(frame,action,seconds) {
+    const {port1,port2} = new MessageChannel();
+    try {
+      return await new Promise(resolve=>{
+        const timer = setTimeout(()=>resolve(null),action === 'position' ? 350 : 1000);
+        port1.onmessage = event=>{ clearTimeout(timer); resolve(event.data); };
+        frame.contentWindow.postMessage({type:'summary-pip',action,seconds},youtube,[port2]);
+      });
+    } finally { port1.close(); }
+  }
   async function openOnYouTube(link,frame) {
     const url = new URL(link.href);
     if (frame) {
       // Ask only for a position. A loading or unavailable player falls back to the card link.
-      const {port1,port2} = new MessageChannel();
-      const seconds = await new Promise(resolve=>{
-        const timer = setTimeout(()=>resolve(null),350);
-        port1.onmessage = event=>{ clearTimeout(timer); resolve(event.data); };
-        frame.contentWindow.postMessage({type:'summary-pip',action:'position'},youtube,[port2]);
-      });
-      port1.close();
+      const seconds = await requestPlayer(frame,'position');
       if (!frame.isConnected) return;
       if (Number.isSafeInteger(seconds) && seconds >= 0) {
         if (seconds) url.searchParams.set('t',seconds+'s');
@@ -134,7 +138,7 @@
     };
   }
 
-  function attach(parent, row, beforeOpen) {
+  function attach(parent, row, feedback, beforeOpen) {
     const url = MVSReaderCore.canonical(row.videoUrl);
     if (!url || url !== row.videoUrl) return;
     const id = new URL(url).searchParams.get('v');
@@ -169,6 +173,26 @@
     }
     close.onclick = () => { stop(); thumb.focus({preventScroll:true}); };
     async function openPlayer(anchor, seconds) {
+      if (anchor !== thumb && current?.frame?.isConnected) {
+        const {frame} = current;
+        remember(frame);
+        media.focus({preventScroll:true});
+        const request = current.seek = requestPlayer(frame,'seek',seconds);
+        const result = await request;
+        // Closing, switching videos or selecting a later time supersedes this request.
+        if (current?.seek !== request || !frame.isConnected) return;
+        if (result === 'sought') {
+          current.href = anchor.href;
+          syncHeading();
+          media.scrollIntoView({block:'nearest'});
+          return;
+        }
+        // Only replace an unstarted embed. Leave active playback intact on failure.
+        if (result !== 'unloaded') {
+          feedback.show('Couldn’t jump to that time. Try again or ⌘-click to open on YouTube.');
+          return;
+        }
+      }
       beforeOpen?.();
       stop();
       const attempt = {href:anchor.href};
@@ -232,7 +256,7 @@
       if (current?.frame) current.frame.title = 'YouTube player · ' + row.title;
       for (const anchor of [thumb, ...parent.querySelectorAll('.moment, .verdict a')]) {
         const seconds = Number(anchor.href.match(/&t=(\d+)s$/)?.[1] || 0);
-        anchor.title = (seconds ? 'Load player at ' + MVSLunaPoints.timestamp(seconds) : 'Load YouTube player') + ' · ⌘-click to open on YouTube';
+        anchor.title = (anchor === thumb ? 'Load YouTube player' : 'Watch from ' + MVSLunaPoints.timestamp(seconds)) + ' · ⌘-click to open on YouTube';
         anchor.onclick = event => {
           if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
               media.clientWidth < 200 || parent.clientHeight < 200) return;
