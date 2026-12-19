@@ -103,9 +103,10 @@ const answerFormat = {type:'json_schema',name:'watchlater_answer',strict:true,sc
 })};
 async function answer(data,ask) {
   if (!data.question?.trim() || data.question.length > 600 || !Array.isArray(data.sources) ||
-      !data.sources.length || data.sources.length > 8) return {error:'invalid'};
+      !data.sources.length || data.sources.length > insights.askLimit) return {error:'invalid'};
   const sources = data.sources.map(({title,author,summary,publishedAt},source) => ({
-    source,title,author,publishedAt,summary,
+    source,title,author,publishedAt,
+    overview:summary.split('\n').filter(line => !insights.bullet.test(line)).join('\n').trim(),
     points:insights.points(summary).map((text,point) => ({point,text}))
   }));
   const input = [

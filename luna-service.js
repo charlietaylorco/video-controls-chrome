@@ -331,7 +331,7 @@
     }
     async function ask(msg) {
       const question = clean(msg.question,601), refs = msg.sources;
-      if (!question || question.length > 600 || !Array.isArray(refs) || !refs.length || refs.length > 8 ||
+      if (!question || question.length > 600 || !Array.isArray(refs) || !refs.length || refs.length > I.askLimit ||
           refs.some(r => !r?.id || typeof r.id !== 'string') || new Set(refs.map(r => r.id)).size !== refs.length)
         return {error:'invalid'};
       const readSources = () => Promise.all(refs.map(ref => db(ref.id)));
@@ -346,7 +346,7 @@
       for (const answer of result.answers) {
         const row = Number.isInteger(answer?.source) && rows[answer.source];
         const text = clean(answer?.text,900);
-        if (row && text && validPoint(row,answer.point)) answers.push({text,...citation(row,answer.point)});
+        if (row && text && validPoint(row,answer.point)) answers.push({text,point:answer.point,...citation(row,answer.point)});
         if (answers.length === 5) break;
       }
       return {answers};

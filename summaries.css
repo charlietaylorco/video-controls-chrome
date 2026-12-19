@@ -112,7 +112,19 @@ summary { color: var(--accent); font-weight: 550; cursor: pointer }
 #ask-form { display: flex; gap: 8px; margin: 14px 0; flex-wrap: wrap }
 #question { flex: 1 1 200px; font-size: 14px }
 #sources summary, #suggestions summary { cursor: pointer; color: var(--accent) }
-#sources ol { padding-left: 20px; color: var(--muted) }
+.source-tools { display: flex; gap: 6px 14px; align-items: center; flex-wrap: wrap; margin-top: 10px }
+#find-source { flex: 1 1 180px; max-width: min(100%,345px); padding-block: 6px }
+#sources ol { max-height: min(30vh,280px); padding: 0; overflow: auto; list-style: none; margin: 6px 0 }
+#sources label { display: flex; gap: 8px; align-items: baseline; cursor: pointer; border-radius: 6px; padding: 6px }
+#sources label:hover { background: var(--chip) }
+#sources input { margin: 0 }
+#sources small { font-size: inherit; color: var(--muted) }
+#source-hint { margin: 6px 0 }
+#sources .expired, #answer .expired { color: var(--dated) }
+#answer .minor { flex-shrink: 0; color: var(--accent); padding: 0 }
+#answer details { margin-top: 6px; font-size: 12px }
+#answer details summary { font-weight: normal }
+#answer details p { margin: 4px 0 }
 #find-idea { width: 260px }
 #ideas, #upload-results { max-height: 48vh; overflow: auto }
 #upload-groups { margin-right: auto; max-width: 100% }

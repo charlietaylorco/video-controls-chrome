@@ -520,18 +520,44 @@ test('Summaries asks within filters, keeps an idea after deletion and offers cac
       if (!['luna-ask','luna-add'].includes(msg.type)) return send(msg,...args);
       window.requests.push(msg);
       return Promise.resolve(msg.type === 'luna-ask' ? {answers:[{text:'Start on paper.',title:'Building a prototype',
-        videoUrl:'https://www.youtube.com/watch?v=tutorial001',seconds:65}]} : {ok:true});
+        videoUrl:'https://www.youtube.com/watch?v=tutorial001',seconds:65,point:0}]} : {ok:true});
     };
   });
   const open = name => page.click('[aria-controls="'+name+'"]');
   await open('ask');
+  await page.fill('#question','How do I tune a violin?');
+  assert.match(await page.locator('#sources summary').innerText(),/No .*match/);
+  assert.equal(await page.locator('#ask-form button').isDisabled(),true);
+  await page.press('#question','Enter');
+  assert.equal(await page.evaluate(()=>requests.length),0);
+  await page.click('#sources summary');
+  await page.waitForSelector('#sources li');
+  assert.equal(await page.locator('#sources li :checked').count(),0);
   await page.fill('#question','How should I prototype?');
   assert.equal(await page.locator('#sources li').count(),1);
   await page.check('#whole-library');
   assert.equal(await page.locator('#sources li').count(),2);
+  await page.fill('#find-source','feedback');
+  assert.equal(await page.locator('#sources li').count(),1);
+  await page.uncheck('#sources li input');
+  await page.fill('#find-source','');
+  await page.fill('#question','What material should I start with?');
+  assert.equal(await page.locator('#sources li :checked').count(),1);
+  assert.match(await page.locator('#sources li:has(:checked)').innerText(),/Building a prototype/);
+  await page.click('#clear-sources');
+  assert.ok(await page.locator('#ask-form button').isDisabled());
+  await page.fill('#question','How should I prototype?');
+  await page.click('#auto-sources');
+  assert.equal(await page.locator('#sources li :checked').count(),2);
   await page.uncheck('#whole-library');
   await page.click('#ask-form button');
   assert.match(await page.locator('#answer a').getAttribute('href'),/tutorial001&t=65s$/);
+  await page.click('#answer summary');
+  assert.equal(await page.locator('#answer details p').innerText(),'Try a paper prototype');
+  await page.click('#answer button');
+  assert.equal(await page.inputValue('#idea-text'),'Start on paper.');
+  assert.match(await page.locator('#idea-origin a').getAttribute('href'),/tutorial001&t=65s$/);
+  await page.click('#cancel-idea');
   assert.deepEqual(await page.evaluate(()=>requests[0].sources),[{id:'tutorial001',job:'tutorial001'}]);
   if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'library-ask.png')});
   await page.fill('#query','Missing');
@@ -547,7 +573,7 @@ test('Summaries asks within filters, keeps an idea after deletion and offers cac
   await page.selectOption('#upload-groups select','design');
   await page.click('#upload-results button');
   assert.equal(await page.evaluate(()=>requests[1].pageUrl),'https://www.youtube.com/watch?v=tutorial003');
-  await page.getByText('Keep idea',{exact:true}).click();
+  await page.locator('.video').getByText('Keep idea',{exact:true}).click();
   await page.locator('.suggestion').first().click();
   assert.match(await page.inputValue('#idea-text'),/Sketch/);
   await page.fill('#idea-text','Sketch the onboarding flow first.');
@@ -574,6 +600,67 @@ test('Summaries asks within filters, keeps an idea after deletion and offers cac
     await MVSLuna.storage(indexedDB)('tutorial002',()=>null);
     await chrome.storage.local.remove(['ytLists','ytListsFeedCache','ytListsArchived']);
   });
+});
+
+test('Summaries caps manual Ask selections, honours suggestions and drops out-of-scope sources across pages',async()=>{
+  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+  const ids = Array.from({length:13},(_,i)=>'source'+String(i).padStart(5,'0'));
+  const url = await worker.evaluate(async ids=>{
+    const db = MVSLuna.storage(indexedDB);
+    for (const [i,id] of ids.entries()) await db(id,()=>({
+      id,job:id,title:'Tutorial part '+(i+1),author:'Artist',status:'ready',summary:'- Learn composition',
+      savedAt:Date.now()-i*10000,videoUrl:'https://www.youtube.com/watch?v='+id,topic:'design',
+      publishedAt:'2020-01-10',channels:[{name:'Artist',handle:'@artist'}],insights:{times:[0],days:7}
+    }));
+    return chrome.runtime.getURL('summaries.html');
+  },ids);
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  try {
+    await page.goto(url);
+    await page.locator('.video').first().waitFor();
+    await page.evaluate(()=>{
+      window.calls = [];
+      const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+      chrome.runtime.sendMessage = (msg,...args)=>{
+        if (msg.type !== 'luna-ask') return send(msg,...args);
+        window.calls.push(msg);
+        return Promise.resolve({answers:[{text:'Compose the image.',title:'Tutorial part 13',
+          videoUrl:'https://www.youtube.com/watch?v=source00012',point:0,seconds:0}]});
+      };
+    });
+    await page.click('[aria-controls=ask]');
+    await page.fill('#question','What do these videos agree on?');
+    await page.click('#sources summary');
+    await page.waitForSelector('#sources li');
+    const boxes = page.locator('#sources li input');
+    assert.equal(await boxes.count(),13);
+    assert.equal(await page.locator('#sources li :checked').count(),8);
+    assert.equal(await boxes.last().isDisabled(),true);
+    await boxes.first().uncheck();
+    assert.equal(await boxes.last().isDisabled(),false);
+    await boxes.last().check();
+    assert.equal(await boxes.first().isDisabled(),true);
+    await page.click('#clear-sources');
+    await boxes.last().check();
+    await page.fill('#question','How do I compose a scene?');
+    await page.click('#ask-form button');
+    assert.deepEqual(await page.evaluate(()=>calls[0].sources),[{id:ids.at(-1),job:ids.at(-1)}]);
+    assert.match(await page.locator('#answer .expired').innerText(),/May be dated/);
+    assert.match(await page.locator('#answer a').getAttribute('href'),/&t=0s$/);
+    await page.fill('#query','part 12');
+    assert.equal(await page.locator('#answer').innerText(),'');
+    await page.click('#clear');
+    assert.equal(await page.locator('#sources li :checked').count(),0);
+    assert.ok(await page.locator('#ask-form button').isDisabled());
+    assert.equal(await page.evaluate(()=>calls.length),1);
+  } finally {
+    await page.close();
+    await worker.evaluate(async ids=>{
+      const db = MVSLuna.storage(indexedDB);
+      for (const id of ids) await db(id,()=>null);
+    },ids);
+  }
 });
 
 test('Summaries organises videos by list rules, shows insights and stages dated deletions for confirmation',async()=>{
@@ -608,6 +695,16 @@ test('Summaries organises videos by list rules, shows insights and stages dated 
   const card = page.locator('.video').first();
   const pressed = name => page.locator('[aria-controls="'+name+'"]');
   await card.waitFor();
+  const countTabs = () => page.locator('[data-view=soon],[data-view=dated]').allTextContents();
+  assert.deepEqual(await countTabs(),['Watch soon 1','May be dated 2']);
+  await page.fill('#query','debate');
+  assert.deepEqual(await countTabs(),['Watch soon 0','May be dated 1']);
+  await page.click('[data-view=dated]');
+  assert.equal(await page.locator('#review').innerText(),'Review 1 video');
+  await page.click('#clear');
+  await page.selectOption('#category','mindset');
+  assert.deepEqual(await countTabs(),['Watch soon 1','May be dated 0']);
+  await page.click('#clear');
   assert.match(await card.locator('.moment').last().getAttribute('href'),/insights000&t=93s$/);
   assert.equal(await card.locator('.moment strong').innerText(),'sample');
   await card.locator('.compare summary').click();
@@ -624,6 +721,7 @@ test('Summaries organises videos by list rules, shows insights and stages dated 
   await pressed('collections').click();
   await page.locator('#collections button').first().click();
   assert.equal(await page.locator('.video').count(),2);
+  assert.deepEqual(await countTabs(),['Watch soon 0','May be dated 2']);
   await page.click('#collection-filter');
   await pressed('lists').click();
   await page.locator('#lists header button').click();

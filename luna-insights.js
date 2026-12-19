@@ -68,15 +68,47 @@
   ];
   const collection = row => row.insights?.collection || suggestions.find(([pattern]) => pattern.test(row.title + ' ' + row.summary))?.[1] || '';
   const version = row => row.summaryVersion || row.job;
+  const askLimit = 8;
+  const askable = row => row.summary && ['ready','failed'].includes(row.status);
+  const questionWords = terms('agree disagree across common between both compare comparison differences similar ' +
+    'saved summaries saves summary library takeaways points ideas key main recommend recommendations say says said ' +
+    'explain advice tell learn suggest cover discuss improve claim claims differ think saying');
+  function askTerms(text) {
+    const words = terms(text);
+    // Short keywords and creator handles can be the entire subject of a question.
+    for (const word of text.match(/\b(?:uk|eu|tv|pc|ar|ml|go|dj|js)\b|@[\p{L}\p{N}._-]+/giu) || []) {
+      words.add(word.toLowerCase().replace(/[.]+$/,''));
+    }
+    if (/\bUS\b/.test(text)) words.add('us');
+    return words;
+  }
+  function subject(question) {
+    const words = askTerms(question);
+    for (const word of questionWords) words.delete(word);
+    return words;
+  }
   function rank(rows,question) {
-    const words = terms(question);
-    const ranked = rows.filter(r => r.summary && ['ready','failed'].includes(r.status)).map(row => {
-      const labels = [row.title,row.author,row.topic,collection(row),
-        ...creators(row).flatMap(c => [c.name,c.handle])].join(' ');
-      return {row,score:2 * overlap(words,terms(labels)) + overlap(words,terms(row.summary))};
-    }).sort((a,b) => b.score - a.score || b.row.savedAt - a.row.savedAt);
-    // Broad questions can still use the newest saves. Preview the selection before sending.
-    return ranked.filter(r => r.score || !ranked[0].score).slice(0,8).map(r => r.row);
+    const words = subject(question);
+    const handles = [...words].filter(word => word.startsWith('@'));
+    const eligible = rows.filter(askable);
+    if (!words.size) return eligible.sort((a,b) => b.savedAt - a.savedAt).slice(0,askLimit);
+    const ranked = eligible.map(row => {
+      const labels = askTerms([row.title,row.author,row.topic,collection(row),
+        ...creators(row).flatMap(c => [c.name,c.handle])].join(' '));
+      if (handles.length && !creators(row).some(c => handles.includes(c.handle?.toLowerCase()))) {
+        return {row,matches:0,weight:0};
+      }
+      const body = askTerms(row.summary);
+      let matches = 0;
+      for (const word of words) if (labels.has(word) || body.has(word)) matches++;
+      return {row,matches,weight:overlap(words,labels)};
+    }).sort((a,b) => b.matches - a.matches || b.weight - a.weight || b.row.savedAt - a.row.savedAt);
+    // Require two shared words when possible. For a single word, prefer a
+    // subject or channel match and fall back to mentions inside summaries.
+    const best = ranked[0];
+    const suggestions = ranked.filter(r => r.matches >= 2 ||
+      (best.matches === 1 && r.matches && (r.weight || !best.weight)));
+    return suggestions.slice(0,askLimit).map(r => r.row);
   }
   function compare(rows) {
     const byVersion = new Map(rows.filter(r => r.summary).map(r => [version(r), r]));
@@ -132,7 +164,7 @@
     const sorted = map => [...map.values()].sort((a,b) => b.count - a.count);
     return {read, saved, potential, total, channels:sorted(channels), collections:sorted(groups)};
   }
-  const api = { bullet, points, related, rank, passages, collection, version, compare, windows, relevance, reading, savings, creators, stats };
+  const api = { bullet, points, related, rank, askLimit, askable, subject, passages, collection, version, compare, windows, relevance, reading, savings, creators, stats };
   if (typeof module !== 'undefined') module.exports = api;
   else globalThis.MVSLunaInsights = api;
 })();

@@ -43,8 +43,17 @@
       <input id="question" class="library-input" aria-label="Question" placeholder="What do these videos agree on?" required maxlength="600" autocomplete="off">
       <button class="primary">Ask Luna</button>
     </form>
-    <details id="sources"><summary></summary><ol></ol></details>
-    <p>Uses the current filters by default. Asking sends your question and the selected summaries with their titles, channels and publication dates to Luna. Uses API credits.</p>
+    <details id="sources">
+      <summary></summary>
+      <div class="source-tools">
+        <input class="library-input" type="search" id="find-source" aria-label="Find sources" placeholder="Find a video or channel">
+        <button class="minor" id="clear-sources">Select none</button>
+        <button class="minor" id="auto-sources">Use suggestions</button>
+      </div>
+      <p id="source-hint"></p>
+      <ol aria-label="Choose sources"></ol>
+    </details>
+    <p>Asking sends your question and selected summaries with titles, channels and publication dates to Luna. Uses API credits.</p>
     <div id="answer" role="status"></div>
   </section>
   <section class="library-panel" id="takeaways" hidden aria-labelledby="ideas-heading">
@@ -175,5 +184,5 @@
 <script src="watch-timer-core.js"></script><script src="watch-timer-client.js"></script><script src="watch-timer.js"></script>
 <script src="watch-feedback.js"></script><script src="watch-card-actions.js"></script>
 <script src="reader-core.js"></script><script src="watch-thumbnail.js"></script><script src="luna-topics.js"></script>
-<script src="luna-insights.js"></script><script src="luna-points.js"></script><script src="summary-views.js"></script><script src="summary-review.js"></script><script src="summary-lists.js"></script><script src="summary-library.js"></script><script src="summaries.js"></script>
+<script src="luna-insights.js"></script><script src="luna-points.js"></script><script src="summary-views.js"></script><script src="summary-review.js"></script><script src="summary-lists.js"></script><script src="summary-ask.js"></script><script src="summary-library.js"></script><script src="summaries.js"></script>
 </body></html>

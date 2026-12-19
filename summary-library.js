@@ -11,59 +11,21 @@
   }
 
   function create({send,feedback,errors}) {
-    let all = [], filtered = [], ideas = [], sources = [], busy = false;
-    const question = $('#question'), whole = $('#whole-library'), submit = $('#ask-form button');
-    const output = $('#answer');
-    let selection = '';
-    function preview() {
-      const next = I.rank(whole.checked ? all : filtered,question.value);
-      const key = JSON.stringify([question.value,whole.checked,next.map(row => [row.id,row.job])]);
-      if (key !== selection) output.replaceChildren();
-      selection = key;
-      sources = next;
-      submit.disabled = busy || !sources.length || !question.value.trim();
-      $('#sources summary').textContent = sources.length
-        ? sources.length + (sources.length === 1 ? ' summary selected' : ' summaries selected')
-        : 'No summaries in this view';
-      const list = $('#sources ol');
-      list.replaceChildren();
-      for (const row of sources) add(list,'li',row.title + (row.author ? ' · ' + row.author : ''));
-    }
-    question.oninput = whole.onchange = preview;
-    $('#ask-form').onsubmit = async event => {
-      event.preventDefault();
-      if (submit.disabled) return;
-      const key = selection;
-      busy = submit.disabled = true;
-      output.textContent = 'Checking your summaries…';
-      const result = await send('ask',{question:question.value.trim(),sources:sources.map(({id,job}) => ({id,job}))});
-      busy = false;
-      preview();
-      if (selection !== key) return;
-      output.replaceChildren();
-      if (result.error) {
-        output.textContent = result.error === 'api' ? 'Luna couldn’t answer. Try again later.' : errors[result.error] || errors.storage;
-      } else if (!result.answers?.length) {
-        output.textContent = 'No supporting evidence found in these summaries. Try broadening the filters or rephrasing your question.';
-      } else {
-        for (const answer of result.answers) {
-          const item = add(output,'div','','library-item');
-          const body = add(item,'div',answer.text);
-          origin(body,answer);
-        }
-      }
-    };
+    let all = [], filtered = [], ideas = [];
+    const ask = MVSSummaryAsk.create({send,errors,origin,keep});
 
     const dialog = $('#keep'), input = $('#idea-text'), save = $('#keep .primary');
+    const limit = 'Shorten this idea to ' + input.maxLength + ' characters.';
+    input.oninput = () => { $('#idea-error').textContent = input.value.length > input.maxLength ? limit : ''; };
     $('#cancel-idea').onclick = () => dialog.close();
-    function keep(row) {
+    function keep(row, initial = {point:-1,text:''}) {
       const choices = $('#suggestions'), points = I.points(row.summary);
       choices.replaceChildren();
-      $('#idea-error').textContent = '';
       let point;
       function select(index,text) {
         point = index;
-        input.value = text.replace(/\*\*/g,'').slice(0,input.maxLength);
+        input.value = text.replace(/\*\*/g,'');
+        input.oninput();
         $('#idea-origin').replaceChildren();
         origin($('#idea-origin'),{...row,seconds:row.insights?.times?.[point]});
         input.focus();
@@ -81,11 +43,12 @@
         points.forEach((text,point) => offer(details,{text,point}));
       }
       if (points.length || actions.length) button(choices,'Write my own',() => select(-1,'')).type = 'button';
-      select(-1,'');
+      select(initial.point,initial.text);
       dialog.showModal();
       $('#keep form').onsubmit = async event => {
         event.preventDefault();
         if (!input.value.trim()) { $('#idea-error').textContent = 'Write an idea or choose a point.'; return; }
+        if (input.value.length > input.maxLength) { $('#idea-error').textContent = limit; return; }
         save.disabled = true;
         const result = await send('takeaway',{action:'save',videoId:row.id,job:row.job,point,text:input.value});
         save.disabled = false;
@@ -176,11 +139,11 @@
     return {
       keep,
       update(rows,items) { all = rows; ideas = items; },
-      scope(rows) { filtered = rows; if (!$('#ask').hidden) preview(); },
+      scope(rows) { filtered = rows; if (!$('#ask').hidden) ask(all,filtered); },
       open(name) {
         if (name === 'uploads') void uploads();
         if (name === 'takeaways') renderIdeas();
-        if (name === 'ask') preview();
+        if (name === 'ask') ask(all,filtered);
       }
     };
   }

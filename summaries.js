@@ -226,25 +226,31 @@
     $('#list-filter').hidden = !selectedList;
     if (selectedList) $('#list-filter').textContent = selectedList.name + '  ×';
     const inScope = row => selectedList ? row.lists?.includes(listId) : !row.lists?.some(id => hidden.has(id));
-    for (const [key,title] of [['dated','May be dated'],['soon','Watch soon']]) {
-      const n = rows.filter(r => inScope(r) && ages.get(r.id)[key]).length;
-      const tab = $('[data-view="' + key + '"]');
-      tab.textContent = title + ' ' + n;
-      tab.title = key === 'dated' ? 'Past the estimated relevance window' : 'Worth watching and nearing the end of its window';
-    }
-    const found = rows.filter(row => {
-      if (!inScope(row) && !(!selectedList && ['pending','failed'].includes(view))) return false;
+    const matching = rows.filter(row => {
+      if (categories.value !== '*' && categories.value !== row.topic) return false;
       const channels = creators(row);
       if (creator && !channels.some(c => sameCreator(c, creator))) return false;
       const group = I.collection(row);
       if (collection && group.toLowerCase() !== collection.toLowerCase()) return false;
       const haystack = [row.title, ...channels.flatMap(c => [c.name, c.handle]), group, row.summary, label(row.topic)].join(' ').toLowerCase();
-      const matches = {all:true, pending:progress[row.status], failed:row.status === 'failed', dated:ages.get(row.id).dated, soon:ages.get(row.id).soon};
-      return matches[view] &&
-        (categories.value === '*' || categories.value === row.topic) && words.every(word => haystack.includes(word));
+      return words.every(word => haystack.includes(word));
     });
+    const scoped = matching.filter(inScope);
+    const byAge = key => scoped.filter(row => ages.get(row.id)[key]);
+    // Jobs in hidden lists still need a way to be found and retried.
+    const jobs = selectedList ? scoped : matching;
+    const results = {
+      all:scoped, dated:byAge('dated'), soon:byAge('soon'),
+      pending:jobs.filter(row => progress[row.status]), failed:jobs.filter(row => row.status === 'failed')
+    };
+    for (const [key,title] of [['dated','May be dated'],['soon','Watch soon']]) {
+      const tab = $('[data-view="' + key + '"]');
+      tab.textContent = title + ' ' + results[key].length;
+      tab.title = key === 'dated' ? 'Past the estimated relevance window' : 'Worth watching and nearing the end of its window';
+    }
+    const found = results[view];
     if (view === 'dated' || view === 'soon') found.sort((a,b) => ages.get(a.id).end - ages.get(b.id).end);
-    library.scope(found);
+    library.scope(found.filter(inScope));
     const reviewable = view === 'dated' ? found.filter(row => !progress[row.status]) : [];
     $('#review').hidden = !reviewable.length;
     $('#review').textContent = 'Review ' + reviewable.length + (reviewable.length === 1 ? ' video' : ' videos');
@@ -285,7 +291,8 @@
     manager.update(rows,lists);
     totals = result.totals || {read:0,saved:0};
     comparisons = I.compare(rows);
-    panel(tabs.find(tab => tab.getAttribute('aria-expanded') === 'true'));
+    const active = tabs.find(tab => tab.getAttribute('aria-expanded') === 'true');
+    if (active && active.getAttribute('aria-controls') !== 'ask') panel(active);
     const current = categories.options.length ? categories.value : '*';
     const used = new Set(rows.map(row => row.topic));
     categories.replaceChildren(new Option('All categories', '*'));

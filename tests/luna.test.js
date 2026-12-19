@@ -466,9 +466,35 @@ test('library search ranks topics, titles and collaborators locally and bounds b
   rows[3].title = 'Designlab prototype testing';
   rows[4].title = 'Designlab'; rows[4].status = 'generating';
   const rank = q => MVSLunaInsights.rank(rows,q).map(r=>r.savedAt);
-  assert.deepEqual(rank('What does @designlab say?'),[3,0]);
-  assert.deepEqual(rank('Prototype testing'),[3,1,2]);
+  assert.deepEqual(rank('What does Designlab say?'),[3,0]);
+  assert.deepEqual(rank('What does @DesignLab say?'),[0]);
+  assert.deepEqual(rank('What does @other think of prototypes?'),[]);
+  assert.deepEqual(rank('Prototype testing'),[3,1]);
+  assert.deepEqual(rank('Prototype'),[3,1]);
   assert.deepEqual(rank('What should I do?'),[9,8,7,6,5,3,2,1]);
+  assert.deepEqual(rank('How do I tune a violin?'),[]);
+  assert.deepEqual(rank('What do these videos agree on?'),rank('What should I do?'));
+});
+
+test('Ask distinguishes a specific subject from incidental word matches and keeps short keywords',()=>{
+  const rows = [
+    ['UK free speech debate','Views on speech restrictions'],
+    ['Legal commentary','UK rules on free expression and speech'],
+    ['Become debt free','Invest steadily'],
+    ['UK walking tour','A day in London'],
+    ['Learn to focus','Plan the day'],
+    ['Company news','The firm lost its focus and plans to improve logistics'],
+    ['Policy news','Officials claim the UK could act'],
+  ].map(([title,summary],id)=>({id,title,summary,savedAt:id,status:'ready'}));
+  const rank = q => MVSLunaInsights.rank(rows,q).map(r=>r.id);
+  assert.deepEqual(rank('What do the UK free speech videos have in common?'),[0,1]);
+  assert.deepEqual(rank('What do the free speech videos have in common?'),[0,1]);
+  assert.deepEqual(rank('What do both UK free speech videos claim, and where do they differ?'),[0,1]);
+  assert.deepEqual(rank('What can I do to improve my focus?'),[4]);
+  assert.deepEqual(rank('Which videos cover the UK?'),[3,0]);
+  assert.deepEqual(rank('What are they saying about expression?'),[1]);
+  assert.deepEqual(rank('What about logistics?'),[5]);
+  assert.deepEqual(rank('How can I learn SQL?'),[]);
 });
 
 test('Ask takes only current local sources, filters bad references and resolves timestamp zero locally',async()=>{
@@ -490,6 +516,7 @@ test('Ask takes only current local sources, filters bad references and resolves 
   const result = await f.call('ask',query);
   assert.deepEqual(sent,{task:'ask',question:'How?',sources:[{title:'Example',author:'Author',publishedAt:'2026-01-01',summary:'- Prototype'}]});
   assert.deepEqual(result.answers.map(a=>[a.videoUrl,a.seconds]),[[video,0],[video,null]]);
+  assert.deepEqual(result.answers.map(a=>a.point),[0,-1]);
   assert.ok(!JSON.stringify(await f.call('list')).includes('How?'));
 });
 
@@ -516,6 +543,7 @@ test('native Ask runs once, rejects invalid citations and supports no evidence',
   assert.equal(count,1);
   assert.equal(body.store,false);
   assert.equal(body.text.format.name,'watchlater_answer');
+  assert.equal(body.input.split('Test it').length,2);
   assert.ok(!body.input.includes('secret'));
   assert.deepEqual(await generate(data,'fake',async()=>Response.json({status:'completed',
     output:[{content:[{type:'output_text',text:'{"answers":[]}'}]}]})),{answers:[]});
