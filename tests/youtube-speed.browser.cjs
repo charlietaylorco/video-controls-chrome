@@ -502,7 +502,8 @@ test('Summaries asks within filters, keeps an idea after deletion and offers cac
       ({videoId,title:'Drawing basics',link:'https://invalid.example/',published:'2026-01-02',
         isShort:videoId === 'tutorial005',isLive:videoId === 'tutorial006'}));
     await chrome.storage.local.set({ytLists:[{id:'design',name:'Design',channels:[{id:'channel',name:'Design lessons'}]},
-      {id:'empty',name:'Other',channels:[]}],ytListsFeedCache:{channel:{items}},ytListsArchived:{tutorial004:1}});
+      {id:'empty',name:'Other',channels:[]},{id:'fresh',name:'New',channels:[{id:'new',name:'New artist'}]}],
+      ytListsFeedCache:{channel:{items}},ytListsArchived:{tutorial004:1}});
     return chrome.runtime.getURL('summaries.html');
   });
   const page = await context.newPage();
@@ -567,12 +568,25 @@ test('Summaries asks within filters, keeps an idea after deletion and offers cac
   await open('uploads');
   await page.waitForSelector('#upload-results button');
   assert.equal(await page.locator('#upload-results button').count(),1);
+  assert.equal(await page.locator('#uploads a[href="feed.html"]').getAttribute('target'),'_blank');
   assert.equal(await page.evaluate(()=>requests.length),1);
   await page.selectOption('#upload-groups select','empty');
-  await page.getByText(/No new uploads/).waitFor();
+  await page.getByText(/No channels/).waitFor();
+  await page.selectOption('#upload-groups select','fresh');
+  await page.getByText(/No cached uploads/).waitFor();
   await page.selectOption('#upload-groups select','design');
+  await page.waitForSelector('#upload-results button');
+  await worker.evaluate(()=>chrome.storage.local.set({ytListsArchived:{tutorial003:1,tutorial004:1}}));
+  await page.getByText(/No new uploads/).waitFor();
+  await worker.evaluate(()=>chrome.storage.local.set({
+    ytListsArchived:{tutorial004:1},ytListsDurationCache:{tutorial003:{seconds:192,isLive:false}}
+  }));
+  await page.locator('#upload-results small').filter({hasText:'3:12'}).waitFor();
+  assert.equal(await page.locator('#upload-groups select').inputValue(),'design');
+  assert.equal(await page.evaluate(()=>requests.length),1);
   await page.click('#upload-results button');
   assert.equal(await page.evaluate(()=>requests[1].pageUrl),'https://www.youtube.com/watch?v=tutorial003');
+  assert.equal(await page.evaluate(()=>requests[1].durationSeconds),192);
   await page.locator('.video').getByText('Keep idea',{exact:true}).click();
   await page.locator('.suggestion').first().click();
   assert.match(await page.inputValue('#idea-text'),/Sketch/);
@@ -598,7 +612,7 @@ test('Summaries asks within filters, keeps an idea after deletion and offers cac
   assert.deepEqual(failures,[]);
   await worker.evaluate(async()=>{
     await MVSLuna.storage(indexedDB)('tutorial002',()=>null);
-    await chrome.storage.local.remove(['ytLists','ytListsFeedCache','ytListsArchived']);
+    await chrome.storage.local.remove(['ytLists','ytListsFeedCache','ytListsArchived','ytListsDurationCache']);
   });
 });
 

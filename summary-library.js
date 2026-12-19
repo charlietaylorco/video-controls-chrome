@@ -88,18 +88,24 @@
     }
     $('#find-idea').oninput = renderIdeas;
 
+    const feedKeys = {ytLists:[],ytListsFeedCache:{},ytListsArchived:{},ytListsHideShorts:true,ytListsDurationCache:{}};
     let group = '', uploadRequest = 0;
+    chrome.storage.onChanged.addListener((changes,area) => {
+      if (area === 'local' && !$('#uploads').hidden && Object.keys(changes).some(key => Object.hasOwn(feedKeys,key))) {
+        void uploads();
+      }
+    });
     async function uploads() {
       const request = ++uploadRequest;
       const parent = $('#upload-results');
-      const cache = await chrome.storage.local.get({ytLists:[],ytListsFeedCache:{},ytListsArchived:{},
-        ytListsHideShorts:true,ytListsDurationCache:{}}).catch(() => null);
+      const cache = await chrome.storage.local.get(feedKeys).catch(() => null);
       if (request !== uploadRequest) return;
-      if (!cache) { parent.textContent = errors.storage; return; }
-      const lists = cache.ytLists.filter(l => Array.isArray(l.channels));
-      if (!lists.some(l => l.id === group)) group = '';
       const groups = $('#upload-groups');
       groups.replaceChildren();
+      $('#upload-note').hidden = true;
+      if (!Array.isArray(cache?.ytLists)) { parent.textContent = errors.storage; return; }
+      const lists = cache.ytLists.filter(l => Array.isArray(l?.channels));
+      if (lists.length < 2 || !lists.some(l => l.id === group)) group = '';
       if (lists.length > 1) {
         const select = add(add(groups,'div','','select-wrap'),'select','');
         select.setAttribute('aria-label','YT Lists group');
@@ -108,27 +114,43 @@
         select.value = group;
         select.onchange = () => { group = select.value; void uploads(); };
       }
-      const seen = new Set(all.map(row => row.id)), videos = [];
+      const seen = new Set(all.map(row => row.id)), videos = [], channels = new Set();
+      let cached = false;
       for (const list of lists) {
         if (group && list.id !== group) continue;
         for (const channel of list.channels) {
-          for (const video of cache.ytListsFeedCache[channel.id]?.items || []) {
-            const id = video.videoId, info = cache.ytListsDurationCache[id];
-            if (!/^[\w-]{11}$/.test(id) || seen.has(id) || Object.hasOwn(cache.ytListsArchived,id) ||
+          if (!channel?.id || channels.has(channel.id)) continue;
+          channels.add(channel.id);
+          const items = cache.ytListsFeedCache?.[channel.id]?.items;
+          if (!Array.isArray(items) || !items.length) continue;
+          cached = true;
+          for (const video of items) {
+            const id = video?.videoId, info = cache.ytListsDurationCache?.[id];
+            if (typeof id !== 'string' || !/^[\w-]{11}$/.test(id) || seen.has(id) || Object.hasOwn(cache.ytListsArchived || {},id) ||
                 video.isLive || info?.isLive || video.isShort && cache.ytListsHideShorts) continue;
             seen.add(id);
+            const durationSeconds = MVSReaderCore.durationSeconds(info?.isLive === false ? info.seconds :
+              video.isLive === false ? video.durationSeconds : null);
             videos.push({pageUrl:'https://www.youtube.com/watch?v=' + id,title:video.title || id,
-              author:video.channelTitle || channel.name,durationSeconds:info?.seconds || video.durationSeconds,
+              author:video.channelTitle || channel.name,durationSeconds,
               published:Date.parse(video.published) || 0});
           }
         }
       }
       parent.replaceChildren();
-      if (!videos.length) add(parent,'p','No new uploads here. Open YT Lists to check for more.');
+      if (!videos.length) {
+        const message = !channels.size ? 'No channels here yet. Add channels in YT Lists to see their uploads.' :
+          !cached ? 'No cached uploads for these channels yet. Open YT Lists to refresh the feed.' :
+          'No new uploads here. Open YT Lists to check for more.';
+        add(parent,'p',message);
+        return;
+      }
+      $('#upload-note').hidden = false;
       for (const {published,...video} of videos.sort((a,b) => b.published-a.published).slice(0,30)) {
         const item = add(parent,'div','','library-item'), body = add(item,'div','');
         link(body,video.title,video.pageUrl);
-        add(body,'small',[video.author,published && new Date(published).toLocaleDateString()].filter(Boolean).join(' · '));
+        const duration = MVSReaderCore.formatVideoDuration(video.durationSeconds);
+        add(body,'small',[video.author,published && new Date(published).toLocaleDateString(),duration].filter(Boolean).join(' · '));
         const start = button(item,'Summarise',async () => {
           start.disabled = true;
           const result = await send('add',video);
