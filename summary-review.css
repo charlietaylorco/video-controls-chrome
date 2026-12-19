@@ -61,7 +61,7 @@
 #review-choices { gap: 9px }
 #review-choices button, #review-finish, #review-skipped { font-size: 13px; height: 38px; white-space: nowrap; font-weight: 550 }
 #review-choices button { display: inline-flex; align-items: center; justify-content: center }
-#reviewer kbd { display: inline-grid; place-items: center; font: 500 11px/1 -apple-system,BlinkMacSystemFont,sans-serif; min-width: 18px; height: 18px; padding: 0 3px; border-radius: 4px; margin-left: 9px; border: 1px solid color-mix(in srgb,currentColor 28%,transparent) }
+#reviewer kbd { display: inline-grid; place-items: center; font-family: inherit; font-size: 11px; font-weight: 500; line-height: 1; min-width: 18px; height: 18px; padding: 0 3px; border-radius: 4px; margin-left: 9px; border: 1px solid color-mix(in srgb,currentColor 28%,transparent) }
 #reviewer #review-trash kbd { font-size: 12px }
 .review-list { width: min(100%,740px); margin: 0 auto; padding: clamp(20px,5vh,48px) var(--pad); font-size: 14px }
 .review-list h3 { margin: 0; font-size: 20px; letter-spacing: -.02em }

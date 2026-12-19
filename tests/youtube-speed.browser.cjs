@@ -449,6 +449,7 @@ test('sparkle preview follows the saved card and watch player, not a recycled th
   await card.hover();
   await saved.hover();
   await preview.waitFor();
+  assert.match(await preview.evaluate(el => getComputedStyle(el).fontFamily), /^"Cornelius Sans",/);
   assert.equal(await saved.getAttribute('aria-expanded'), 'true');
   const bounds = await preview.boundingBox();
   await page.mouse.move(bounds.x + 20, bounds.y + 55, { steps: 5 });
@@ -558,6 +559,7 @@ test('Summaries sidebar follows trusted sparkles, live generation and saved card
   await worker.evaluate(()=>finishSummary({summary:'A short summary.\n\n- A **key point**',topic:'science',
     insights:{times:[12],comparisons:[],watch:'highlights',why:'View the example.'}}));
   await wait(()=>inPanel('.summary-text strong')?.textContent==='key point');
+  assert.match(await observer.evaluate(()=>panel().getComputedStyle(inPanel('#notes')).fontFamily), /^"Cornelius Sans",/);
   assert.deepEqual(await observer.evaluate(()=>[
     inPanel('#title').textContent,inPanel('.moment').href,inPanel('#progress').offsetHeight,
     inPanel('#toggle').getAttribute('aria-expanded'),inPanel('#notes').value
@@ -1446,6 +1448,9 @@ test('Summaries remembers the palette and appearance for the library and Review'
   assert.deepEqual(await page.locator('#themes input:checked').evaluateAll(els => els.map(el => el.value)),['iris','dark']);
   await page.keyboard.press('Escape');
   await page.click('#review');
+  for (const selector of ['h1', '#pick-intent', '.review-summary .summary-text', '#review-choices kbd']) {
+    assert.match(await page.$eval(selector, el => getComputedStyle(el).fontFamily), /^"Cornelius Sans",/, selector);
+  }
   assert.equal(await page.locator('.review-details').evaluate(el=>getComputedStyle(el).backgroundColor),
     await page.evaluate(()=>getComputedStyle(document.body).backgroundColor));
   assert.equal(await page.evaluate(async()=> (await chrome.storage.local.get('readerPanelTheme')).readerPanelTheme),initial);

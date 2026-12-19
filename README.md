@@ -44,6 +44,8 @@ Drag any divider to resize every video and summary together. The split is rememb
 
 Use **View → Colour theme** to pick Graphite (the default), Ocean, Iris, Ember or Olive. **Auto** follows the extension’s appearance setting. **Light** and **Dark** override it for Summaries, Review and the sidebar.
 
+Summaries, Review, the sidebar and sparkle previews use Cornelius Sans when it’s installed locally. They fall back to their usual fonts on other devices. The extension never downloads the font.
+
 Choose **Watch here** on a thumbnail or click a timestamp, then press **Play** in YouTube’s own player. A signed-in view can appear in [YouTube History](https://support.google.com/youtube/answer/95725) when history is enabled. Click the video title to open YouTube directly. It keeps the selected timestamp while the player is open. You can also Cmd-click any timestamp.
 
 Several cards can play independently. Changing layout or receiving a summary keeps visible players open. The **×** beside the title closes the player. Paging or filtering a video out of the grid also closes it. To close the other players in the grid whenever you open one, enable **Settings → Reader & Recent saves → Close other players**.

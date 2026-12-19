@@ -1,4 +1,5 @@
-/* Summaries and its sidebar share a palette. Olive inherits watch.css. */
+/* Summaries and its sidebar share a palette and typography. Olive inherits watch.css. */
+body { font-family: "Cornelius Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif }
 :root[data-palette=graphite], .swatch[data-palette=graphite] {
   --bg: light-dark(#f5f6f8,#151619); --surface: light-dark(#fff,#202125);
   --text: light-dark(#1d2026,#f0f1f4); --muted: light-dark(#5e626d,#b0b3be);
