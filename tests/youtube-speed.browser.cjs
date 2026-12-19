@@ -237,6 +237,8 @@ test('options try-out and real overlays share bands, including live disable, res
   options.setDefaultTimeout(6000);
   options.on('pageerror', error => errors.push(error.message));
   await options.goto(new URL('options.html#hover-preview', worker.url()).href);
+  assert.equal(await options.textContent('#extension-version'), await worker.evaluate(() => chrome.runtime.getManifest().version));
+  assert.ok(await options.locator('.brand img').evaluate(img => img.complete && img.naturalWidth > 0));
   const input = options.locator('#hover-center-speed');
   const toggle = options.locator('#hover-preview-enabled');
   const track = options.locator('.hover-layout');

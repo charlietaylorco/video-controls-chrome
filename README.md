@@ -204,6 +204,8 @@ The panel currently targets standard desktop/mobile watch and live pages, and hi
 
 ### Development checks
 
+Increase `version` in `manifest.json` once per PR that changes the extension. Use a minor bump for features and a patch bump for fixes. The Settings footer shows the running version. With a local Git checkout, `npm run check` compares it to `origin/main` or the local `main` branch. Changes limited to documentation, tests or the hosted site can keep the current version.
+
 The unpacked extension runs directly from this folder. Use Node.js 24 and the locked test dependency. `npm run check` checks script references, load order and syntax, then runs the offline Node suite. Use `npm test` to run just the suite.
 
 ```sh
