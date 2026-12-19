@@ -27,6 +27,7 @@
     <nav class="page-actions" aria-label="Summaries">
       <button class="menu-trigger" id="library-toggle" popovertarget="library-menu">Library</button>
       <div class="flyout" id="library-menu" popover>
+        <button aria-controls="picks" aria-expanded="false">What to watch</button>
         <button aria-controls="ask" aria-expanded="false">Ask</button>
         <button aria-controls="takeaways" aria-expanded="false">Takeaways</button>
         <button aria-controls="lists" aria-expanded="false">Lists</button>
@@ -42,6 +43,30 @@
   </header>
   <div id="library-panels" hidden>
     <button id="close-panel" aria-label="Close library panel" title="Close panel">×</button>
+    <section class="library-panel" id="picks" hidden aria-labelledby="picks-heading">
+      <h2 id="picks-heading">What should I watch?</h2>
+      <form id="pick-form">
+        <label>Mood or topic
+          <input id="pick-intent" class="library-input" placeholder="A funny travel story to unwind with…" required maxlength="400" autocomplete="off">
+        </label>
+        <label>Minutes
+          <input id="pick-minutes" class="library-input" type="number" value="20" required min="1" max="360" inputmode="numeric">
+        </label>
+        <label>Speed
+          <span class="select-wrap"><select id="pick-speed" title="Estimate only. Your playback settings stay the same."></select></span>
+        </label>
+        <label>Extra time
+          <span class="select-wrap"><select id="pick-extra">
+            <option value="0">None</option>
+            <option value="5">Up to 5 min</option>
+            <option value="10" selected>Up to 10 min</option>
+          </select></span>
+        </label>
+        <button class="primary" disabled aria-describedby="pick-hint">Suggest videos</button>
+      </form>
+      <p id="pick-hint"></p>
+      <div id="pick-results" role="status"></div>
+    </section>
     <section class="library-panel" id="ask" hidden aria-labelledby="ask-heading">
       <header><h2 id="ask-heading">Ask your library</h2>
         <label><input id="whole-library" type="checkbox"> Search all videos, including hidden lists</label>
@@ -329,5 +354,5 @@
 <script src="luna-insights.js"></script><script src="luna-points.js"></script><script src="summary-views.js"></script>
 <script src="summary-player.js"></script><script src="summary-review.js"></script>
 <script src="summary-lists.js"></script><script src="summary-ask.js"></script><script src="summary-channels.js"></script><script src="summary-library.js"></script>
-<script src="summary-split.js"></script><script src="summaries.js"></script>
+<script src="summary-picks.js"></script><script src="summary-split.js"></script><script src="summaries.js"></script>
 </body></html>

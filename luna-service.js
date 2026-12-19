@@ -439,6 +439,40 @@
       }
       return {answers};
     }
+    async function picks(msg) {
+      const {minutes,speed,extra,listId,sources:refs} = msg;
+      const budget = I.pickBudget(msg), intent = clean(msg.intent,401);
+      if (!budget || !intent || intent.length > 400 || !Array.isArray(refs) || !refs.length || refs.length > I.pickLimit ||
+          refs.some(r => typeof r?.id !== 'string' || !r.id || typeof r.job !== 'string' || !r.job) ||
+          new Set(refs.map(ref => ref.id)).size !== refs.length) return {error:'invalid'};
+      // Check membership against the current lists, including when a second
+      // window has hidden a list since the picker was opened.
+      async function readSources() {
+        const {items,lists} = await db.library();
+        if (listId && !lists.some(l => l.id === listId)) return null;
+        const hidden = new Set(lists.filter(l => l.hidden).map(l => l.id));
+        const byId = new Map(items.map(row => [row.id,row]));
+        const sources = [];
+        for (const ref of refs) {
+          const row = byId.get(ref.id);
+          if (!I.pickable(row) || row.job !== ref.job || row.duration > budget.maximum ||
+              (listId ? !row.lists?.includes(listId) : row.lists?.some(id => hidden.has(id)))) return null;
+          sources.push({
+            title:clean(row.title,200), author:clean(I.creators(row).map(c => c.name).join(', '),150),
+            topic:clean(row.topic,60), collection:clean(I.collection(row),60), summary:clean(row.summary,480),
+            duration:row.duration, dated:I.relevance(row).dated
+          });
+        }
+        return sources;
+      }
+      const sources = await readSources();
+      if (!sources) return {error:'changed'};
+      const result = await generate({task:'picks',intent,minutes,speed,extra,sources}).catch(() => ({error:'helper'}));
+      if (!Array.isArray(result?.picks)) return {error:result?.error || 'api'};
+      if (JSON.stringify(await readSources()) !== JSON.stringify(sources)) return {error:'changed'};
+      const picks = I.validPicks(result.picks,sources,budget);
+      return {picks:picks.map(({sources,reason}) => ({ids:sources.map(i=>refs[i].id),reason}))};
+    }
     async function handle(msg, sender) {
       const panel = sender.url === sidebar;
       if (sender.id !== api.runtime.id || (sender.frameId !== 0 && !(panel && sender.frameId === undefined)) || sender.tab?.incognito ||
@@ -487,6 +521,7 @@
       }
       if (msg.type === 'luna-list') return db.library();
       if (msg.type === 'luna-ask') return ask(msg);
+      if (msg.type === 'luna-picks') return picks(msg);
       if (msg.type === 'luna-takeaway') {
         const result = await db.takeaway(msg);
         if (result.ok && !result.exists) notify();

@@ -115,7 +115,11 @@
       }
     }
     update(row);
-    return {stop,update};
+    function watch() {
+      if (current && !error.isConnected) close.focus({preventScroll:true});
+      else void openPlayer(thumb,0);
+    }
+    return {stop,update,watch};
   }
   globalThis.MVSSummaryPlayer = {attach};
 })();

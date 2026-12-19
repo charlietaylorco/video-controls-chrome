@@ -52,7 +52,7 @@ The circular arrow on each card regenerates the summary or retries a failed save
 
 ### Finding and reviewing videos
 
-**Library** opens Ask, Takeaways, Lists, Collections, Insights, Uploads and Recent saves. Use **All videos** to filter by status and see the counts for Watch soon, May be dated, In progress and Needs attention. **Clear filters** appears when a search or filter is active.
+**Library** opens What to watch, Ask, Takeaways, Lists, Collections, Insights, Uploads and Recent saves. Use **All videos** to filter by status and see the counts for Watch soon, May be dated, In progress and Needs attention. **Clear filters** appears when a search or filter is active.
 
 **View → Sort by** starts with the newest saves. Sort by saved or published date in either direction, shortest or longest runtime, or earliest best-before date. The order applies across pages and within each Review pass. Missing values come last. Watchlater remembers your choice in this browser, even when you clear filters.
 
@@ -68,6 +68,14 @@ Click a collection name to see related videos. Open **More** to keep an idea, ma
 - **Watch soon**, **May be dated** and **Review** respect the current list, category, channel, collection and search across all pages.
 - On older cards, **Add insights** rereads captions and uses one paid analysis request while preserving the summary.
 - Mark **Useful** or **Already knew this** for channel insights. **Read instead** counts estimated time saved at normal playback speed less reading time at 220 words per minute. Missing durations contribute zero. After deletion only anonymous read counts and aggregate saved seconds from this feature remain.
+
+### Find something to watch
+
+Open **Library → What to watch** and describe a mood, topic or idea. Try “A quiet escape to the coast, ideally two short videos.” Minutes start from the viewing timer. The default estimate is **2×** with up to **10 extra minutes**. Choose five minutes or no extra time for a tighter limit. Watchlater remembers the speed and allowance. Changing the estimate leaves playback settings alone.
+
+Each suggestion is one video or a group of up to four. The time applies to the whole group. With 20 minutes at 2×, Watchlater aims for up to 40 minutes of original footage and flags any overrun in viewing time. Use **Watch here**, **Next video** and **Back to suggestions** to move through a group at your own pace.
+
+Only **Suggest videos** makes a paid request to GPT-6.2 Sol at High. Watchlater considers all pages within your current filters, skipping videos marked **Read instead** and those missing a summary or exact runtime. It sends your request, time budget and up to 24 candidates with their titles, creators, topics, collections, estimated viewing times, dated flags and up to 480 characters of each summary. Transcripts and scratchpad notes stay out of this request. The mood and suggestions stay on the page. Summaries still use GPT-6 Luna.
 
 ### Review a batch
 

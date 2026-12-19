@@ -1040,6 +1040,9 @@ async function reviewFixture(t, {review = true,extra = 0} = {}) {
     await page.close();
     await worker.evaluate(async ids => {
       const db = MVSLuna.storage(indexedDB);
+      // Deleting a read-instead save normally increments persistent Insights totals.
+      for (const row of await db()) if (ids.includes(row.id) && row.readInstead)
+        await db(row.id,old=>({...old,readInstead:false}));
       for (const id of ids) await db(id, () => null);
     }, ids);
     assert.deepEqual(failures, []);
@@ -1101,6 +1104,101 @@ test('Summaries sorts across pages, puts missing dates and runtimes last, and pa
   assert.equal(await top(),id(12));
   await page.click('#review');
   assert.equal(await page.locator('.review-title').getAttribute('href'),id(12));
+});
+
+test('Summaries picks timed groups from all filtered pages on demand and opens the matching players',async t=>{
+  const {page,worker,ids} = await reviewFixture(t,{review:false,extra:7});
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove(['pickSpeed','pickExtra','watchTimerDefaultMinutes'])));
+  await worker.evaluate(async ids=>{
+    const db=MVSLuna.storage(indexedDB);
+    for (const [i,fields] of [[2,{lists:['archive']}],[3,{readInstead:true}],[4,{topic:'science'}],[5,{duration:2401}]])
+      await db(ids[i],old=>({...old,...fields}));
+    await chrome.storage.local.set({watchTimerDefaultMinutes:20});
+  },ids);
+  await page.reload();
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:'<button>Play video</button>'}));
+  await page.evaluate(()=>{
+    window.requests = [];
+    const original = chrome.runtime.sendMessage.bind(chrome.runtime);
+    chrome.runtime.sendMessage = (msg,...args)=>{
+      if (msg.type!=='luna-picks') return original(msg,...args);
+      requests.push(msg);
+      return new Promise(resolve=>{window.respond = resolve;});
+    };
+  });
+  await page.waitForSelector('#category option[value=culture]',{state:'attached'});
+  await page.selectOption('#category','culture');
+  await libraryPanel(page,'picks');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'pick-intent');
+  await page.waitForFunction(()=>document.querySelector('#pick-minutes').value==='20');
+  assert.equal(await page.inputValue('#pick-speed'),'2');
+  assert.equal(await page.inputValue('#pick-extra'),'10');
+  const submit = page.locator('#pick-form button');
+  await page.fill('#pick-intent','A calm walk with a camera');
+  await page.fill('#pick-minutes','1');
+  await page.selectOption('#pick-extra','0');
+  assert.ok(await submit.isDisabled());
+  assert.match(await page.innerText('#pick-hint'),/6:18/);
+  await page.fill('#pick-minutes','10');
+  await page.selectOption('#pick-speed','1');
+  assert.ok(await submit.isDisabled());
+  await page.selectOption('#pick-speed','2');
+  await page.selectOption('#pick-extra','5');
+  assert.equal(await page.evaluate(()=>requests.length),0);
+  await submit.click();
+  assert.ok(await submit.isDisabled());
+  const [request] = await page.evaluate(()=>requests);
+  assert.deepEqual(request.sources.map(s=>s.id),ids.filter((id,i)=>i===1 || i>=6));
+  assert.deepEqual([request.minutes,request.speed,request.extra],[10,2,5]);
+  await page.evaluate(ids=>respond({picks:[
+    {ids:[ids[6]],reason:'Follow the soft light around the city.'},
+    {ids:[ids[14],ids[1]],reason:'Start with light, then see how reflections can change your composition.'}
+  ]}),ids);
+  const options = page.locator('.pick-option');
+  await options.nth(1).waitFor();
+  assert.match(await options.first().innerText(),/6:18 at 2×/);
+  assert.match(await options.nth(1).innerText(),/12:36 at 2×/);
+  assert.equal(await page.innerText('.overrun'),'2:36 over');
+  assert.match(await options.nth(1).innerText(),/2 videos/);
+  assert.match(await options.first().locator('li small').innerText(),/12:36 at 1×/);
+  for (const width of [1200,760,390,320]) {
+    await page.setViewportSize({width,height:820});
+    assert.ok(await page.locator('#picks').evaluate(p=>p.scrollWidth<=p.clientWidth && document.documentElement.scrollWidth<=innerWidth));
+    if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'picks-'+width+'.png')});
+  }
+  await page.setViewportSize({width:1200,height:820});
+  await options.nth(1).locator('button').first().click();
+  await page.locator('iframe[src*="'+ids[14]+'"]').waitFor();
+  assert.equal(await page.innerText('#page-label'),'Page 2 of 2');
+  await page.getByRole('button',{name:'Next video →'}).click();
+  await page.locator('iframe[src*="'+ids[1]+'"]').waitFor();
+  await page.getByRole('button',{name:'↑ Back to suggestions'}).click();
+  assert.ok(await options.nth(1).locator('button:focus').count());
+  await page.fill('#pick-intent','Something light');
+  assert.equal(await options.count(),0);
+  await submit.click();
+  await page.fill('#query','lesson 7');
+  await page.evaluate(ids=>respond({picks:[{ids:[ids[1]],reason:'Stale result'}]}),ids);
+  await page.locator('#pick-form button:enabled').waitFor();
+  assert.equal(await options.count(),0,'a late response cannot cross filters');
+  await submit.click();
+  await page.evaluate(()=>respond({error:'access'}));
+  await page.locator('#pick-results .failed').waitFor();
+  assert.match(await page.innerText('#pick-results'),/Sol/);
+  await submit.click();
+  await page.evaluate(()=>respond({picks:[]}));
+  await page.getByText(/No close matches/).waitFor();
+  assert.equal(await page.evaluate(()=>requests.length),4);
+  assert.equal(await page.innerText('#viewing-timer'),'20:00');
+  await page.selectOption('#pick-speed','1.5');
+  await page.reload();
+  await libraryPanel(page,'picks');
+  await page.waitForFunction(()=>document.querySelector('#pick-speed').value==='1.5');
+  assert.equal(await page.inputValue('#pick-extra'),'5');
+  assert.equal(await page.inputValue('#pick-minutes'),'20');
+  assert.equal(await page.inputValue('#pick-intent'),'');
+  assert.equal(await options.count(),0);
+  assert.ok(await submit.isDisabled());
 });
 
 test('Summaries keeps secondary tools tucked away and opens each menu beside its trigger', async t => {

@@ -81,6 +81,7 @@
   let lists = [], listId;
   const manager = MVSSummaryLists.create({send,load,chooseList,feedback});
   const library = MVSSummaryLibrary.create({send,feedback,errors});
+  const picks = MVSSummaryPicks.create({send,errors,watch:watchPick});
   const review = MVSSummaryReview.create({send,load,showDate,label,destinations,feedback,keepIdea:library.keep});
   function chooseList(id) {
     panel(null);
@@ -97,7 +98,9 @@
       tab.setAttribute('aria-expanded',String(!section.hidden));
     }
     const name = active?.getAttribute('aria-controls');
+    if (name !== 'picks') picks.leave();
     if (name === 'lists') manager.render();
+    else if (name === 'picks') picks.open();
     else if (name === 'collections' || name === 'insights') panels(rows,totals,{chooseCollection,channelLink});
     else if (name) library.open(name);
   }
@@ -110,7 +113,7 @@
     $('#library-menu').hidePopover();
     if (tab.getAttribute('aria-expanded') === 'true') return closePanel();
     panel(tab);
-    ($('#library-panels .library-panel:not([hidden]) :is(#question,#find-idea)') || $('#close-panel')).focus();
+    ($('#library-panels .library-panel:not([hidden]) :is(#pick-intent,#question,#find-idea)') || $('#close-panel')).focus();
   };
   function chooseCollection(name) {
     collection = name;
@@ -284,6 +287,18 @@
     };
     return node;
   }
+  function watchPick(row) {
+    const index = found.findIndex(item => item.id === row.id && item.job === row.job);
+    if (index < 0) return;
+    if (page !== Math.floor(index / size)) {
+      page = Math.floor(index / size);
+      render();
+    }
+    const {node,player} = cards.get(row.id);
+    node.scrollIntoView({block:'start'});
+    player?.watch();
+    return node.querySelector('.video-details');
+  }
   function order(items,ages) {
     // The store already returns newest saves first. A stable sort preserves
     // that order for ties, and missing metadata always comes after known values.
@@ -339,6 +354,7 @@
     found = order(results[view],ages);
     const available = found.filter(inScope);
     library.scope(available);
+    picks.scope(available,listId);
     const reviewable = found.filter(row => !progress[row.status] && (view === 'dated' || row.summary));
     $('#review').hidden = !reviewable.length;
     $('#review span').textContent = ' ' + reviewable.length + (reviewable.length === 1 ? ' video' : ' videos');

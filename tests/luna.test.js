@@ -705,6 +705,99 @@ test('Ask distinguishes a specific subject from incidental word matches and keep
   assert.deepEqual(rank('How can I learn SQL?'),[]);
 });
 
+test('Watch suggestions budget complete videos at the chosen speed with optional extra time',()=>{
+  const options = {minutes:20,speed:2,extra:10};
+  const budget = I.pickBudget(options);
+  assert.deepEqual(budget,{target:2400,maximum:3600});
+  assert.deepEqual(I.pickBudget({...options,extra:5}),{target:2400,maximum:3000});
+  assert.deepEqual(I.pickBudget({...options,extra:0,speed:1.25}),{target:1500,maximum:1500});
+  for (const patch of [{minutes:0},{minutes:1.1},{minutes:361},{speed:'2'},{speed:Infinity},{extra:11}])
+    assert.equal(I.pickBudget({...options,...patch}),null);
+  const row = {status:'ready',summary:'A day in Kyoto',title:'Train travel',topic:'travel',duration:1201};
+  const rows = [row,{...row,duration:1199},{...row,duration:2399}];
+  const all = [...rows,{...row,duration:3601},{...row,duration:null,durationFloor:300},
+    {...row,readInstead:true},{...row,status:'generating'},{...row,summary:''},{...row,summary:'   '}];
+  assert.deepEqual(I.pickSources(all,'Something calm',budget),rows);
+  const pick = (...sources) => ({sources,reason:'Two complementary walks'});
+  assert.deepEqual(I.validPicks([pick(0,2),pick(2,0),pick(0,1,2),pick(0,0),pick(1,4),pick(-1),
+    pick('1'),pick(),null,{sources:[1],reason:' '},pick(0,1)],rows,budget),
+    [{...pick(0,1),duration:2400},{...pick(0,2),duration:3600}]);
+  const many = Array.from({length:60},(_,i)=>({...row,id:i,topic:'science',title:'Space',summary:'Planets'}));
+  const shortlist = I.pickSources([...many,row],'Quiet train travel',budget);
+  assert.equal(shortlist.length,I.pickLimit);
+  assert.equal(shortlist[0],row,'older topic matches are not crowded out by the latest page');
+  assert.ok(I.pickSources([...many,row],'something fun',budget).includes(row),'variety for moods with no literal matches');
+  const long = many.map(item=>({...item,duration:2400}));
+  const pair = [{...long[0],id:60,duration:1190},{...long[0],id:61,duration:1180}];
+  const mixed = I.pickSources([...long,...pair],'Space',budget);
+  assert.ok(pair.every(item=>mixed.includes(item)),'a longest-first view still offers candidates for groups');
+});
+
+test('Watch suggestions bind indexes to live, visible saves and reject private, stale and malformed requests',async()=>{
+  let sent;
+  const f = fixture({generate:async data=>{
+    sent = data;
+    return {picks:[{sources:[0],reason:'Good match',duration:0,videoUrl:'bad'},{sources:[7],reason:'Unknown'}]};
+  }});
+  const row = {id:'abcdefghijk',job:'job',title:'Hiking',topic:'travel',author:'Walker',summary:'x'.repeat(700),
+    status:'ready',duration:3200,videoUrl:video,rating:'useful',notes:'private',insights:{collection:'Hiking',why:'private'}};
+  await f.db(row.id,()=>row);
+  const query = {intent:'  Outdoors  ',minutes:20,speed:2,extra:10,sources:[{id:row.id,job:row.job,summary:'spoof'}]};
+  for (const from of [panel,source,{...sender,tab:{incognito:true}}])
+    assert.equal((await f.call('picks',query,from)).error,'forbidden');
+  for (const patch of [{intent:' '},{intent:'x'.repeat(401)},{speed:0},{extra:15},{sources:[]},
+    {sources:[null]},{sources:[...query.sources,...query.sources]}])
+    assert.equal((await f.call('picks',{...query,...patch})).error,'invalid');
+  for (const patch of [{extra:5},{sources:[{id:row.id,job:'old'}]},{listId:'archive'}])
+    assert.equal((await f.call('picks',{...query,...patch})).error,'changed');
+  await f.db(row.id,()=>({...row,lists:['archive']}));
+  assert.equal((await f.call('picks',query)).error,'changed');
+  assert.equal(sent,undefined);
+  assert.deepEqual(await f.call('picks',{...query,listId:'archive'}),{picks:[{ids:[row.id],reason:'Good match'}]});
+  assert.deepEqual(sent,{task:'picks',intent:'Outdoors',minutes:20,speed:2,extra:10,sources:[{
+    title:'Hiking',author:'Walker',topic:'travel',collection:'Hiking',summary:'x'.repeat(480),duration:3200,dated:false
+  }]});
+  assert.ok(!JSON.stringify(await f.call('list')).includes('Outdoors'));
+});
+
+test('Watch suggestions discard a whole group if a save disappears, changes duration or becomes hidden in flight',async()=>{
+  for (const change of [()=>null,row=>({...row,duration:950}),row=>({...row,lists:['archive']}),row=>({...row,readInstead:true})]) {
+    const f = fixture({generate:async()=>{
+      await f.db('abcdefghijk',change);
+      return {picks:[{sources:[0,1],reason:'Old pair'}]};
+    }});
+    const sources = ['abcdefghijk','lmnopqrstuv'].map(id=>({id,job:id}));
+    for (const ref of sources) await f.db(ref.id,()=>({...ref,status:'ready',title:'Demo',duration:900,summary:'Summary'}));
+    assert.deepEqual(await f.call('picks',{intent:'Something fun',minutes:20,speed:2,extra:5,sources}),{error:'changed'});
+  }
+});
+
+test('Native watch suggestions use Sol 6.2 High once and accept only complete groups within budget',async()=>{
+  const {generate} = await import('../scripts/luna-host.mjs');
+  const data = {task:'picks',intent:'An easy watch',minutes:10,speed:2,extra:5,
+    sources:[600,1200,1201].map(duration=>({duration,title:'Walk',summary:'A quiet park',lists:['hidden'],scratchpad:'private'}))};
+  let calls = 0;
+  const request = async (_,init)=>{
+    calls++;
+    const body = JSON.parse(init.body);
+    assert.equal(body.model,'gpt-6.2-sol');
+    assert.deepEqual(body.reasoning,{effort:'high'});
+    assert.equal(body.store,false);
+    assert.equal(body.text.format.name,'watchlater_picks');
+    assert.doesNotMatch(body.input,/private|hidden/);
+    const payload = JSON.parse(body.input.split('\n').at(-1));
+    assert.deepEqual(payload.sources.map(s=>s.viewingSeconds),[300,600,600.5]);
+    assert.equal(payload.targetSeconds,600);
+    assert.equal(payload.maximumSeconds,900);
+    const picks = [{sources:[0,1],reason:' A pair '},{sources:[0,2],reason:'Too long'},{sources:[9],reason:'Invented'}];
+    return Response.json({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify({picks})}]}]});
+  };
+  assert.deepEqual(await generate({...data,speed:0},'fake',request),{error:'invalid'});
+  assert.deepEqual(await generate(data,'fake',request),{picks:[{sources:[0,1],reason:'A pair',duration:1800}]});
+  assert.equal(calls,1);
+  assert.deepEqual(await generate(data,'fake',async()=>new Response('',{status:403})),{error:'access'});
+});
+
 test('Ask takes only current local sources, filters bad references and resolves timestamp zero locally',async()=>{
   let sent;
   const f = fixture({generate:async data => {

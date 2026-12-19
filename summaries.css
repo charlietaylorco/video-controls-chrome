@@ -267,6 +267,34 @@ summary { color: var(--accent); font-weight: 550; cursor: pointer }
 .library-panel a, .origin { color: var(--accent); text-decoration: none }
 .library-panel a:hover, .origin:hover { text-decoration: underline }
 .library-input { background: var(--bg); color: var(--text); font: inherit; border: 1px solid var(--line); padding: 10px 12px; border-radius: 8px; min-width: 0; max-width: 100% }
+#pick-form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 12px }
+#pick-form label { display: grid; gap: 4px; color: var(--muted); min-width: 0 }
+#pick-form label:first-child { flex: 1 1 300px }
+#pick-form :is(input,select,button) { height: 38px; font-size: 13px; border-radius: 8px }
+#pick-form select { background: var(--bg); width: 100% }
+#pick-minutes { width: 80px }
+#picks #pick-hint { margin: 8px 0 0 }
+#pick-results:not(:empty) { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,290px),1fr)); gap: 18px; margin-top: 16px }
+#pick-results .failed { color: var(--error) }
+.pick-option { min-width: 0; border-top: 1px solid var(--line); padding-top: 14px }
+.pick-option h3 { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 15px; margin: 0 }
+.pick-option h3 small { border-radius: 5px; padding: 2px 6px; color: var(--accent); background: var(--chip); font-size: 11px; font-weight: 550 }
+.pick-option .overrun { color: var(--dated); background: color-mix(in srgb,var(--dated) 10%,transparent) }
+.pick-option p { margin: 6px 0 12px }
+.pick-option ol { margin: 0; padding: 0 }
+.pick-option li, .pick-navigation { display: flex; align-items: baseline; justify-content: space-between; gap: 12px }
+.pick-option li + li { margin-top: 10px }
+.pick-option li a { font-size: 13px; font-weight: 550 }
+.pick-option li small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px }
+.pick-option button.minor, .pick-navigation button.minor { flex: none; padding: 0; font-weight: 550 }
+.pick-navigation { padding: 10px 20px; background: var(--bg); flex-wrap: wrap }
+@media (max-width: 740px) {
+  #pick-form label:first-child { flex-basis: 100% }
+  #pick-form label { flex: auto }
+  #pick-minutes { width: 100%; min-width: 52px }
+  #pick-form label:nth-child(2) { flex: 1 1 55px }
+  #pick-form button { flex: auto }
+}
 #ask-form { display: flex; gap: 8px; margin: 14px 0; flex-wrap: wrap }
 #question { flex: 1 1 200px; font-size: 14px }
 #sources summary, #suggestions summary { cursor: pointer; color: var(--accent) }
