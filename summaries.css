@@ -33,14 +33,20 @@ body { font-family: "Cornelius Sans", -apple-system, BlinkMacSystemFont, "Segoe 
 :root[data-palette] .destination-actions .destination-action[data-saved=true] {
   color: var(--accent); background: color-mix(in srgb,var(--accent) 18%,var(--surface));
 }
-.toolbar { gap: 10px; margin: 0 0 18px }
+.toolbar { gap: 10px; margin: 0 0 18px; align-items: center; flex-wrap: nowrap }
 time, .channel, .privacy { color: var(--muted); font-size: 12px }
 #total { color: var(--muted); margin-left: 3px }
 .page-header, .watch-heading { flex-wrap: wrap }
 .watch-heading { row-gap: 4px }
 .watch-heading h1 { white-space: normal }
 .page-header { gap: 12px; margin-bottom: 18px }
-.page-actions { flex-wrap: wrap; max-width: 100%; gap: 8px }
+.page-actions { flex-wrap: nowrap; max-width: 100%; gap: 8px }
+.page-actions > button { flex: 1 1 0; min-width: 0; height: 36px; padding: 0 10px; font-size: 12px; font-weight: 550; white-space: nowrap }
+.page-actions #library-toggle { justify-content: center; color: var(--text); border: 1px solid var(--line); background: var(--surface) }
+.page-actions #library-toggle:hover { background: var(--chip) }
+@media (min-width: 621px) {
+  .page-actions > button { flex: none; width: 138px }
+}
 .menu-trigger { display: flex; align-items: center; gap: 6px; background: none; border: 0; font-size: 12px; color: var(--muted); padding: 8px 10px }
 .menu-trigger::after { content: ""; width: 5px; height: 5px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-1px) rotate(45deg); margin-inline: 2px }
 .menu-trigger:hover, .menu-trigger:has(+ :popover-open), #library-toggle:has(+ #library-menu [aria-expanded=true]) { background: var(--chip); color: var(--text) }
@@ -134,7 +140,25 @@ time, .channel, .privacy { color: var(--muted); font-size: 12px }
 .select-wrap { position: relative; max-width: 100%; flex-shrink: 0 }
 .select-wrap select, .list-picker { display: block; appearance: none; font-size: 12px; padding: 6px 32px 6px 13px; border-radius: 18px; max-width: 100% }
 .select-wrap::after, .list-picker::after { content: ""; position: absolute; right: 14px; top: 50%; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-70%) rotate(45deg); pointer-events: none }
-.filter-tools { display: flex; align-items: center; gap: 6px; max-width: 100% }
+.filter-tools { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100% }
+.toolbar-scroll { min-width: 0; position: relative; --fade: var(--bg) }
+#toolbar-items { display: flex; align-items: center; gap: 4px; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; scroll-padding-inline: 32px }
+#toolbar-items > * { flex: none; white-space: nowrap }
+#toolbar-items :focus-visible { outline-offset: -2px }
+#toolbar-items > :is(button,a), #view-toggle { display: inline-flex; align-items: center; justify-content: center; height: 34px; padding: 0 11px; font-size: 12px; color: var(--muted); background: none; border: 1px solid transparent; text-decoration: none; border-radius: 8px }
+#toolbar-items > :is(button,a):hover, #toolbar-items > [aria-expanded=true], #view-toggle:hover, #view-toggle:has(+ :popover-open) { background: var(--surface); border-color: var(--line); color: var(--text) }
+#view-toggle { flex: none; padding: 0; width: 34px }
+#view-toggle::after { display: none }
+#customise-toolbar, #toolbar-back { display: flex; align-items: center; gap: 10px; width: 100%; padding: 5px 8px; border: none; background: transparent; margin-bottom: 8px; font-weight: 550 }
+#customise-toolbar { justify-content: space-between }
+#customise-toolbar:hover, #toolbar-back:hover { background: var(--chip) }
+#customise-toolbar span, #toolbar-back span { font-size: 18px; line-height: 1; color: var(--muted) }
+#toolbar-prefs h3 { font-size: 11px; font-weight: 550; color: var(--muted); margin: 6px 0; padding: 10px 8px 0; border-top: 1px solid var(--line) }
+#toolbar-prefs .run-action { min-width: 0; font-size: 12px; font-weight: 450; text-align: left }
+#toolbar-prefs span.run-action { display: block; padding-left: 9px }
+#toolbar-defaults { margin: 10px 8px 0 }
+#toolbar-other .pin-action { margin-right: 28px }
+#library-menu a { border-top: 1px solid var(--line) }
 .filter-tools select { field-sizing: content; color: var(--muted); border-radius: 8px; background: none; border-color: transparent; padding-block: 7px }
 .filter-tools select:hover, .filter-tools select:not(:has(option:first-child:checked)) { background: var(--surface); color: var(--text); border-color: var(--line) }
 .filter-tools .select-wrap { color: var(--muted); min-width: 0; flex-shrink: 1 }
@@ -241,6 +265,12 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .privacy { text-align: center; margin: 32px auto 6px }
 #url { background: var(--bg); color: var(--text); display: block; width: 100%; margin: 6px 0 14px; border: 1px solid var(--line); padding: 10px; border-radius: 6px; font: inherit }
 #name { overflow-wrap: anywhere }
+@media (max-width: 820px) {
+  .toolbar { flex-wrap: wrap; gap: 8px }
+  .toolbar .search-field { flex-basis: 100%; max-width: none }
+  .filter-tools { width: 100% }
+  .filter-tools #view-toggle { margin-left: auto }
+}
 @media (max-width: 740px) {
   .page-header, .toolbar { align-items: center }
   .card-details { padding: 18px 18px 0 }
@@ -260,7 +290,7 @@ a[href*="&t="], .player-heading a[href*="&t="]:hover { text-decoration: none }
 .dated strong, #review-trash, #remove-list, #list-error { color: var(--dated) }
 .dated, .timely { border-left: 2px solid var(--dated); padding-left: 10px }
 .timely { border-color: var(--accent) }
-.groups, .list-entry, .library-panel header { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px }
+.groups, .library-panel header { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px }
 .context-row {
   display: flex; align-items: center; gap: 12px; margin-top: 8px;
   padding-bottom: 12px; border-bottom: 1px solid var(--line);
@@ -271,34 +301,29 @@ a[href*="&t="], .player-heading a[href*="&t="]:hover { text-decoration: none }
   overscroll-behavior-x: contain; scroll-padding-inline: 26px;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .organize-scroll { scroll-behavior: smooth }
+  .organize-scroll, #toolbar-items { scroll-behavior: smooth }
 }
 .organize-scroll > * { flex: none; white-space: nowrap }
 .list-picker { position: relative; max-width: clamp(72px,100% - 190px,145px); text-overflow: ellipsis; overflow: hidden }
 .list-picker[aria-expanded=true]::after { transform: translateY(-25%) rotate(225deg) }
 @container (max-width: 315px) {
   .organize-scroll { gap: 6px }
-  .organize-scroll .select-wrap { max-width: 54% }
-  .organize-scroll select, .list-picker { padding-inline: 8px 28px }
+  .organize-scroll .select-wrap { max-width: max(78px,100% - 108px) }
+  .organize-scroll select, .list-picker { padding-inline: 8px 23px; text-overflow: ellipsis }
   .organize-scroll .select-wrap::after, .list-picker::after { right: 10px }
-  .list-picker { max-width: max(66px, 46% - 42px) }
+  .list-picker { max-width: 66px }
+  .context-row { gap: 6px }
 }
 .organize-scroll .collection { max-width: none }
 .organize-scroll :focus-visible { outline-offset: -2px }
-.organize > button {
-  position: absolute; z-index: 1; top: 0; bottom: 0; width: 36px; padding: 0;
+.organize > button, .toolbar-scroll > button {
+  position: absolute; z-index: 1; top: 0; bottom: 0; width: 32px; padding: 0;
   display: flex; align-items: center; border: 0; border-radius: 0; color: var(--muted);
-  background: linear-gradient(var(--direction),var(--surface) 45%,transparent);
+  background: linear-gradient(var(--direction),var(--fade,var(--surface)) 36%,transparent);
 }
-.organize > button:hover { color: var(--text); filter: none }
+.organize > button:hover, .toolbar-scroll > button:hover { color: var(--text); filter: none }
 .scroll-back { left: 0; --direction: to right }
 .scroll-forward { right: 0; --direction: to left; justify-content: end }
-/* Let short labels share the line. Give longer ones the whole card before scrolling. */
-@container (max-width: 430px) {
-  .context-row { flex-wrap: wrap; row-gap: 8px }
-  .organize { flex-basis: max-content }
-  .video-actions { margin-left: auto }
-}
 @container (max-width: 340px) {
   .byline:has(.channels:not(:empty)) .published::before { display: none }
   .byline { flex-direction: column; align-items: flex-start }
@@ -309,7 +334,25 @@ a[href*="&t="], .player-heading a[href*="&t="]:hover { text-decoration: none }
 .minor, .collection, #collection-filter, #list-filter { font-size: 12px; padding: 4px 0; border: 0; color: var(--muted); background: transparent; max-width: 100%; overflow-wrap: anywhere }
 .minor:hover, .collection:hover { color: var(--text); text-decoration: underline }
 .collection, #collection-filter, #list-filter { padding: 5px 10px; background: var(--chip); color: var(--accent); border-radius: 15px }
-#collection-filter, #list-filter { margin: -4px 6px 16px 0 }
+#filter-choices { display: flex; gap: 8px; align-items: center; margin: -4px 0 16px; height: 32px }
+#filter-choices:not(:has(> :not([hidden]))) { display: none }
+#filter-choices > button { flex-shrink: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#filter-choices:has(#lists:not([hidden])) #list-filter, #filter-choices:has(#collections:not([hidden])) #collection-filter { display: none }
+.browse-strip { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1 }
+.browse-strip .groups { margin: 0; display: flex; align-items: center; flex-wrap: nowrap; gap: 8px; overflow-x: auto; scrollbar-width: thin; min-width: 0; height: 32px; overscroll-behavior-x: contain }
+.browse-strip .collection { flex: none; white-space: nowrap; max-width: none }
+.browse-strip .collection:hover { background: var(--surface); text-decoration: none }
+.browse-strip :focus-visible { outline-offset: -2px }
+.browse-strip .groups p { font-size: 12px; color: var(--muted); margin: 0 }
+.list-management { display: flex; align-items: center; gap: 12px; flex-shrink: 0 }
+.list-management button { white-space: nowrap }
+.list-management [aria-pressed=true] { color: var(--accent); font-weight: 600 }
+.browse-strip .editing button { outline: 1px dashed var(--muted); outline-offset: -1px; background: transparent }
+.browse-strip .editing button::before { content: "Edit "; color: var(--muted) }
+@media (max-width: 560px) {
+  #lists { overflow-x: auto; scrollbar-width: thin }
+  #lists .groups { flex-shrink: 0; overflow: visible }
+}
 #review { font-size: 12px; font-weight: 600; color: var(--accent) }
 .compare { margin-bottom: 12px; color: var(--muted) }
 summary { color: var(--accent); font-weight: 550; cursor: pointer }
@@ -398,8 +441,6 @@ summary { color: var(--accent); font-weight: 550; cursor: pointer }
 .library-panel header { justify-content: space-between }
 .groups { gap: 8px; margin-top: 12px }
 .collection span, .collection small { margin-left: 8px; color: var(--muted) }
-.list-entry { background: var(--chip); border-radius: 16px; gap: 0; max-width: 100% }
-.list-entry .minor { padding: 4px 10px 4px 3px }
 .metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(165px,100%),1fr)); gap: 14px; color: var(--muted) }
 .metrics strong { display: block; font-size: 24px; font-variant-numeric: tabular-nums; color: var(--text); letter-spacing: -.03em }
 .metrics > div:first-child strong { color: var(--accent) }
@@ -434,10 +475,7 @@ summary { color: var(--accent); font-weight: 550; cursor: pointer }
 #new-list button { padding: 6px 10px }
 #quick-error:not(:empty) { display: block; padding: 3px; color: var(--error); font-size: 12px }
 @media (max-width: 620px) {
-  .toolbar .search-field { flex-basis: 100% }
   .page-actions, .filter-tools { width: 100%; justify-content: space-between; gap: 4px }
-  .page-actions #review { margin-left: auto }
-  .filter-tools #view-toggle { margin-left: auto }
   .filter-tools select { padding-inline: 6px 22px }
   .filter-tools .select-wrap::after { right: 8px }
 }
@@ -446,7 +484,7 @@ summary { color: var(--accent); font-weight: 550; cursor: pointer }
   .library-panel { padding: 14px }
   .dialog-actions { flex-wrap: wrap }
 }
-@media (max-width: 385px) {
-  #review span, #view-toggle svg { display: none }
-  #library-toggle, #view-toggle, #review, #add { padding-inline: 7px }
+@media (max-width: 470px) {
+  #review span { display: none }
+  #library-toggle, #review, #add { padding-inline: 5px }
 }

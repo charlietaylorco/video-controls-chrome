@@ -21,22 +21,28 @@
     function render() {
       const panel = $('#lists');
       panel.replaceChildren();
-      const heading = add(panel,'header','');
-      add(heading,'h2','Your lists');
-      add(heading,'button','＋ New list','minor').onclick = () => edit();
       const groups = add(panel,'div','','groups');
+      const tools = add(panel,'div','','list-management');
+      const createList = add(tools,'button','＋ New list','minor');
+      createList.onclick = () => edit();
+      const change = add(tools,'button','Edit lists','minor');
+      change.setAttribute('aria-pressed','false');
+      change.onclick = () => {
+        const managing = change.getAttribute('aria-pressed') !== 'true';
+        change.setAttribute('aria-pressed',String(managing));
+        change.textContent = managing ? 'Done' : 'Edit lists';
+        groups.classList.toggle('editing',managing);
+        for (const button of groups.children) {
+          button.ariaLabel = (managing ? 'Edit ' : 'Filter by ') + button.title;
+        }
+      };
       for (const list of lists) {
-        const entry = add(groups,'div','','list-entry');
-        const button = add(entry,'button',list.name,'collection');
-        button.onclick = () => chooseList(list.id);
+        const button = add(groups,'button',list.name,'collection');
+        button.title = list.name;
+        button.onclick = () => groups.classList.contains('editing') ? edit(list) : chooseList(list.id);
         add(button,'span',rows.filter(r => r.lists?.includes(list.id)).length);
-        if (list.hidden) add(button,'small','Hidden from All');
-        const settings = add(entry,'button','•••','minor');
-        settings.title = 'Edit ' + list.name;
-        settings.setAttribute('aria-label',settings.title);
-        settings.onclick = () => edit(list);
+        if (list.hidden) add(button,'small','Hidden');
       }
-      add(panel,'p','Use ••• to set channel and category rules or hide a list from All videos.');
     }
     async function setMembership(target, listId, value) {
       const result = await send('membership',{job:target.job,pageUrl:target.videoUrl,listId,add:value});

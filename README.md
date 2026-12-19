@@ -62,11 +62,11 @@ For an older save without cached captions, the first question retrieves and, if 
 
 Press **⌘⇧Y** on Mac or **Ctrl+Shift+Y** elsewhere to open Summaries in your browser. The shortcut brings an existing tab forward without reloading it. Change the binding in `chrome://extensions/shortcuts` under **Open Watchlater Summaries**.
 
-**View** remembers one, two or three columns. On wide screens, the one-column layout places a full-width thumbnail above the video details in the left pane, with the summary on the right. Two columns is the default. Narrow windows show fewer columns until there’s room again.
+**View settings** (the sliders icon) remembers one, two or three columns. On wide screens, the one-column layout places a full-width thumbnail above the video details in the left pane, with the summary on the right. Two columns is the default. Narrow windows show fewer columns until there’s room again.
 
 Drag any divider to resize every video and summary together. The split is remembered across pages and sessions. You can also focus the divider and use ← or →. Hold Shift for larger steps. Double-click or press Enter to restore the original width. Escape cancels a drag.
 
-Use **View → Colour theme** to pick Graphite (the default), Ocean, Iris, Ember or Olive. **Auto** follows the extension’s appearance setting. **Light** and **Dark** override it for Summaries, Review and the sidebar.
+Use **View settings → Colour theme** to pick Graphite (the default), Ocean, Iris, Ember or Olive. **Auto** follows the extension’s appearance setting. **Light** and **Dark** override it for Summaries, Review and the sidebar.
 
 Summaries, Review, the sidebar and sparkle previews use Cornelius Sans when it’s installed locally. They fall back to their usual fonts on other devices. The extension never downloads the font.
 
@@ -78,7 +78,7 @@ When you switch tabs in the same window, Summaries and Review try to pop out the
 
 Beside the channel and publication date, a filled notepad means the video has saved notes. A filled speech bubble means it has a saved conversation. Clearing the notes or chat restores the outline.
 
-Category, Lists and the suggested collection sit below the channel. Scroll sideways or use the arrows to see longer labels. A pinned shortcut and **•••** sit on the right. On narrow cards they move down when the labels need more room.
+Category, Lists and the suggested collection sit below the channel. Scroll sideways or use the arrows to see longer labels. A pinned shortcut and **•••** sit on the right. Both stay on that line while the pills scroll. A fade and arrow show where more labels are available.
 
 Hover over **•••** to preview the menu or click to keep it open. Use the pin beside Reader, Raindrop, Downie, Regenerate or Delete to choose a single shortcut for all cards. Reader starts pinned. Click its pin again to unpin. Drag the handles or focus a handle and use ↑ or ↓ to reorder the five actions. This browser remembers your choices. The two footer actions follow their order in the menu.
 
@@ -86,9 +86,13 @@ At the bottom of each card, **Regenerate** runs the summary again. In the sideba
 
 ### Finding and reviewing videos
 
-**Library** opens What to watch, Ask, Takeaways, Lists, Collections, Insights, Uploads and Recent saves. Use **All videos** to filter by status and see the counts for Watch soon, May be dated, In progress and Needs attention. **Clear filters** appears when a search or filter is active.
+**Lists** and **Collections** sit beside the filters by default. Choose a pill below search to filter the grid. Click × on the selected pill to return to the choices.
 
-**View → Sort by** starts with the newest saves. Sort by saved or published date in either direction, shortest or longest runtime, or earliest best-before date. The order applies across pages and within each Review pass. Missing values come last. Watchlater remembers your choice in this browser, even when you clear filters.
+**View settings → Customise toolbar** lets you hide Add video, pin or unpin Library tools, and drag handles to reorder the row. Focus a handle and use ↑ or ↓ to move it with the keyboard. All videos and All categories stay available. The sliders button stays on the right.
+
+**Library** holds the remaining tools and Recent saves. Use **All videos** to filter by status and see the counts for Watch soon, May be dated, In progress and Needs attention. **Clear filters** appears when a search or filter is active.
+
+**View settings → Sort by** starts with the newest saves. Sort by saved or published date in either direction, shortest or longest runtime, or earliest best-before date. The order applies across pages and within each Review pass. Missing values come last. Watchlater remembers your choice in this browser, even when you clear filters.
 
 On a card, click **Lists** or the current list names to open a checklist. Changes save as you tick. **＋ New list** creates a list and adds this video. Click outside or press Escape to close the popover.
 
@@ -96,7 +100,7 @@ Click a collection name to see related videos. Open **•••** to keep an ide
 
 - Hover a channel for its handle, click to filter or Cmd-click to open YouTube. Hover or activate **+N** for more collaborators. Search includes every captured name and handle. The byline shows publication and the footer shows when you saved it. Hover for local time when available. A date without a time keeps its calendar day. Missing bylines or dates on older cards are looked up one at a time from public YouTube pages as you browse, without cookies or a paid generation.
 - **Lists** are manual groups with optional rules. Shortlist starts visible and Archive starts hidden. A video can belong to several lists. Hidden memberships exclude it from the default library and time filters. Open the list to see those videos. Failed and pending jobs stay accessible. Deleting a list keeps its videos.
-- Use **•••** on a list to select any combination of categories and channels. One match suffices, including a credited collaborator with a matching channel ID. Category changes can add memberships. Removing a rule or changing the category preserves previous memberships. Select **Include existing matches too** to apply the rules to current saves.
+- Choose **Edit lists** and click a list to select any combination of categories and channels. One match suffices, including a credited collaborator with a matching channel ID. Category changes can add memberships. Removing a rule or changing the category preserves previous memberships. Select **Include existing matches too** to apply the rules to current saves.
 - **Collections** group related subjects. **What’s new?** compares a summary with closely related saves when a useful comparison is available. Timestamp links jump to matching caption passages. Watch recommendations use text and may miss visual details.
 - **Watch soon** shows suggestions to watch in full or in part during the last third of their relevance window, capped at seven days. **May be dated** collects videos past that window. Select **Best before · soonest** to review the most overdue videos first. The flag estimates when a video might become less relevant. The clock starts at publication or, when unavailable, the saved date. Choose a different window or **Evergreen** under **••• → Relevance**. No video expires automatically.
 - **Watch soon**, **May be dated** and **Review** respect the current list, category, channel, collection and search across all pages.

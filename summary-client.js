@@ -47,7 +47,7 @@
       const mode = appearance === 'auto' ? prefs.readerPanelTheme : appearance;
       root.dataset.theme = ['dark','light'].includes(mode) ? mode : system.matches ? 'dark' : 'light';
       root.dataset.palette = palette;
-      for (const input of document.querySelectorAll('#themes input'))
+      for (const input of document.querySelectorAll('#themes input[type=radio]'))
         input.checked = input.value === (input.name === 'summariesPalette' ? palette : appearance);
     });
   }
