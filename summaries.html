@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Summaries · Watchlater</title>
+  <link rel="stylesheet" href="watch.css"><link rel="stylesheet" href="summaries.css">
+</head>
+<body>
+<main class="watch-app">
+  <header class="page-header">
+    <div class="watch-heading"><h1>Summaries <span id="total"></span></h1>
+      <div id="viewing-timer-wrap" class="viewing-timer-wrap">
+        <button id="viewing-timer" class="viewing-timer-trigger" type="button" aria-label="Viewing timer: 15 minutes. Open timer controls" aria-haspopup="dialog" aria-expanded="false" aria-controls="timer-popover">15:00</button>
+        <section id="timer-popover" class="timer-popover" role="dialog" aria-modal="false" aria-labelledby="timer-heading" hidden>
+          <header><span id="timer-heading">Viewing timer</span><button id="timer-close" type="button" aria-label="Close timer">×</button></header>
+          <div class="timer-screen"><fieldset id="timer-picker" class="timer-picker" aria-label="Choose timer duration"><legend class="sr-only">Duration in minutes</legend>
+            <button id="timer-less" type="button" aria-label="Decrease duration by one minute">14</button>
+            <div class="timer-value"><label class="sr-only" for="timer-minutes">Timer minutes</label><input id="timer-minutes" type="number" min="1" max="180" step="1" value="15" inputmode="numeric"><span>minutes</span></div>
+            <button id="timer-more" type="button" aria-label="Increase duration by one minute">16</button>
+          </fieldset><div id="timer-countdown" class="timer-countdown" aria-live="off" hidden>15:00</div></div>
+          <p id="timer-note" class="timer-note">This session only · Default 15 min</p>
+          <div class="timer-actions"><button id="timer-primary" type="button" disabled>Start</button><button id="timer-reset" type="button" disabled>Reset</button></div>
+          <a class="timer-options" href="options.html#watch-timer-default-minutes">Default duration in Options</a>
+        </section><span id="timer-status" class="sr-only" role="status" aria-live="polite"></span>
+      </div>
+    </div>
+    <nav class="page-actions">
+      <button class="text-action" aria-controls="lists" aria-expanded="false">Lists</button>
+      <button class="text-action" aria-controls="collections" aria-expanded="false">Collections</button>
+      <button class="text-action" aria-controls="insights" aria-expanded="false">Insights</button>
+      <a class="yt-lists-link" href="watch.html">Recent saves</a><a class="yt-lists-link" href="feed.html">YT Lists</a>
+      <button id="add" class="primary">＋ Add video</button>
+    </nav>
+  </header>
+  <section class="library-panel" id="lists" hidden aria-label="Your lists"></section>
+  <section class="library-panel" id="collections" hidden aria-label="Smart collections"></section>
+  <section class="library-panel" id="insights" hidden aria-label="Library insights"></section>
+  <section class="toolbar" aria-label="Find summaries">
+    <div class="filters" aria-label="Status" role="group">
+      <button data-view="all" aria-pressed="true">All videos</button>
+      <button data-view="soon" aria-pressed="false">Watch soon</button>
+      <button data-view="dated" aria-pressed="false">May be dated</button>
+      <button data-view="pending" aria-pressed="false">In progress</button>
+      <button data-view="failed" aria-pressed="false">Needs attention</button>
+    </div>
+    <div class="select-wrap"><select id="category" aria-label="Filter by category"></select></div>
+    <div class="search-field"><input id="query" type="search" aria-label="Search summaries" placeholder="Search titles, channels, summaries…"><button id="clear">Clear</button></div>
+  </section>
+  <button id="creator-filter" hidden></button>
+  <button id="collection-filter" hidden></button>
+  <button id="list-filter" hidden></button>
+  <button id="review" hidden>Review videos</button>
+  <p id="notice" role="status"></p>
+  <section id="empty" class="empty" hidden>
+    <svg viewBox="0 0 24 24" width="36" aria-hidden="true"><path d="M10 4c1 6 2 7 8 8-6 1-7 2-8 8-1-6-2-7-8-8 6-1 7-2 8-8ZM19 2v6m-3-3h6"/></svg>
+    <h2></h2><p></p><button id="start"></button>
+  </section>
+  <section class="videos" aria-label="Video summaries"></section>
+  <nav class="pagination" hidden><button id="previous">Previous</button><span id="page-label"></span><button id="next">Next</button></nav>
+  <footer class="privacy">Stored in this browser · GPT-6 Luna receives video details, captions and up to four related summaries for comparison. Transcripts aren’t saved.</footer>
+</main>
+<aside class="feedback" aria-label="Notifications"><div id="error-toast" class="toast error-toast" hidden><p></p><button type="button" aria-label="Dismiss error"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m3 3 10 10M13 3 3 13"/></svg></button></div><div id="toast" class="toast" hidden><p></p><button type="button" aria-label="Dismiss notification"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m3 3 10 10M13 3 3 13"/></svg></button></div></aside><p id="announcements" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
+<template id="card">
+  <article class="video">
+    <div class="video-media"><a class="thumbnail-link" tabindex="-1" target="_blank" rel="noreferrer"><img class="thumbnail" alt=""></a><span class="duration-badge" hidden></span></div>
+    <div class="video-copy">
+      <h2><a target="_blank" rel="noreferrer"></a></h2>
+      <div class="identity-row">
+        <div class="byline"><div class="channels"></div><time class="published" hidden></time></div>
+        <div class="select-wrap"><select aria-label="Category"></select></div>
+      </div>
+      <p class="progress"></p>
+      <div class="decision"></div>
+      <p class="summary-text"></p>
+      <div class="extras"></div>
+      <div class="card-footer"><time class="saved"></time>
+        <div class="location-actions destination-actions"></div>
+        <button class="retry"></button>
+        <button class="trash" aria-label="Delete summary" title="Delete summary">
+          <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
+        </button>
+      </div>
+    </div>
+  </article>
+</template>
+<dialog id="new-video" aria-labelledby="add-title">
+  <form id="url-form"><h2 id="add-title">Summarise a video</h2>
+    <label for="url">YouTube link</label><input id="url" type="url" required autofocus placeholder="https://www.youtube.com/watch?v=…">
+    <p>Helium opens a muted tab for captions. Luna can compare this video with up to four related summaries. Generation uses your OpenAI API credits.</p>
+    <p id="invalid" role="alert"></p>
+    <div class="dialog-actions"><button type="button" id="cancel">Cancel</button><button class="primary" type="submit">Summarise</button></div>
+  </form>
+</dialog>
+<dialog id="reviewer" aria-labelledby="review-heading">
+  <header><h2 id="review-heading">Review dated videos</h2><button id="review-close" aria-label="Cancel review">×</button></header>
+  <div id="review-body" aria-live="polite"></div>
+  <div class="review-actions">
+    <button id="review-back">Undo</button><span id="review-count"></span>
+    <button id="review-skip">Skip</button><button id="review-trash">Mark for deletion</button>
+    <button id="review-finish" class="primary" hidden>Done</button>
+  </div>
+  <p id="review-note">Nothing is deleted until you confirm. Close to cancel.</p>
+</dialog>
+<dialog id="membership" aria-labelledby="membership-heading">
+  <h2 id="membership-heading">Save to lists</h2>
+  <p id="list-video"></p>
+  <div class="choices"></div>
+  <div class="dialog-actions"><button id="create-list">＋ New list</button><button class="primary" id="lists-done">Done</button></div>
+</dialog>
+<dialog id="list-editor" aria-labelledby="editor-heading">
+  <form>
+    <h2 id="editor-heading">New list</h2>
+    <label>List name<input id="list-name" required maxlength="60" autofocus></label>
+    <label><input id="list-hidden" type="checkbox"> Hide videos in this list from All videos</label>
+    <h3>Automatically add videos matching any rule</h3>
+    <details id="tag-rules"><summary>Categories</summary><div class="choices"></div></details>
+    <h4>Channels</h4>
+    <input id="find-channel" type="search" aria-label="Find a channel" placeholder="Search names or @handles">
+    <div class="choices" id="channel-rules"></div>
+    <label><input id="existing" type="checkbox"> Include existing matches too</label>
+    <p>Collaborators count too. Removing a rule keeps previously added videos in this list.</p>
+    <p id="list-error" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" id="remove-list">Delete list</button>
+      <button type="button" id="cancel-list">Cancel</button><button class="primary">Save</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="confirm" aria-labelledby="delete-title">
+  <form method="dialog"><h2 id="delete-title">Delete this summary?</h2><p id="name"></p>
+    <p>This removes only the local entry. Reader is unaffected.</p>
+    <div class="dialog-actions"><button value="cancel" autofocus>Cancel</button><button class="destructive" value="delete">Delete</button></div>
+  </form>
+</dialog>
+<script src="watch-timer-core.js"></script><script src="watch-timer-client.js"></script><script src="watch-timer.js"></script>
+<script src="watch-feedback.js"></script><script src="watch-card-actions.js"></script>
+<script src="reader-core.js"></script><script src="watch-thumbnail.js"></script><script src="luna-topics.js"></script>
+<script src="luna-insights.js"></script><script src="luna-points.js"></script><script src="summary-views.js"></script><script src="summary-review.js"></script><script src="summary-lists.js"></script><script src="summaries.js"></script>
+</body></html>

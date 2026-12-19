@@ -7,7 +7,7 @@ const C = require('../reader-core.js');
 const PAGE = 'https://www.youtube.com/feed/subscriptions';
 const A = 'https://www.youtube.com/watch?v=alpha', B = 'https://www.youtube.com/watch?v=beta';
 const tick = () => new Promise(setImmediate);
-function fixture({ saved = true, width = 1100, height = 700, nativeEvents = false } = {}) {
+function fixture({ saved = true, width = 1100, height = 700, nativeEvents = false, local = false } = {}) {
   const timers = new Map(), events = new Map(), storage = [], messages = [], validators = [];
   let active = null, clock = 100000, id = 0, uuid = 0, responder, mutation, deleted = 0;
   class Node {
@@ -32,7 +32,7 @@ function fixture({ saved = true, width = 1100, height = 700, nativeEvents = fals
     get isConnected() { const root = this.getRootNode(); return root === document.documentElement || Boolean(root.host?.isConnected); }
     matches(selector) { return selector === ':hover' && this.hover; }
     getBoundingClientRect() {
-      return this.id === 'mvs-reader-card-preview' ? { width: Math.min(340, width - 16), height: Math.min(292, height - 16) }
+      return this.id === (local ? 'mvs-luna-preview' : 'mvs-reader-card-preview') ? { width: Math.min(340, width - 16), height: Math.min(292, height - 16) }
         : { left: 40, top: 40, right: 65, bottom: 65, width: 25, height: 25 };
     }
   }
@@ -80,14 +80,14 @@ function fixture({ saved = true, width = 1100, height = 700, nativeEvents = fals
   };
   context.window = context; vm.createContext(context);
   for (const name of ['reader-core.js', 'reader-card-preview.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', name), 'utf8'), context);
-  const api = context.MVSReaderCardPreview.create({ button, getTarget: () => target, onDeleted: () => { deleted++; }, now: () => clock });
+  const api = context.MVSReaderCardPreview.create({ local, button, getTarget: () => target, onDeleted: () => { deleted++; }, now: () => clock });
   const all = node => [node, ...node.children.flatMap(all), ...(node.shadowRoot ? all(node.shadowRoot) : [])];
   const nodes = () => all(document.documentElement);
   const byClass = name => nodes().find(n => (n.attrs.class || n.className || '').split(' ').includes(name));
   const findButton = name => nodes().find(n => n.tagName === 'button' && (n.attrs['aria-label'] === name || n.textContent === name));
   const run = delay => { for (const [key, timer] of [...timers]) if (timer.delay === delay) { timers.delete(key); timer.fn(); } };
   const event = (type, values = {}) => (events.get(type) || []).forEach(fn => fn({ key: '', composedPath: () => [], preventDefault() {}, stopPropagation() {}, ...values }));
-  return { api, button, source, messages, byClass, findButton, media, get host() { return nodes().find(n => n.id === 'mvs-reader-card-preview'); },
+  return { api, button, source, messages, byClass, findButton, media, get host() { return nodes().find(n => n.id === (local ? 'mvs-luna-preview' : 'mvs-reader-card-preview')); },
     get active() { return active; }, get deleted() { return deleted; }, run, event,
     set responder(value) { responder = value; }, advance(ms) { clock += ms; },
     setTarget(value) { target = { ...target, ...value }; api.update(); },
@@ -105,6 +105,43 @@ function fixture({ saved = true, width = 1100, height = 700, nativeEvents = fals
     keyboardActivate(node) { focusNode(node); dispatch(node, 'keydown', { key: 'Enter' }); dispatch(node, 'click'); },
   };
 }
+
+test('Sparkle uses the shared hover delay and updates a local preview without Reader calls', async () => {
+  const f = fixture({local:true});
+  f.setTarget({item:{videoUrl:B, status:'generating'}});
+  f.button.fire('pointerenter');
+  assert.equal(f.host, undefined);
+  f.run(300);
+  assert.match(f.byClass('summary').textContent, /when it’s ready/);
+  assert.equal(f.findButton('Delete from Reader'), undefined);
+  assert.equal(f.findButton('Refresh summary'), undefined);
+  f.button.fire('pointerleave'); f.host.fire('pointerenter'); f.run(180);
+  assert.equal(f.host.hidden,false);
+  f.change({readerToken:{newValue:'changed'}});
+  f.setTarget({item:{videoUrl:B, status:'ready', summary:'<b>Saved text</b>', title:'Local video', topic:'design'}});
+  assert.equal(f.byClass('summary').textContent,'<b>Saved text</b>');
+  assert.equal(f.byClass('title').textContent,'Local video');
+  assert.deepEqual(f.messages,[]);
+  f.setTarget({saved:false, item:null});
+  assert.equal(f.host.hidden,true);
+  await f.hover();
+  assert.equal(f.host.hidden,true);
+});
+
+test('Sparkle keyboard preview closes on Escape and never displays the old video after recycling', () => {
+  const f = fixture({local:true});
+  f.setTarget({item:{videoUrl:B, status:'ready', summary:'Original'}});
+  f.button.fire('keydown', {key:'ArrowDown'});
+  assert.equal(f.active, f.findButton('Close summary'));
+  f.event('keydown', {key:'Escape', composedPath:()=>[f.host]});
+  assert.equal(f.host.hidden, true);
+  f.button.fire('keydown', {key:'ArrowDown'});
+  f.setTarget({videoUrl:A});
+  assert.equal(f.host.hidden, true);
+  f.button.fire('keydown', {key:'ArrowDown'});
+  assert.equal(f.host.hidden,true);
+  assert.deepEqual(f.messages,[]);
+});
 
 // Exercise the actual isolated UI -> worker guards -> service -> fetch route.
 // Both extension contexts and all Reader responses remain synthetic.
@@ -446,7 +483,7 @@ test('location updates invalidate only the matching saved-card summary and stale
 
 test('actual card resolver accepts surfaces and aliases, rejects ambiguous/recycled links and never falls back to watch URL', () => {
   const content = fs.readFileSync(path.join(__dirname, '../content.js'), 'utf8');
-  const helper = content.match(/  const getReaderCardTarget = \(\) => \{[\s\S]*?\n  \};/)[0];
+  const helper = content.slice(content.indexOf('  const getCardTarget ='), content.indexOf('  const getLunaTarget ='));
   for (const surface of ['ytd-rich-grid-media', 'ytd-rich-item-renderer', 'ytd-video-renderer', 'ytd-grid-video-renderer', 'yt-lockup-view-model']) {
     let links = [{ href: B }, { href: B + '&t=12' }];
     const source = { isConnected: true, querySelectorAll: () => links };
@@ -468,7 +505,7 @@ test('actual overlay idle hide preserves keyboard focus and an active Reader pre
   const content = fs.readFileSync(path.join(__dirname, '../content.js'), 'utf8');
   const helper = content.match(/  const hidePanelForIdle = \(\) => \{[\s\S]*?\n  \};/)[0];
   let preview = false;
-  const context = { shadowRoot: { activeElement: {} }, readerCardPreview: { isActive: () => preview },
+  const context = { shadowRoot: { activeElement: {} }, previewActive: () => preview,
     clearIdleHideTimer() {}, clearFeedback() {}, hideHoverZoneHint() {}, panel: { dataset: { visible: 'true' }, setAttribute() {} } };
   vm.runInNewContext(helper + '\nglobalThis.hide = hidePanelForIdle;', context);
   context.hide(); assert.equal(context.panel.dataset.visible, 'true');

@@ -21,6 +21,27 @@ function fixture({ token = 'fake-token', status = 200, offline = false, tabError
   const send = (message, sender = { id: 'extension', url: own, frameId: 0, tab: { id: 2, windowId: 3 } }) => new Promise(resolve => listener(message, sender, resolve));
   return { chrome, data, requests, created, updated, send, action: (action, pageUrl = video, sender) => send({ type: 'watch-card-action', action, pageUrl }, sender) };
 }
+test('Summaries cards send only the chosen video to the three existing destinations', async () => {
+  const f = fixture();
+  const sender = { id: 'extension', url: 'chrome-extension://extension/summaries.html', frameId: 0 };
+  assert.equal((await f.action('reader', video, { ...sender, frameId: 1 })).code, 'invalid_request');
+  assert.equal((await f.action('reader', video, { ...sender, url: sender.url + '?other' })).code, 'invalid_request');
+  assert.equal((await f.action('reader', video, sender)).code, 'missing_token');
+  assert.equal(f.requests.length, 0);
+  f.data.readerToken = 'fixture';
+  const result = await f.send({ type: 'watch-card-action', action: 'reader', pageUrl: 'https://youtu.be/alpha?t=4',
+    title: 'Video', author: 'Channel', summary: 'private', topic: 'design', durationSeconds: 122 }, sender);
+  assert.equal(result.ok, true);
+  assert.equal(f.requests.length, 1);
+  const request = f.requests[0];
+  assert.equal(request.url, 'https://readwise.io/api/v3/save/');
+  assert.deepEqual(JSON.parse(request.body), { url: video, saved_using: 'minimal-video-speed', title: 'Video', author: 'Channel' });
+  assert.equal((await f.action('raindrop', video, sender)).ok, true);
+  assert.equal(JSON.parse(f.requests[1].body).link, video);
+  assert.equal((await f.action('downie', video, sender)).ok, true);
+  assert.equal(f.created[0].url, 'downie://XUOpenLink?url=' + video);
+  assert.equal(f.updated.length, 0);
+});
 test('Recent saves Raindrop action reuses canonical URL, Unsorted request and saved flags without Reader calls', async () => {
   const f = fixture(); assert.equal((await f.action('raindrop', 'https://youtu.be/alpha?t=4')).ok, true);
   assert.equal(f.requests.length, 1); const request = f.requests[0];

@@ -92,8 +92,8 @@ test('Broadcast controls use the page URL for Downie and retain the direct downl
   window.top = window;
   const xDownloadButton = {};
   const context = { window, Element, activeVideo: new Element(), activeMode: 'player', xDownloadButton,
-    downieButton: {}, readerButton: {}, raindropButton: {},
-    settings: { showDownie: true }, isYouTubeReaderSaveUrl: () => false,
+    downieButton: {}, readerButton: {}, raindropButton: {}, lunaButton: {}, youtubePage: false, refreshLunaItem() {},
+    settings: { showDownie: true, showLuna: true }, isYouTubeReaderSaveUrl: () => false,
     getCurrentContextSource: () => new Element() };
   vm.runInNewContext([
     helper('isXDownloadPage'), helper('isXBroadcastPage'), helper('getDirectVideoUrl'),
@@ -105,6 +105,7 @@ test('Broadcast controls use the page URL for Downie and retain the direct downl
   assert.equal(context.api.getDirectVideoUrl({ currentSrc: 'https://video.pscp.tv/temporary.m3u8' }), null);
   context.api.updateIntegrationVisibility();
   assert.equal(xDownloadButton.hidden, false);
+  assert.equal(context.lunaButton.hidden, true);
   assert.equal(context.downieButton.hidden, false);
   window.location = new URL('https://x.com/example/status/123');
   assert.equal(context.api.isXBroadcastPage(), false, 'SPA navigation is evaluated at hover/click time');

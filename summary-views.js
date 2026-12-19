@@ -1,0 +1,129 @@
+(() => {
+  const I = MVSLunaInsights, P = MVSLunaPoints;
+  function add(parent, tag, text, cls) {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    el.textContent = text;
+    parent.append(el);
+    return el;
+  }
+  function button(parent, text, click, cls = 'minor') {
+    const el = add(parent,'button',text,cls);
+    el.onclick = click;
+    return el;
+  }
+  function duration(seconds) {
+    const mins = Math.round(seconds / 60);
+    return mins >= 60 ? Math.floor(mins/60) + 'h ' + mins%60 + 'm' : seconds && !mins ? '<1m' : mins + 'm';
+  }
+  function link(parent, text, href) {
+    const a = add(parent,'a',text);
+    a.target = '_blank'; a.rel = 'noreferrer'; a.href = href;
+    return a;
+  }
+  const shortDate = date => date.toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
+  function decision(parent, row) {
+    const info = row.insights, age = I.relevance(row);
+    if (age.days) {
+      const line = add(parent,'div','',age.dated ? 'dated' : 'timely');
+      const label = age.dated ? 'May be dated' : age.soon ? 'Watch soon' : 'Time-sensitive';
+      add(line,'strong',label);
+      const until = age.dated ? ' · Review from ' : ' · Best before ';
+      line.append(until + shortDate(age.end) + (age.source === 'saving' ? ' (from save date)' : ''));
+      if (age.reason) add(line,'div',age.reason);
+    }
+    if (!info || !info.why) return;
+    const line = add(parent,'div','','verdict');
+    add(line,'strong',P.verdict[info.watch] || 'Worth watching?');
+    if (info.watch === 'highlights' && Number.isInteger(info.highlight))
+      link(line,' ' + P.timestamp(info.highlight),row.videoUrl + '&t=' + info.highlight + 's');
+    line.append(' · ' + info.why);
+  }
+  const windows = ['Evergreen','1 week','2 weeks','3 weeks','30 days','90 days'];
+  function extras(parent, row, matches, {change, chooseCollection, lists, pick}) {
+    const busy = !['ready','failed'].includes(row.status);
+    if (matches?.length) {
+      const section = add(parent,'details','','compare');
+      add(section,'summary','What’s new?');
+      for (const {other,text} of matches) {
+        add(section,'p',text);
+        link(section,'Compared with ' + other.title,other.videoUrl);
+      }
+    }
+    const group = add(parent,'div','','context-row');
+    const names = lists.filter(list => row.lists?.includes(list.id)).map(list => list.name);
+    const choose = button(group,names.length ? names.join(' · ') : '＋ Lists',() => pick(row),'minor list-picker');
+    choose.title = names.length ? 'Edit lists · ' + names.join(', ') : 'Save to lists';
+    choose.setAttribute('aria-label','Edit lists for ' + row.title);
+    if (!row.summary) return;
+    const name = I.collection(row);
+    if (name) button(group,name,() => chooseCollection(name),'collection');
+    const wrap = add(group,'div','','select-wrap lifetime');
+    const select = add(wrap,'select','');
+    select.setAttribute('aria-label','Relevance window for ' + row.title);
+    select.title = 'How long is this video relevant from publication?';
+    select.add(new Option(row.insights?.days ? 'Auto · ' + windows[I.windows.indexOf(row.insights.days)] : 'Auto · No limit',''));
+    I.windows.forEach((days,i) => select.add(new Option(windows[i],String(days))));
+    select.value = row.windowDays ?? '';
+    select.onchange = () => change('window',row,{days:select.value === '' ? null : Number(select.value)});
+    select.disabled = busy;
+    if (!row.insights && row.status === 'ready') {
+      const analyse = button(group,'Add insights',() => {
+        analyse.disabled = true;
+        void change('analyse',row);
+      });
+      analyse.title = 'Read the captions again and run one paid Luna analysis. Keep the original summary.';
+    }
+    const rate = add(parent,'div','','rate');
+    for (const value of ['useful','familiar']) {
+      const b = button(rate,value === 'useful' ? 'Useful' : 'Already knew this',() =>
+        change('rating',row,{rating:row.rating === value ? '' : value}));
+      b.setAttribute('aria-pressed',String(row.rating === value));
+      b.disabled = busy;
+    }
+    const estimated = I.savings(row);
+    const toggle = button(rate,row.readInstead ? '✓ Read instead' : 'Read instead',() =>
+      change('read-instead',row,{value:!row.readInstead}));
+    toggle.setAttribute('aria-pressed',String(Boolean(row.readInstead)));
+    toggle.title = row.readInstead ? 'Undo read instead' : 'I read this summary instead of watching' + (estimated ? ' · Save about ' + duration(estimated) : '');
+    toggle.disabled = busy;
+  }
+
+  function panels(rows, totals, {chooseCollection,channelLink}) {
+    const stats = I.stats(rows);
+    const collections = document.querySelector('#collections'), insights = document.querySelector('#insights');
+    collections.replaceChildren();
+    add(collections,'h2','Smart collections');
+    const groups = add(collections,'div','','groups');
+    if (!stats.collections.length) add(groups,'p','Collections appear as Luna finds subjects in your summaries.');
+    for (const {name,count} of stats.collections) {
+      const chip = button(groups,name,() => chooseCollection(name),'collection');
+      add(chip,'span',String(count));
+    }
+    insights.replaceChildren();
+    const metrics = add(insights,'div','','metrics');
+    const metric = (value,label) => {
+      const block = add(metrics,'div','');
+      add(block,'strong',value);
+      add(block,'span',label);
+    };
+    metric(duration(stats.saved + totals.saved),'Estimated time saved');
+    metric(String(stats.read + totals.read),'Read instead');
+    metric(duration(stats.total),'Video time in library');
+    metric(duration(stats.potential),'Potential extra savings');
+    add(insights,'p','“Read instead” counts video time minus reading at 220 words per minute. Deleted videos keep only anonymous totals. Missing runtimes add no time.');
+    add(insights,'h2','Channel insights');
+    if (!stats.channels.length) { add(insights,'p','Summarise a video to see channel activity.'); return; }
+    const wrap = add(insights,'div','','channel-table');
+    const table = add(wrap,'table',''), head = add(table,'thead',''), labels = add(head,'tr','');
+    for (const label of ['Channel','Saves','Runtime','Useful','Already knew']) add(labels,'th',label);
+    const body = add(table,'tbody','');
+    for (const entry of stats.channels) {
+      const tr = add(body,'tr','');
+      add(tr,'td','').append(channelLink(entry.channel));
+      for (const value of [entry.count,duration(entry.seconds),entry.useful || '—',entry.familiar || '—']) add(tr,'td',value);
+    }
+    add(insights,'p','Based on your current summaries and ratings. Collaborations count once for each creator.');
+  }
+  globalThis.MVSSummaryViews = {decision,extras,panels};
+})();

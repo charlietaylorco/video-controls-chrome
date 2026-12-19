@@ -75,7 +75,11 @@ test('late initial client responses cannot overwrite newer timer state or config
   await f.call('start',{minutes:10});f.storage.set({[C.DEFAULT_KEY]:25});release();await client.client.ready;
   assert.equal(client.renders.at(-1).state.phase,'running');assert.equal(client.renders.at(-1).defaults,25);client.client.dispose();
 });
-test('worker restricts controls to Recent saves and reminder actions to top-level active YouTube contexts',async()=>{
+test('Recent saves and Summaries share the same timer controls', () => {
+  const timer = file => fs.readFileSync(path.join(root, file), 'utf8').match(/<div id="viewing-timer-wrap"[\s\S]*?id="timer-status".*?<\/span>\s*<\/div>/)[0];
+  assert.equal(timer('summaries.html'), timer('watch.html'));
+});
+test('worker restricts controls to Recent saves and Summaries and reminder actions to top-level active YouTube contexts',async()=>{
   const f=fixture();let listener;const context=vm.createContext({URL,AbortSignal,crypto:{randomUUID:()=> 'guard-fixture'},
     chrome:{runtime:{id:'fixture',lastError:null,getURL:file=>`chrome-extension://fixture/${file}`,onMessage:{addListener(fn){listener=fn;}}},storage:{local:f.storage,onChanged:{addListener(){}}},action:{onClicked:{addListener(){}}}},fetch(){throw Error('No remote requests allowed');}});
   context.importScripts=(...files)=>files.filter(file=>['reader-core.js','watch-timer-core.js','watch-timer-service.js'].includes(file)).forEach(file=>vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),context));
@@ -83,6 +87,12 @@ test('worker restricts controls to Recent saves and reminder actions to top-leve
   const send=(action,sender,extra={})=>new Promise(resolve=>listener({type:'viewing-timer',action,...extra},sender,resolve));
   const page={id:'fixture',frameId:0,url:'chrome-extension://fixture/watch.html'};
   assert.equal((await send('start',page,{minutes:15,revision:0})).ok,true);
+  const summaries={...page,url:'chrome-extension://fixture/summaries.html'};
+  const {state}=await send('get',summaries);
+  assert.equal(state.phase,'running');
+  assert.equal((await send('pause',summaries,{id:state.id,revision:state.revision})).ok,true);
+  assert.equal((await send('get',page)).state.phase,'paused');
+  assert.equal((await send('reset',{...summaries,frameId:1})).code,'invalid_sender');
   for(const sender of [{...page,id:'foreign'},{...page,frameId:1},{...page,url:'https://evil.example/'},{...page,documentLifecycle:'prerender'}])assert.equal((await send('reset',sender)).code,'invalid_sender');
   const youtube={...page,url:'https://www.youtube.com/watch?v=fixture'};
   assert.equal((await send('get',youtube)).ok,true);assert.equal((await send('reset',youtube)).code,'invalid_sender');

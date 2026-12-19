@@ -1,0 +1,371 @@
+// Independent of Reader's history, tokens, queues and cloud sync.
+(() => {
+  const HOST = 'local.mvs.youtube_summary';
+  const I = globalThis.MVSLunaInsights;
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const clean = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
+  const pending = row => ['queued', 'captions', 'generating'].includes(row?.status);
+  const defaults = () => [
+    {id:'shortlist', name:'Shortlist', hidden:false, channels:[]},
+    {id:'archive', name:'Archive', hidden:true, channels:[]}
+  ];
+  const matches = (row, list) => list.channels.some(c => row.channels?.some(ch => ch.id === c.id));
+  const tagMatch = (row, list) => row.topic && list.tags?.includes(row.topic);
+  function storage(indexedDB) {
+    let opening;
+    function open() {
+      return opening ||= new Promise((resolve, reject) => {
+        const req = indexedDB.open('mvs-luna-v1', 2);
+        req.onupgradeneeded = event => {
+          if (!event.oldVersion) req.result.createObjectStore('videos', { keyPath: 'id' });
+          req.result.createObjectStore('library');
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => { opening = null; reject(req.error); };
+      });
+    }
+    // Compare and write in one transaction. A deleted/replaced generation cannot reappear.
+    async function transact(id, change) {
+      const db = await open();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(change ? ['videos','library'] : 'videos', change ? 'readwrite' : 'readonly');
+        const store = tx.objectStore('videos');
+        const settings = change && tx.objectStore('library').get('lists');
+        const request = id ? store.get(id) : store.getAll();
+        let result;
+        request.onsuccess = () => {
+          if (!change) { result = request.result; return; }
+          const lists = settings.result || defaults();
+          result = change(request.result,lists);
+          if (result === null) {
+            const old = request.result;
+            store.delete(id);
+            if (!old) return;
+            // Retain only anonymous totals for explicitly skipped videos.
+            if (old.readInstead) {
+              const stats = tx.objectStore('library'), total = stats.get('removed');
+              total.onsuccess = () => stats.put({
+                read:(total.result?.read || 0) + 1,
+                saved:(total.result?.saved || 0) + I.savings(old)
+              }, 'removed');
+            }
+            // A comparison can describe a deleted video even without its title.
+            const cursor = store.openCursor();
+            cursor.onsuccess = () => {
+              const entry = cursor.result;
+              if (!entry) return;
+              const item = entry.value, matches = item.insights?.comparisons;
+              if (matches?.some(m => m.version === I.version(old))) {
+                item.insights.comparisons = matches.filter(m => m.version !== I.version(old));
+                entry.update(item);
+              }
+              entry.continue();
+            };
+          }
+          else if (result) {
+            const firstChannels = result.sortOnSave && result.channels?.some(c => c.id);
+            const changedTag = result.topic && result.topic !== request.result?.topic;
+            if (firstChannels || changedTag) {
+              const ids = lists.filter(list => (firstChannels && matches(result,list)) || (changedTag && tagMatch(result,list))).map(list => list.id);
+              result.lists = [...new Set([...(result.lists || []),...ids])];
+              if (firstChannels) delete result.sortOnSave;
+            }
+            // A referenced save might have been deleted while Luna was working.
+            if (result.insights?.comparisons?.length && result.insights !== request.result?.insights) {
+              const sources = store.getAll();
+              sources.onsuccess = () => {
+                const versions = new Set(sources.result.filter(r => r.summary).map(I.version));
+                result.insights.comparisons = result.insights.comparisons.filter(m => versions.has(m.version));
+                store.put(result);
+              };
+            } else store.put(result);
+          }
+        };
+        tx.oncomplete = () => resolve(result);
+        tx.onabort = () => reject(tx.error);
+      });
+    }
+    transact.library = async message => {
+      const db = await open();
+      return new Promise((resolve,reject) => {
+        const tx = db.transaction(['library','videos'], message ? 'readwrite' : 'readonly');
+        const library = tx.objectStore('library'), videos = tx.objectStore('videos');
+        const configs = library.get('lists'), totals = library.get('removed'), all = videos.getAll();
+        let result = {error:'changed'};
+        all.onsuccess = () => {
+          const lists = configs.result || defaults(), items = all.result;
+          if (!message) {
+            result = {lists, items:items.sort((a,b) => b.savedAt-a.savedAt), totals:totals.result || {read:0,saved:0}};
+            return;
+          }
+          const existing = lists.find(l => l.id === message.id);
+          if (message.id && (!existing || existing.revision !== message.revision)) return;
+          const id = existing?.id || crypto.randomUUID();
+          if (message.remove) {
+            if (!existing || ['shortlist','archive'].includes(id)) return;
+            lists.splice(lists.indexOf(existing),1);
+            for (const row of items) if (row.lists?.includes(id)) videos.put({...row,lists:row.lists.filter(key => key !== id)});
+          } else {
+            const name = clean(message.name,60);
+            if (!name || lists.some(l => l.id !== id && l.name.toLowerCase() === name.toLowerCase())) {
+              result = {error:'list_name'}; return;
+            }
+            const known = new Map([...(existing?.channels || []),...items.flatMap(row => row.channels || [])]
+              .filter(c => c.id).map(c => [c.id,c]));
+            const channels = [...new Set(message.channels || [])].map(key => known.get(key)).filter(Boolean);
+            const tags = [...new Set(message.tags || [])].filter(t => Object.hasOwn(LunaTopics,t));
+            const list = {id,name,channels,tags,hidden:message.hidden === true,revision:crypto.randomUUID()};
+            if (existing) lists[lists.indexOf(existing)] = list;
+            else lists.push(list);
+            if (message.includeExisting) for (const row of items) {
+              if ((matches(row,list) || tagMatch(row,list)) && !row.lists?.includes(id)) videos.put({...row,lists:[...(row.lists || []),id]});
+            }
+          }
+          library.put(lists,'lists');
+          result = {ok:true,id};
+        };
+        tx.oncomplete = () => resolve(result);
+        tx.onabort = () => reject(tx.error);
+      });
+    };
+    return transact;
+  }
+
+  // Only one extraction at a time. Block media before navigation, scoped to this tab.
+  const RULE = 47011, OWNER = 'lunaTemporaryTab';
+  const ownedVariants = url => [url, url.replace('#', '&themeRefresh=1#')];
+  // YouTube can reload the first watch page to apply the browser's theme.
+  // Keep the exact video, tab and random fragment checks across that reload.
+  async function ownedUrl(api, tab, record) {
+    if (!tab || tab.id !== record.tabId || tab.active) return null;
+    const url = tab.pendingUrl || tab.url;
+    const allowed = ownedVariants(record.url);
+    if (allowed.includes(url)) return url;
+    if (tab.pendingUrl || !allowed.some(value => value.split('#')[0] === url)) return null;
+    const proof = await api.tabs.sendMessage(tab.id, { type: 'luna-owner' }, { frameId: 0 }).catch(() => null);
+    return allowed.includes(proof?.here) ? proof.here : null;
+  }
+  async function release(api, record) {
+    const tab = await api.tabs.get(record.tabId).catch(() => null);
+    if (!record.adopted && await ownedUrl(api, tab, record))
+      await api.tabs.remove(record.tabId).catch(() => {});
+    await api.declarativeNetRequest.updateSessionRules({ removeRuleIds: [RULE] });
+    await api.storage.session.remove(OWNER);
+  }
+  async function extract(api, row) {
+    const url = row.videoUrl + '#mvs-luna-' + crypto.randomUUID();
+    const { id: tabId } = await api.tabs.create({ active: false, url: 'about:blank' });
+    const record = { url, tabId };
+    let abort;
+    const activated = new Promise(resolve => { abort = resolve; });
+    const onActivate = info => {
+      if (info.tabId !== tabId) return;
+      record.adopted = true;
+      void api.tabs.sendMessage(tabId, { type:'luna-stop' }, {frameId:0}).catch(() => {});
+      abort({error:'interrupted'});
+    };
+    api.tabs.onActivated?.addListener(onActivate);
+    try {
+      await api.storage.session.set({ [OWNER]: record });
+      await api.declarativeNetRequest.updateSessionRules({ removeRuleIds: [RULE], addRules: [{
+        id: RULE, action: { type: 'block' }, condition: { tabIds: [tabId], requestDomains: ['googlevideo.com'] }
+      }] });
+      const tab = await api.tabs.get(tabId);
+      if (record.adopted || tab.active || (tab.pendingUrl || tab.url) !== 'about:blank') return { error: 'interrupted' };
+      await api.tabs.update(tabId, { muted: true, url });
+      const deadline = Date.now() + 45000;
+      while (Date.now() < deadline) {
+        await pause(400);
+        const current = await api.tabs.get(tabId);
+        const initial = await ownedUrl(api, current, record);
+        if (!initial || record.adopted) return { error: 'interrupted' };
+        if (current.pendingUrl) continue;
+        let timer;
+        const timeout = new Promise(resolve => {
+          timer = setTimeout(() => resolve({ error: 'no_captions' }), Math.min(28000, deadline - Date.now()));
+        });
+        const reading = api.tabs.sendMessage(tabId, { type: 'luna-read', url: initial }, { frameId: 0 });
+        const result = await Promise.race([reading, timeout, activated]).catch(() => null).finally(() => clearTimeout(timer));
+        if (result?.error) return { error: result.error };
+        if (result?.id === row.id && result.content?.trim()) {
+          const final = await ownedUrl(api, await api.tabs.get(tabId), record);
+          return !record.adopted && final === initial ? result : { error:'interrupted' };
+        }
+      }
+      return { error: 'no_captions' };
+    } finally {
+      api.tabs.onActivated?.removeListener(onActivate);
+      await release(api, record);
+    }
+  }
+
+  async function publicDetails(row) {
+    const response = await fetch(row.videoUrl + '&hl=en', {
+      credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(12000)
+    });
+    if (!response.ok) return {};
+    return MVSLunaMetadata.extract(await response.text(), row.id);
+  }
+
+  function metadata(row, details) {
+    const channels = details.channels?.length ? details.channels : row.channels;
+    const publishedAt = row.publishedAt?.includes('T') && !details.publishedAt?.includes('T')
+      ? row.publishedAt : details.publishedAt || row.publishedAt;
+    return { channels, publishedAt, author: channels?.[0]?.name || clean(details.author, 200) || row.author };
+  }
+
+  function create(api, db, read = extract, generate = data => api.runtime.sendNativeMessage(HOST, data), lookup = publicDetails) {
+    const notify = () => {
+      void api.runtime.sendMessage({ type: 'luna-changed' }).catch(() => {});
+      // Content scripts cannot receive runtime broadcasts. Signal a reread without
+      // copying the library, video identifiers or summary text into chrome.storage.
+      void api.storage.local?.set({ lunaRevision: crypto.randomUUID() }).catch(() => {});
+    };
+    const library = api.runtime.getURL('summaries.html');
+    const update = async (row, fields) => {
+      const next = await db(row.id, old => old?.job === row.job ? { ...old, ...fields } : undefined);
+      if (next) notify();
+      return next;
+    };
+    const queue = [];
+    let running = false;
+    async function run(row) {
+      if (!await update(row, { status: 'captions' })) return;
+      const transcript = await read(api, row);
+      if (transcript.error) return update(row, { status: 'failed', error: transcript.error });
+      const title = clean(transcript.title, 500) || row.title;
+      const fields = metadata(row, transcript);
+      const lastCue = transcript.cues?.at(-1)?.[1];
+      const runtime = row.duration || transcript.duration || null;
+      if (!await update(row, { title, ...fields, duration:runtime,
+        durationFloor: !runtime && lastCue > 0 ? lastCue : null, status: 'generating' })) return;
+      const rows = await db();
+      const related = I.related(rows, { ...row, title }, transcript.content);
+      const collections = I.stats(rows).collections.slice(0, 30).map(c => c.name);
+      const data = { title, author: fields.author, content: transcript.content };
+      if (transcript.cues?.length) data.cues = transcript.cues;
+      if (fields.publishedAt) data.publishedAt = fields.publishedAt;
+      if (row.duration || transcript.duration) data.duration = row.duration || transcript.duration;
+      if (row.analyseOnly) data.existing = row.summary;
+      if (related.length) data.related = related.map(({title,summary}) => ({title,summary:summary.slice(0,1600)}));
+      if (collections.length) data.collections = collections;
+      const result = await generate(data).catch(() => ({ error: 'helper' }));
+      if (!result?.summary) return update(row, { status: 'failed', error: result?.error || 'api' });
+      const insights = result.insights;
+      if (insights) insights.comparisons = insights.comparisons.flatMap(({prior,novel}) =>
+        related[prior] ? [{ version:I.version(related[prior]), novel }] : []);
+      await update(row, { status: 'ready', summary: result.summary, insights, analyseOnly:false,
+        summaryVersion: row.analyseOnly ? I.version(row) : row.job,
+        topic: row.manual || row.analyseOnly && row.topic ? row.topic : result.topic || '' });
+    }
+    async function drain() {
+      if (running) return;
+      running = true;
+      try {
+        while (queue.length) {
+          const row = queue.shift();
+          try { await run(row); }
+          catch { await update(row, { status: 'failed', error: 'interrupted' }).catch(() => {}); }
+        }
+      } finally { running = false; }
+    }
+    async function resume() {
+      const record = (await api.storage.session.get(OWNER))[OWNER];
+      if (record) await release(api, record);
+      for (const row of (await db()).sort((a,b) => a.savedAt - b.savedAt)) {
+        if (row.status === 'queued') queue.push(row);
+        else if (pending(row)) await update(row, { status: 'failed', error: 'interrupted' });
+      }
+      void drain();
+    }
+    const ready = resume().then(() => true, () => false);
+    // Older summaries can acquire bylines without opening tabs or regenerating.
+    const lookups = new Map();
+    async function enrich(id, job, videoUrl) {
+      const row = await db(id);
+      if (!row || row.videoUrl !== videoUrl || row.job !== job || pending(row)) return { error: 'changed' };
+      if (row.channels?.length && row.publishedAt) return { ok: true };
+      const details = await lookup(row).catch(() => ({}));
+      if (row.channels?.length) details.channels = row.channels;
+      if (!(details.channels?.length && !row.channels?.length) && !(details.publishedAt && !row.publishedAt)) return { ok: false };
+      const next = await update(row, metadata(row, details));
+      return { ok: Boolean(next) };
+    }
+    async function handle(msg, sender) {
+      if (sender.id !== api.runtime.id || sender.frameId !== 0 || sender.tab?.incognito ||
+          sender.documentLifecycle && sender.documentLifecycle !== 'active') return { error: 'forbidden' };
+      const local = sender.url === library;
+      const youtube = MVSReaderCore.youtubeOrigin(sender.url) && Number.isInteger(sender.tab?.id);
+      // Some Chromium builds expose visible documents in inactive tabs.
+      // Require the session's nonce, exact URL and a fresh browser-level check.
+      if (youtube && msg.type === 'luna-background') {
+        const record = (await api.storage.session.get(OWNER))[OWNER];
+        if (!record || record.tabId !== sender.tab.id || sender.tab.active ||
+            !ownedVariants(record.url).includes(msg.here)) return {ok:false};
+        const tab = await api.tabs.get(record.tabId);
+        const valid = ownedVariants(record.url).some(url => url === tab.url || url.split('#')[0] === tab.url);
+        return {ok:valid && !tab.active && !tab.pendingUrl};
+      }
+      if (!local && !(youtube && ['luna-add', 'luna-open', 'luna-peek'].includes(msg.type))) return { error: 'forbidden' };
+      if (!await ready) return { error: 'storage' };
+      if (msg.type === 'luna-open') {
+        const tab = (await api.tabs.query({ currentWindow: true })).find(t => t.url === library && !t.pendingUrl);
+        if (tab) await api.tabs.update(tab.id, { active: true });
+        else await api.tabs.create({ url: library });
+        return { ok: true };
+      }
+      if (msg.type === 'luna-list') return db.library();
+      if (msg.type === 'luna-manage-list') {
+        const result = await db.library(msg);
+        if (result.ok) notify();
+        return result;
+      }
+      const videoUrl = MVSReaderCore.canonical(msg.pageUrl);
+      const id = videoUrl && new URL(videoUrl).searchParams.get('v');
+      if (!id || id.length !== 11) return { error: 'invalid' };
+      if (msg.type === 'luna-details') {
+        if (!lookups.has(msg.job)) lookups.set(msg.job, enrich(id, msg.job, videoUrl).finally(() => lookups.delete(msg.job)));
+        return lookups.get(msg.job);
+      }
+      if (msg.type === 'luna-peek') {
+        const row = await db(id);
+        if (!row || row.videoUrl !== videoUrl) return { item: null };
+        const { title, summary, status, topic, insights } = row;
+        return { item: { videoUrl, title, summary, status, topic, ...(insights ? {
+          times:insights.times, watch:insights.watch, why:insights.why, dated:I.relevance(row).dated
+        } : {}) } };
+      }
+      const next = await db(id, (old,lists) => {
+        if (msg.type === 'luna-add') {
+          if (old) return;
+          return { id, videoUrl, job: crypto.randomUUID(), status: 'queued', savedAt: Date.now(), sortOnSave:true,
+            title: clean(msg.title, 500) || 'YouTube · ' + id, author: clean(msg.author, 200),
+            duration: MVSReaderCore.durationSeconds(msg.durationSeconds), summary: '', topic: '' };
+        }
+        if (!old || old.job !== msg.job) return;
+        if (msg.type === 'luna-delete') return null;
+        if (msg.type === 'luna-membership' && lists.some(l => l.id === msg.listId)) {
+          const ids = new Set(old.lists || []);
+          if (msg.add) ids.add(msg.listId); else ids.delete(msg.listId);
+          return { ...old,lists:[...ids] };
+        }
+        if (pending(old)) return;
+        if (msg.type === 'luna-delete-dated' && I.relevance(old).dated) return null;
+        if (msg.type === 'luna-topic' && (!msg.topic || Object.hasOwn(LunaTopics, msg.topic)))
+          return { ...old, topic: msg.topic || '', manual: true };
+        if (msg.type === 'luna-window' && (msg.days === null || I.windows.includes(msg.days))) return {...old, windowDays:msg.days};
+        if (msg.type === 'luna-rating' && ['', 'useful', 'familiar'].includes(msg.rating)) return {...old, rating:msg.rating};
+        if (msg.type === 'luna-read-instead' && old.summary && typeof msg.value === 'boolean') return {...old, readInstead:msg.value};
+        if (msg.type === 'luna-retry' || msg.type === 'luna-analyse' && old.summary)
+          return { ...old, summaryVersion:I.version(old), analyseOnly:msg.type === 'luna-analyse' || Boolean(old.analyseOnly),
+            job: crypto.randomUUID(), status: 'queued', error: '' };
+      });
+      if (next === undefined) return msg.type === 'luna-add' ? { ok: true, exists: true } : { error: 'changed' };
+      notify();
+      if (next?.status === 'queued' && msg.type !== 'luna-membership') { queue.push(next); void drain(); }
+      return { ok: true };
+    }
+    return { handle };
+  }
+  globalThis.MVSLuna = { create, storage, extract, release };
+})();

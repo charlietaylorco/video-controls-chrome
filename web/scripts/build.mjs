@@ -24,6 +24,7 @@ let html = await readFile(path.join(repo, 'watch.html'), 'utf8');
 html = html.replace('<link rel="stylesheet" href="watch.css">', '<link rel="icon" href="/favicon.svg" type="image/svg+xml"><meta name="referrer" content="strict-origin-when-cross-origin"><meta name="description" content="Your private saved video library, summaries, descriptions and notes."><link rel="stylesheet" href="watch.css"><link rel="stylesheet" href="app.css">')
   .replace('href="options.html#watch-timer-default-minutes"', 'href="settings.html#timer-default"')
   .replace('Default duration in Options', 'Default duration in Settings')
+  .replace('<a class="yt-lists-link" href="summaries.html">Summaries</a>', '')
   .replace('<a class="yt-lists-link" href="feed.html">YT Lists</a>', '<a class="yt-lists-link" href="settings.html">Settings</a>')
   .replace('The extension cannot undo it.', 'This cannot be undone here.')
   .replace(/  <script src="watch-timer-core.js">[\s\S]*?<\/body>/, '  ' + [
