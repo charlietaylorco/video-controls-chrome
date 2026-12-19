@@ -669,9 +669,9 @@
         return {ok:valid && !tab.active && !tab.pendingUrl};
       }
       const saveCurrent = panel && msg.type === 'luna-add' && Number.isInteger(msg.watchTabId);
-      const allowed = saveCurrent || panel && ['luna-chat','luna-sidebar','luna-scratchpad','luna-retry','luna-open','luna-delete'].includes(msg.type)
-        || local && !['luna-sidebar','luna-scratchpad'].includes(msg.type)
-        || youtube && (['luna-add','luna-open','luna-peek'].includes(msg.type) ||
+      const allowed = saveCurrent || panel && ['luna-chat','luna-sidebar','luna-scratchpad','luna-transcript','luna-retry','luna-open','luna-delete'].includes(msg.type)
+        || local && msg.type !== 'luna-sidebar'
+        || youtube && (['luna-add','luna-open','luna-peek','luna-playback'].includes(msg.type) ||
           msg.type === 'luna-membership' && typeof msg.add === 'boolean' && typeof msg.job === 'string');
       if (!allowed) return {error:'forbidden'};
       const videoUrl = MVSReaderCore.canonical(msg.pageUrl);
@@ -681,6 +681,8 @@
       // original feed, and the clicked card points to /watch even on a feed.
       // The tab carries the current route without awaiting a browser call.
       const tabUrl = sender.tab?.url ?? sender.url;
+      const watchingPage = youtube && videoUrl && MVSReaderCore.canonical(tabUrl) === videoUrl &&
+        new URL(tabUrl).pathname === '/watch' && !new URL(tabUrl).hash.startsWith('#mvs-luna-');
       const saveOnly = msg.type === 'luna-add' && msg.saveOnly === true;
       const show = local && msg.type === 'luna-show' ||
         youtube && msg.type === 'luna-add' && !saveOnly && msg.sidebar === true &&
@@ -722,6 +724,21 @@
         return result;
       }
       if (!id || id.length !== 11) return { error: 'invalid' };
+      if (msg.type === 'luna-playback') {
+        if (typeof msg.watching !== 'boolean' || (local ? !Number.isFinite(msg.savedAt) : !watchingPage))
+          return {error:'invalid'};
+        const item = await db(id,old=>{
+          if (!old || (local && old.savedAt !== msg.savedAt) || !!old.watching === msg.watching) return;
+          return {...old,watching:msg.watching};
+        });
+        if (item) void api.runtime.sendMessage({type:'summary-playback-changed',id,savedAt:item.savedAt,watching:item.watching}).catch(()=>{});
+        return {ok:true};
+      }
+      if (msg.type === 'luna-transcript') {
+        const {source,error} = await db.chat(id,msg.job,{loadSource:true});
+        if (error) return {error};
+        return source || {content:'',cues:[]};
+      }
       if (msg.type === 'luna-chat') return chat.handle(id,msg);
       if (saveCurrent) {
         // A click can arrive after an activation or navigation but before the
@@ -736,11 +753,18 @@
         return selectVideo({ok:true});
       }
       if (msg.type === 'luna-sidebar') return db.sidebar(id);
+      if (msg.type === 'luna-notes') {
+        const {item,text,revision} = await db.sidebar(id);
+        if (!item || item.savedAt !== msg.savedAt) return {error:'changed'};
+        return {text,revision};
+      }
       if (msg.type === 'luna-scratchpad') {
         if (typeof msg.text !== 'string' || msg.text.length > 50000 || typeof msg.editor !== 'string' ||
             !/^[\w-]{1,64}$/.test(msg.editor) || !Number.isSafeInteger(msg.sequence) || msg.sequence < 1 ||
             !Number.isFinite(msg.savedAt) || typeof msg.revision !== 'string') return {error:'invalid'};
-        return db.sidebar(id,msg);
+        const result = await db.sidebar(id,msg);
+        if (result.ok) void api.runtime.sendMessage({type:'summary-notes-changed',id,editor:msg.editor}).catch(()=>{});
+        return result;
       }
       if (msg.type === 'luna-details') {
         if (!lookups.has(msg.job)) lookups.set(msg.job, enrich(id, msg.job, videoUrl).finally(() => lookups.delete(msg.job)));
@@ -762,6 +786,7 @@
         if (msg.type === 'luna-add') {
           if (old) return;
           return { id, videoUrl, job: crypto.randomUUID(), status: saveOnly ? 'saved' : 'queued', savedAt: Date.now(), sortOnSave:true,
+            ...(watchingPage && msg.watching === true ? {watching:true} : {}),
             title: clean(msg.title, 500) || 'YouTube · ' + id, author: clean(msg.author, 200),
             duration: MVSReaderCore.durationSeconds(msg.durationSeconds), summary: '', topic: '' };
         }

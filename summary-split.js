@@ -1,22 +1,24 @@
 // Each view has its own saved split. A narrow window can temporarily limit
 // the split without changing the width chosen on a larger screen.
 (() => {
-  const initial = 46;
-  function create(grid,key,feedback) {
+  function create(grid,key,feedback,{panel=false}={}) {
+    const initial = panel ? 70 : 46;
+    const selector = panel ? '.panel-splitter' : '.video-splitter';
+    const property = panel ? '--focus-width' : '--video-width';
     let preferred = initial, value, minimum, width, drag;
     const top = handle => handle.parentElement.getBoundingClientRect().top;
 
     function paint(percent,handle,anchor) {
       value = Math.min(100-minimum,Math.max(minimum,Math.round(percent * 10) / 10));
-      grid.style.setProperty('--video-width',value + '%');
-      for (const divider of grid.querySelectorAll('.video-splitter')) {
+      grid.style.setProperty(property,value + (panel ? 'vw' : '%'));
+      for (const divider of grid.querySelectorAll(selector)) {
         divider.ariaValueMin = minimum;
         divider.ariaValueMax = 100-minimum;
         divider.ariaValueNow = value;
         divider.ariaValueText = value + '% video';
       }
       // Wrapping text and scaling thumbnails can change every row above this one.
-      if (handle?.isConnected) {
+      if (!panel && handle?.isConnected) {
         const delta = top(handle)-anchor;
         if (Math.abs(delta) >= 0.5) window.scrollBy({top:delta,behavior:'instant'});
       }
@@ -37,7 +39,7 @@
       grid.classList.remove('resizing');
     }
     function refresh() {
-      const handle = grid.querySelector('.video-splitter');
+      const handle = grid.querySelector(selector);
       if (!handle?.offsetWidth) {
         finish(false);
         return;
@@ -45,7 +47,7 @@
       const next = handle.parentElement.clientWidth;
       if (drag && (!drag.handle.isConnected || width !== next)) finish(false);
       width = next;
-      minimum = Math.max(28,Math.ceil(280 / width * 100));
+      minimum = Math.max(panel ? 20 : 28,Math.ceil((panel ? 320 : 280) / width * 100));
       paint(drag ? value : preferred);
     }
     let observed;
@@ -58,11 +60,12 @@
     function duringDrag(event) {
       if (event.key !== 'Escape') return;
       event.preventDefault();
+      event.stopPropagation();
       finish(false);
     }
     grid.addEventListener('pointerdown',event => {
       const handle = event.target;
-      if (!handle.matches('.video-splitter') || !event.isPrimary || event.button || drag) return;
+      if (!handle.matches(selector) || !event.isPrimary || event.button || drag) return;
       event.preventDefault();
       handle.setPointerCapture(event.pointerId);
       drag = {handle,id:event.pointerId,x:event.clientX,start:value,anchor:top(handle)};
@@ -79,7 +82,7 @@
       });
     }
     grid.addEventListener('keydown',event => {
-      if (drag || !event.target.matches('.video-splitter') || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (drag || !event.target.matches(selector) || event.altKey || event.ctrlKey || event.metaKey) return;
       const step = event.shiftKey ? 5 : 1;
       const next = {ArrowLeft:value-step, ArrowRight:value+step, Home:minimum, End:100-minimum, Enter:initial}[event.key];
       if (next === undefined) return;
@@ -88,12 +91,13 @@
       save();
     });
     grid.addEventListener('dblclick',event => {
-      if (!event.target.matches('.video-splitter')) return;
+      if (!event.target.matches(selector)) return;
       paint(initial,event.target,top(event.target));
       save();
     });
     function restore(percent) {
-      preferred = Number.isFinite(percent) && percent >= 28 && percent <= 72 ? percent : initial;
+      const limit = panel ? 20 : 28;
+      preferred = Number.isFinite(percent) && percent >= limit && percent <= 100-limit ? percent : initial;
       if (!drag) refresh();
     }
     chrome.storage.local.get(key).then(prefs => restore(prefs[key])).catch(() => {});

@@ -2759,6 +2759,7 @@
       const saveOnly = event.metaKey || event.ctrlKey;
       const { response } = await sendRuntimeMessage({
         type: "luna-add", saveOnly, sidebar: !saveOnly && location.pathname === "/watch", pageUrl,
+        watching: !card && window.MVSYouTubeSpeedKeys?.started?.(),
         title: getAssociatedTitle(source), author: getAssociatedAuthor(source),
         ...globalThis.MVSReaderDuration?.capture({ source: card || source, videoUrl: pageUrl, card: Boolean(card) })
       });

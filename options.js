@@ -394,6 +394,12 @@ chrome.storage.local.get(["summariesCloseOtherPlayers"], ({ summariesCloseOtherP
 });
 closeOtherPlayersInput.addEventListener("change", () =>
   saveToggle("summariesCloseOtherPlayers", closeOtherPlayersInput.checked, "Summaries playback preference saved"));
+const transcriptInput = document.getElementById("show-transcript");
+chrome.storage.local.get(["summariesShowTranscript"], ({ summariesShowTranscript }) => {
+  transcriptInput.checked = summariesShowTranscript === true;
+});
+transcriptInput.addEventListener("change", () =>
+  saveToggle("summariesShowTranscript", transcriptInput.checked, "Transcript preference saved"));
 showRaindropInput.addEventListener("change", () => saveToggle("showRaindrop", showRaindropInput.checked, "Raindrop visibility saved"));
 
 const showReaderPanelInput = document.getElementById("show-reader-panel");

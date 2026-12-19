@@ -3,38 +3,98 @@
   const defaults = ['reader','raindrop','downie','regenerate','delete'];
   const template = document.querySelector('#action-choice');
   function reorder(list,move) {
-    let dragged;
-    const index = key => [...list.children].findIndex(item=>item.dataset.key === key);
+    const menu = list.closest('[popover]');
+    const index = row => [...list.children].indexOf(row);
+    let dragging = false;
+    function startDrag(event) {
+      const handle = event.currentTarget, row = handle.parentElement;
+      if (dragging || event.button || !event.isPrimary) return;
+      dragging = true;
+      const id = event.pointerId, start = index(row), rows = [...list.children];
+      const height = row.offsetHeight, scroll = menu.scrollTop;
+      const listeners = new AbortController(), options = {signal:listeners.signal};
+      let target = start, frame, active = false;
+      handle.setPointerCapture(id);
+      // Lift the actual row. Measure from the original grip, even when the menu scrolls.
+      function preview(pointer) {
+        if (pointer.pointerId !== id) return;
+        cancelAnimationFrame(frame);
+        const dy = pointer.clientY-event.clientY + menu.scrollTop-scroll;
+        if (!active && Math.abs(dy)<3) return;
+        if (!active) {
+          active = true;
+          for (const item of rows) for (const animation of item.getAnimations()) animation.cancel();
+          list.classList.add('reordering');
+          row.classList.add('lifted');
+        }
+        const offset = Math.max(-start*height,Math.min(dy,(rows.length-1-start)*height));
+        row.style.transform = 'translateY('+offset+'px)';
+        const slot = start + Math.round(offset/height);
+        if (target !== slot) {
+          target = slot;
+          rows.forEach((item,i)=>{
+            if (i === start) return;
+            const shift = i < start && i >= target ? 1 : i > start && i <= target ? -1 : 0;
+            item.style.transform = shift ? 'translateY('+shift*height+'px)' : '';
+          });
+        }
+        const box = menu.getBoundingClientRect();
+        const bounds = list.getBoundingClientRect();
+        let step = 0;
+        if (pointer.clientY < box.top+24 && bounds.top < box.top) step = -6;
+        if (pointer.clientY > box.bottom-24 && bounds.bottom > box.bottom) step = 6;
+        if (step) frame = requestAnimationFrame(()=>{
+          const previous = menu.scrollTop;
+          menu.scrollTop += step;
+          if (menu.scrollTop !== previous) preview(pointer);
+        });
+      }
+      function finish(commit) {
+        listeners.abort();
+        cancelAnimationFrame(frame);
+        dragging = false;
+        if (handle.hasPointerCapture(id)) handle.releasePointerCapture(id);
+        if (!active) return;
+        const from = row.getBoundingClientRect().top;
+        list.classList.remove('reordering');
+        row.classList.remove('lifted');
+        for (const item of rows) item.style.transform = '';
+        if (!commit || target === start) return;
+        // Keep the preview order in place while storage notifies all open views.
+        const before = target > start ? rows[target].nextSibling : rows[target];
+        if (list.moveBefore) list.moveBefore(row,before);
+        else list.insertBefore(row,before);
+        const delta = from-row.getBoundingClientRect().top;
+        if (delta && matchMedia('(prefers-reduced-motion: no-preference)').matches)
+          row.animate([{transform:'translateY('+delta+'px)'},{transform:'none'}], {duration:140,easing:'ease-out'});
+        move(row.dataset.key,target);
+      }
+      handle.addEventListener('pointermove',preview,options);
+      handle.addEventListener('pointerup',pointer=>{
+        if (pointer.pointerId !== id) return;
+        const box = list.getBoundingClientRect();
+        finish(pointer.clientX>=box.left && pointer.clientX<=box.right &&
+          pointer.clientY>=box.top && pointer.clientY<=box.bottom);
+      },options);
+      handle.addEventListener('lostpointercapture',()=>finish(false),options);
+      handle.addEventListener('pointercancel',()=>finish(false),options);
+      menu.addEventListener('beforetoggle',()=>finish(false),options);
+      window.addEventListener('blur',()=>finish(false),options);
+      document.addEventListener('keydown',keyEvent=>{
+        if (keyEvent.key !== 'Escape') return;
+        keyEvent.preventDefault();
+        finish(false);
+      },{...options,capture:true});
+    }
+
     for (const row of list.children) {
       const key = row.dataset.key, handle = row.querySelector('.move-action');
       handle.onkeydown = event => {
         if (!['ArrowUp','ArrowDown'].includes(event.key)) return;
         event.preventDefault();
-        move(key,index(key)+(event.key === 'ArrowUp' ? -1 : 1));
+        if (!dragging) move(key,index(row)+(event.key === 'ArrowUp' ? -1 : 1));
       };
-      handle.ondragstart = event => {
-        dragged = key;
-        event.dataTransfer.effectAllowed = 'move';
-        event.dataTransfer.setData('text/plain',key);
-        event.dataTransfer.setDragImage(row,row.clientWidth-15,15);
-      };
-      handle.ondragend = () => {
-        dragged = null;
-        for (const item of list.children) delete item.dataset.drop;
-      };
-      row.ondragover = event => {
-        if (!dragged || key === dragged) return;
-        event.preventDefault();
-        row.dataset.drop = index(dragged) < index(key) ? 'after' : 'before';
-      };
-      row.ondragleave = event => {
-        if (!row.contains(event.relatedTarget)) delete row.dataset.drop;
-      };
-      row.ondrop = event => {
-        if (!dragged) return;
-        event.preventDefault();
-        move(dragged,index(key));
-      };
+      handle.onpointerdown = startDrag;
     }
   }
   function create(feedback) {
@@ -69,7 +129,10 @@
       if (area === 'local' && changes.summariesActions) restore(changes.summariesActions.newValue);
     });
     function save(value) {
-      chrome.storage.local.set({summariesActions:value}).catch(()=>feedback.show('Couldn’t save the shortcut settings.',true));
+      chrome.storage.local.set({summariesActions:value}).catch(()=>{
+        document.querySelectorAll('.videos .video').forEach(apply);
+        feedback.show('Couldn’t save the shortcut settings.',true);
+      });
     }
     function move(key,index) {
       if (index < 0 || index >= order.length || index === order.indexOf(key)) return;

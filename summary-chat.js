@@ -16,18 +16,14 @@
     busy:'Another answer is in progress.', stopped:'Stopped.', conflict:'Notes changed. Try adding again.',
     full:'This answer won’t fit in the scratchpad.',invalid:'Check the length of your question or selection.'};
 
-  function create({toggle,beforeOpen,watch}) {
+  function create({toggle,beforeOpen,onChange,watch,collapsed}) {
     const pane = document.createElement('aside');
     pane.id = 'video-chat';
     pane.setAttribute('aria-label','Chat with video');
     pane.hidden = true;
     // Static markup only. All video, selection and model text uses text nodes.
     pane.innerHTML = `
-      <header class="chat-heading"><strong>Chat with video</strong>
-        <button class="minor chat-clear">Clear conversation</button>
-        <button class="chat-close" aria-label="Close chat" title="Close chat (Esc)">×</button>
-      </header>
-      <div class="chat-video"><img alt=""><strong></strong></div>
+      <div class="chat-heading"><button class="minor chat-clear" hidden>Clear chat</button></div>
       <div class="chat-log" role="log" aria-label="Conversation" tabindex="0"></div>
       <div class="chat-status" role="status"></div>
       <button class="chat-fallback" hidden>Ask using summary only</button>
@@ -53,25 +49,20 @@
         <div class="chat-efforts" role="radiogroup" aria-label="Reasoning effort"></div>
         <p>More effort can take longer and cost more.</p>
       </div>`;
-    if (toggle) toggle.after(pane);
-    else document.body.append(pane);
+    toggle.after(pane);
     const $ = selector => pane.querySelector(selector);
     const log = $('.chat-log'), input = $('textarea'), submit = $('.chat-submit'), stop = $('.chat-stop');
     const clear = $('.chat-clear'), fallback = $('.chat-fallback'), status = $('.chat-status');
     const picker = $('.chat-picker'), menu = $('#chat-options');
     const settings = MVSSummaryChatPicker.create(picker,menu,input,status);
-    if (toggle) clear.textContent = 'Clear chat';
-    const reviewChat = document.createElement('dialog');
-    reviewChat.className = 'review-chat';
-    reviewChat.setAttribute('aria-label','Chat with video');
     const editor = document.createElement('dialog');
     editor.className = 'chat-editor';
     editor.innerHTML = `<form method="dialog"><h2></h2>
       <textarea class="library-input" maxlength="600" rows="5" required aria-label="Your takeaway"></textarea>
       <p></p><div class="dialog-actions"><button value="cancel" formnovalidate>Cancel</button>
       <button value="save" class="primary"></button></div></form>`;
-    document.body.append(reviewChat,editor);
-    let row, trigger, thumbnail, quote = '', revision, progress, request = 0, pending, live;
+    document.body.append(editor);
+    let row, quote = '', revision, progress, request = 0, pending, live;
     const ask = (action,fields) => send('chat',{action,pageUrl:row.videoUrl,job:row.job,revision,...fields});
     function controls() {
       const busy = !!(pending || progress);
@@ -92,22 +83,16 @@
       log.replaceChildren();
       clear.hidden = true;
       live = progress = revision = undefined;
-      toggle?.setAttribute('aria-expanded','false');
-      if (reviewChat.open) {
-        reviewChat.close();
-        document.body.append(pane);
-      }
+      toggle.setAttribute('aria-expanded','false');
       if (editor.open) editor.close('cancel');
-      thumbnail?.destroy();
-      document.body.classList.remove('chat-open');
       request++;
+      onChange();
     }
     function dismiss() {
       close();
-      (toggle || trigger)?.focus({preventScroll:true});
+      toggle.focus({preventScroll:true});
+      collapsed?.();
     }
-    $('.chat-close').onclick = dismiss;
-    reviewChat.oncancel = event => { event.preventDefault(); dismiss(); };
     pane.onkeydown = event => {
       if (event.key === 'Escape' && !event.isComposing) {
         event.preventDefault();
@@ -119,7 +104,8 @@
     };
     function bind(item) {
       const next = item && MVSLunaInsights.askable(item) ? item : null;
-      if (toggle) toggle.hidden = !next;
+      toggle.hidden = !next;
+      toggle.dataset.filled = String(!!next?.hasChat);
       if (next?.job !== row?.job || next?.id !== row?.id) {
         close();
         input.value = quote = status.textContent = '';
@@ -129,24 +115,13 @@
       }
       row = next;
     }
-    function open(item,button,selection,review = false) {
+    function open(item,button,selection) {
+      beforeOpen?.(item,button);
       bind(item);
       if (!row) return;
-      beforeOpen?.();
-      trigger = button;
-      if (toggle) toggle.setAttribute('aria-expanded','true');
-      else {
-        if (review) {
-          reviewChat.append(pane);
-          reviewChat.showModal();
-        } else document.body.classList.add('chat-open');
-        thumbnail?.destroy();
-        $('.chat-video strong').textContent = row.title;
-        const img = $('.chat-video img');
-        img.hidden = false;
-        thumbnail = MVSWatchThumbnail.attach(img,row.videoUrl);
-      }
+      toggle.setAttribute('aria-expanded','true');
       pane.hidden = false;
+      onChange();
       if (selection) {
         quote = selection;
         fallback.hidden = true;
@@ -155,7 +130,7 @@
       input.focus({preventScroll:true});
       void read();
     }
-    if (toggle) toggle.onclick = () => pane.hidden ? open(row,toggle) : dismiss();
+    toggle.onclick = () => pane.hidden ? open(row,toggle) : dismiss();
     function starters() {
       const box = add(log,'div','','chat-starters');
       add(box,'strong','What would you like to know?');
@@ -188,10 +163,9 @@
         link.rel = 'noreferrer';
         link.title = 'Watch from ' + link.textContent;
         link.onclick = event => {
-          if (!reviewChat.open && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey &&
+          if (!pane.closest('#reviewer') && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey &&
               watch?.(row,link,seconds)) {
             event.preventDefault();
-            if (innerWidth <= 1100) close();
           }
         };
       });
@@ -364,15 +338,14 @@
       askSelection.onclick = () => {
         sel.removeAllRanges();
         askSelection.hidden = true;
-        open(item,summary,text.slice(0,4000),!!reviewer);
+        open(item,summary,text.slice(0,4000));
         if (text.length > 4000) status.textContent = 'Attached the first 4,000 characters.';
       };
     }
     document.addEventListener('selectionchange',position);
     document.addEventListener('scroll',()=>{ if (!askSelection.hidden) position(); },true);
     window.addEventListener('resize',()=>{ askSelection.hidden = true; });
-    return {bind,open,close,selection:(element,item)=>sources.set(element,item),
-      sync:rows=>{ if (row) bind(rows.find(r=>r.id === row.id)); }};
+    return {bind,open,close,selection:(element,item)=>sources.set(element,item)};
   }
   globalThis.MVSSummaryChat = {create};
 })();

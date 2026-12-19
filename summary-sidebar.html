@@ -48,27 +48,7 @@
       </footer>
     </article>
   </main>
-  <button id="chat-toggle" aria-expanded="false" aria-controls="video-chat" hidden>
-    Chat with video
-    <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>
-  </button>
-  <section id="pad" aria-label="Scratchpad" hidden>
-    <button id="toggle" aria-controls="drawer" aria-expanded="false">
-      Scratchpad <span id="pad-status"></span>
-      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>
-    </button>
-    <div id="drawer" inert>
-      <div class="drawer-content">
-        <textarea id="notes" dir="auto" spellcheck="false" autocomplete="off" maxlength="50000" aria-label="Notes for this video" aria-describedby="pad-hint" placeholder="Jot something down…"></textarea>
-        <div class="pad-actions">
-          <span id="pad-hint" role="status">Only in this browser</span>
-          <button id="reload" class="minor" hidden>Reload notes</button>
-          <button id="save" class="minor" hidden>Retry save</button>
-          <button id="copy" class="minor" disabled>Copy</button>
-        </div>
-      </div>
-    </div>
-  </section>
+  <div id="video-tools"></div>
   <dialog id="confirm" aria-labelledby="delete-title">
     <form method="dialog">
       <h2 id="delete-title">Delete this summary?</h2>
@@ -86,7 +66,7 @@
   <script src="summary-views.js"></script>
   <script src="watch-card-actions.js"></script>
   <script src="summary-client.js"></script>
-  <script src="summary-chat-picker.js"></script><script src="summary-chat.js"></script>
+  <script src="summary-chat-picker.js"></script><script src="summary-chat.js"></script><script src="summary-tools.js"></script>
   <script src="summary-sidebar.js"></script>
 </body>
 </html>

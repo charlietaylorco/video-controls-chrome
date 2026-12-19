@@ -27,7 +27,7 @@
     const save = (nextOrder,nextVisible) => {
       const value = {order:nextOrder,pinned:nextVisible,add:showAdd.checked};
       chrome.storage.local.set({summariesToolbar:value}).catch(()=>{
-        showAdd.checked = !$('#add').hidden;
+        render({order:keys,pinned,add:!$('#add').hidden});
         feedback.show('Couldn’t save the toolbar. Try again.',true);
       });
     };

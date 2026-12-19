@@ -49,6 +49,26 @@ test('Luna uses a single local record across concurrent aliases, isolates captio
   assert.equal((await f.call('list')).items.length,1);
 });
 
+test('Playback only changes an existing save for the current watch page or matching library entry', async()=>{
+  const f = fixture();
+  const watch = {...source,tab:{id:5,url:video}};
+  const play = {watching:true};
+  await f.call('playback',play,watch);
+  assert.deepEqual(await f.db(),[]);
+  await f.call('add',{saveOnly:true});
+  const {savedAt} = await f.wait('saved');
+  for (const url of [video+'#mvs-luna-temp',video.replace('abcdefghijk','abcdefghijl'),'https://www.youtube.com/'])
+    assert.equal((await f.call('playback',play,{...source,tab:{id:5,url}})).error,'invalid');
+  await f.call('playback',{...play,savedAt:savedAt-1});
+  assert.equal((await f.db())[0].watching,undefined);
+  await f.call('playback',play,watch);
+  assert.equal((await f.db())[0].watching,true);
+  await f.call('playback',{savedAt,watching:false});
+  const [row] = await f.db();
+  assert.equal(row.watching,false);
+  assert.equal(row.status,'saved');
+});
+
 test('Save only stays local through restart, list changes and repeated saves until explicit generation', async()=>{
   const calls = [];
   const options = {
@@ -237,7 +257,7 @@ test('A sidebar can save only its current active YouTube watch video', async()=>
   assert.deepEqual(await save(),{ok:true,exists:true});
 });
 
-test('Scratchpads are panel-only, independent of generation, and removed with the save', async () => {
+test('Scratchpads are private to the library and panel, independent of generation, and removed with the save', async () => {
   let finish;
   const payloads = [];
   const f = fixture({generate:async payload=>{
@@ -248,13 +268,17 @@ test('Scratchpads are panel-only, independent of generation, and removed with th
   const initial = await f.wait('generating');
   const text = '  My private scratchpad\n\n<em>plain text</em>  ';
   const edit = {savedAt:initial.savedAt,text,revision:'',editor:'one',sequence:1};
-  for (const other of [source,sender,{...panel,frameId:1},{...panel,url:panel.url+'?copy'},{...panel,tab:{incognito:true}}]) {
-    for (const type of ['sidebar','scratchpad']) assert.equal((await f.call(type,edit,other)).error,'forbidden');
+  for (const other of [source,{...sender,frameId:1},{...sender,url:sender.url+'?copy'},{...panel,frameId:1},{...panel,url:panel.url+'?copy'},{...panel,tab:{incognito:true}}]) {
+    for (const type of ['sidebar','scratchpad','notes']) assert.equal((await f.call(type,edit,other)).error,'forbidden');
   }
   for (const type of ['list','add','ask','manage-list','show']) assert.equal((await f.call(type,{},panel)).error,'forbidden');
   for (const invalid of [{text:null},{text:'a'.repeat(50001)},{sequence:0},{editor:''},{savedAt:undefined}])
     assert.equal((await f.call('scratchpad',{...edit,...invalid},panel)).error,'invalid');
-  assert.equal((await f.call('scratchpad',edit,panel)).ok,true);
+  assert.equal((await f.call('sidebar')).error,'forbidden');
+  assert.equal((await f.call('notes',{savedAt:edit.savedAt-1})).error,'changed');
+  assert.equal((await f.call('scratchpad',edit)).ok,true);
+  const notes = await f.call('notes',{savedAt:edit.savedAt});
+  assert.deepEqual(notes,{text,revision:(await f.call('sidebar',{},panel)).revision});
   assert.equal(payloads.length,1);
   finish({summary:'First'});
   const ready = await f.wait('ready');
@@ -1166,6 +1190,11 @@ test('Chat reuses saved captions, keeps notes private, binds citations to real c
   await f.call('add');
   const {job,savedAt} = await f.wait('ready');
   await f.call('scratchpad',{savedAt,sequence:1,editor:'panel',revision:'',text:'PRIVATE'},panel);
+  assert.equal((await f.call('transcript',{job},source)).error,'forbidden');
+  assert.equal((await f.call('transcript',{job:'old'},panel)).error,'changed');
+  for (const from of [sender,panel]) {
+    assert.deepEqual(await f.call('transcript',{job},from),{content:'Transcript',cues:[[0,0]]});
+  }
   for (const action of ['send','read','clear','append','stop','keep'])
     assert.equal((await f.chat(action,{job},source)).error,'forbidden');
   assert.deepEqual(await f.chat('read',{job}),{turns:[],revision:'',progress:null});
@@ -1192,6 +1221,7 @@ test('Chat reuses saved captions, keeps notes private, binds citations to real c
   await f.seed();
   const fresh = await f.db.chat(videoId,videoId,{loadSource:true});
   assert.equal(fresh.source,undefined);
+  assert.deepEqual(await f.call('transcript',{job:videoId}),{content:'',cues:[]});
   assert.deepEqual(fresh.thread.turns,[]);
 });
 

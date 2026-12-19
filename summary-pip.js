@@ -1,9 +1,12 @@
-// Only run inside a direct YouTube embed in our extension. The parent
-// coordinates tab changes, but only the embed can access its own video.
+// Only the direct YouTube embed in our extension can control its own video.
 (() => {
   if (window === window.top || window.parent !== window.top) return;
   const origin = chrome.runtime.getURL('').slice(0,-1);
   if (location.ancestorOrigins[0] !== origin) return;
+  // The overlay supplies the same rate controller it uses on watch pages.
+  let stepRate;
+  window.MVSYouTubeSpeedKeys = {setStepHandler(handler) { stepRate = handler; }};
+  const playerVideo = () => document.querySelector('#movie_player video.html5-main-video') || document.querySelector('video');
   let away = false, automatic, pending;
   function playing() {
     return [...document.querySelectorAll('video')].find(video =>
@@ -11,7 +14,10 @@
   }
   function report(event) {
     if (event && !(event.target instanceof HTMLVideoElement)) return;
-    window.parent.postMessage({type:'summary-playback',playing:!!playing(),pip:!!document.pictureInPictureElement},origin);
+    const video = event?.target;
+    const watching = video && video === playerVideo() && !video.closest('.ad-showing, .ad-interrupting') &&
+      ['playing','ended'].includes(event.type) ? event.type === 'playing' : undefined;
+    window.parent.postMessage({type:'summary-playback',playing:!!playing(),pip:!!document.pictureInPictureElement,watching},origin);
   }
   function restore() {
     if (automatic && document.pictureInPictureElement === automatic)
@@ -39,7 +45,28 @@
 
   window.addEventListener('message',event=>{
     if (!event.isTrusted || event.source !== window.parent || event.origin !== origin || event.data?.type !== 'summary-pip') return;
-    if (event.data.action === 'leave') {
+    const action = event.data.action;
+    const video = playerVideo();
+    const ready = video?.readyState && !video.closest('.ad-showing, .ad-interrupting');
+    if (action === 'position') {
+      event.ports[0]?.postMessage(ready ? Math.floor(video.currentTime) : null);
+    } else if (action === 'pause') {
+      video?.pause();
+    } else if (['rewind','forward','percentage'].includes(action)) {
+      if (!ready || !Number.isFinite(video.duration)) return;
+      const digit = event.data.digit;
+      if (action === 'percentage' && (!Number.isInteger(digit) || digit < 0 || digit > 9)) return;
+      const time = action === 'percentage' ? video.duration * digit / 10 :
+        video.currentTime + (action === 'forward' ? 5 : -5);
+      video.currentTime = Math.max(0,Math.min(video.duration,time));
+    } else if (action === 'faster' || action === 'slower') {
+      if (video && !video.closest('.ad-showing, .ad-interrupting')) stepRate?.(video,action === 'faster' ? .25 : -.25);
+    } else if (action === 'toggle-playback') {
+      const play = document.querySelector('.ytp-large-play-button');
+      if (video && !video.paused) return video.pause();
+      if (play?.getClientRects().length) return play.click();
+      if (video) void video.play().catch(()=>{});
+    } else if (event.data.action === 'leave') {
       away = true;
       void popOut();
     } else if (event.data.action === 'return') {

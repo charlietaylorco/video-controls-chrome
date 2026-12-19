@@ -22,7 +22,7 @@
     }));
   }
 
-  function create({chat, noteActions, send, load, showDate, label, destinations, feedback, keepIdea}) {
+  function create({videoTools, send, load, showDate, label, destinations, feedback, keepIdea}) {
     const {add, link, videoMedia, decision} = MVSSummaryViews;
     const $ = id => document.getElementById('review-' + id);
     const dialog = document.getElementById('reviewer'), body = $('body'), heading = $('heading');
@@ -51,6 +51,7 @@
     }
 
     function clearVideo() {
+      videoTools.close();
       player?.stop();
       player = null;
       thumbnail?.destroy();
@@ -95,10 +96,10 @@
       const text = find('.summary-text');
       if (row.summary) MVSLunaPoints.render(text, row.videoUrl, row.summary, row.insights?.times);
       else text.textContent = 'No summary available for this video.';
-      chat.selection(text,row);
-      text.after(noteActions(row,true));
+      videoTools.chat.selection(text,row);
       body.append(fragment);
       player = MVSSummaryPlayer.attach(body, row);
+      videoTools.review(row,body,player);
       actions = destinations.attach(tools, row.videoUrl, row);
       actions.update(row.title, true);
       $('status').textContent = [heading.textContent, row.title, state.textContent].filter(Boolean).join(' · ');
@@ -249,8 +250,9 @@
     };
     dialog.onkeydown = e => {
       if (committing || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
-          e.target.closest('input,textarea,select,[contenteditable]')) return;
+          e.target.closest('input,textarea,select,[contenteditable],#video-tools')) return;
       const key = e.key.toLowerCase();
+      if ((key === 'arrowleft' || key === 'arrowright') && body.querySelector('.video-media iframe')) return;
       if (['arrowdown','arrowup','pagedown','pageup'].includes(key)) {
         // The heading and pinned controls stay focused when stepping between videos.
         const column = e.target.closest('.review-details') || body.querySelector('.review-summary');
