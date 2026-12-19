@@ -128,16 +128,20 @@
     }
   }
 
-  function panels(rows, totals, {chooseCollection,channelLink}) {
+  function showCollections(rows,chooseCollection) {
     const stats = I.stats(rows);
-    const collections = document.querySelector('#collections'), insights = document.querySelector('#insights');
-    collections.replaceChildren();
-    const groups = add(collections,'div','','groups');
+    const groups = document.querySelector('#collections .groups');
+    groups.replaceChildren();
     if (!stats.collections.length) add(groups,'p','Collections appear as Luna finds subjects in your summaries.');
     for (const {name,count} of stats.collections) {
       const chip = button(groups,name,() => chooseCollection(name),'collection');
       add(chip,'span',String(count));
     }
+  }
+
+  function showInsights(rows,totals,channelLink) {
+    const stats = I.stats(rows);
+    const insights = document.querySelector('#insight-data');
     insights.replaceChildren();
     const metrics = add(insights,'div','','metrics');
     const metric = (value,label) => {
@@ -149,7 +153,7 @@
     metric(String(stats.read + totals.read),'Read instead');
     metric(duration(stats.total),'Video time in library');
     metric(duration(stats.potential),'Potential extra savings');
-    add(insights,'p','“Read instead” counts video time minus reading at 220 words per minute. Deleted videos keep only anonymous totals. Missing runtimes add no time.');
+    add(insights,'p','Time saved excludes reading time at 220 words per minute.');
     add(insights,'h2','Channel insights');
     if (!stats.channels.length) { add(insights,'p','Summarise a video to see channel activity.'); return; }
     const wrap = add(insights,'div','','channel-table');
@@ -161,7 +165,7 @@
       add(tr,'td','').append(channelLink(entry.channel));
       for (const value of [entry.count,duration(entry.seconds),entry.useful || '—',entry.familiar || '—']) add(tr,'td',value);
     }
-    add(insights,'p','Based on your current summaries and ratings. Collaborations count once for each creator.');
+    add(insights,'p','Collaborations count once per creator.');
   }
-  globalThis.MVSSummaryViews = {decision,extras,panels,add,button,link,videoMedia};
+  globalThis.MVSSummaryViews = {decision,extras,showCollections,showInsights,add,button,link,videoMedia};
 })();

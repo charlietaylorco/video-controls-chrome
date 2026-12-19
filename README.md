@@ -22,7 +22,7 @@ Control playback speed on HTML5 videos, including embedded players. Hover a vide
 
 Click the sparkle on a YouTube card or player to save the video. On YouTube `/watch` pages this also opens the Chromium sidebar with progress and the finished summary. On feeds, search results, Shorts and other pages, saving leaves the sidebar alone. Clicking again on a watch page reopens the same save without another Luna request.
 
-**Command-click the sparkle** (Ctrl-click also works) to save a video without opening the sidebar, fetching captions or using API credits. Find these videos in **Summaries → All videos → Saved only**. Like All videos, this filter respects hidden lists. Select a hidden list to see its videos. Choose **Generate summary** on the card or in the sidebar when you want to use credits. Saving again leaves existing summaries intact.
+**Command-click the sparkle** (Ctrl-click also works) to save a video without opening the sidebar, fetching captions or using API credits. Find these videos in **Summaries → Status → Saved only**. Like All videos, this filter respects hidden lists. Select a hidden list to see its videos. Choose **Generate summary** on the card or in the sidebar when you want to use credits. Saving again leaves existing summaries intact.
 
 In **Settings → Prompts**, expand **Summary** or **Chat with** to edit the instructions. Choose **Save prompt** or press Cmd-Enter. **Restore default** previews the original instructions until you save. Each prompt is stored in this browser and sent only with matching requests. Summary edits apply to new or regenerated summaries. Chat edits apply from the next question. English summary instructions, timestamp matching, chat citation rules and the separate analysis step stay in place.
 
@@ -56,7 +56,7 @@ New and regenerated summaries use English. Watchlater checks the language of eac
 
 For an older save without cached captions, the first question retrieves and, if needed, translates captions without regenerating the summary. If captions are unavailable, choose **Retry** or **Ask using summary only**. **Transcript excerpts** means that the video exceeds 60,000 characters and only selected passages are sent, including matches for your question and samples from across the video.
 
-**Stop generating** cancels the request and discards the partial reply. Usage already incurred can still be billed. Completed conversations persist locally per video across both views. The icons under each answer let you **Copy**, **Add to Scratchpad** or **Keep as takeaway**. **Clear conversation** removes the chat while keeping captions, notes and saved takeaways. Deleting the video removes its local chat, captions and scratchpad. Saved takeaways remain.
+**Stop generating** cancels the request and discards the partial reply. Usage already incurred can still be billed. Completed conversations persist locally per video across both views. Under each answer, choose **Copy** to copy the text, **Scratchpad** to append it to your notes or **Takeaway** to edit and save it. **Clear conversation** removes the chat while keeping captions, notes and saved takeaways. Deleting the video removes its local chat, captions and scratchpad. Saved takeaways remain.
 
 ### Watching from the library
 
@@ -70,7 +70,7 @@ Use **View settings → Colour theme** to pick Graphite (the default), Ocean, Ir
 
 Summaries, Review, the sidebar and sparkle previews use Cornelius Sans when it’s installed locally. They fall back to their usual fonts on other devices. The extension never downloads the font.
 
-Choose **Watch here** on a thumbnail or click a timestamp, then press **Play** in YouTube’s own player. A signed-in view can appear in [YouTube History](https://support.google.com/youtube/answer/95725) when history is enabled. Click a video title in Summaries or Review to open YouTube in a new window with the matching sidebar. The title keeps the selected timestamp while the player is open. Cmd-click or Ctrl-click a title or timestamp for a new tab instead.
+Choose **Watch here** on a thumbnail or click a timestamp, then press **Play** in YouTube’s own player. A signed-in view can appear in [YouTube History](https://support.google.com/youtube/answer/95725) when history is enabled. Click a video title in Summaries or Review to open YouTube in a new tab in the same window with the matching sidebar. The title keeps the selected timestamp while the player is open. Cmd-click or Ctrl-click a title or timestamp to open a new tab without opening the sidebar.
 
 Several cards can play independently. Changing layout or receiving a summary keeps visible players open. The **×** beside the title closes the player. Paging or filtering a video out of the grid also closes it. To close the other players in the grid whenever you open one, enable **Settings → Reader & Recent saves → Close other players**.
 
@@ -86,15 +86,17 @@ At the bottom of each card, **Regenerate** runs the summary again. In the sideba
 
 ### Finding and reviewing videos
 
-**Lists** and **Collections** sit beside the filters by default. Choose a pill below search to filter the grid. Click × on the selected pill to return to the choices.
+**View settings** (the sliders icon) opens with **Layout**, followed by the toolbar tools. Select a name to use it once. The eye shows or hides its toolbar shortcut. Drag the handle on the left or focus it and use ↑ or ↓ to reorder tools. Hidden tools keep their position. You can also hide **Add video** here.
 
-**View settings → Customise toolbar** lets you hide Add video, pin or unpin Library tools, and drag handles to reorder the row. Focus a handle and use ↑ or ↓ to move it with the keyboard. All videos and All categories stay available. The sliders button stays on the right.
+**Lists** and **Collections** appear beside the filters by default. Scroll the pills or use the arrows to browse. **New list** and **Edit lists** stay on the right. Choose a pill to filter the grid. Click × on the selected pill to return to the choices.
 
-**Library** holds the remaining tools and Recent saves. Use **All videos** to filter by status and see the counts for Watch soon, May be dated, In progress and Needs attention. **Clear filters** appears when a search or filter is active.
+**Ask**, **What to watch** and **Uploads** open below the filters. **Insights** and **Takeaways** open in dialogs. Press Escape to return to your place. Panels and toolbar changes animate unless you prefer reduced motion.
 
-**View settings → Sort by** starts with the newest saves. Sort by saved or published date in either direction, shortest or longest runtime, or earliest best-before date. The order applies across pages and within each Review pass. Missing values come last. Watchlater remembers your choice in this browser, even when you clear filters.
+**Status** and **Category** keep their names when you filter. Your selections appear as pills below the toolbar. Use × to remove just one filter, or choose **All videos** or **All categories** in the corresponding menu. **Clear filters** resets the entire search. To jump to a category, type its first letters and press Enter.
 
-On a card, click **Lists** or the current list names to open a checklist. Changes save as you tick. **＋ New list** creates a list and adds this video. Click outside or press Escape to close the popover.
+The **Sort videos** icon beside search stays visible inside lists and collections. A dot appears when you change the order from **Saved · newest first**. Sort by saved or published date in either direction, shortest or longest runtime, or earliest best-before date. The order applies across pages and within each Review pass. Missing values come last. Watchlater remembers your choice in this browser, even when you clear filters.
+
+On a card, open the category or list menu and type the first letters of a name to jump to it. Enter selects a category. Space toggles a list and saves the change immediately. **New list** creates a list and adds this video. Click outside or press Escape to close the popover.
 
 Click a collection name to see related videos. Open **•••** to keep an idea, mark a summary as read instead of watched, rate it or change its relevance window. Older summaries can also get insights here.
 
@@ -109,7 +111,9 @@ Click a collection name to see related videos. Open **•••** to keep an ide
 
 ### Find something to watch
 
-Open **Library → What to watch** and describe a mood, topic or idea. Try “A quiet escape to the coast, ideally two short videos.” Minutes start from the viewing timer. The default estimate is **2×** with up to **10 extra minutes**. Choose five minutes or no extra time for a tighter limit. Watchlater remembers the speed and allowance. Changing the estimate leaves playback settings alone.
+Open **View settings → What to watch** and describe a mood, topic or idea. Try “A quiet escape to the coast, ideally two short videos.” Minutes start from the viewing timer. The default estimate is **2×** with up to **10 extra minutes**. Choose five minutes or no extra time for a tighter limit. Watchlater remembers the speed and allowance. Changing the estimate leaves playback settings alone.
+
+The count updates immediately when you change the minutes, speed, extra time or library filters. It counts each video that fits on its own, including the extra time. The mood helps choose suggestions after you submit.
 
 Each suggestion is one video or a group of up to four. The time applies to the whole group. With 20 minutes at 2×, Watchlater aims for up to 40 minutes of original footage and flags any overrun in viewing time. Use **Watch here**, **Next video** and **Back to suggestions** to move through a group at your own pace.
 

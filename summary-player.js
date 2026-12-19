@@ -71,7 +71,7 @@
       const heading = parent.querySelector('.player-heading');
       const title = heading.querySelector('a');
       title.href = current?.href || url;
-      title.title = 'Open YouTube with the sidebar in a new window · ⌘-click for a new tab';
+      title.title = 'Open YouTube in a new tab with the sidebar · ⌘-click or Ctrl-click for just the video';
       if (current) heading.append(close);
       else close.remove();
     }

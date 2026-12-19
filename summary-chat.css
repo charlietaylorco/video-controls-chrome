@@ -73,10 +73,10 @@ dialog.review-chat {
   color: var(--accent); background: var(--chip); border-radius: 5px; text-decoration: none;
   font-variant-numeric: tabular-nums; font-weight: 550;
 }
-.chat-actions { display: flex; gap: 4px; margin: 6px 0 0 -6px }
+.chat-actions { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 0 -6px }
 .chat-actions button {
-  width: 28px; height: 28px; display: grid; place-items: center;
-  border: 0; padding: 0; background: transparent; color: var(--muted);
+  min-height: 28px; padding: 4px 6px; font-size: 12px;
+  border: 0; background: transparent; color: var(--muted);
 }
 .chat-actions button:enabled:hover { background: var(--chip); color: var(--accent) }
 .chat-actions button:disabled { color: var(--accent); opacity: 1 }

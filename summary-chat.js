@@ -3,16 +3,10 @@
   const {send,errors} = MVSSummaryClient;
   const {add} = MVSSummaryViews;
   const {describe} = MVSSummaryChatPicker;
-  const icons = {
-    copy:'M9 9h11v12H9z M15 6V3H4v12h2',
-    append:'M13 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M17.5 3.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4z',
-    keep:'M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z',
-    done:'m5 12 4 4L19 6'
-  };
-  function icon(button,name,label) {
+  function replyAction(actions,text,label) {
+    const button = add(actions,'button',text);
     button.title = label;
     button.setAttribute('aria-label',label);
-    button.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[name]}"/></svg>`;
     return button;
   }
   const modes = {transcript:'Transcript',excerpts:'Transcript excerpts',summary:'Summary only',captions:'Reading captions…'};
@@ -216,7 +210,7 @@
       answerText(body,turn);
       if (complete) {
         const actions = add(block,'div','','chat-actions');
-        const copy = icon(add(actions,'button',''),'copy','Copy answer');
+        const copy = replyAction(actions,'Copy','Copy answer');
         copy.onclick = async () => {
           try {
             await navigator.clipboard.writeText(turn.plain);
@@ -224,16 +218,18 @@
           }
           catch { status.textContent = 'Select the answer and copy it manually.'; }
         };
-        const append = icon(add(actions,'button',''),'append','Add to Scratchpad');
+        const append = replyAction(actions,'Scratchpad','Add to Scratchpad');
         append.onclick = async () => {
           append.disabled = true;
           const result = await ask('append',{turnId:turn.id});
           if (!block.isConnected) return;
           append.disabled = !!result.ok;
-          if (result.ok) icon(append,'done','Added to Scratchpad');
-          else status.textContent = messages[result.error] || errors.storage;
+          if (result.ok) {
+            append.title = status.textContent = 'Added to Scratchpad';
+            append.setAttribute('aria-label',append.title);
+          } else status.textContent = messages[result.error] || errors.storage;
         };
-        icon(add(actions,'button',''),'keep','Keep as takeaway').onclick = () => confirmEdit(turn);
+        replyAction(actions,'Takeaway','Keep as takeaway').onclick = () => confirmEdit(turn);
       }
       return {body,label,block};
     }

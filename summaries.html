@@ -26,91 +26,29 @@
       </div>
     </div>
     <nav class="page-actions" aria-label="Summaries">
-      <button class="menu-trigger" id="library-toggle" popovertarget="library-menu">Library</button>
-      <div class="flyout" id="library-menu" popover>
-        <button aria-controls="picks" aria-expanded="false">What to watch</button>
-        <button aria-controls="ask" aria-expanded="false">Ask</button>
-        <button aria-controls="takeaways" aria-expanded="false">Takeaways</button>
-        <button aria-controls="lists" aria-expanded="false">Lists</button>
-        <button aria-controls="collections" aria-expanded="false">Collections</button>
-        <button aria-controls="insights" aria-expanded="false">Insights</button>
-        <button aria-controls="uploads" aria-expanded="false">Uploads</button>
-        <a href="watch.html">Recent saves</a>
-      </div>
       <button id="review" aria-haspopup="dialog" hidden>Review<span></span></button>
       <button id="add" class="primary">＋ Add video</button>
     </nav>
   </header>
-  <div id="library-panels" hidden>
-    <button id="close-panel" aria-label="Close library panel" title="Close panel">×</button>
-    <section class="library-panel" id="picks" hidden aria-labelledby="picks-heading">
-      <h2 id="picks-heading">What should I watch?</h2>
-      <form id="pick-form">
-        <label>Mood or topic
-          <input id="pick-intent" class="library-input" placeholder="A funny travel story to unwind with…" required maxlength="400" autocomplete="off">
-        </label>
-        <label>Minutes
-          <input id="pick-minutes" class="library-input" type="number" value="20" required min="1" max="360" inputmode="numeric">
-        </label>
-        <label>Speed
-          <span class="select-wrap"><select id="pick-speed" title="Estimate only. Your playback settings stay the same."></select></span>
-        </label>
-        <label>Extra time
-          <span class="select-wrap"><select id="pick-extra">
-            <option value="0">None</option>
-            <option value="5">Up to 5 min</option>
-            <option value="10" selected>Up to 10 min</option>
-          </select></span>
-        </label>
-        <button class="primary" disabled aria-describedby="pick-hint">Suggest videos</button>
-      </form>
-      <p id="pick-hint"></p>
-      <div id="pick-results" role="status"></div>
-    </section>
-    <section class="library-panel" id="ask" hidden aria-labelledby="ask-heading">
-      <header><h2 id="ask-heading">Ask your library</h2>
-        <label><input id="whole-library" type="checkbox"> Search all videos, including hidden lists</label>
-      </header>
-      <form id="ask-form">
-        <input id="question" class="library-input" aria-label="Question" placeholder="What do these videos agree on?" required maxlength="600" autocomplete="off">
-        <button class="primary">Ask Luna</button>
-      </form>
-      <details id="sources">
-        <summary></summary>
-        <div class="source-tools">
-          <input class="library-input" type="search" id="find-source" aria-label="Find sources" placeholder="Find a video or channel">
-          <button class="minor" id="clear-sources">Select none</button>
-          <button class="minor" id="auto-sources">Use suggestions</button>
-        </div>
-        <p id="source-hint"></p>
-        <ol aria-label="Choose sources"></ol>
-      </details>
-      <p>Asking sends your question and selected summaries with titles, channels and publication dates to Luna. Uses API credits.</p>
-      <div id="answer" role="status"></div>
-    </section>
-    <section class="library-panel" id="takeaways" hidden aria-labelledby="ideas-heading">
-      <header><h2 id="ideas-heading">Takeaways</h2>
-        <input id="find-idea" class="library-input" type="search" aria-label="Search takeaways" placeholder="Search ideas, videos or channels">
-      </header>
-      <p>Choose More → Keep idea on a video. Your takeaways stay here even if you delete the summary.</p>
-      <div id="ideas"></div>
-    </section>
-    <section class="library-panel" id="uploads" hidden aria-labelledby="uploads-heading">
-      <header><h2 id="uploads-heading">Uploads from YT Lists</h2>
-        <div id="upload-groups"></div>
-        <button id="choose-channels" aria-haspopup="dialog">＋ Add channels</button>
-        <a href="feed.html" target="_blank" rel="noopener">Open YT Lists ↗</a>
-      </header>
-      <p id="upload-note">Recent uploads from your last feed refresh, excluding saved and archived videos. Summarising uses API credits.</p>
-      <div id="upload-results" aria-live="polite"></div>
-    </section>
-    <section class="library-panel" id="insights" hidden aria-label="Library insights"></section>
-  </div>
   <section class="toolbar" aria-label="Find summaries">
-    <div class="search-field">
-      <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
-      <input id="query" type="search" aria-label="Search summaries" placeholder="Search titles, channels, summaries…">
-      <button id="clear" hidden>Clear filters</button>
+    <div class="search-tools">
+      <div class="search-field">
+        <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+        <input id="query" type="search" aria-label="Search summaries" placeholder="Search titles, channels, summaries…">
+        <button id="clear" hidden>Clear filters</button>
+      </div>
+      <div class="sort-control">
+        <svg width="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h10M3 12h7M3 18h4M18 5v14m-4-4 4 4 4-4"/></svg>
+        <select id="sort" aria-label="Sort videos" title="Sort videos">
+          <option value="saved-new">Saved · newest first</option>
+          <option value="saved-old">Saved · oldest first</option>
+          <option value="published-new">Published · newest first</option>
+          <option value="published-old">Published · oldest first</option>
+          <option value="shortest">Shortest first</option>
+          <option value="longest">Longest first</option>
+          <option value="expiry">Best before · soonest</option>
+        </select>
+      </div>
     </div>
     <div class="filter-tools">
       <div class="toolbar-scroll">
@@ -125,6 +63,13 @@
             <option value="failed">Needs attention</option>
           </select></div>
           <div class="select-wrap"><select id="category" aria-label="Filter by category"></select></div>
+          <button aria-controls="lists" aria-expanded="false">Lists</button>
+          <button aria-controls="collections" aria-expanded="false">Collections</button>
+          <button aria-controls="picks" aria-expanded="false" hidden>What to watch</button>
+          <button aria-controls="ask" aria-expanded="false" hidden>Ask</button>
+          <button aria-controls="takeaways" aria-haspopup="dialog" hidden>Takeaways</button>
+          <button aria-controls="insights" aria-haspopup="dialog" hidden>Insights</button>
+          <button aria-controls="uploads" aria-expanded="false" hidden>Uploads</button>
         </div>
         <button class="scroll-forward" aria-label="Scroll right" hidden><svg viewBox="0 0 20 20" width="16" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button>
       </div>
@@ -132,34 +77,26 @@
         <svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>
       </button>
       <div id="themes" class="flyout" popover aria-label="View settings">
+        <fieldset>
+          <legend>Layout</legend>
+          <div class="layouts" role="group" aria-label="Summary layout">
+            <button data-columns="1" aria-pressed="false" aria-label="1 column" title="1 column · Video beside summary">
+              <svg viewBox="0 0 20 18" aria-hidden="true"><rect x="2" y="2" width="16" height="14" rx="2"/></svg>
+            </button>
+            <button data-columns="2" aria-pressed="true" aria-label="2 columns" title="2 columns">
+              <svg viewBox="0 0 20 18" aria-hidden="true"><rect x="2" y="2" width="16" height="14" rx="2"/><path d="M10 2v14"/></svg>
+            </button>
+            <button data-columns="3" aria-pressed="false" aria-label="3 columns" title="3 columns">
+              <svg viewBox="0 0 20 18" aria-hidden="true"><rect x="2" y="2" width="16" height="14" rx="2"/><path d="M7.3 2v14m5.4-14v14"/></svg>
+            </button>
+          </div>
+        </fieldset>
+        <div id="toolbar-prefs">
+          <header><strong>Toolbar</strong><button class="minor" id="toolbar-defaults">Restore defaults</button></header>
+          <div id="toolbar-order"></div>
+          <label><input type="checkbox" id="show-add" checked>Show Add video</label>
+        </div>
         <div id="view-options">
-          <button id="customise-toolbar">Customise toolbar <span aria-hidden="true">›</span></button>
-          <fieldset>
-            <legend>Sort by</legend>
-            <div class="select-wrap"><select id="sort" name="summariesSort" aria-label="Sort videos">
-              <option value="saved-new">Saved · newest first</option>
-              <option value="saved-old">Saved · oldest first</option>
-              <option value="published-new">Published · newest first</option>
-              <option value="published-old">Published · oldest first</option>
-              <option value="shortest">Shortest first</option>
-              <option value="longest">Longest first</option>
-              <option value="expiry">Best before · soonest</option>
-            </select></div>
-          </fieldset>
-          <fieldset>
-            <legend>Layout</legend>
-            <div class="layouts" role="group" aria-label="Summary layout">
-              <button data-columns="1" aria-pressed="false" aria-label="1 column" title="1 column · Video beside summary">
-                <svg viewBox="0 0 20 18" aria-hidden="true"><rect x="2" y="2" width="16" height="14" rx="2"/></svg>
-              </button>
-              <button data-columns="2" aria-pressed="true" aria-label="2 columns" title="2 columns">
-                <svg viewBox="0 0 20 18" aria-hidden="true"><rect x="2" y="2" width="16" height="14" rx="2"/><path d="M10 2v14"/></svg>
-              </button>
-              <button data-columns="3" aria-pressed="false" aria-label="3 columns" title="3 columns">
-                <svg viewBox="0 0 20 18" aria-hidden="true"><rect x="2" y="2" width="16" height="14" rx="2"/><path d="M7.3 2v14m5.4-14v14"/></svg>
-              </button>
-            </div>
-          </fieldset>
           <fieldset class="palette">
             <legend>Colour theme</legend>
             <label><input type="radio" name="summariesPalette" value="graphite" checked><span class="swatch" data-palette="graphite"></span>Graphite</label>
@@ -175,24 +112,79 @@
             <label><input type="radio" name="summariesAppearance" value="dark">Dark</label>
           </fieldset>
         </div>
-        <div id="toolbar-prefs" hidden>
-          <button id="toolbar-back"><span aria-hidden="true">‹</span> View settings</button>
-          <label><input type="checkbox" id="show-add" checked>Show Add video</label>
-          <h3>Toolbar</h3>
-          <div id="toolbar-order"></div>
-          <h3>Library</h3>
-          <div id="toolbar-other"></div>
-          <button class="minor" id="toolbar-defaults">Restore defaults</button>
-        </div>
       </div>
     </div>
   </section>
-  <div id="filter-choices">
-  <section id="lists" class="browse-strip" hidden aria-label="Lists"></section>
-  <section id="collections" class="browse-strip" hidden aria-label="Collections"></section>
-  <button id="creator-filter" hidden></button>
-  <button id="collection-filter" hidden></button>
-  <button id="list-filter" hidden></button>
+  <div id="library-space">
+    <div id="library-content">
+      <div id="filter-choices">
+        <section id="lists" class="browse-strip" hidden aria-label="Lists">
+          <div class="toolbar-scroll"><div class="groups"></div></div>
+          <div class="list-management">
+            <button class="minor" id="new-list-action">New list</button>
+            <button class="minor" id="edit-lists" aria-pressed="false">Edit lists</button>
+          </div>
+        </section>
+        <section id="collections" class="browse-strip" hidden aria-label="Collections">
+          <div class="toolbar-scroll"><div class="groups"></div></div>
+        </section>
+        <button id="status-filter" hidden></button>
+        <button id="category-filter" hidden></button>
+        <button id="creator-filter" hidden></button>
+        <button id="collection-filter" hidden></button>
+        <button id="list-filter" hidden></button>
+      </div>
+      <div id="library-panels" hidden>
+        <button id="close-panel" aria-label="Close library panel" title="Close panel">×</button>
+        <section class="library-panel" id="picks" hidden aria-label="What to watch">
+          <form id="pick-form">
+            <input id="pick-intent" class="library-input" aria-label="Mood or topic" placeholder="What are you in the mood for?" required maxlength="400" autocomplete="off">
+            <label class="pick-time">
+              <input id="pick-minutes" aria-label="Minutes" type="number" value="20" required min="1" max="360" inputmode="numeric"> min
+            </label>
+            <span class="select-wrap"><select id="pick-speed" aria-label="Speed" title="Estimate only. Your playback settings stay the same."></select></span>
+            <span class="select-wrap"><select id="pick-extra" aria-label="Extra time">
+              <option value="0">No extra time</option>
+              <option value="5">+5 min extra</option>
+              <option value="10" selected>+10 min extra</option>
+            </select></span>
+            <button class="primary" disabled aria-describedby="pick-hint">Suggest videos</button>
+          </form>
+          <p id="pick-hint" role="status"></p>
+          <div id="pick-results" role="status"></div>
+        </section>
+        <section class="library-panel" id="ask" hidden aria-label="Ask your library">
+          <form id="ask-form">
+            <input id="question" class="library-input" aria-label="Question" placeholder="Ask your library…" required maxlength="600" autocomplete="off">
+            <button class="primary" aria-describedby="ask-cost">Ask Luna</button>
+          </form>
+          <div class="ask-options">
+            <details id="sources">
+              <summary></summary>
+              <div class="source-tools">
+                <input class="library-input" type="search" id="find-source" aria-label="Find sources" placeholder="Find a video or channel">
+                <button class="minor" id="clear-sources">Select none</button>
+                <button class="minor" id="auto-sources">Use suggestions</button>
+              </div>
+              <p id="source-hint"></p>
+              <ol aria-label="Choose sources"></ol>
+            </details>
+            <label><input id="whole-library" type="checkbox"> All videos, including hidden lists</label>
+            <span id="ask-cost" title="Luna receives your question and selected summaries with titles, channels and publication dates.">Uses API credits</span>
+          </div>
+          <div id="answer" role="status"></div>
+        </section>
+        <section class="library-panel" id="uploads" hidden aria-label="Uploads from YT Lists">
+          <header>
+            <div id="upload-groups"></div>
+            <button id="choose-channels" aria-haspopup="dialog">＋ Add channels</button>
+            <a href="feed.html" target="_blank" rel="noopener">Open YT Lists ↗</a>
+          </header>
+          <p id="upload-note">Latest from YT Lists · Summarising uses API credits</p>
+          <div id="upload-results" aria-live="polite"></div>
+        </section>
+      </div>
+    </div>
   </div>
   <p id="notice" role="status"></p>
   <section id="empty" class="empty" hidden>
@@ -204,6 +196,15 @@
   <footer class="privacy">This browser stores summaries, captions and chats. Luna receives video details, captions and up to four related summaries for comparison. Caption translation may use extra credits. Your chosen chat model receives video context and recent messages.</footer>
 </main>
 <aside class="feedback" aria-label="Notifications"><div id="error-toast" class="toast error-toast" hidden><p></p><button type="button" aria-label="Dismiss error"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m3 3 10 10M13 3 3 13"/></svg></button></div><div id="toast" class="toast" hidden><p></p><button type="button" aria-label="Dismiss notification"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m3 3 10 10M13 3 3 13"/></svg></button></div></aside><p id="announcements" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
+<dialog class="library-panel library-dialog" id="takeaways" aria-labelledby="ideas-heading">
+  <header><h2 id="ideas-heading">Takeaways</h2><button aria-label="Close Takeaways">×</button></header>
+  <input id="find-idea" autofocus class="library-input" type="search" aria-label="Search takeaways" placeholder="Search takeaways…">
+  <div id="ideas"></div>
+</dialog>
+<dialog class="library-panel library-dialog" id="insights" aria-labelledby="insights-heading">
+  <header><h2 id="insights-heading">Insights</h2><button aria-label="Close Insights">×</button></header>
+  <div id="insight-data"></div>
+</dialog>
 <template id="video-media">
   <div class="video-media"><a class="thumbnail-link" tabindex="-1" target="_blank" rel="noreferrer"><img class="thumbnail" alt=""></a><span class="duration-badge" hidden></span></div>
 </template>
@@ -222,6 +223,16 @@
     <button class="open-chat" aria-label="Chat with video" title="Chat with video" aria-controls="video-chat">
       <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><path class="shape" d="M8 18H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-5l-5 4z"/><path class="lines" d="M8 9h8M8 13h5"/></svg>
       <span>Chat with video</span>
+    </button>
+  </div>
+</template>
+<template id="toolbar-choice">
+  <div class="action-choice">
+    <button class="move-action" draggable="true">
+      <svg width="14" viewBox="0 0 16 20" aria-hidden="true"><path stroke-width="3" d="M5 5h0m6 0h0M5 10h0m6 0h0M5 15h0m6 0h0"/></svg>
+    </button>
+    <button class="visibility-action">
+      <svg width="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M3 3l18 18"/></svg>
     </button>
   </div>
 </template>
@@ -342,7 +353,7 @@
   <p id="list-video" class="sr-only"></p>
   <div class="choices"></div>
   <div class="quick-list">
-    <button id="create-list" class="minor">＋ New list</button>
+    <button id="create-list" class="minor">New list</button>
     <form id="new-list" hidden>
       <input class="library-input" id="quick-name" placeholder="List name" aria-label="New list name" required maxlength="60" autocomplete="off">
       <button class="primary">Add</button>

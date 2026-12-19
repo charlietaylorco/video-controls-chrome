@@ -1,5 +1,5 @@
 (() => {
-  function create({send,load,chooseList,feedback}) {
+  function create({send,load,chooseList,feedback,showScrollArrows}) {
     const $ = s => document.querySelector(s);
     const editor = $('#list-editor'), picker = $('#membership'), search = $('#find-channel');
     const choices = $('#membership .choices'), quick = $('#new-list'), create = $('#create-list');
@@ -19,13 +19,11 @@
       return box;
     }
     function render() {
-      const panel = $('#lists');
-      panel.replaceChildren();
-      const groups = add(panel,'div','','groups');
-      const tools = add(panel,'div','','list-management');
-      const createList = add(tools,'button','＋ New list','minor');
-      createList.onclick = () => edit();
-      const change = add(tools,'button','Edit lists','minor');
+      const groups = $('#lists .groups'), change = $('#edit-lists');
+      groups.replaceChildren();
+      groups.classList.remove('editing');
+      $('#new-list-action').onclick = () => edit();
+      change.textContent = 'Edit lists';
       change.setAttribute('aria-pressed','false');
       change.onclick = () => {
         const managing = change.getAttribute('aria-pressed') !== 'true';
@@ -35,6 +33,7 @@
         for (const button of groups.children) {
           button.ariaLabel = (managing ? 'Edit ' : 'Filter by ') + button.title;
         }
+        showScrollArrows(groups);
       };
       for (const list of lists) {
         const button = add(groups,'button',list.name,'collection');
@@ -58,6 +57,7 @@
       choices.replaceChildren();
       for (const list of lists) {
         const box = checkbox(choices,list.name,list.id,row.lists?.includes(list.id) || false);
+        box.dataset.name = list.name.toLowerCase();
         if (list.hidden) add(box.parentElement,'small','Hidden from All');
         box.onchange = () => {
           void setMembership(video,list.id,box.checked);
@@ -70,10 +70,35 @@
       trigger = button;
       trigger.setAttribute('aria-expanded','true');
     }
+    let prefix = '', lastKey = 0;
+    choices.onkeydown = event => {
+      if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
+      const boxes = [...choices.querySelectorAll('input')];
+      const index = boxes.indexOf(event.target);
+      let next;
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        const delta = event.key === 'ArrowDown' ? 1 : -1;
+        next = boxes[(index + delta + boxes.length) % boxes.length];
+        prefix = '';
+      } else if (event.key.length === 1 && event.key !== ' ') {
+        const letter = event.key.toLowerCase();
+        prefix = (event.timeStamp - lastKey < 800 ? prefix : '') + letter;
+        lastKey = event.timeStamp;
+        const match = box => box.dataset.name.startsWith(prefix);
+        next = boxes.find(match);
+        if (!next) {
+          prefix = letter;
+          next = boxes.slice(index+1).concat(boxes.slice(0,index+1)).find(match);
+        }
+      } else return;
+      event.preventDefault();
+      next?.focus();
+    };
     function pick(row,button) {
       if (trigger === button) return picker.hidePopover();
       if (trigger) picker.hidePopover();
       video = row;
+      prefix = '';
       anchor(button);
       $('#list-video').textContent = row.title;
       quick.hidden = true;

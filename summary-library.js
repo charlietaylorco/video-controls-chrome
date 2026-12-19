@@ -141,7 +141,7 @@
       }
       parent.replaceChildren();
       if (!videos.length) {
-        const message = !channels.size ? 'No channels here yet. Add channels from your summaries or use Add to list on a YouTube channel page.' :
+        const message = !channels.size ? 'No channels here yet. Add one to see uploads.' :
           !cached ? 'No cached uploads for these channels yet. Open YT Lists to refresh the feed.' :
           'No new uploads here. Open YT Lists to check for more.';
         add(parent,'p',message);

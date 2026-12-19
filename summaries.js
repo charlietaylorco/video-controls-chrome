@@ -20,7 +20,7 @@
     for (const {target} of entries) showScrollArrows(target);
   });
   function organize(strip, offset) {
-    const scroll = direction => strip.scrollBy({left:direction * (strip.clientWidth - 48)});
+    const scroll = direction => strip.scrollBy({left:direction * Math.max(48,strip.clientWidth - 48)});
     strip.previousElementSibling.onclick = () => scroll(-1);
     strip.nextElementSibling.onclick = () => scroll(1);
     strip.onscroll = () => showScrollArrows(strip);
@@ -39,12 +39,14 @@
     $('#themes').hidePopover();
     chrome.storage.local.set({summariesColumns}).catch(() => feedback.show('Couldn’t remember this layout.', true));
   };
+  sort.onchange = () => {
+    filter();
+    chrome.storage.local.set({summariesSort:sort.value}).catch(() => feedback.show('Couldn’t remember the sort order.',true));
+  };
   $('#themes').onchange = event => {
     const {name,value} = event.target;
     if (!name) return;
-    if (event.target === sort) filter();
     chrome.storage.local.set({[name]:value}).catch(() => {
-      if (event.target === sort) return feedback.show('Couldn’t remember the sort order.',true);
       MVSSummaryClient.applyTheme();
       feedback.show('Couldn’t save the theme.',true);
     });
@@ -75,20 +77,18 @@
     if (!error) feedback.clearError(key);
     feedback.show($('#reviewer').open ? text + ' · ' + title : text, error, key);
   });
-  // Open the panel immediately in the windows.create callback while Chromium
-  // still associates it with the title click. The sidebar follows its own tab.
+  // Open the panel directly in the tab callback while the click is still active.
   document.addEventListener('click',event=>{
     const title = event.target.closest('.player-heading a');
     if (!title || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey ||
         event.shiftKey || event.altKey || !MVSReaderCore.canonical(title.href)) return;
     event.preventDefault();
-    const url = title.href;
-    chrome.windows.create({url,type:'normal',focused:true},win=>{
-      if (chrome.runtime.lastError || !win) {
-        void chrome.tabs.create({url}).catch(()=>feedback.show('Couldn’t open the video.',true));
+    chrome.tabs.create({url:title.href,active:true},tab=>{
+      if (chrome.runtime.lastError || !tab) {
+        feedback.show('Couldn’t open the video.',true);
         return;
       }
-      chrome.sidePanel.open({windowId:win.id}).catch(()=>{
+      chrome.sidePanel.open({tabId:tab.id}).catch(()=>{
         feedback.show('Video opened. Click its sparkle to open the sidebar.',true);
       });
     });
@@ -100,10 +100,10 @@
     await load();
   }
   const I = MVSLunaInsights, { creators } = I;
-  const {decision,extras,panels,videoMedia} = MVSSummaryViews;
+  const {decision,extras,showCollections,showInsights,videoMedia} = MVSSummaryViews;
   let collection, comparisons = new Map(), totals = {read:0,saved:0};
   let lists = [], listId;
-  const manager = MVSSummaryLists.create({send,load,chooseList,feedback});
+  const manager = MVSSummaryLists.create({send,load,chooseList,feedback,showScrollArrows});
   const library = MVSSummaryLibrary.create({send,feedback,errors});
   const picks = MVSSummaryPicks.create({send,errors,watch:watchPick});
   const chat = MVSSummaryChat.create({watch:(row,link,seconds)=>cards.get(row.id)?.player?.seek(link,seconds)});
@@ -114,10 +114,15 @@
     statuses.value = 'all'; creator = collection = null; query.value = ''; categories.value = '*';
     filter();
   }
-  const tabs = [...document.querySelectorAll('#library-menu [aria-controls]')];
+  const tabs = [...document.querySelectorAll('#toolbar-items [aria-expanded]')];
   const toolbarStrip = $('#toolbar-items');
   organize(toolbarStrip);
-  MVSSummaryToolbar.create(feedback,()=>showScrollArrows(toolbarStrip));
+  for (const groups of document.querySelectorAll('.browse-strip .groups')) {
+    groups.before(toolbarStrip.previousElementSibling.cloneNode(true));
+    groups.after(toolbarStrip.nextElementSibling.cloneNode(true));
+    organize(groups);
+  }
+  const syncToolbar = MVSSummaryToolbar.create(feedback,()=>showScrollArrows(toolbarStrip));
   function panel(active) {
     const name = active?.getAttribute('aria-controls');
     const browsing = name === 'lists' || name === 'collections';
@@ -130,22 +135,32 @@
     if (name !== 'picks') picks.leave();
     if (name === 'lists') manager.render();
     else if (name === 'picks') picks.open();
-    else if (name === 'collections' || name === 'insights') panels(rows,totals,{chooseCollection,channelLink});
+    else if (name === 'collections') showCollections(rows,chooseCollection);
     else if (name) library.open(name);
+    if (browsing) showScrollArrows(document.querySelector('#'+name+' .groups'));
   }
   function closePanel() {
     const active = tabs.find(tab=>tab.getAttribute('aria-expanded') === 'true');
     panel(null);
-    (active?.closest('#toolbar-items') ? active : $('#library-toggle')).focus();
+    (active && !active.hidden ? active : $('#view-toggle')).focus();
   }
   $('#close-panel').onclick = closePanel;
+  for (const trigger of toolbarStrip.querySelectorAll('[aria-haspopup=dialog]')) {
+    const dialog = document.getElementById(trigger.getAttribute('aria-controls'));
+    trigger.onclick = () => {
+      if (dialog.id === 'insights') showInsights(rows,totals,channelLink);
+      else library.open(dialog.id);
+      (trigger.hidden ? $('#view-toggle') : trigger).focus({preventScroll:true});
+      dialog.showModal();
+    };
+    dialog.querySelector('header button').onclick = () => dialog.close();
+  }
   for (const tab of tabs) tab.onclick = () => {
-    $('#library-menu').hidePopover();
     if (tab.getAttribute('aria-expanded') === 'true') return closePanel();
     panel(tab);
     const target = document.getElementById(tab.getAttribute('aria-controls'));
     if (target.classList.contains('browse-strip')) {
-      target.querySelector('button')?.focus({preventScroll:true});
+      target.querySelector('.collection, #new-list-action')?.focus({preventScroll:true});
       return;
     }
     ($('#library-panels .library-panel:not([hidden]) :is(#pick-intent,#question,#find-idea)') || $('#close-panel')).focus();
@@ -177,6 +192,7 @@
       if (channel.url && (event.metaKey || event.ctrlKey || event.shiftKey)) return;
       event.preventDefault();
       creator = channel;
+      link.closest('dialog')?.close();
       panel(null);
       filter();
       $('#creator-filter').focus({ preventScroll: true });
@@ -394,14 +410,19 @@
       return left && right ? direction*(a.key-b.key) : right-left;
     }).map(item => item.row);
   }
+  function showFilter(id,name) {
+    const pill = $('#'+id+'-filter');
+    pill.hidden = !name;
+    if (!name) return;
+    pill.textContent = name;
+    pill.ariaLabel = 'Remove filter · ' + name;
+  }
   function render() {
     const view = statuses.value;
     const words = query.value.toLowerCase().trim().split(/\s+/);
     const ages = new Map(rows.map(r => [r.id, I.relevance(r)]));
     const selectedList = lists.find(list => list.id === listId);
     const hidden = new Set(lists.filter(list => list.hidden).map(list => list.id));
-    $('#list-filter').hidden = !selectedList;
-    if (selectedList) $('#list-filter').textContent = selectedList.name + '  ×';
     const inScope = row => selectedList ? row.lists?.includes(listId) : !row.lists?.some(id => hidden.has(id));
     const matching = rows.filter(row => {
       if (categories.value !== '*' && categories.value !== row.topic) return false;
@@ -423,6 +444,7 @@
     for (const option of statuses.options) {
       if (option.value !== 'all') option.label = option.text + ' · ' + results[option.value].length;
     }
+    syncToolbar();
     found = order(results[view],ages);
     const available = found.filter(inScope);
     library.scope(available);
@@ -431,11 +453,12 @@
     $('#review').hidden = !reviewable.length;
     $('#review span').textContent = ' ' + reviewable.length + (reviewable.length === 1 ? ' video' : ' videos');
     $('#review').onclick = () => review(reviewable,view === 'dated');
-    $('#collection-filter').hidden = !collection;
-    if (collection) $('#collection-filter').textContent = collection + '  ×';
+    for (const select of [statuses,categories])
+      showFilter(select.id,select.selectedIndex>0 && select.selectedOptions[0].text);
+    showFilter('creator',creator?.name);
+    showFilter('collection',collection);
+    showFilter('list',selectedList?.name);
     $('#total').textContent = found.length === rows.length ? rows.length : found.length + ' of ' + rows.length;
-    $('#creator-filter').hidden = !creator;
-    if (creator) $('#creator-filter').textContent = creator.name + '  ×';
     $('#clear').hidden = !(query.value || view !== 'all' || categories.value !== '*' || creator || collection || selectedList);
     const pages = Math.ceil(found.length / size);
     page = Math.max(0, Math.min(page, pages - 1));
@@ -487,9 +510,12 @@
     comparisons = I.compare(rows);
     const active = tabs.find(tab => tab.getAttribute('aria-expanded') === 'true');
     if (active && active.getAttribute('aria-controls') !== 'ask') panel(active);
+    if ($('#takeaways').open) library.open('takeaways');
+    if ($('#insights').open) showInsights(rows,totals,channelLink);
     const current = categories.options.length ? categories.value : '*';
     const used = new Set(rows.map(row => row.topic));
-    categories.replaceChildren(new Option('All categories', '*'));
+    categories.options.length = 0;
+    categories.add(new Option('All categories', '*'));
     for (const key of [...topics, '']) if (used.has(key)) categories.add(new Option(label(key), key));
     categories.value = used.has(current) ? current : '*';
     render();
@@ -503,11 +529,18 @@
       clear();
       filter();
       panel(tab);
-      strip.querySelector('button')?.focus({preventScroll:true});
+      strip.querySelector('.collection, #new-list-action')?.focus({preventScroll:true});
     };
     strip.onkeydown = event=>{ if (event.key === 'Escape') closePanel(); };
   }
   $('#creator-filter').onclick = () => { creator = null; filter(); };
+  for (const select of [statuses,categories]) {
+    $('#'+select.id+'-filter').onclick = () => {
+      select.selectedIndex = 0;
+      filter();
+      (select.parentElement.hidden ? $('#view-toggle') : select).focus({preventScroll:true});
+    };
+  }
   statuses.onchange = categories.onchange = query.oninput = filter;
   $('#clear').onclick = () => { reset(); query.focus(); };
   $('#add').onclick = () => { $('#invalid').textContent = ''; $('#new-video').showModal(); };
