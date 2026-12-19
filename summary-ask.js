@@ -17,7 +17,7 @@
       const n = sources.length, full = n >= I.askLimit;
       const recent = !manual && !I.subject(question.value).size;
       const count = n + (n === 1 ? ' summary' : ' summaries');
-      let title = count + (manual ? ' selected manually' : recent ? ' selected by recency' : ' suggested');
+      let title = recent ? (n===1 ? '1 recent summary' : n+' recent summaries') : count + (manual ? ' selected' : ' suggested');
       if (!n) title = !available.length ? 'No summaries in this view' : manual ? 'No sources selected' : 'No keyword matches';
       $('#sources summary').textContent = title + (available.length ? ' · Choose sources' : '');
       const hint = full ? 'Limit reached. Deselect a video to include another.' :

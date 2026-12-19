@@ -39,8 +39,7 @@
         const shortest = known.reduce((min,row)=>Math.min(min,row.duration),Infinity);
         hint.textContent = 'Nothing fits yet. The shortest video needs ' + clock(shortest/Number(speed.value)) + ' at ' + speed.value + '×.';
       } else {
-        hint.textContent = 'Uses API credits. GPT-6.2 Sol receives your request, video details and summary excerpts from ' +
-          count + (count === 1 ? ' video' : ' videos') + ' in this view.';
+        hint.textContent = count + (count === 1 ? ' eligible video' : ' eligible videos') + ' · GPT-6.2 Sol · Uses API credits';
       }
     }
     function clear() {

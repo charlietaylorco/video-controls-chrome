@@ -149,7 +149,7 @@
     metric(String(stats.read + totals.read),'Read instead');
     metric(duration(stats.total),'Video time in library');
     metric(duration(stats.potential),'Potential extra savings');
-    add(insights,'p','“Read instead” counts video time minus reading at 220 words per minute. Deleted videos keep only anonymous totals. Missing runtimes add no time.');
+    add(insights,'p','Time saved excludes reading time at 220 words per minute.');
     add(insights,'h2','Channel insights');
     if (!stats.channels.length) { add(insights,'p','Summarise a video to see channel activity.'); return; }
     const wrap = add(insights,'div','','channel-table');
@@ -161,7 +161,7 @@
       add(tr,'td','').append(channelLink(entry.channel));
       for (const value of [entry.count,duration(entry.seconds),entry.useful || '—',entry.familiar || '—']) add(tr,'td',value);
     }
-    add(insights,'p','Based on your current summaries and ratings. Collaborations count once for each creator.');
+    add(insights,'p','Collaborations count once per creator.');
   }
   globalThis.MVSSummaryViews = {decision,extras,panels,add,button,link,videoMedia};
 })();

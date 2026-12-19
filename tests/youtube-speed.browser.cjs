@@ -1444,6 +1444,11 @@ test('Summaries toolbar keeps filters in line, returns to lists and persists pin
   const sizes = await header();
   assert.equal(sizes.length,3);
   assert.ok(sizes.every(([w,h])=>w===sizes[0][0] && h===sizes[0][1]));
+  assert.ok(await page.locator('#library-toggle').evaluate(button=>{
+    const style = getComputedStyle(button);
+    return style.backgroundColor==='rgba(0, 0, 0, 0)' && style.borderWidth==='0px' &&
+      style.color===getComputedStyle(document.querySelector('#status')).color;
+  }));
   const checkLine = async wide=>{
     const actual = await page.evaluate(wide=>{
       const items = [...document.querySelectorAll('#toolbar-items > *,#view-toggle')];
@@ -1459,7 +1464,44 @@ test('Summaries toolbar keeps filters in line, returns to lists and persists pin
       clip:{x:0,y:0,width:page.viewportSize().width,height:250}});
   };
   await checkLine(true);
+  for (const id of ['status','category']) {
+    const select = page.locator('#'+id);
+    await select.click();
+    await page.locator('#'+id+':open').waitFor();
+    assert.ok(await select.evaluate(el=>{
+      const style = getComputedStyle(el,'::picker(select)');
+      const library = getComputedStyle(document.querySelector('#library-menu'));
+      return style.appearance==='base-select' && style.backgroundColor===library.backgroundColor &&
+        style.borderRadius===library.borderRadius;
+    }));
+    await shot('toolbar-'+id);
+    if (id==='category') {
+      await page.keyboard.press('c');
+      await page.keyboard.press('Enter');
+      assert.equal(await select.inputValue(),'culture');
+      await page.click('#clear');
+    } else await page.keyboard.press('Escape');
+  }
+  for (const name of ['ask','takeaways','picks','uploads','insights']) {
+    await libraryPanel(page,name);
+    const section = page.locator('#'+name);
+    assert.ok(await section.evaluate(el=>{
+      const box = el.getBoundingClientRect(), style = getComputedStyle(el);
+      return box.top>=document.querySelector('.toolbar').getBoundingClientRect().bottom &&
+        box.bottom<=document.querySelector('.videos').getBoundingClientRect().top &&
+        style.borderWidth==='0px' && style.backgroundColor==='rgba(0, 0, 0, 0)';
+    }),name);
+    await shot('toolbar-'+name);
+    await page.setViewportSize({width:320,height:700});
+    assert.ok(await section.evaluate(el=>el.scrollWidth<=el.clientWidth &&
+      document.documentElement.scrollWidth<=innerWidth),name+' overflow');
+    await shot('toolbar-narrow-'+name);
+    await page.setViewportSize({width:1680,height:1050});
+    await page.click('#close-panel');
+  }
   await libraryPanel(page,'lists');
+  const hiddenScrollbar = el=>getComputedStyle(el).scrollbarWidth==='none';
+  assert.ok(await page.locator('#lists .groups').evaluate(hiddenScrollbar));
   await shot('toolbar-lists');
   const top = async()=> (await page.locator('.videos').boundingBox()).y;
   const baseline = await top();
@@ -1504,6 +1546,7 @@ test('Summaries toolbar keeps filters in line, returns to lists and persists pin
   await page.click('.toolbar-scroll .scroll-forward');
   await page.locator('.toolbar-scroll .scroll-forward').waitFor({state:'hidden'});
   await page.click('#toolbar-items [aria-controls=collections]');
+  assert.ok(await page.locator('#collections .groups').evaluate(hiddenScrollbar));
   await page.locator('#collections .collection').first().click();
   await page.click('#collection-filter');
   await page.locator('#collections .collection').first().waitFor();
@@ -2767,10 +2810,18 @@ test('Summaries video chat attaches selections, streams and shares saved answers
   await page.evaluate(()=>{ navigator.clipboard.writeText = async text => { window.copiedAnswer = text; }; });
   await page.getByRole('button',{name:'Copy answer'}).click();
   assert.equal(await page.evaluate(()=>window.copiedAnswer),'The light shifts.');
-  assert.equal(await page.locator('.chat-actions button[title] svg').count(),3);
-  assert.equal(await page.locator('.chat-actions').textContent(),'');
+  const checkReplyActions = async view => {
+    const buttons = view.locator('.chat-actions button');
+    await buttons.first().waitFor();
+    assert.deepEqual(await buttons.allInnerTexts(),['Copy','Scratchpad','Takeaway']);
+    assert.ok(await buttons.evaluateAll(items=>items.every(button=>
+      button.offsetTop===items[0].offsetTop && button.scrollWidth<=button.clientWidth)));
+  };
+  await checkReplyActions(page);
+  await checkReplyActions(panel);
   await first.locator('.open-chat[data-filled=true]').waitFor();
   await page.getByRole('button',{name:'Add to Scratchpad'}).click();
+  await page.getByRole('button',{name:'Added to Scratchpad',disabled:true}).waitFor();
   await first.locator('.open-scratchpad[data-filled=true]').waitFor();
   await panel.waitForFunction(()=>document.querySelector('#notes').value==='The light shifts.');
   await panel.getByRole('button',{name:'Keep as takeaway'}).click();
@@ -2829,6 +2880,10 @@ test('Summaries video chat attaches selections, streams and shares saved answers
   await fits(page);
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('.review-chat[open] textarea').inputValue(),'Should I watch this?');
+  await page.locator('.review-chat[open] textarea').press('Enter');
+  await page.locator('.review-chat .chat-time').waitFor();
+  await worker.evaluate(()=>respondChat({done:true}));
+  await checkReplyActions(page);
   await page.keyboard.press('Escape');
   assert.ok(await tools.locator('.open-chat').evaluate(el=>el===document.activeElement));
   assert.equal(await page.locator('#review-heading').innerText(),heading);
@@ -2844,39 +2899,50 @@ test('Summaries video chat attaches selections, streams and shares saved answers
   await page.evaluate(async()=>chrome.sidePanel.close?.({windowId:(await chrome.windows.getCurrent()).id}));
 });
 
-test('Summaries title opens the matching sidebar in a new window and seeks the same player without navigation',async t=>{
+test('Summaries title opens a tab with the matching sidebar, respects modifier clicks and seeks without navigation',async t=>{
   const {page,worker,ids} = await reviewFixture(t,{review:false});
   const id = ids[1], url = 'https://www.youtube.com/watch?v='+id;
   const route = handler=>handler.fulfill({contentType:'text/html',body:html.replace('video-id="alpha"','video-id="'+id+'"')});
   const match = target=>target.href.startsWith(url);
   await context.route(match,route);
   t.after(async()=>context.unroute(match,route));
-  const before = await worker.evaluate(async()=> (await chrome.windows.getAll()).map(w=>w.id));
+  const library = await page.evaluate(()=>chrome.tabs.getCurrent());
+  const title = page.locator('.video h2 a[href="'+url+'"]');
+  const [plain] = await Promise.all([
+    context.waitForEvent('page',{timeout:5000}),
+    title.click({modifiers:['ControlOrMeta']})
+  ]);
+  await plain.waitForURL(url,{timeout:5000});
+  assert.equal(await page.evaluate(()=>chrome.extension.getViews().some(win=>
+    win.location.pathname==='/summary-sidebar.html')),false);
+  await plain.close();
   await page.evaluate(()=>{
     window.watchPanel = () => chrome.extension.getViews().find(win=>win.location.pathname==='/summary-sidebar.html' &&
       win.document.querySelector('#title')?.href.includes('review00001'));
   });
   // Helium can start the first navigation before Playwright attaches routing
-  // to a fresh window. Hold only that navigation and replay it through the fixture.
+  // to a fresh tab. Hold only that navigation and replay it through the fixture.
   await page.evaluate(()=>{
-    const create = chrome.windows.create.bind(chrome.windows);
-    chrome.windows.create = (options,callback)=>{
+    const create = chrome.tabs.create.bind(chrome.tabs);
+    chrome.tabs.create = (options,callback)=>{
       window.requestedUrl = options.url;
       create({...options,url:'about:blank'},callback);
     };
   });
-  const created = context.waitForEvent('page');
-  await page.locator('.video h2 a[href="'+url+'"]').click();
+  const created = context.waitForEvent('page',{timeout:5000});
+  await title.click();
   const watch = await created;
   watch.setDefaultTimeout(6000);
   assert.equal(await page.evaluate(()=>requestedUrl),url);
   await watch.goto(url);
   await watch.waitForSelector('#main',{state:'attached'});
-  const windowId = await worker.evaluate(async old=>(await chrome.windows.getAll()).find(w=>!old.includes(w.id))?.id,before);
-  assert.ok(windowId);
-  t.after(()=>worker.evaluate(id=>chrome.windows.remove(id).catch(()=>{}),windowId));
+  const [active] = await page.evaluate(()=>chrome.tabs.query({active:true,currentWindow:true}));
+  assert.equal(active.windowId,library.windowId);
+  assert.notEqual(active.id,library.id);
+  assert.equal(active.url,url);
+  t.after(()=>worker.evaluate(windowId=>chrome.sidePanel.close?.({windowId}),library.windowId));
   await page.waitForFunction(()=>watchPanel()?.document.querySelector('.moment'));
-  assert.equal(await page.evaluate(async()=>(await watchPanel().chrome.windows.getCurrent()).id),windowId);
+  assert.equal(await page.evaluate(async()=>(await watchPanel().chrome.windows.getCurrent()).id),library.windowId);
   // Use silent local PCM in the actual HTML video element so seeking is observable.
   await watch.evaluate(async()=>{
     const bytes = new Uint8Array(44+8000*90).fill(128), view = new DataView(bytes.buffer);

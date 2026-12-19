@@ -56,7 +56,7 @@ New and regenerated summaries use English. Watchlater checks the language of eac
 
 For an older save without cached captions, the first question retrieves and, if needed, translates captions without regenerating the summary. If captions are unavailable, choose **Retry** or **Ask using summary only**. **Transcript excerpts** means that the video exceeds 60,000 characters and only selected passages are sent, including matches for your question and samples from across the video.
 
-**Stop generating** cancels the request and discards the partial reply. Usage already incurred can still be billed. Completed conversations persist locally per video across both views. The icons under each answer let you **Copy**, **Add to Scratchpad** or **Keep as takeaway**. **Clear conversation** removes the chat while keeping captions, notes and saved takeaways. Deleting the video removes its local chat, captions and scratchpad. Saved takeaways remain.
+**Stop generating** cancels the request and discards the partial reply. Usage already incurred can still be billed. Completed conversations persist locally per video across both views. Under each answer, choose **Copy** to copy the text, **Scratchpad** to append it to your notes or **Takeaway** to edit and save it. **Clear conversation** removes the chat while keeping captions, notes and saved takeaways. Deleting the video removes its local chat, captions and scratchpad. Saved takeaways remain.
 
 ### Watching from the library
 
@@ -70,7 +70,7 @@ Use **View settings → Colour theme** to pick Graphite (the default), Ocean, Ir
 
 Summaries, Review, the sidebar and sparkle previews use Cornelius Sans when it’s installed locally. They fall back to their usual fonts on other devices. The extension never downloads the font.
 
-Choose **Watch here** on a thumbnail or click a timestamp, then press **Play** in YouTube’s own player. A signed-in view can appear in [YouTube History](https://support.google.com/youtube/answer/95725) when history is enabled. Click a video title in Summaries or Review to open YouTube in a new window with the matching sidebar. The title keeps the selected timestamp while the player is open. Cmd-click or Ctrl-click a title or timestamp for a new tab instead.
+Choose **Watch here** on a thumbnail or click a timestamp, then press **Play** in YouTube’s own player. A signed-in view can appear in [YouTube History](https://support.google.com/youtube/answer/95725) when history is enabled. Click a video title in Summaries or Review to open YouTube in a new tab in the same window with the matching sidebar. The title keeps the selected timestamp while the player is open. Cmd-click or Ctrl-click a title or timestamp to open a new tab without opening the sidebar.
 
 Several cards can play independently. Changing layout or receiving a summary keeps visible players open. The **×** beside the title closes the player. Paging or filtering a video out of the grid also closes it. To close the other players in the grid whenever you open one, enable **Settings → Reader & Recent saves → Close other players**.
 
@@ -90,7 +90,7 @@ At the bottom of each card, **Regenerate** runs the summary again. In the sideba
 
 **View settings → Customise toolbar** lets you hide Add video, pin or unpin Library tools, and drag handles to reorder the row. Focus a handle and use ↑ or ↓ to move it with the keyboard. All videos and All categories stay available. The sliders button stays on the right.
 
-**Library** holds the remaining tools and Recent saves. Use **All videos** to filter by status and see the counts for Watch soon, May be dated, In progress and Needs attention. **Clear filters** appears when a search or filter is active.
+**Library** holds the remaining tools and Recent saves. Ask, Takeaways, What to watch, Uploads and Insights open below the filters and above the videos, including when pinned. Use **All videos** to filter by status and see the counts for Watch soon, May be dated, In progress and Needs attention. In **All categories**, type the first letters of a category and press Enter to select it. **Clear filters** appears when a search or filter is active.
 
 **View settings → Sort by** starts with the newest saves. Sort by saved or published date in either direction, shortest or longest runtime, or earliest best-before date. The order applies across pages and within each Review pass. Missing values come last. Watchlater remembers your choice in this browser, even when you clear filters.
 

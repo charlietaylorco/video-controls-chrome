@@ -75,20 +75,18 @@
     if (!error) feedback.clearError(key);
     feedback.show($('#reviewer').open ? text + ' · ' + title : text, error, key);
   });
-  // Open the panel immediately in the windows.create callback while Chromium
-  // still associates it with the title click. The sidebar follows its own tab.
+  // Open the panel directly in the tab callback while the click is still active.
   document.addEventListener('click',event=>{
     const title = event.target.closest('.player-heading a');
     if (!title || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey ||
         event.shiftKey || event.altKey || !MVSReaderCore.canonical(title.href)) return;
     event.preventDefault();
-    const url = title.href;
-    chrome.windows.create({url,type:'normal',focused:true},win=>{
-      if (chrome.runtime.lastError || !win) {
-        void chrome.tabs.create({url}).catch(()=>feedback.show('Couldn’t open the video.',true));
+    chrome.tabs.create({url:title.href,active:true},tab=>{
+      if (chrome.runtime.lastError || !tab) {
+        feedback.show('Couldn’t open the video.',true);
         return;
       }
-      chrome.sidePanel.open({windowId:win.id}).catch(()=>{
+      chrome.sidePanel.open({tabId:tab.id}).catch(()=>{
         feedback.show('Video opened. Click its sparkle to open the sidebar.',true);
       });
     });

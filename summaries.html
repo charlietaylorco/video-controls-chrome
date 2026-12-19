@@ -41,71 +41,6 @@
       <button id="add" class="primary">＋ Add video</button>
     </nav>
   </header>
-  <div id="library-panels" hidden>
-    <button id="close-panel" aria-label="Close library panel" title="Close panel">×</button>
-    <section class="library-panel" id="picks" hidden aria-labelledby="picks-heading">
-      <h2 id="picks-heading">What should I watch?</h2>
-      <form id="pick-form">
-        <label>Mood or topic
-          <input id="pick-intent" class="library-input" placeholder="A funny travel story to unwind with…" required maxlength="400" autocomplete="off">
-        </label>
-        <label>Minutes
-          <input id="pick-minutes" class="library-input" type="number" value="20" required min="1" max="360" inputmode="numeric">
-        </label>
-        <label>Speed
-          <span class="select-wrap"><select id="pick-speed" title="Estimate only. Your playback settings stay the same."></select></span>
-        </label>
-        <label>Extra time
-          <span class="select-wrap"><select id="pick-extra">
-            <option value="0">None</option>
-            <option value="5">Up to 5 min</option>
-            <option value="10" selected>Up to 10 min</option>
-          </select></span>
-        </label>
-        <button class="primary" disabled aria-describedby="pick-hint">Suggest videos</button>
-      </form>
-      <p id="pick-hint"></p>
-      <div id="pick-results" role="status"></div>
-    </section>
-    <section class="library-panel" id="ask" hidden aria-labelledby="ask-heading">
-      <header><h2 id="ask-heading">Ask your library</h2>
-        <label><input id="whole-library" type="checkbox"> Search all videos, including hidden lists</label>
-      </header>
-      <form id="ask-form">
-        <input id="question" class="library-input" aria-label="Question" placeholder="What do these videos agree on?" required maxlength="600" autocomplete="off">
-        <button class="primary">Ask Luna</button>
-      </form>
-      <details id="sources">
-        <summary></summary>
-        <div class="source-tools">
-          <input class="library-input" type="search" id="find-source" aria-label="Find sources" placeholder="Find a video or channel">
-          <button class="minor" id="clear-sources">Select none</button>
-          <button class="minor" id="auto-sources">Use suggestions</button>
-        </div>
-        <p id="source-hint"></p>
-        <ol aria-label="Choose sources"></ol>
-      </details>
-      <p>Asking sends your question and selected summaries with titles, channels and publication dates to Luna. Uses API credits.</p>
-      <div id="answer" role="status"></div>
-    </section>
-    <section class="library-panel" id="takeaways" hidden aria-labelledby="ideas-heading">
-      <header><h2 id="ideas-heading">Takeaways</h2>
-        <input id="find-idea" class="library-input" type="search" aria-label="Search takeaways" placeholder="Search ideas, videos or channels">
-      </header>
-      <p>Choose More → Keep idea on a video. Your takeaways stay here even if you delete the summary.</p>
-      <div id="ideas"></div>
-    </section>
-    <section class="library-panel" id="uploads" hidden aria-labelledby="uploads-heading">
-      <header><h2 id="uploads-heading">Uploads from YT Lists</h2>
-        <div id="upload-groups"></div>
-        <button id="choose-channels" aria-haspopup="dialog">＋ Add channels</button>
-        <a href="feed.html" target="_blank" rel="noopener">Open YT Lists ↗</a>
-      </header>
-      <p id="upload-note">Recent uploads from your last feed refresh, excluding saved and archived videos. Summarising uses API credits.</p>
-      <div id="upload-results" aria-live="polite"></div>
-    </section>
-    <section class="library-panel" id="insights" hidden aria-label="Library insights"></section>
-  </div>
   <section class="toolbar" aria-label="Find summaries">
     <div class="search-field">
       <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
@@ -193,6 +128,67 @@
   <button id="creator-filter" hidden></button>
   <button id="collection-filter" hidden></button>
   <button id="list-filter" hidden></button>
+  </div>
+  <div id="library-panels" hidden>
+    <button id="close-panel" aria-label="Close library panel" title="Close panel">×</button>
+    <section class="library-panel" id="picks" hidden aria-label="What to watch">
+      <form id="pick-form">
+        <label>Mood or topic
+          <input id="pick-intent" class="library-input" placeholder="A funny travel story to unwind with…" required maxlength="400" autocomplete="off">
+        </label>
+        <label>Minutes
+          <input id="pick-minutes" class="library-input" type="number" value="20" required min="1" max="360" inputmode="numeric">
+        </label>
+        <label>Speed
+          <span class="select-wrap"><select id="pick-speed" title="Estimate only. Your playback settings stay the same."></select></span>
+        </label>
+        <label>Extra time
+          <span class="select-wrap"><select id="pick-extra">
+            <option value="0">None</option>
+            <option value="5">Up to 5 min</option>
+            <option value="10" selected>Up to 10 min</option>
+          </select></span>
+        </label>
+        <button class="primary" disabled aria-describedby="pick-hint">Suggest videos</button>
+      </form>
+      <p id="pick-hint" title="Sol receives your request, video details and summary excerpts."></p>
+      <div id="pick-results" role="status"></div>
+    </section>
+    <section class="library-panel" id="ask" hidden aria-label="Ask your library">
+      <form id="ask-form">
+        <input id="question" class="library-input" aria-label="Question" placeholder="Ask your library…" required maxlength="600" autocomplete="off">
+        <button class="primary" aria-describedby="ask-cost">Ask Luna</button>
+      </form>
+      <div class="ask-options">
+        <details id="sources">
+          <summary></summary>
+          <div class="source-tools">
+            <input class="library-input" type="search" id="find-source" aria-label="Find sources" placeholder="Find a video or channel">
+            <button class="minor" id="clear-sources">Select none</button>
+            <button class="minor" id="auto-sources">Use suggestions</button>
+          </div>
+          <p id="source-hint"></p>
+          <ol aria-label="Choose sources"></ol>
+        </details>
+        <label><input id="whole-library" type="checkbox"> All videos, including hidden lists</label>
+        <span id="ask-cost" title="Luna receives your question and selected summaries with titles, channels and publication dates.">Uses API credits</span>
+      </div>
+      <div id="answer" role="status"></div>
+    </section>
+    <section class="library-panel" id="takeaways" hidden aria-label="Takeaways">
+      <input id="find-idea" class="library-input" type="search" aria-label="Search takeaways" placeholder="Search takeaways…">
+      <div id="ideas"></div>
+    </section>
+    <section class="library-panel" id="uploads" hidden aria-labelledby="uploads-heading">
+      <header><h2 id="uploads-heading">Uploads</h2>
+        <div id="upload-groups"></div>
+        <button id="choose-channels" aria-haspopup="dialog">＋ Add channels</button>
+        <a href="feed.html" target="_blank" rel="noopener">Open YT Lists ↗</a>
+      </header>
+      <p id="upload-note">Summarising uses API credits.</p>
+      <div id="upload-results" aria-live="polite"></div>
+    </section>
+    <section class="library-panel" id="insights" hidden aria-label="Library insights"></section>
   </div>
   <p id="notice" role="status"></p>
   <section id="empty" class="empty" hidden>
