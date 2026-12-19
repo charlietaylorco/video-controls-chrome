@@ -1454,6 +1454,57 @@ test('What to watch counts all matching runtimes before shortlisting and follows
   assert.match(await page.innerText('#pick-hint'),/1 video fits within 14 min/);
 });
 
+test('Summaries drag stays under the handle, opens a gap and cancels without saving',async t=>{
+  const {page,worker} = await reviewFixture(t,{review:false});
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesToolbar')));
+  await page.emulateMedia({colorScheme:'dark'});
+  await page.click('#view-toggle');
+  const list = page.locator('#toolbar-order');
+  const row = list.locator('[data-key=status]'), handle = row.locator('.move-action');
+  const next = list.locator('[data-key=category]');
+  const start = await handle.boundingBox(), before = await row.boundingBox();
+  const x = start.x+9, y = start.y+10;
+  async function drag() {
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    await page.mouse.move(x+7,y+before.height*2,{steps:6});
+    const lifted = await row.boundingBox();
+    assert.ok(Math.abs(lifted.x-before.x)<1 && Math.abs(lifted.y-before.y-2*before.height)<1,
+      'the grabbed row should track the pointer vertically without drifting sideways');
+    await page.waitForFunction(top=>Math.abs(document.querySelector('#toolbar-order [data-key=category]').getBoundingClientRect().top-top)<1,before.y);
+  }
+  await drag();
+  if (process.env.MVS_TEST_OUTPUT) await page.locator('#themes').screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'drag.png')});
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  assert.ok(await list.isVisible());
+  assert.deepEqual(await row.boundingBox(),before);
+  assert.ok((await next.boundingBox()).y>before.y);
+  await drag();
+  await page.mouse.move(before.x-24,y+before.height*2);
+  await page.mouse.up();
+  assert.deepEqual(await row.boundingBox(),before);
+  assert.equal(await worker.evaluate(async()=> (await chrome.storage.local.get('summariesToolbar')).summariesToolbar),undefined);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await drag();
+  assert.ok(await list.evaluate(el=>!el.getAnimations({subtree:true}).length));
+  await page.mouse.up();
+  await list.locator('[data-key=status]:nth-child(3)').waitFor();
+  await page.waitForFunction(async()=> (await chrome.storage.local.get('summariesToolbar')).summariesToolbar?.order[2]==='status');
+  await page.reload();
+  await page.setViewportSize({width:390,height:460});
+  await page.click('#view-toggle');
+  await list.locator('[data-key=status]:nth-child(3)').waitFor();
+  const menu = await page.locator('#themes').boundingBox(), grip = await handle.boundingBox();
+  await page.mouse.move(grip.x+12,grip.y+16);
+  await page.mouse.down();
+  await page.mouse.move(grip.x+12,menu.y+menu.height-14,{steps:4});
+  await page.waitForFunction(()=>document.querySelector('#toolbar-order').getBoundingClientRect().bottom <=
+    document.querySelector('#themes').getBoundingClientRect().bottom);
+  await page.mouse.up();
+  await list.locator('[data-key=status]:last-child').waitFor();
+});
+
 test('Summaries toolbar keeps filters in line, returns to lists and persists visibility and order', async t=>{
   const {page,worker,ids} = await reviewFixture(t,{review:false});
   const keys = ['summariesToolbar','summariesPalette','summariesAppearance','summariesColumns','summariesSort'];

@@ -90,8 +90,15 @@ time, .channel, .privacy { color: var(--muted); font-size: 12px }
 .card-tools { --width: 248px; overscroll-behavior: contain }
 .action-list:not(:only-child) { padding-bottom: 5px; margin-bottom: 5px; border-bottom: 1px solid var(--line) }
 .action-choice { display: flex; align-items: center; border-radius: 7px }
-.action-choice[data-drop=before] { box-shadow: 0 -2px var(--accent) }
-.action-choice[data-drop=after] { box-shadow: 0 2px var(--accent) }
+.reordering { user-select: none; cursor: grabbing }
+.reordering .action-choice.lifted {
+  position: relative; z-index: 1; background: var(--chip);
+  box-shadow: 0 0 0 1px var(--line), 0 4px 12px #0002;
+}
+.reordering .lifted .move-action { color: var(--accent) }
+@media (prefers-reduced-motion: no-preference) {
+  .reordering .action-choice:not(.lifted) { transition: transform 160ms cubic-bezier(.2,.75,.25,1) }
+}
 .action-choice button, .shortcut {
   display: flex; align-items: center; justify-content: center; width: 28px; height: 32px;
   color: var(--muted); padding: 0; background: transparent; border: 0;
@@ -100,7 +107,7 @@ time, .channel, .privacy { color: var(--muted); font-size: 12px }
 .action-choice button:focus-visible { outline-offset: -2px }
 .action-choice .run-action { flex: 1; justify-content: start; gap: 9px; padding-left: 9px; color: var(--text) }
 .action-choice .run-action svg { width: 16px; flex-shrink: 0 }
-.action-choice .move-action { cursor: grab }
+.action-choice .move-action { cursor: grab; touch-action: none }
 .action-choice .move-action:active { cursor: grabbing }
 .action-choice .pin-action[aria-pressed=true], .action-choice [data-saved=true] { color: var(--accent) }
 .pin-action[aria-pressed=true] svg, .action-choice[data-key=reader] [data-saved=true] svg { fill: currentColor }
@@ -156,7 +163,7 @@ time, .channel, .privacy { color: var(--muted); font-size: 12px }
 #toolbar-prefs .run-action select { width: 100%; padding: 0 18px 0 0; color: var(--text); font-size: inherit; background: none; border: none }
 #toolbar-prefs .select-wrap::after { right: 11px; height: 5px; width: 5px }
 #toolbar-prefs .move-action { opacity: .65 }
-#toolbar-prefs .move-action:is(:hover,:focus-visible) { opacity: 1 }
+#toolbar-prefs .move-action:is(:hover,:focus-visible), #toolbar-prefs .lifted .move-action { opacity: 1 }
 .visibility-action[aria-pressed=true] { color: var(--accent) }
 .visibility-action[aria-pressed=true] .slash { display: none }
 .visibility-action[aria-pressed=false] { opacity: .6 }

@@ -86,7 +86,7 @@ At the bottom of each card, **Regenerate** runs the summary again. In the sideba
 
 ### Finding and reviewing videos
 
-**View settings** (the sliders icon) opens with **Layout**, followed by the toolbar tools. Select a name to use it once. The eye shows or hides its toolbar shortcut. Drag the handle on the left or focus it and use ↑ or ↓ to reorder tools. Hidden tools keep their position. You can also hide **Add video** here.
+**View settings** (the sliders icon) opens with **Layout**, followed by the toolbar tools. Select a name to use it once. The eye shows or hides its toolbar shortcut. Drag the handle on the left to move a tool. The other rows slide aside to show where it will land. Press Escape to cancel or use ↑ and ↓ on a focused handle to reorder with the keyboard. Hidden tools keep their position. You can also hide **Add video** here.
 
 **Lists** and **Collections** appear beside the filters by default. Scroll the pills or use the arrows to browse. **New list** and **Edit lists** stay on the right. Choose a pill to filter the grid. Click × on the selected pill to return to the choices.
 
