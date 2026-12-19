@@ -340,7 +340,7 @@ test('Summaries shares the timer, pads the selectors and routes actions for the 
     return heading.fontSize === count.fontSize && heading.color !== count.color;
   }), true);
   assert.deepEqual(await page.locator('.select-wrap:visible').evaluateAll(wrappers => wrappers.map(wrap =>
-    parseFloat(getComputedStyle(wrap, '::after').right) >= 10 && parseFloat(getComputedStyle(wrap.querySelector('select')).paddingRight) >= 28)), [true, true, true, true]);
+    parseFloat(getComputedStyle(wrap, '::after').right) >= 10 && parseFloat(getComputedStyle(wrap.querySelector('select')).paddingRight) >= 28)), [true, true, true]);
   for (const width of [1160, 760, 360, 320]) {
     await page.setViewportSize({ width, height: 800 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
@@ -1315,12 +1315,15 @@ test('Summaries sorts across pages, puts missing dates and runtimes last, and pa
   const top = () => page.locator('.video h2 a').first().getAttribute('href');
   assert.ok(await page.locator('#sort').isVisible());
   const sort = value=>page.selectOption('#sort',value);
+  const hasDot = () => page.locator('.sort-control').evaluate(el=>getComputedStyle(el,'::after').content!=='none');
   const id = i=>'https://www.youtube.com/watch?v='+ids[i];
   assert.equal(await top(),id(0));
+  assert.equal(await hasDot(),false);
   for (const [order,i] of [['saved-old',13],['published-new',2],['published-old',12],['expiry',12],
     ['longest',2],['shortest',12]]) {
     await sort(order);
     assert.equal(await top(),id(i),order);
+    assert.equal(await hasDot(),true,order);
     if (order.startsWith('published') || order==='longest' || order==='shortest') {
       await page.click('#next');
       assert.equal(await page.locator('.video h2 a').last().getAttribute('href'),id(0));
@@ -1329,8 +1332,12 @@ test('Summaries sorts across pages, puts missing dates and runtimes last, and pa
   await page.reload();
   await page.waitForFunction(()=>document.querySelector('#sort').value==='shortest');
   assert.equal(await top(),id(12));
+  assert.equal(await hasDot(),true);
   await page.click('#review');
   assert.equal(await page.locator('.review-title').getAttribute('href'),id(12));
+  await page.keyboard.press('Escape');
+  await sort('saved-new');
+  assert.equal(await hasDot(),false);
 });
 
 test('Summaries picks timed groups from all filtered pages on demand and opens the matching players',async t=>{
@@ -1476,10 +1483,11 @@ test('Summaries toolbar keeps filters in line, returns to lists and persists vis
       if (wide) items.push(search,sort);
       const centers = items.map(item=>{ const r=item.getBoundingClientRect(); return r.top+r.height/2; });
       return {range:Math.max(...centers)-Math.min(...centers),overflow:document.documentElement.scrollWidth-innerWidth,
-        alongside:menu.left>=field.right && menu.width>0 && Math.abs(menu.top-field.top)<=1,
+        alongside:menu.left>=field.right && menu.width===menu.height && Math.abs(menu.top-field.top)<=1,
+        icon:document.querySelector('.sort-control svg').getBoundingClientRect().width,
         visible:document.querySelector('#view-toggle svg').getBoundingClientRect().width};
     },wide);
-    assert.ok(actual.range<=1 && actual.overflow<=0 && actual.visible>0 && actual.alongside,JSON.stringify(actual));
+    assert.ok(actual.range<=1 && actual.overflow<=0 && actual.visible>0 && actual.alongside && actual.icon>0,JSON.stringify(actual));
   };
   const shot = async name=>{
     if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,name+'.png'),
@@ -1552,8 +1560,11 @@ test('Summaries toolbar keeps filters in line, returns to lists and persists vis
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   assert.equal(await page.inputValue('#sort'),'saved-old');
+  assert.equal(await page.locator('#sort').getAttribute('title'),'Sort videos');
   assert.ok(await page.locator('#list-filter').isVisible());
   assert.equal(await page.locator('.video').count(),1);
+  await page.mouse.move(0,0);
+  await shot('toolbar-sort-dot');
   await page.selectOption('#sort','saved-new');
   await page.click('#list-filter');
   await page.locator('#lists .collection').first().waitFor();

@@ -186,10 +186,15 @@ time, .channel, .privacy { color: var(--muted); font-size: 12px }
 }
 .filter-tools .select-wrap { color: var(--muted); min-width: 0; flex-shrink: 1 }
 .filter-tools #view-toggle { margin-left: 4px }
-.search-tools { display: flex; align-items: center; gap: 8px; flex: 1 1 558px; min-width: 388px; max-width: 558px }
-.sort-control { color: var(--muted) }
-.sort-control svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); pointer-events: none }
-#sort { height: 36px; width: 200px; padding-left: 34px; background: transparent; color: inherit; border-color: transparent; border-radius: 8px }
+.search-tools { display: flex; align-items: center; gap: 8px; flex: 1 1 394px; min-width: 224px; max-width: 394px }
+.sort-control { position: relative; color: var(--muted) }
+.sort-control svg { position: absolute; inset: 0; margin: auto; pointer-events: none }
+.sort-control:has(option:checked:not([value="saved-new"]))::after {
+  content: ""; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px;
+  border-radius: 50%; background: var(--accent); pointer-events: none;
+}
+.sort-control select { display: block; appearance: none; width: 36px; height: 36px; padding: 0; font-size: 0; background: transparent; border-color: transparent }
+#sort option { font-size: 13px }
 #sort:is(:hover,:open,:focus-visible) { background: var(--surface); border-color: var(--line) }
 .toolbar .search-field { flex: 1; min-width: 0; color: var(--muted); border: 1px solid var(--line); border-radius: 9px; padding: 0 11px; background: var(--surface) }
 .search-field:focus-within { outline: 2px solid var(--focus); outline-offset: 1px }
@@ -301,10 +306,6 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 @media (max-width: 740px) {
   .page-header, .toolbar { align-items: center }
   .card-details { padding: 18px 18px 0 }
-}
-@media (max-width: 520px) {
-  #sort { width: 54px; padding: 0; font-size: 0 }
-  #sort option { font-size: 13px }
 }
 
 /* Library navigation and card details */
