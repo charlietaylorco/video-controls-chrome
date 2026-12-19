@@ -220,6 +220,10 @@
       show();
     };
     $('close').onclick = () => { if (!committing) dialog.close(); };
+    // Disabling a pending save can move focus to the page, outside the modal's shortcuts.
+    tools.addEventListener('focusout', event => {
+      if (dialog.open && event.target.disabled && !event.relatedTarget) heading.focus({preventScroll:true});
+    });
     dialog.oncancel = e => { if (committing) e.preventDefault(); };
     window.addEventListener('pagehide', () => player?.stop());
     function clearSession() {

@@ -1461,6 +1461,8 @@ test('Summaries Review sends each destination the displayed video and labels del
   const reader = page.locator('#reviewer [data-action=reader]');
   await reader.click();
   assert.ok(await reader.isDisabled());
+  assert.ok(await page.locator('#reviewer').evaluate(dialog=>dialog.contains(document.activeElement)),
+    'disabling a pending destination must keep keyboard focus in Review');
   await page.keyboard.press('ArrowRight');
   assert.match(await page.locator('.review-title').innerText(),/longer look/);
   assert.ok(await reader.isEnabled());
