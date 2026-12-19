@@ -60,6 +60,7 @@
     function duringDrag(event) {
       if (event.key !== 'Escape') return;
       event.preventDefault();
+      event.stopPropagation();
       finish(false);
     }
     grid.addEventListener('pointerdown',event => {

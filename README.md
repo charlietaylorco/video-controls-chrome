@@ -74,7 +74,9 @@ Choose **Watch here** on a thumbnail or click a timestamp, then press **Play** i
 
 In Summaries, choose **Expand video** beside **Watch here** or beside the loaded player’s close button. The video stays at the top while you scroll through its summary and the other videos in your filtered library. More cards load as you scroll, starting on the current page and continuing through earlier pages after you reach the end. You can organise or delete other cards without interrupting playback.
 
-Opening Chat or Scratchpad puts the tools alongside the video. Drag the vertical divider to set the panel width, or double-click to reset it. Narrow windows stack the tools below the video. Closing the panel takes you back to the view you opened it from. Use **Back to summaries** or Escape to leave the full-width view. Switching views keeps the same player and leaves playback up to you.
+Drag the bottom edge of the player up for more reading space. Double-click the handle or press Enter to restore the original height. Each expanded session starts at the default height. Below the player, each card keeps its details under the thumbnail with the viewing recommendation and summary alongside them. The two sides stack when space is tight. This leaves your usual library layout unchanged.
+
+Opening Chat or Scratchpad puts the tools alongside the video. Click the thumbnail or title at the top of the panel to scroll back to the current summary. Drag the vertical divider to set the panel width, or double-click to reset it. Narrow windows stack the tools below the video. Closing the panel takes you back to the view you opened it from. Use **Back to summaries** or Escape to leave the full-width view. Switching views keeps the same player and leaves playback up to you.
 
 Several cards can play independently. Changing layout or receiving a summary keeps visible players open. The **×** beside the title closes the player. Paging or filtering a video out of the grid also closes it. To close the other players in the grid whenever you open one, enable **Settings → Reader & Recent saves → Close other players**.
 

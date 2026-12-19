@@ -9,7 +9,6 @@
 }
 body.focus-open {
   --stage-width: 100vw;
-  --stage-height: max(200px,min(calc(var(--stage-width) * 9 / 16),68dvh));
   overflow: hidden; overflow-anchor: none;
 }
 body.focus-open .watch-app > :not(.videos) { visibility: hidden }
@@ -20,30 +19,34 @@ body.focus-open .videos {
   overscroll-behavior: contain; scrollbar-width: none; padding-bottom: 28px;
 }
 body.focus-open .videos .video {
-  flex: none; position: static; display: block; margin-inline: auto;
-  width: min(100% - 32px,1000px); container-type: inline-size;
+  flex: none; position: static; display: grid; margin-inline: auto;
+  width: min(100% - 32px,1200px); container-type: inline-size;
+  grid-template-columns: min(100%,clamp(306px,36%,400px)) minmax(0,1fr);
 }
 body.focus-open .videos .focus-video {
-  order: -1; width: 100%; container-type: normal; border: 0; border-radius: 0; overflow: visible;
+  order: -1; display: block; width: 100%; container-type: normal; border: 0; border-radius: 0; overflow: visible;
 }
-body.focus-open .videos .video-details { position: static }
+body.focus-open .videos .video-details { position: static; min-width: 0 }
 body.focus-open .focus-video .video-media {
   position: fixed; inset: 0 auto auto 0; width: var(--stage-width); height: var(--stage-height);
   z-index: 1; background: #000;
 }
 body.focus-open .videos :is(.video-splitter,.summary-heading) { display: none }
-body.focus-open .videos :is(.card-details,.video-copy) {
+body.focus-open .focus-video :is(.card-details,.video-copy) {
   max-width: 880px; margin-inline: auto; padding: 0 clamp(16px,3vw,32px); border: 0;
 }
-body.focus-open .videos .card-details { padding-top: 18px }
-body.focus-open .videos .video-copy { padding-bottom: 16px }
+body.focus-open .focus-video .card-details { padding-top: 18px }
+body.focus-open .focus-video .video-copy { padding-bottom: 16px }
 body.focus-open .focus-video .summary-text { font-size: 16px; line-height: 1.7; min-height: 0 }
-@container (min-width: 610px) {
-  body.focus-open .videos .video:not(.focus-video) .video-media {
-    float: left; width: 240px; margin: 18px 0 12px 18px; border-radius: 8px; overflow: hidden;
-  }
-  body.focus-open .videos .video:not(.focus-video) .video-media:not(:has(iframe)) { min-height: auto }
-  body.focus-open .videos .video:not(.focus-video) :is(.card-details,.video-copy) { margin-left: 258px; padding-inline: 20px }
+body.focus-open .videos .video:not(.focus-video) .card-details { padding: 14px 16px 16px }
+body.focus-open .videos .video:not(.focus-video) .video-copy { padding: 18px 22px; border-left: 1px solid var(--line) }
+body.focus-open .videos .video:not(.focus-video) .context-row { padding-bottom: 0; border: 0 }
+body.focus-open .videos .video:not(.focus-video) .decision { margin-top: 0 }
+body.focus-open .videos .video:not(.focus-video) .summary-text { font-size: 15px; line-height: 1.65; min-height: 0 }
+body.focus-open .videos .video:not(.focus-video) .decision:empty + .summary-heading + .progress:empty + .summary-text { margin-top: 0 }
+@container (max-width: 679px) {
+  body.focus-open .videos .video:not(.focus-video) :is(.video-details,.video-copy) { grid-column: 1 / -1 }
+  body.focus-open .videos .video:not(.focus-video) .video-copy { border: 0; padding: 0 16px 16px }
 }
 body.chat-open > #video-panel {
   position: fixed; inset: 0 0 0 var(--focus-width,70%); z-index: 6;
@@ -63,19 +66,33 @@ body.chat-open > #video-panel {
   .panel-splitter:is(:hover,:focus-visible,:active)::before { background: var(--accent) }
 }
 @media (max-width: 740px) {
-  body.chat-open { --focus-height: max(200px,min(56.25vw,35dvh)) }
-  body.chat-open .videos { top: 0; height: var(--focus-height) }
-  body.chat-open .focus-video .video-media { position: relative; height: var(--focus-height) }
-  body.chat-open > #video-panel { inset: var(--focus-height) 0 0; border: 0; border-top: 1px solid var(--line) }
+  body.chat-open {
+    --browse-height: calc(clamp(120px,21dvh,240px) + var(--stage-limit) - var(--stage-height));
+  }
+  body.chat-open .videos { height: var(--browse-height) }
+  body.chat-open > #video-panel {
+    inset: calc(var(--stage-height) + var(--browse-height)) 0 0;
+    border: 0; border-top: 1px solid var(--line);
+  }
   #video-panel .chat-video { padding-block: 6px }
   #video-panel .chat-video img { display: none }
   #video-panel .chat-video strong { -webkit-line-clamp: 1 }
+}
+/* In a short landscape window the controls need the remaining height. */
+@media (max-width: 740px) and (max-height: 499px) {
+  body.chat-open .videos { top: 0; height: var(--stage-height) }
+  body.chat-open .focus-video .video-media { position: relative }
+  body.chat-open > #video-panel { top: var(--stage-height) }
 }
 #video-panel {
   display: flex; flex-direction: column; background: var(--surface);
   --gutter: 18px; --inset: var(--gutter); overflow: auto;
 }
-#video-panel .chat-video strong { flex: 1 }
+.jump-summary {
+  flex: 1; display: flex; align-items: center; gap: 12px; text-align: left;
+  min-width: 0; border: 0; padding: 0; background: transparent;
+}
+.jump-summary:is(:hover,:focus-visible) { color: var(--accent) }
 .chat-editor { width: min(400px,100% - 32px); padding: 20px }
 .chat-editor h2 { font-size: 18px; margin: 0 0 12px }
 .chat-editor p { font-size: 13px; color: var(--muted) }
@@ -89,7 +106,7 @@ body.chat-open > #video-panel {
   width: 26px; height: 26px; padding: 0; line-height: 1; flex: none;
 }
 .chat-close:hover, .chat-quote button:hover { background: var(--chip) }
-.chat-video img { width: 78px; height: 44px; background: var(--chip); object-fit: cover; border-radius: 6px }
+.chat-video img { width: 78px; height: 44px; flex: none; background: var(--chip); object-fit: cover; border-radius: 6px }
 .chat-video strong {
   font-size: 13px; font-weight: 550; line-height: 1.45;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
@@ -261,6 +278,13 @@ body.chat-open > #video-panel {
 .tool-resize:is(:hover,:active,:focus-visible)::before { background: var(--accent); width: 52px }
 .tool-resize:focus-visible::before { outline: 2px solid var(--focus); outline-offset: 2px }
 .resizing-tools { user-select: none }
+body.resizing-tools { cursor: ns-resize }
+body.resizing-tools iframe { pointer-events: none }
+.tool-resize.video-height {
+  position: fixed; top: var(--stage-height); left: calc(var(--stage-width) / 2);
+  z-index: 7; width: 76px; transform: translateX(-50%);
+}
+.video-height::before { width: 44px; box-shadow: 0 0 0 1px var(--surface); background: var(--muted) }
 #drawer { padding-inline: var(--gutter); overflow: auto }
 .drawer-content { display: flex; flex-direction: column; height: 100% }
 .pad-actions { display: flex; align-items: center }

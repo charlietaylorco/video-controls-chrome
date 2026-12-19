@@ -191,7 +191,7 @@
     <svg viewBox="0 0 24 24" width="36" aria-hidden="true"><path d="M10 4c1 6 2 7 8 8-6 1-7 2-8 8-1-6-2-7-8-8 6-1 7-2 8-8ZM19 2v6m-3-3h6"/></svg>
     <h2></h2><p></p><button id="start"></button>
   </section>
-  <section class="videos" data-columns="2" aria-label="Video summaries"></section>
+  <section id="videos" class="videos" data-columns="2" aria-label="Video summaries"></section>
   <nav class="pagination" hidden><button id="previous">Previous</button><span id="page-label"></span><button id="next">Next</button></nav>
   <footer class="privacy">This browser stores summaries, captions and chats. Luna receives video details, captions and up to four related summaries for comparison. Caption translation may use extra credits. Your chosen chat model receives video context and recent messages.</footer>
 </main>
@@ -224,7 +224,10 @@
   aria-label="Resize video and tools" aria-controls="video-panel"
   aria-description="Use the arrow keys to resize. Press Enter to reset."></div>
 <aside id="video-panel" aria-label="Video tools" hidden>
-  <div class="chat-video"><img alt=""><strong></strong>
+  <div class="chat-video">
+    <button type="button" class="jump-summary" title="Jump to this summary" aria-controls="videos">
+      <img alt=""><strong></strong>
+    </button>
     <button class="chat-close" aria-label="Close video tools" title="Close video tools (Esc)">×</button>
   </div>
   <div id="video-tools"></div>

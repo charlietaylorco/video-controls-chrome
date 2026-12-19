@@ -177,6 +177,59 @@
       get draft() { return draft; },forget:()=>drafts.delete(draft?.key)};
   }
 
+  function grip(host,name,control,change,direction = -1) {
+    const bar = document.createElement('div');
+    bar.className = 'tool-resize';
+    bar.tabIndex = 0;
+    bar.setAttribute('role','separator');
+    bar.setAttribute('aria-orientation','horizontal');
+    bar.setAttribute('aria-controls',control);
+    bar.ariaLabel = 'Resize ' + name;
+    bar.title = 'Drag or use ↑ ↓ to resize · Double-click to reset';
+    let drag;
+    function cancel(event) {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      change(drag.start);
+      bar.releasePointerCapture(drag.id);
+    }
+    bar.onpointerdown = event=>{
+      if (host.classList.contains('resizing-tools') || event.button || !event.isPrimary) return;
+      event.preventDefault();
+      bar.setPointerCapture(event.pointerId);
+      drag = {id:event.pointerId,y:event.clientY,start:Number(bar.ariaValueNow)};
+      host.classList.add('resizing-tools');
+      document.addEventListener('keydown',cancel,true);
+    };
+    bar.onpointermove = event=>{
+      if (drag?.id === event.pointerId) change(drag.start + direction*(event.clientY-drag.y));
+    };
+    bar.onlostpointercapture = () => {
+      drag = null;
+      document.removeEventListener('keydown',cancel,true);
+      host.classList.remove('resizing-tools');
+    };
+    bar.ondblclick = () => change(undefined);
+    bar.onkeydown = event=>{
+      const value = Number(bar.ariaValueNow);
+      const sizes = {ArrowUp:value-20*direction,ArrowDown:value+20*direction,Home:0,End:Infinity,Enter:undefined};
+      if (!Object.hasOwn(sizes,event.key)) return;
+      event.preventDefault();
+      change(sizes[event.key]);
+    };
+    return bar;
+  }
+  function size(bar,value,min,max) {
+    min = Math.min(min,max);
+    const px = Math.round(Math.max(min,Math.min(max,value)));
+    bar.ariaValueMin = String(min);
+    bar.ariaValueMax = String(max);
+    bar.ariaValueNow = String(px);
+    bar.ariaValueText = px+' pixels';
+    return px;
+  }
+
   // In the library the two tools share the full height. In Review and the
   // sidebar, the upper grip changes how much space remains for the summary.
   function sizing(host) {
@@ -184,57 +237,15 @@
     const pad = host.querySelector('#pad'), drawer = host.querySelector('#drawer');
     const toggle = host.querySelector('#chat-toggle');
     const preferences = {};
-    let surface, drag;
-    function grip(name,control) {
-      const bar = document.createElement('div');
-      bar.className = 'tool-resize';
-      bar.tabIndex = 0;
-      bar.setAttribute('role','separator');
-      bar.setAttribute('aria-orientation','horizontal');
-      bar.setAttribute('aria-controls',control);
-      bar.ariaLabel = 'Resize ' + name;
-      bar.title = 'Drag or use ↑ ↓ to resize · Double-click to reset';
-      const key = control === 'drawer' ? 'notes' : 'total';
-      function change(value) {
-        preferences[surface][key] = value;
-        layout();
-      }
-      bar.onpointerdown = event=>{
-        if (drag || event.button || !event.isPrimary) return;
-        event.preventDefault();
-        bar.setPointerCapture(event.pointerId);
-        drag = {bar,id:event.pointerId,y:event.clientY,start:Number(bar.ariaValueNow)};
-        host.classList.add('resizing-tools');
-      };
-      bar.onpointermove = event=>{
-        if (drag?.bar === bar && drag.id === event.pointerId) change(drag.start+drag.y-event.clientY);
-      };
-      bar.onlostpointercapture = () => {
-        drag = null;
-        host.classList.remove('resizing-tools');
-      };
-      bar.ondblclick = () => change(undefined);
-      bar.onkeydown = event=>{
-        const value = Number(bar.ariaValueNow);
-        const sizes = {ArrowUp:value+20,ArrowDown:value-20,Home:0,End:Infinity,Enter:undefined};
-        if (!Object.hasOwn(sizes,event.key)) return;
-        event.preventDefault();
-        change(sizes[event.key]);
-      };
-      return bar;
+    let surface;
+    function resize(key,value) {
+      preferences[surface][key] = value;
+      layout();
     }
-    const top = grip('chat','video-chat'), bottom = grip('Scratchpad','drawer');
+    const top = grip(host,'chat','video-chat',value=>resize('total',value));
+    const bottom = grip(host,'Scratchpad','drawer',value=>resize('notes',value));
     toggle.before(top);
     pad.prepend(bottom);
-    function size(bar,value,min,max) {
-      min = Math.min(min,max);
-      const px = Math.round(Math.max(min,Math.min(max,value)));
-      bar.ariaValueMin = String(min);
-      bar.ariaValueMax = String(max);
-      bar.ariaValueNow = String(px);
-      bar.ariaValueText = px+' pixels';
-      return px;
-    }
     function layout() {
       const chat = host.querySelector('#video-chat');
       const inReview = review?.contains(host), library = panel && !inReview;
@@ -247,9 +258,11 @@
         innerHeight-document.querySelector('#content').offsetTop-72;
       const available = Math.max(0,height-toggle.offsetHeight-pad.querySelector('#toggle').offsetHeight);
       host.classList.toggle('compact-tools',available < 330);
-      const total = library ? available : size(top,pref.total ?? Math.round(available*(both ? .9 : .68)),both ? 300 : 185,available);
+      // On very short screens the panel can scroll to keep both editors usable.
+      const total = library ? Math.max(both ? 245 : 130,available) :
+        size(top,pref.total ?? Math.round(available*(both ? .9 : .68)),both ? 300 : 185,available);
       const limit = chat.hidden ? available : Math.max(0,total-Math.min(190,Math.round(total*.6)));
-      const noteHeight = drawer.hidden ? 0 : library && !both ? available :
+      const noteHeight = drawer.hidden ? 0 : library && !both ? total :
         size(bottom,pref.notes ?? Math.min(225,Math.round(available*(both ? .29 : .42))),80,limit);
       drawer.style.height = noteHeight+'px';
       chat.style.height = Math.max(0,total-noteHeight)+'px';
@@ -261,11 +274,30 @@
     return layout;
   }
 
-  function library(watch,feedback,onExit) {
+  function library(watch,feedback,onFocusChange) {
     const panel = document.querySelector('#video-panel'), host = document.querySelector('#video-tools');
     const grid = document.querySelector('.videos');
     const split = MVSSummarySplit.create(document.body,'summariesToolsSplit',feedback,{panel:true});
     let current, focused, thumbnail, request = 0;
+    const heightGrip = grip(document.body,'video height',grid.id,value=>{
+      if (!focused) return;
+      focused.height = value >= Number(heightGrip.ariaValueMax) ? undefined : value;
+      resizeVideo();
+    },1);
+    heightGrip.classList.add('video-height');
+    heightGrip.hidden = true;
+    panel.before(heightGrip);
+    function resizeVideo() {
+      if (!focused) return;
+      const stacked = !panel.hidden && innerWidth <= 740;
+      const limit = Math.max(200,Math.round(Math.min(grid.clientWidth*9/16,innerHeight*(stacked ? .31 : .68))));
+      const height = size(heightGrip,focused.height ?? limit,200,limit);
+      heightGrip.hidden = limit === 200;
+      document.body.style.setProperty('--stage-height',height+'px');
+      document.body.style.setProperty('--stage-limit',limit+'px');
+    }
+    new ResizeObserver(resizeVideo).observe(grid);
+    window.addEventListener('resize',resizeVideo);
     const tools = create({refresh,watch,beforeOpen:show,collapsed() {
       if (!panel.hidden && !host.querySelector('[aria-expanded=true]')) dismiss();
     }});
@@ -285,9 +317,10 @@
         focused.card.classList.remove('focus-video');
         labelExpand('Expand video');
       }
-      focused = {card,button,standalone,scroll};
+      focused = {card,button,standalone,scroll,height:focused?.height};
       card.classList.add('focus-video');
       document.body.classList.add('focus-open');
+      onFocusChange(card,true);
       grid.scrollTop = 0;
     }
     function labelExpand(label) {
@@ -299,6 +332,7 @@
       panel.hidden = !open;
       document.body.classList.toggle('chat-open',open);
       split.refresh();
+      resizeVideo();
       labelExpand(open ? 'Expand video' : 'Back to summaries');
     }
     function expand(button) {
@@ -322,10 +356,11 @@
       const expand = labelExpand('Expand video');
       focused = null;
       panel.hidden = true;
+      heightGrip.hidden = true;
       document.body.classList.remove('focus-open','chat-open');
       card.classList.remove('focus-video');
       grid.scrollTop = 0;
-      onExit(card);
+      onFocusChange(card,false);
       window.scrollTo({top:scroll,behavior:'instant'});
       (button.isConnected && button.matches('button') ? button : expand)?.focus({preventScroll:true});
     }
@@ -358,6 +393,10 @@
       focused.card.querySelector('.expand-video')?.focus({preventScroll:true});
     }
     panel.querySelector('.chat-close').onclick = dismiss;
+    panel.querySelector('.jump-summary').onclick = ()=>{
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      grid.scrollTo({top:0,behavior:reduced ? 'instant' : 'smooth'});
+    };
     document.addEventListener('keydown',event=>{
       if (!focused || event.key!=='Escape' || event.isComposing || event.defaultPrevented ||
           document.querySelector('dialog[open],:popover-open') || document.fullscreenElement) return;

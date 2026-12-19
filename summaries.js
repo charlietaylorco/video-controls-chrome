@@ -110,7 +110,7 @@
   const manager = MVSSummaryLists.create({send,load,chooseList,feedback,showScrollArrows});
   const library = MVSSummaryLibrary.create({send,feedback,errors});
   const picks = MVSSummaryPicks.create({send,errors,watch:watchPick});
-  const videoTools = MVSSummaryTools.library((row,link,seconds)=>cards.get(row.id)?.player?.seek(link,seconds),feedback,exitFeed);
+  const videoTools = MVSSummaryTools.library((row,link,seconds)=>cards.get(row.id)?.player?.seek(link,seconds),feedback,updateFeed);
   const {chat} = videoTools;
   const review = MVSSummaryReview.create({videoTools,send,load,showDate,label,destinations,feedback,keepIdea:library.keep});
   function chooseList(id) {
@@ -274,7 +274,14 @@
   }
   grid.addEventListener('scroll',moreVideos);
   new ResizeObserver(moreVideos).observe(grid);
-  function exitFeed(card) {
+  function placeDecision(node,browsing) {
+    const line = node.querySelector('.decision');
+    if (browsing) node.querySelector('.video-copy').prepend(line);
+    else node.querySelector('.card-details').append(line);
+  }
+  function updateFeed(card,open) {
+    for (const {node} of cards.values()) placeDecision(node,open);
+    if (open) return;
     if (feedLimit) {
       feedLimit = 0;
       const index = found.findIndex(item=>cards.get(item.id)?.node === card);
@@ -349,6 +356,7 @@
     status.textContent = progress[row.status] || (row.status === 'failed' ? errors[row.error] || errors.api : '');
     if (row.status === 'failed') status.classList.add('failed');
     decision(find('.decision'),row);
+    if (document.body.classList.contains('focus-open')) placeDecision(node,true);
     MVSLunaPoints.render(find('.summary-text'),row.videoUrl,row.summary,row.insights?.times);
     extras(node,row,comparisons.get(row.id),{change,chooseCollection,lists,pick:manager.pick,keep:library.keep});
     organize(find('.organize-scroll'),offset);

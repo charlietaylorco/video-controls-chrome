@@ -1331,6 +1331,11 @@ test('Summaries focuses one video with or without tools and keeps the same playe
   const initial = await media.boundingBox();
   assert.deepEqual([initial.x,initial.y,initial.width],[0,0,1200]);
   assert.ok(initial.height <= 820-200);
+  const heightBar = page.getByRole('separator',{name:'Resize video height'});
+  await heightBar.press('ArrowUp');
+  assert.equal((await media.boundingBox()).height,initial.height-20);
+  await heightBar.press('Enter');
+  assert.equal((await media.boundingBox()).height,initial.height);
   if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'video-expanded.png')});
   await card.locator('.thumbnail-link').click();
   await page.frameLocator('iframe').getByText('Play video').waitFor();
@@ -1367,7 +1372,10 @@ test('Summaries focuses one video with or without tools and keeps the same playe
   await page.setViewportSize({width:390,height:750});
   assert.ok(await divider.isHidden());
   assert.equal((await frame.boundingBox()).width,390);
-  assert.ok((await panel.boundingBox()).y >= (await frame.boundingBox()).height-1);
+  assert.ok((await panel.boundingBox()).y >= (await frame.boundingBox()).height+120);
+  await page.locator('.videos').evaluate(grid=>grid.scrollTop=grid.clientHeight);
+  assert.equal((await frame.boundingBox()).y,0);
+  if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'browse-narrow.png'),animations:'disabled'});
   await page.click('.chat-close');
   assert.ok(await page.locator('#query').isVisible());
   assert.equal(loads,1);
@@ -1385,18 +1393,55 @@ test('Summaries keeps the player and notes pinned while browsing and deleting ac
   const grid = page.locator('.videos');
   await grid.evaluate(el=>el.scrollTop=el.querySelector('.focus-video').offsetHeight+18);
   const second = grid.locator('.video').nth(1);
+  async function checkLayout(card,wide) {
+    const box = selector=>card.locator(selector).boundingBox();
+    const thumb = await box('.video-media'), title = await box('h2');
+    const decision = await box('.decision'), body = await box('.summary-text');
+    assert.ok(title.y >= thumb.y+thumb.height && title.x < thumb.x+thumb.width);
+    assert.ok(body.y >= decision.y+decision.height && Math.abs(body.x-decision.x)<1);
+    if (wide) {
+      assert.ok(decision.x >= thumb.x+thumb.width && decision.y < thumb.y+35);
+      assert.ok((await box('.context-row')).x < decision.x);
+    } else assert.ok(decision.y > title.y+title.height);
+    assert.ok(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  }
+  await checkLayout(second,true);
   if (process.env.MVS_TEST_OUTPUT) {
     await page.mouse.move(0,0);
     await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'browse-videos.png'),animations:'disabled'});
   }
   assert.ok((await second.locator('h2').boundingBox()).y >= (await first.locator('.video-media').boundingBox()).height);
+  const divider = page.getByRole('separator',{name:'Resize video and tools'});
+  const grip = await divider.boundingBox();
+  await page.mouse.move(grip.x+grip.width/2,200);
+  await page.mouse.down();
+  await page.mouse.move(560,200,{steps:4});
+  await checkLayout(second,false);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await checkLayout(second,true);
   await first.locator('.thumbnail-link').click();
   const frame = first.locator('iframe');
   await page.frameLocator('iframe').getByText('Play').waitFor();
   const position = await frame.boundingBox();
   await page.frameLocator('iframe').getByText('Play').evaluate(el=>el.textContent='Still playing');
+  const heightBar = page.getByRole('separator',{name:'Resize video height'});
+  const handle = await heightBar.boundingBox();
+  const before = await grid.boundingBox();
+  const x = handle.x+handle.width/2;
+  await page.mouse.move(x,position.height);
+  await page.mouse.down();
+  await page.mouse.move(x,position.height-100,{steps:6});
+  await page.mouse.up();
+  assert.equal((await frame.boundingBox()).height,position.height-100);
+  assert.equal((await grid.boundingBox()).height,before.height+100);
+  if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'browse-resized.png'),animations:'disabled'});
+  await heightBar.dblclick();
+  assert.deepEqual(await frame.boundingBox(),position);
   await grid.evaluate(el=>el.scrollTop=el.scrollHeight);
   const last = grid.locator('.video').filter({hasText:'Photography lesson 13'});
+  await last.waitFor();
+  await checkLayout(last,true);
   await last.locator('.trash').click();
   await page.click('#confirm [value=delete]');
   await last.waitFor({state:'detached'});
@@ -1404,8 +1449,13 @@ test('Summaries keeps the player and notes pinned while browsing and deleting ac
   assert.equal(position.y,0);
   await page.frameLocator('iframe').getByText('Still playing').waitFor();
   assert.equal(await page.inputValue('#notes'),'Stay here');
+  assert.ok(await grid.evaluate(el=>el.scrollTop>0));
+  await page.click('.jump-summary');
+  await page.waitForFunction(()=>document.querySelector('.videos').scrollTop===0);
+  assert.equal(await page.inputValue('#notes'),'Stay here');
   await page.click('.chat-close');
   assert.equal(await grid.locator('.video').count(),12);
+  assert.equal(await grid.locator('.video-copy .decision').count(),0);
   await page.frameLocator('iframe').getByText('Still playing').waitFor();
 });
 
