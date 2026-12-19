@@ -35,9 +35,9 @@
       } catch { return unavailable; }
       finally { clearTimeout(timer); }
     },
-    announce(text, error, key) {
+    announce(text, error, key, title) {
       if (!error) feedback.clearError(key);
-      feedback.show(text, error, key);
+      feedback.show($('#reviewer').open ? text + ' · ' + title : text, error, key);
     }
   });
   const send = async (type, fields) => {
@@ -51,12 +51,12 @@
     await load();
   }
   const I = MVSLunaInsights, { creators } = I;
-  const {decision,extras,panels} = MVSSummaryViews;
+  const {decision,extras,panels,videoMedia} = MVSSummaryViews;
   let collection, comparisons = new Map(), totals = {read:0,saved:0};
   let lists = [], listId;
   const manager = MVSSummaryLists.create({send,load,chooseList,feedback});
   const library = MVSSummaryLibrary.create({send,feedback,errors});
-  const review = MVSSummaryReview.create({send,load,showDate,decision,feedback,keep:library.keep});
+  const review = MVSSummaryReview.create({send,load,showDate,label,destinations,feedback,keepIdea:library.keep});
   function chooseList(id) {
     panel(null);
     listId = id;
@@ -178,17 +178,9 @@
     const node = $('#card').content.firstElementChild.cloneNode(true);
     const find = selector => node.querySelector(selector);
     const busy = Boolean(progress[row.status]);
-    for (const a of node.querySelectorAll('a')) a.href = row.videoUrl;
+    videoMedia(node,row);
+    find('h2 a').href = row.videoUrl;
     find('h2 a').textContent = row.title;
-    find('.thumbnail-link').setAttribute('aria-label', row.title);
-    MVSWatchThumbnail.attach(find('img'), row.videoUrl);
-    const badge = find('.duration-badge');
-    badge.textContent = MVSReaderCore.formatVideoDuration(row.duration || row.durationFloor);
-    if (!row.duration && row.durationFloor) {
-      badge.textContent += '+';
-      badge.title = 'Last known caption time. Exact runtime unavailable.';
-    }
-    badge.hidden = !badge.textContent;
     byline(find('.channels'), creators(row));
     showDate(find('.published'), row.publishedAt, 'Published');
     const topic = find('select');

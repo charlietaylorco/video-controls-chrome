@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Summaries · Watchlater</title>
-  <link rel="stylesheet" href="watch.css"><link rel="stylesheet" href="summaries.css">
+  <link rel="stylesheet" href="watch.css"><link rel="stylesheet" href="summaries.css"><link rel="stylesheet" href="summary-review.css">
 </head>
 <body>
 <main class="watch-app">
@@ -100,9 +100,11 @@
   <footer class="privacy">Stored in this browser · GPT-6 Luna receives video details, captions and up to four related summaries for comparison. Transcripts aren’t saved.</footer>
 </main>
 <aside class="feedback" aria-label="Notifications"><div id="error-toast" class="toast error-toast" hidden><p></p><button type="button" aria-label="Dismiss error"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m3 3 10 10M13 3 3 13"/></svg></button></div><div id="toast" class="toast" hidden><p></p><button type="button" aria-label="Dismiss notification"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m3 3 10 10M13 3 3 13"/></svg></button></div></aside><p id="announcements" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
+<template id="video-media">
+  <div class="video-media"><a class="thumbnail-link" tabindex="-1" target="_blank" rel="noreferrer"><img class="thumbnail" alt=""></a><span class="duration-badge" hidden></span></div>
+</template>
 <template id="card">
   <article class="video">
-    <div class="video-media"><a class="thumbnail-link" tabindex="-1" target="_blank" rel="noreferrer"><img class="thumbnail" alt=""></a><span class="duration-badge" hidden></span></div>
     <div class="video-copy">
       <h2><a target="_blank" rel="noreferrer"></a></h2>
       <div class="identity-row">
@@ -132,19 +134,55 @@
   </form>
 </dialog>
 <dialog id="reviewer" aria-labelledby="review-heading">
-  <header><h2 id="review-heading">Review videos</h2>
-    <button id="review-check" class="minor" hidden>Review marked</button>
-    <button id="review-close" aria-label="Cancel review">×</button>
+  <header>
+    <div class="review-nav">
+      <button id="review-back" aria-keyshortcuts="ArrowLeft"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg><span hidden>Resume</span></button>
+      <button id="review-next" aria-keyshortcuts="ArrowRight"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
+    </div>
+    <h2 id="review-heading" tabindex="-1" autofocus>Review videos</h2>
+    <label id="review-period"><span>Saved</span>
+      <span class="select-wrap"><select id="review-range" aria-label="Filter by save date"></select></span>
+    </label>
+    <button id="review-close" aria-label="Cancel review" title="Close and discard deletion marks (Esc)">×</button>
   </header>
-  <div id="review-body" aria-live="polite"></div>
+  <div id="review-progress" aria-hidden="true"></div>
+  <div id="review-body"></div>
   <div class="review-actions">
-    <button id="review-back">Undo</button><span id="review-count"></span>
-    <button id="review-keep" aria-haspopup="dialog">Keep idea</button>
-    <button id="review-skip">Skip</button><button id="review-trash">Mark for deletion</button>
+    <div class="location-actions destination-actions" id="review-destinations"></div>
+    <button id="review-check" class="minor" hidden></button>
+    <div id="review-choices">
+      <button id="review-skip" aria-keyshortcuts="S" title="Set aside to revisit at the end">Skip <kbd aria-hidden="true">S</kbd></button>
+      <button id="review-keep" class="primary" aria-keyshortcuts="K" title="Keep in Summaries and clear any deletion mark">Keep <kbd aria-hidden="true">K</kbd></button>
+      <button id="review-trash" aria-keyshortcuts="Delete Backspace" title="Mark for deletion. You’ll confirm before anything is deleted.">Mark for deletion <kbd aria-hidden="true">⌫</kbd></button>
+    </div>
     <button id="review-finish" class="primary" hidden>Done</button>
+    <button id="review-skipped" hidden></button>
   </div>
-  <p id="review-note">Nothing is deleted until you confirm. Close to cancel.</p>
+  <span id="review-status" role="status" class="sr-only"></span>
 </dialog>
+<template id="review-video">
+  <div class="review-details">
+    <div class="review-meta">
+      <div class="review-player-actions" hidden>
+        <button class="minor" type="button">Close player</button>
+        <a target="_blank" rel="noreferrer">Open on YouTube ↗</a>
+      </div>
+      <p class="review-player-error" role="alert" hidden>Couldn’t open the player. Use the YouTube link instead.</p>
+      <a class="review-title" target="_blank" rel="noreferrer"></a>
+      <div class="review-channels"></div>
+      <div class="review-dates"><time class="saved" hidden></time><time class="published" hidden></time></div>
+      <div class="review-topics"></div>
+    </div>
+    <div class="decision"></div>
+  </div>
+  <section class="review-summary" aria-label="Summary" tabindex="0">
+    <div class="review-label">
+      <h3>Summary</h3><span class="review-state"></span>
+      <button id="review-idea" class="minor" aria-haspopup="dialog" aria-keyshortcuts="I">Keep idea <kbd aria-hidden="true">I</kbd></button>
+    </div>
+    <p class="summary-text"></p>
+  </section>
+</template>
 <dialog id="membership" aria-labelledby="membership-heading">
   <h2 id="membership-heading">Save to lists</h2>
   <p id="list-video"></p>
@@ -203,5 +241,7 @@
 <script src="watch-timer-core.js"></script><script src="watch-timer-client.js"></script><script src="watch-timer.js"></script>
 <script src="watch-feedback.js"></script><script src="watch-card-actions.js"></script>
 <script src="reader-core.js"></script><script src="watch-thumbnail.js"></script><script src="luna-topics.js"></script>
-<script src="luna-insights.js"></script><script src="luna-points.js"></script><script src="summary-views.js"></script><script src="summary-review.js"></script><script src="summary-lists.js"></script><script src="summary-ask.js"></script><script src="summary-channels.js"></script><script src="summary-library.js"></script><script src="summaries.js"></script>
+<script src="luna-insights.js"></script><script src="luna-points.js"></script><script src="summary-views.js"></script>
+<script src="summary-player.js"></script><script src="summary-review.js"></script>
+<script src="summary-lists.js"></script><script src="summary-ask.js"></script><script src="summary-channels.js"></script><script src="summary-library.js"></script><script src="summaries.js"></script>
 </body></html>

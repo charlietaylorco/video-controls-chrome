@@ -1,0 +1,117 @@
+/* Keep the header and controls in the same place throughout a review. */
+#reviewer {
+  --pad: clamp(18px, 2.2vw, 26px);
+  width: min(1160px, 100vw - 48px);
+  height: min(760px, 100dvh - 56px);
+  max-width: none;
+  padding: 0;
+  overflow: hidden;
+  box-shadow: 0 18px 80px #0003;
+}
+#reviewer[open] { display: grid; grid-template-rows: auto 2px minmax(0,1fr) auto }
+#reviewer::backdrop { background: #090c09a6 }
+#reviewer header, .review-nav, #review-period, .review-label, .review-actions, #review-choices {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#reviewer header { padding: 14px var(--pad); border-bottom: 1px solid var(--line) }
+#reviewer header, .review-actions { min-width: 0 }
+.review-nav { gap: 5px }
+.review-nav button, #review-close { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 7px }
+.review-nav svg { width: 16px; height: 16px }
+#reviewer h2 { font-size: 14px; font-weight: 600; margin: 0 auto 0 2px; font-variant-numeric: tabular-nums; outline: none }
+#review-period { color: var(--muted); gap: 8px }
+#review-period select { background: var(--chip); border-color: transparent; field-sizing: content }
+#review-close { padding: 0 5px; font-size: 22px; background: transparent; border: 0; color: var(--muted) }
+#review-close:hover { color: var(--text) }
+#review-progress { background: var(--accent); margin-top: -1px }
+#review-body, .review-details, .review-summary { overflow: auto; overscroll-behavior: contain }
+.review-grid { display: grid; grid-template-columns: 46% minmax(0,1fr) }
+.review-details { background: var(--bg); padding: var(--pad); border-right: 1px solid var(--line) }
+.review-details .video-media { border-radius: 10px; overflow: hidden; margin-bottom: 18px }
+.review-details .thumbnail-link { display: grid; place-items: center; text-decoration: none }
+.review-details .thumbnail-link[data-thumbnail-unavailable=true]::after { display: none }
+.review-details .thumbnail-link span { position: absolute; color: white; background: #090c09cd; border: 1px solid #fff4; border-radius: 24px; padding: 9px 16px; font-size: 13px; font-weight: 600 }
+.review-details .thumbnail-link:hover span { background: #090c09 }
+.review-details .video-media:has(iframe) { border-radius: 0; min-height: 200px; background: #000 }
+.review-details iframe { position: absolute; inset: 0; border: none; width: 100%; height: 100% }
+.review-player-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: -10px 0 10px }
+.review-player-actions a { color: var(--accent); text-decoration: none }
+.review-player-actions a:hover { text-decoration: underline }
+.review-player-error { color: var(--error) }
+.review-title { display: block; color: var(--text); text-decoration: none; font-weight: 650; font-size: 20px; letter-spacing: -.02em; line-height: 1.33 }
+.review-title:hover, .review-channels a:hover { text-decoration: underline }
+.review-channels, .review-dates, .review-topics { display: flex; flex-wrap: wrap; gap: 3px 14px; margin-top: 10px }
+.review-channels:empty, .review-topics:empty, .review-state:empty { display: none }
+.review-channels a, .review-channels > span { font-size: 13px; font-weight: 550; text-decoration: none }
+.review-channels small { margin-left: 5px; color: var(--muted); font-size: 12px; font-weight: 400 }
+.review-dates .saved { margin-right: 0 }
+.review-dates .published::before { content: 'Published ' }
+.review-topics { gap: 5px; margin-top: 14px }
+.review-topics span, .review-state { padding: 4px 10px; color: var(--accent); background: var(--chip); border-radius: 14px; font-size: 12px }
+.review-details .decision { border-top: 1px solid var(--line); padding-top: 14px; font-size: 13px }
+.review-summary { padding: var(--pad) calc(var(--pad) + 5px) }
+.review-summary:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px }
+.review-label { margin-bottom: 14px; min-height: 28px; flex-wrap: wrap; gap: 6px 10px }
+.review-label h3 { margin: 0; font-size: 16px; letter-spacing: -.015em }
+.review-state.marked { color: var(--dated) }
+#review-idea { margin-left: auto; padding: 0; color: var(--accent); font-weight: 550 }
+.review-summary .summary-text { font-size: 16px; line-height: 1.7; margin: 0; min-height: 0 }
+.review-summary .moment span { font-size: 12px }
+.review-actions { position: relative; padding: 16px var(--pad); border-top: 1px solid var(--line); gap: 18px }
+.review-actions .feedback { position: absolute; right: var(--pad); bottom: calc(100% + 12px); max-width: min(380px,100% - 2 * var(--pad)) }
+#review-destinations .card-destination-actions { gap: 8px }
+#review-destinations button { width: 36px; height: 36px }
+#review-destinations svg { width: 18px; height: 18px }
+#review-check { color: var(--dated); font-weight: 550; font-variant-numeric: tabular-nums }
+#review-choices, #review-skipped { margin-left: auto }
+#review-choices { gap: 9px }
+#review-choices button, #review-finish, #review-skipped { font-size: 13px; height: 38px; white-space: nowrap; font-weight: 550 }
+#review-choices button { display: inline-flex; align-items: center; justify-content: center }
+#reviewer kbd { display: inline-grid; place-items: center; font: 500 11px/1 -apple-system,BlinkMacSystemFont,sans-serif; min-width: 18px; height: 18px; padding: 0 3px; border-radius: 4px; margin-left: 9px; border: 1px solid color-mix(in srgb,currentColor 28%,transparent) }
+#reviewer #review-trash kbd { font-size: 12px }
+.review-list { width: min(100%,740px); margin: 0 auto; padding: clamp(20px,5vh,48px) var(--pad); font-size: 14px }
+.review-list h3 { margin: 0; font-size: 20px; letter-spacing: -.02em }
+.review-list p { line-height: 1.65; color: var(--muted); margin: 8px 0 22px }
+.review-list p.dated { color: var(--dated); margin-bottom: 8px }
+.review-list label { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 12px; align-items: baseline; cursor: pointer; padding: 14px 0; border-top: 1px solid var(--line) }
+.review-list input { margin: 0; accent-color: var(--accent) }
+.review-list input:not(:checked) + span { color: var(--muted) }
+
+@media (max-width: 760px) {
+  #reviewer { width: calc(100vw - 20px); height: calc(100dvh - 20px); max-height: none; --pad: 16px }
+  #reviewer header { padding-block: 10px; gap: 8px }
+  .review-grid { display: block }
+  .review-details, .review-summary { overflow: visible; padding: var(--pad); border-right: 0 }
+  .review-details { border-bottom: 1px solid var(--line) }
+  .review-title { font-size: 17px }
+  .review-summary .summary-text { font-size: 15px }
+  .review-label { margin-bottom: 8px }
+  .review-actions { padding-block: 12px; gap: 10px }
+  #reviewer #review-choices button { padding: 7px 10px }
+  #reviewer kbd { display: none }
+  .review-list label { grid-template-columns: auto 1fr; row-gap: 3px }
+  .review-list time { grid-column: 2 }
+}
+@media (max-width: 590px) {
+  .review-actions { flex-wrap: wrap; justify-content: space-between }
+  #review-choices { width: 100%; gap: 6px }
+  #review-choices button { flex: 1; font-size: 12px; height: 35px }
+  #review-destinations button { height: 32px; width: 32px }
+  #review-period > span:first-child { display: none }
+  #reviewer h2 { font-size: 13px }
+  #reviewer .review-nav { gap: 3px }
+  #reviewer .review-nav button { padding: 0 5px }
+  #review-skipped, #review-finish { font-size: 12px; padding-inline: 8px }
+}
+@media (max-width: 425px) {
+  #reviewer { --pad: 12px }
+  #reviewer header { display: grid; grid-template-columns: 1fr auto auto; gap: 7px }
+  #reviewer h2 { grid-column: 1 / 3; grid-row: 1; font-size: 14px }
+  #review-close { grid-column: 3; grid-row: 1 }
+  #review-period { grid-column: 2 / 4; justify-self: end }
+  #review-period > span:first-child { display: inline }
+  #reviewer #review-choices button { padding-inline: 7px }
+  #review-period select { max-width: 150px }
+}
