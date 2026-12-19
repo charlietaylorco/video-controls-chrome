@@ -40,7 +40,7 @@
     line.append(' · ' + info.why);
   }
   const windows = ['Evergreen','1 week','2 weeks','3 weeks','30 days','90 days'];
-  function extras(parent, row, matches, {change, chooseCollection, lists, pick}) {
+  function extras(parent, row, matches, {change, chooseCollection, lists, pick, keep}) {
     const busy = !['ready','failed'].includes(row.status);
     if (matches?.length) {
       const section = add(parent,'details','','compare');
@@ -81,6 +81,7 @@
       b.setAttribute('aria-pressed',String(row.rating === value));
       b.disabled = busy;
     }
+    button(rate,'Keep idea',() => keep(row)).disabled = busy;
     const estimated = I.savings(row);
     const toggle = button(rate,row.readInstead ? '✓ Read instead' : 'Read instead',() =>
       change('read-instead',row,{value:!row.readInstead}));
@@ -125,5 +126,5 @@
     }
     add(insights,'p','Based on your current summaries and ratings. Collaborations count once for each creator.');
   }
-  globalThis.MVSSummaryViews = {decision,extras,panels};
+  globalThis.MVSSummaryViews = {decision,extras,panels,add,button,link};
 })();

@@ -105,6 +105,30 @@ summary { color: var(--accent); font-weight: 550; cursor: pointer }
 .compare a { font-size: 11px; text-underline-offset: 2px }
 .library-panel { margin-bottom: 20px; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface) }
 .library-panel h2 { font-size: 16px; margin: 0 }
+.library-panel input, #keep textarea { accent-color: var(--accent); vertical-align: middle }
+.library-panel a, .origin { color: var(--accent); text-decoration: none }
+.library-panel a:hover, .origin:hover { text-decoration: underline }
+.library-input { background: var(--bg); color: var(--text); font: inherit; border: 1px solid var(--line); padding: 10px 12px; border-radius: 8px; min-width: 0; max-width: 100% }
+#ask-form { display: flex; gap: 8px; margin: 14px 0; flex-wrap: wrap }
+#question { flex: 1 1 200px; font-size: 14px }
+#sources summary, #suggestions summary { cursor: pointer; color: var(--accent) }
+#sources ol { padding-left: 20px; color: var(--muted) }
+#find-idea { width: 260px }
+#ideas, #upload-results { max-height: 48vh; overflow: auto }
+#upload-groups { margin-right: auto; max-width: 100% }
+.library-item { display: flex; gap: 12px; align-items: baseline; border-top: 1px solid var(--line); padding: 12px 0; font-size: 14px }
+.library-item > div { flex: 1; min-width: 0 }
+.library-item:last-child { padding-bottom: 0 }
+.library-item small, .origin { display: block; margin-top: 4px; font-size: 12px; color: var(--muted) }
+.library-item button { font-size: 12px }
+.library-item input:checked + div span { text-decoration: line-through; color: var(--muted) }
+#ideas span { white-space: pre-line }
+#keep { width: min(520px,calc(100vw - 24px)); overflow-wrap: anywhere }
+#suggestions { max-height: 32vh; overflow: auto; margin-bottom: 12px }
+#suggestions details { margin: 8px 0 }
+.suggestion { display: block; width: 100%; text-align: left; font-size: 13px; margin: 6px 0; background: var(--chip); overflow-wrap: anywhere }
+#idea-text { display: block; width: 100%; margin-top: 6px; resize: vertical }
+#idea-error { color: var(--error) }
 .library-panel p, #review-note, #list-editor p, #list-video { color: var(--muted); font-size: 12px; line-height: 1.55 }
 .library-panel p:last-child { margin-bottom: 0 }
 .library-panel header, #reviewer header { justify-content: space-between }

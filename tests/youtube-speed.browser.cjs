@@ -487,6 +487,95 @@ test('a recycled thumbnail updates its saved indicator and never borrows the wat
   assert.equal(await rate(page), 1);
 });
 
+test('Summaries asks within filters, keeps an idea after deletion and offers cached uploads on demand',async()=>{
+  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+  const url = await worker.evaluate(async () => {
+    const db = MVSLuna.storage(indexedDB);
+    for (const id of ['tutorial001','tutorial002']) {
+      await db(id,()=>({id,job:id,title:id === 'tutorial001' ? 'Building a prototype' : 'Prototype feedback',
+        videoUrl:'https://www.youtube.com/watch?v='+id,author:'Design lessons',channels:[{name:'Design lessons',handle:'@design'}],
+        status:'ready',savedAt:Date.now(),publishedAt:'2026-01-01',lists:id === 'tutorial002' ? ['archive'] : [],
+        topic:'design',summary:'Start with a small test.\n- Try a paper prototype',insights:{times:[65],
+          actions:[{point:0,text:'Sketch a prototype before building it.'}]}}));
+    }
+    const items = ['tutorial001','tutorial003','tutorial003','tutorial004','tutorial005','tutorial006','bogus'].map(videoId =>
+      ({videoId,title:'Drawing basics',link:'https://invalid.example/',published:'2026-01-02',
+        isShort:videoId === 'tutorial005',isLive:videoId === 'tutorial006'}));
+    await chrome.storage.local.set({ytLists:[{id:'design',name:'Design',channels:[{id:'channel',name:'Design lessons'}]},
+      {id:'empty',name:'Other',channels:[]}],ytListsFeedCache:{channel:{items}},ytListsArchived:{tutorial004:1}});
+    return chrome.runtime.getURL('summaries.html');
+  });
+  const page = await context.newPage();
+  const failures = [];
+  page.on('pageerror',e=>failures.push(e.message));
+  page.setDefaultTimeout(6000);
+  await page.emulateMedia({colorScheme:'dark'});
+  await page.setViewportSize({width:1160,height:850});
+  await page.goto(url);
+  await page.locator('.video').first().waitFor();
+  await page.evaluate(()=>{
+    window.requests = [];
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    chrome.runtime.sendMessage = (msg,...args) => {
+      if (!['luna-ask','luna-add'].includes(msg.type)) return send(msg,...args);
+      window.requests.push(msg);
+      return Promise.resolve(msg.type === 'luna-ask' ? {answers:[{text:'Start on paper.',title:'Building a prototype',
+        videoUrl:'https://www.youtube.com/watch?v=tutorial001',seconds:65}]} : {ok:true});
+    };
+  });
+  const open = name => page.click('[aria-controls="'+name+'"]');
+  await open('ask');
+  await page.fill('#question','How should I prototype?');
+  assert.equal(await page.locator('#sources li').count(),1);
+  await page.check('#whole-library');
+  assert.equal(await page.locator('#sources li').count(),2);
+  await page.uncheck('#whole-library');
+  await page.click('#ask-form button');
+  assert.match(await page.locator('#answer a').getAttribute('href'),/tutorial001&t=65s$/);
+  assert.deepEqual(await page.evaluate(()=>requests[0].sources),[{id:'tutorial001',job:'tutorial001'}]);
+  if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'library-ask.png')});
+  await page.fill('#query','Missing');
+  assert.equal(await page.locator('#answer').textContent(),'');
+  assert.equal(await page.locator('#ask-form button').isDisabled(),true);
+  await page.click('#clear');
+  await open('uploads');
+  await page.waitForSelector('#upload-results button');
+  assert.equal(await page.locator('#upload-results button').count(),1);
+  assert.equal(await page.evaluate(()=>requests.length),1);
+  await page.selectOption('#upload-groups select','empty');
+  await page.getByText(/No new uploads/).waitFor();
+  await page.selectOption('#upload-groups select','design');
+  await page.click('#upload-results button');
+  assert.equal(await page.evaluate(()=>requests[1].pageUrl),'https://www.youtube.com/watch?v=tutorial003');
+  await page.getByText('Keep idea',{exact:true}).click();
+  await page.locator('.suggestion').first().click();
+  assert.match(await page.inputValue('#idea-text'),/Sketch/);
+  await page.fill('#idea-text','Sketch the onboarding flow first.');
+  await page.click('#keep .primary');
+  await page.waitForSelector('#keep',{state:'hidden'});
+  await page.click('.trash');
+  await page.click('#confirm .destructive');
+  await page.waitForSelector('.video',{state:'detached'});
+  await page.reload();
+  await open('takeaways');
+  assert.match(await page.locator('#ideas a').getAttribute('href'),/tutorial001&t=65s$/);
+  assert.match(await page.locator('#ideas span').textContent(),/onboarding/);
+  await page.locator('#ideas input').check();
+  await page.waitForSelector('#ideas input:checked');
+  for (const width of [360,320]) {
+    await page.setViewportSize({width,height:740});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
+  }
+  page.once('dialog',dialog=>dialog.accept());
+  await page.click('#ideas button');
+  await page.getByText('No takeaways saved yet.').waitFor();
+  assert.deepEqual(failures,[]);
+  await worker.evaluate(async()=>{
+    await MVSLuna.storage(indexedDB)('tutorial002',()=>null);
+    await chrome.storage.local.remove(['ytLists','ytListsFeedCache','ytListsArchived']);
+  });
+});
+
 test('Summaries organises videos by list rules, shows insights and stages dated deletions for confirmation',async()=>{
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
   const library = await worker.evaluate(async () => {

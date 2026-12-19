@@ -56,6 +56,7 @@
   let collection, comparisons = new Map(), totals = {read:0,saved:0};
   let lists = [], listId;
   const manager = MVSSummaryLists.create({send,load,chooseList,feedback});
+  const library = MVSSummaryLibrary.create({send,feedback,errors});
   function chooseList(id) {
     panel(null);
     listId = id;
@@ -69,8 +70,10 @@
       section.hidden = tab !== active;
       tab.setAttribute('aria-expanded',String(!section.hidden));
     }
-    if (active?.getAttribute('aria-controls') === 'lists') manager.render();
-    else if (active) panels(rows,totals,{chooseCollection,channelLink});
+    const name = active?.getAttribute('aria-controls');
+    if (name === 'lists') manager.render();
+    else if (name === 'collections' || name === 'insights') panels(rows,totals,{chooseCollection,channelLink});
+    else if (name) library.open(name);
   }
   for (const tab of tabs) tab.onclick = () => panel(tab.getAttribute('aria-expanded') === 'true' ? null : tab);
   function chooseCollection(name) {
@@ -198,7 +201,7 @@
     if (row.status === 'failed') status.classList.add('failed');
     decision(find('.decision'),row);
     MVSLunaPoints.render(find('.summary-text'),row.videoUrl,row.summary,row.insights?.times);
-    extras(find('.extras'),row,comparisons.get(row.id),{change,chooseCollection,lists,pick:manager.pick});
+    extras(find('.extras'),row,comparisons.get(row.id),{change,chooseCollection,lists,pick:manager.pick,keep:library.keep});
     showDate(find('.saved'), row.savedAt, 'Saved');
     const actions = destinations.attach(find('.destination-actions'), row.videoUrl, row);
     actions.update(row.title, true);
@@ -241,6 +244,7 @@
         (categories.value === '*' || categories.value === row.topic) && words.every(word => haystack.includes(word));
     });
     if (view === 'dated' || view === 'soon') found.sort((a,b) => ages.get(a.id).end - ages.get(b.id).end);
+    library.scope(found);
     const reviewable = view === 'dated' ? found.filter(row => !progress[row.status]) : [];
     $('#review').hidden = !reviewable.length;
     $('#review').textContent = 'Review ' + reviewable.length + (reviewable.length === 1 ? ' video' : ' videos');
@@ -275,6 +279,7 @@
     if (ticket !== revision) return;
     if (!result.items) { notice.textContent = errors[result.error] || errors.storage; return; }
     rows = result.items;
+    library.update(rows,result.takeaways || []);
     lists = result.lists || [];
     if (!lists.some(l => l.id === listId)) listId = null;
     manager.update(rows,lists);
