@@ -76,10 +76,10 @@
       }
       renderAll();
       if (hadFocus && rows.has(row) && row.group.isConnected && !origin.disabled && !origin.hidden && document.activeElement === document.body) origin.focus({ preventScroll: true });
-      if (!reply.ok) return announce(failure(action, reply), true, key);
+      if (!reply.ok) return announce(failure(action, reply), true, key, row.title);
       const success = { reader: opened ? 'Opened in Reader.' : 'Saved to Reader.', raindrop: 'Saved to Raindrop.', downie: 'Sent to Downie.' };
       const warning = openExisting && !opened ? ' Could not open the Reader tab.' : reply.historyWarning ? ' Recent saves could not be updated.' : reply.stateWarning ? ' Local status could not be saved.' : '';
-      announce(success[action] + warning, Boolean(warning), key);
+      announce(success[action] + warning, Boolean(warning), key, row.title);
     };
     const attach = (parent, url, { author, duration } = {}) => {
       const group = document.createElement('div'); group.className = 'card-destination-actions'; group.setAttribute('role', 'group'); group.setAttribute('aria-label', summaries ? 'Reader, Raindrop and Downie' : 'Raindrop and Downie'); parent.append(group);

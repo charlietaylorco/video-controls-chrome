@@ -734,7 +734,7 @@ test('Summaries caps manual Ask selections, honours suggestions and drops out-of
     assert.equal(await page.locator('#review').innerText(),'Review 13 videos');
     await page.click('#review');
     assert.match(await page.locator('#review-heading').innerText(),/1 of 13/);
-    await page.click('#review-keep');
+    await page.click('#review-idea');
     await page.fill('#idea-text','Use thumbnails as composition studies.');
     await page.press('#idea-text','ArrowLeft');
     await page.click('#keep .primary');
@@ -809,6 +809,305 @@ test('Summaries caps manual Ask selections, honours suggestions and drops out-of
       for (const id of ids) await db(id,()=>null);
     },ids);
   }
+});
+
+async function reviewFixture(t) {
+  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+  const days = [0, 0, 1, 2, 3, 9, 10, 31];
+  const ids = days.map((_, i) => 'review' + String(i).padStart(5,'0'));
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  const failures = [];
+  page.on('pageerror', e => failures.push(e.message));
+  t.after(async () => {
+    await page.close();
+    await worker.evaluate(async ids => {
+      const db = MVSLuna.storage(indexedDB);
+      for (const id of ids) await db(id, () => null);
+    }, ids);
+    assert.deepEqual(failures, []);
+  });
+  const library = await worker.evaluate(async ({days, ids}) => {
+    const db = MVSLuna.storage(indexedDB);
+    const now = new Date();
+    for (const [i,id] of ids.entries()) await db(id, () => ({
+      id, job:id, status:'ready', videoUrl:'https://www.youtube.com/watch?v=' + id,
+      title:i === 1 ? 'A longer look at composition, framing and how to photograph a city at dusk' : 'Photography lesson ' + (i + 1),
+      author:'Studio', duration:i ? 756 : null, durationFloor:593, topic:'culture',
+      savedAt:new Date(now.getFullYear(), now.getMonth(), now.getDate() - days[i], 11, 45 - i).getTime(), publishedAt:'2024-11-30T14:04:00Z',
+      channels:['Studio','Field Notes','City Light'].map((name,n) => ({
+        name, handle:'@artist'+n, url:'https://www.youtube.com/@artist'+n
+      })),
+      summary:i === 1 ? 'Plan your route around the last light of the day.\n\n' +
+        '- Look for **reflections** in windows after sunset.\n- Try a lower angle to draw attention to the foreground.\n'.repeat(15) :
+        'Use the changing light to lead the eye.',
+      insights:{watch:'highlights', highlight:62, why:'See the change in exposure in real time.', times:[62]}
+    }));
+    return chrome.runtime.getURL('summaries.html');
+  }, {days,ids});
+  await page.setViewportSize({width:1200, height:820});
+  await page.route('https://i.ytimg.com/**', route => route.fulfill({contentType:'image/svg+xml',
+    body:'<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><rect width="1280" height="720" fill="#49595d"/><path d="M0 600 500 200 1280 680V720H0Z" fill="#283339"/><circle cx="870" cy="230" r="95" fill="#ffd49a"/></svg>'}));
+  await page.goto(library);
+  await page.click('#review');
+  return {page,worker,ids};
+}
+
+test('Summaries Review keeps controls still between short and long summaries', async t => {
+  const {page} = await reviewFixture(t);
+  const snap = async name => {
+    if (process.env.MVS_TEST_OUTPUT)
+      await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'review-' + name + '.png')});
+  };
+  const layout = () => page.locator('#reviewer .review-actions button:visible').evaluateAll(buttons =>
+    buttons.map(button => {
+      const {x,y,width,height} = button.getBoundingClientRect();
+      return [button.id || button.dataset.action, x,y,width,height];
+    }));
+  const first = await layout();
+  assert.equal(await page.locator('#reviewer .duration-badge').innerText(),'9:53+');
+  assert.match(await page.locator('#reviewer .published').getAttribute('title'),/^Published .*:04/);
+  assert.match(await page.locator('#reviewer .saved').innerText(),/^Saved /);
+  assert.equal(await page.locator('.review-channels a').count(),3);
+  assert.match(await page.locator('.review-channels').innerText(),/@artist2/);
+  await snap('short');
+  await page.keyboard.press('ArrowRight');
+  assert.match(await page.locator('.review-title').innerText(), /longer look/);
+  assert.deepEqual(await layout(), first, 'Changing summary length moved the review buttons');
+  assert.equal(await page.locator('#reviewer .duration-badge').innerText(),'12:36');
+  const columns = await page.locator('.review-grid > div, .review-grid > section').evaluateAll(nodes =>
+    nodes.map(n => n.getBoundingClientRect().x));
+  assert.ok(columns[1] > columns[0] + 300);
+  await page.keyboard.press('PageDown');
+  assert.ok(await page.locator('.review-summary').evaluate(pane => pane.scrollTop > 0));
+  assert.deepEqual(await layout(), first);
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Delete');
+  assert.deepEqual((await layout()).filter(([id]) => id !== 'review-check'), first);
+  await snap('marked');
+  const fits = () => page.locator('#reviewer').evaluate(dialog => {
+    const controls = dialog.querySelectorAll('header button,header select,.review-actions button');
+    return dialog.scrollWidth <= dialog.clientWidth && dialog.scrollHeight <= dialog.clientHeight &&
+      [...controls].every(el => {
+        const rect = el.getBoundingClientRect();
+        return rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
+      });
+  });
+  for (const width of [990,761,680,591,540,426,390,320]) {
+    await page.setViewportSize({width,height:width > 600 ? 740 : 568});
+    await page.keyboard.press('ArrowLeft');
+    const compact = await layout();
+    await page.keyboard.press('ArrowRight');
+    assert.deepEqual(await layout(), compact, 'Controls moved at ' + width);
+    if ([761,591,390,320].includes(width)) await snap(width);
+    assert.ok(await fits(),'Review overflows at ' + width);
+  }
+  await page.keyboard.press('PageDown');
+  assert.ok(await page.locator('#review-body').evaluate(body => body.scrollTop > 0));
+  await page.click('#review-check');
+  assert.ok(await fits());
+  await snap('check-320');
+});
+
+test('Summaries Review preserves decisions across save periods and revisits only skipped videos', async t => {
+  const {page,worker,ids} = await reviewFixture(t);
+  const range = page.locator('#review-range');
+  const heading = () => page.locator('#review-heading').innerText();
+  const key = name => page.keyboard.press(name);
+  const current = () => page.locator('.review-title').getAttribute('href');
+  const state = () => page.locator('.review-state').textContent();
+  const stored = () => worker.evaluate(async () => (await MVSLuna.storage(indexedDB)()).map(r=>r.id).sort());
+  assert.equal(await range.locator('option:checked').innerText(),'All time (8)');
+  assert.equal(await range.locator('[value=today]').textContent(),'Today (2)');
+  assert.equal(await range.locator('[value=yesterday]').textContent(),'Yesterday (1)');
+  assert.equal(await range.locator('[value=older]').textContent(),'Older than 30 days (1)');
+  assert.match(await range.locator('[value=last-week]').textContent(), /^Last week/);
+  await range.selectOption('today');
+  assert.match(await heading(),/1 of 2/);
+  await key('Control+k');
+  await key('Shift+ArrowRight');
+  assert.match(await heading(),/1 of 2/);
+  await key('i');
+  await page.fill('#idea-text','Keep this');
+  await key('ArrowLeft');
+  await key('Backspace');
+  await key('s');
+  await key('Escape');
+  assert.match(await heading(),/1 of 2/);
+  await key('Delete');
+  assert.match(await current(),/review00001$/);
+  await key('ArrowLeft');
+  assert.equal(await state(),'Marked for deletion');
+  await key('ArrowRight');
+  await key('ArrowLeft');
+  assert.equal(await state(),'Marked for deletion');
+  await key('k');
+  assert.equal(await page.locator('#review-check').isVisible(),false);
+  await key('ArrowLeft');
+  assert.equal(await state(),'Kept');
+  await key('ArrowRight');
+  await key('s');
+  assert.equal(await heading(),'Review complete');
+  assert.equal(await page.locator('#review-skipped').innerText(),'Review skipped (1)');
+  await page.click('#review-skipped');
+  assert.match(await heading(),/1 of 1/);
+  assert.match(await current(),/review00001$/);
+  assert.equal(await state(),'Skipped');
+  await key('Backspace');
+  await key('Delete');
+  await key('Enter');
+  assert.deepEqual(await stored(),ids,'Repeated navigation must not confirm deletion');
+  await key('ArrowLeft');
+  await range.selectOption('yesterday');
+  assert.match(await current(),/review00002$/);
+  await key('k');
+  assert.equal(await page.locator('.review-list label').count(),1);
+  assert.match(await page.locator('.review-list .dated').innerText(),/outside/);
+  assert.match(await page.locator('.review-list label').innerText(),/longer look/);
+  await key('Escape');
+  await page.click('#review');
+  assert.equal(await range.inputValue(),'all');
+  assert.ok(await page.locator('#review-check').isHidden());
+  await range.selectOption('older');
+  assert.match(await current(),/review00007$/);
+  await key('k');
+  assert.ok(await page.locator('#review-skipped').isHidden());
+  await page.click('#review-finish');
+  assert.deepEqual(await stored(),ids);
+  // The native close event is queued. Reopening before it fires must start clean.
+  await page.evaluate(async () => {
+    const review = document.querySelector('#review'), dialog = document.querySelector('#reviewer');
+    review.click();
+    document.querySelector('#review-trash').click();
+    const closed = new Promise(resolve => dialog.addEventListener('close',resolve,{once:true}));
+    dialog.close();
+    review.click();
+    await closed;
+  });
+  assert.equal(await page.locator('.review-title').count(),1);
+  assert.ok(await page.locator('#review-check').isHidden());
+  assert.equal(await state(),'');
+  assert.deepEqual(await stored(),ids);
+});
+
+test('Summaries Review sends each destination the displayed video and labels delayed replies', async t => {
+  const {page} = await reviewFixture(t);
+  await page.evaluate(() => {
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    window.actions = [];
+    chrome.runtime.sendMessage = (message, ...args) => {
+      if (message.type !== 'watch-card-action') return send(message,...args);
+      window.actions.push(message);
+      if (message.action === 'reader') return new Promise(resolve => { window.saved = () => resolve({ok:true}); });
+      return Promise.resolve(message.action === 'raindrop' ? {ok:false,code:'missing_token'} : {ok:true});
+    };
+  });
+  const reader = page.locator('#reviewer [data-action=reader]');
+  await reader.click();
+  assert.ok(await reader.isDisabled());
+  await page.keyboard.press('ArrowRight');
+  assert.match(await page.locator('.review-title').innerText(),/longer look/);
+  assert.ok(await reader.isEnabled());
+  await page.evaluate(() => window.saved());
+  assert.match(await page.locator('#reviewer #toast').innerText(), /Saved to Reader.*Photography lesson 1/);
+  assert.equal(await reader.getAttribute('data-saved'),'false');
+  await page.click('#reviewer [data-action=raindrop]');
+  assert.match(await page.locator('#reviewer #error-toast').innerText(),/Raindrop token.*longer look/);
+  await page.click('#reviewer [data-action=downie]');
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await reader.getAttribute('title'),'Open in Reader');
+  const actions = await page.evaluate(() => window.actions);
+  assert.deepEqual(actions.map(m=>[m.action,m.pageUrl.split('=').pop()]),[
+    ['reader','review00000'],['raindrop','review00001'],['downie','review00001']
+  ]);
+  assert.equal(actions[0].title,'Photography lesson 1');
+  assert.equal(actions[0].author,'Studio');
+  assert.ok(actions.every(m => !('summary' in m) && !('topic' in m)));
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('body > .feedback #error-toast');
+  assert.equal(await page.locator('.video [data-action=reader]').first().getAttribute('title'),'Open in Reader');
+});
+
+test('Summaries Review loads one native YouTube player on demand and limits identity to its navigation', async t => {
+  const {page} = await reviewFixture(t);
+  const frame = page.locator('#reviewer iframe');
+  const requests = [];
+  let release;
+  const hold = new Promise(resolve => { release = resolve; });
+  await page.route('https://www.youtube.com/embed/**',async route=>{
+    requests.push(route.request().url());
+    if (requests.length === 1) await hold;
+    await route.fulfill({contentType:'text/html',body:'<button>Play video</button>'});
+  });
+  const rules = () => page.evaluate(() => chrome.declarativeNetRequest.getSessionRules());
+  const noRules = () => page.waitForFunction(async () => !(await chrome.declarativeNetRequest.getSessionRules()).length);
+  const ready = () => page.frameLocator('#reviewer iframe').getByRole('button',{name:'Play video'}).waitFor();
+  assert.equal(await frame.count(),0);
+  assert.deepEqual(await rules(),[]);
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await frame.count(),0);
+  assert.equal(await page.locator('#reviewer .moment strong').innerText(),'reflections');
+  await page.click('#reviewer .moment');
+  const target = 'https://www.youtube.com/embed/review00001?playsinline=1&rel=0&start=62';
+  try {
+    await frame.waitFor();
+    assert.equal(await frame.getAttribute('src'),target);
+    const {id,tabId} = await page.evaluate(async()=>({id:chrome.runtime.id,tabId:(await chrome.tabs.getCurrent()).id}));
+    const [rule] = await rules();
+    assert.deepEqual(rule.condition.initiatorDomains,[id]);
+    assert.deepEqual(rule.condition.tabIds,[tabId]);
+    assert.deepEqual(rule.condition.resourceTypes,['sub_frame']);
+    assert.equal(rule.condition.urlFilter,'|'+target+'|');
+    assert.equal(rule.condition.isUrlFilterCaseSensitive,true);
+    assert.deepEqual(rule.action.requestHeaders,[{header:'referer',operation:'set',value:'https://minimal-video-speed.'+id+'/'}]);
+    assert.match(await page.locator('.review-player-actions a').getAttribute('href'),/review00001&t=62s$/);
+    assert.ok(await page.locator('#reviewer .duration-badge').isHidden());
+  } finally { release(); }
+  await ready();
+  await noRules();
+  await page.click('.review-player-actions button');
+  assert.equal(await frame.count(),0);
+  assert.ok(await page.locator('#reviewer .duration-badge').isVisible());
+  await page.click('#reviewer .thumbnail-link');
+  await ready();
+  assert.deepEqual(requests,[target,target.split('&start')[0]]);
+  assert.equal(await frame.count(),1);
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await frame.count(),0);
+  await page.click('#reviewer .verdict a');
+  await ready();
+  assert.equal(requests.at(-1),target.replace('00001','00000'));
+  await page.keyboard.press('Escape');
+  await frame.waitFor({state:'detached'});
+  await noRules();
+});
+
+test('Summaries Review cancels late player setup and retains a direct link on failure', async t => {
+  const {page} = await reviewFixture(t);
+  await page.evaluate(()=>{
+    const api = chrome.declarativeNetRequest;
+    const update = api.updateSessionRules.bind(api);
+    api.updateSessionRules = async change => {
+      if (!change.addRules) return update(change);
+      if (window.releaseSetup) throw new Error('No session rule available');
+      await update(change);
+      await new Promise(resolve => { window.releaseSetup = resolve; });
+    };
+  });
+  await page.click('#reviewer .thumbnail-link');
+  await page.waitForFunction(()=>Boolean(window.releaseSetup));
+  await page.keyboard.press('ArrowRight');
+  await page.evaluate(()=>window.releaseSetup());
+  await page.waitForFunction(async () => !(await chrome.declarativeNetRequest.getSessionRules()).length);
+  assert.equal(await page.locator('iframe').count(),0);
+  assert.match(await page.locator('.review-title').innerText(),/longer look/);
+  await page.click('#reviewer .moment');
+  await page.locator('.review-player-error').waitFor();
+  assert.equal(await page.locator('iframe').count(),0);
+  assert.match(await page.locator('.review-player-actions a').getAttribute('href'),/review00001&t=62s$/);
+  await page.click('.review-player-actions button');
+  assert.ok(await page.locator('.review-player-error').isHidden());
+  assert.ok(await page.locator('.thumbnail-link:focus').isVisible());
 });
 
 test('Summaries organises videos by list rules, shows insights and stages dated deletions for confirmation',async()=>{

@@ -86,7 +86,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .dated, .timely { border-left: 2px solid var(--dated); padding-left: 10px }
 .timely { border-color: var(--accent) }
 .extras { margin-bottom: 14px }
-.context-row, .rate, .groups, .review-actions, .list-entry, .library-panel header, #reviewer header { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px }
+.context-row, .rate, .groups, .list-entry, .library-panel header { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px }
 .context-row { padding: 10px 0; border-top: 1px solid var(--line) }
 .context-row .lifetime { margin-left: auto }
 .lifetime select { field-sizing: content; font-size: 11px; color: var(--muted); padding-block: 4px; background: var(--surface) }
@@ -150,9 +150,9 @@ summary { color: var(--accent); font-weight: 550; cursor: pointer }
 .suggestion { display: block; width: 100%; text-align: left; font-size: 13px; margin: 6px 0; background: var(--chip); overflow-wrap: anywhere }
 #idea-text { display: block; width: 100%; margin-top: 6px; resize: vertical }
 #idea-error { color: var(--error) }
-.library-panel p, #review-note, #list-editor p, #list-video { color: var(--muted); font-size: 12px; line-height: 1.55 }
+.library-panel p, #list-editor p, #list-video { color: var(--muted); font-size: 12px; line-height: 1.55 }
 .library-panel p:last-child { margin-bottom: 0 }
-.library-panel header, #reviewer header { justify-content: space-between }
+.library-panel header { justify-content: space-between }
 .groups { gap: 8px; margin-top: 12px }
 .collection span, .collection small { margin-left: 8px; color: var(--muted) }
 .list-entry { background: var(--chip); border-radius: 16px; gap: 0; max-width: 100% }
@@ -167,22 +167,6 @@ summary { color: var(--accent); font-weight: 550; cursor: pointer }
 .channel-table :is(th,td):first-child { text-align: left; padding-left: 0 }
 .channel-table th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--surface) }
 .channel-table .channel { color: var(--text) }
-#reviewer { width: min(575px, calc(100vw - 24px)) }
-#reviewer[open] { display: flex; flex-direction: column }
-#reviewer h2, #review-note { margin: 0 }
-#reviewer h2 { color: var(--muted); font-size: 13px; font-weight: 500 }
-#review-check { color: var(--accent); margin-left: auto }
-#review-body label { display: flex; gap: 7px; align-items: baseline; cursor: pointer; padding: 8px 0; border-top: 1px solid var(--line) }
-#review-body input { accent-color: var(--accent) }
-#review-close { padding: 0 6px; background: transparent; border: 0; font-size: 20px }
-#review-body { overflow: auto; margin: 12px 0; min-height: min(40vh, 270px); padding-right: 6px }
-#review-body p { margin-top: 8px }
-.review-title { color: var(--text); text-decoration: none; font-weight: 650; font-size: 18px }
-.review-title:hover { text-decoration: underline }
-.review-actions { border-top: 1px solid var(--line); padding: 14px 0 8px }
-#review-count { color: var(--muted); margin-right: auto }
-#review-keep { color: var(--accent) }
-#review-finish { order: -1 }
 #list-name, #find-channel { width: 100%; padding: 9px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 7px; margin: 4px 0 10px; font: inherit }
 #list-editor h4 { margin: 14px 0 4px }
 #list-editor input, .choices input { accent-color: var(--accent); vertical-align: middle }
@@ -193,11 +177,6 @@ summary { color: var(--accent); font-weight: 550; cursor: pointer }
 #tag-rules .choices { display: grid; grid-template-columns: repeat(auto-fit,minmax(155px,1fr)) }
 #remove-list, #create-list { margin-right: auto }
 @media (max-width: 520px) {
-  #reviewer { padding: 16px }
-  #review-count { flex: 1 0 45% }
-  #reviewer .review-actions { gap: 8px }
-  #reviewer .review-actions button { padding: 7px 8px }
-  #review-body { min-height: min(25vh,180px) }
   .toolbar .search-field { flex-basis: 100%; max-width: 100% }
   .page-actions { justify-content: flex-start; margin: 0; gap: 6px 14px }
   .page-actions #add { margin-right: auto }

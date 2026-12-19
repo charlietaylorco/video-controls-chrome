@@ -35,9 +35,27 @@ Summaries and Recent saves share one viewing timer. Use the bookmark, cloud or d
 - Use **•••** on a list to select any combination of categories and channels. One match suffices, including a credited collaborator with a matching channel ID. Category changes can add memberships. Removing a rule or changing the category preserves previous memberships. Select **Include existing matches too** to apply the rules to current saves.
 - **Collections** group related subjects. **What’s new?** compares a summary with closely related saves when a useful comparison is available. Timestamp links jump to matching caption passages. Watch recommendations use text and may miss visual details.
 - **Watch soon** shows suggestions to watch in full or in part during the last third of their relevance window, capped at seven days. **May be dated** collects videos past that window, oldest deadline first. This indicates possible loss of relevance, not factual accuracy. The clock starts at publication or, when unavailable, the saved date. Choose a different window or **Evergreen** on the card. No video expires automatically.
-- **Review** steps through the current results across pages. **Watch soon** and **May be dated** counts respect the list, category, channel, collection and search. Press Right to skip, Delete to mark and Left to undo. Choose **Review marked** to finish early. Uncheck any you want to keep before confirming. Escape cancels all staged deletions. Ideas you explicitly save during review stay in Takeaways.
+- **Watch soon**, **May be dated** and **Review** respect the current list, category, channel, collection and search across all pages.
 - On older cards, **Add insights** rereads captions and uses one paid analysis request while preserving the summary.
 - Mark **Useful** or **Already knew this** for channel insights. **Read instead** counts estimated time saved at normal playback speed less reading time at 220 words per minute. Missing durations contribute zero. After deletion only anonymous read counts and aggregate saved seconds from this feature remain.
+
+### Review a batch
+
+Open **Review** and choose a period under **Saved**. Counts use your local save dates when you open Review. Weeks start on Monday. The last 7 and 30 days include today. The video details and summary scroll separately on wide screens. The controls stay in place as you move through the batch.
+
+| Key | Action |
+| --- | --- |
+| ← / → | Move between videos without changing your choices. Left also resumes from the checklist. |
+| ↑ / ↓ or Page Up / Page Down | Scroll through a long summary. |
+| **S** | Skip for now. Choose **Review skipped** at the end to revisit undecided videos. |
+| **K** | Keep the video in Summaries and clear any deletion mark. This choice applies to this review only. |
+| **I** | Keep an idea in Takeaways. |
+| Delete / Backspace | Mark for deletion and advance. |
+| Esc | Close Review and cancel pending deletions. |
+
+Choose **Review marked** to finish early. The checklist includes every mark from this session, even if you changed the save period. Uncheck any videos you want to keep. Only the final **Delete** button removes checked summaries. Ideas, Reader and Raindrop saves, and requests sent to Downie take effect independently.
+
+Choose **Watch here** or a timestamp, then press **Play** in YouTube’s own player. This can register in [YouTube History](https://support.google.com/youtube/answer/95725) if you are signed in with history enabled. The player takes keyboard input while it has focus. Click the summary to use review shortcuts again. Moving on or closing Review stops playback. If a creator blocks embedding, click the title or **Open on YouTube**. Cmd-click a timestamp to open YouTube directly at that point.
 
 ### Asking questions and keeping ideas
 
@@ -226,7 +244,7 @@ A cached extension Trash action uses two Reader reads and one DELETE. After refr
 
 Summary refreshes, confirmed deletions and location changes in the extension that hit local pacing or a Reader 429 stay greyed out with a retry time. The collapsible **Pending changes** notice lists requests across filters and pages. **Undo** on a card or in the notice cancels that request before processing starts. A move rechecks the previous location before writing. If the write may already have succeeded, the worker only checks the result. The queue persists in the Chrome profile and resumes via alarms and worker startup, even after closing Recent saves. Alarms may run late while Chrome is asleep. Every retry checks the account, saved video and document version again. Changed documents require review. An interrupted or ambiguous DELETE triggers a read-only check for absence. If the document still exists, the card shows an error and requires a fresh decision.
 
-The inline-player trial failed with **Error 153** in Charlie’s real extension-origin test. No supported fix was found within the unchanged-permission/no-wrapper/no-spoofing scope. The failed player and its feedback have been removed from the current build; thumbnails/titles remain usable YouTube links. [Confirmed embed limitation and official references](docs/recent-saves-embed-feasibility.md).
+Recent saves thumbnails and titles open YouTube directly. For inline playback in the extension, use **Summaries → Review**. [Player identity, watch history and the earlier Error 153 trial](docs/recent-saves-embed-feasibility.md).
 
 The YouTube shortcut uses its own viewport-fixed, closed shadow root and never mounts in YouTube’s header/layout. In **Extension options → Reader**, toggle **Recent saves floating shortcut** or choose any of the four corner positions. It defaults to enabled/bottom-left, hides on `/watch`, `/live` (including `/live/<id>`) and during fullscreen, follows the existing Reader theme preference, reuses one host across SPA/root remounts, and removes the old header shortcut/style. The Reader summary/note panel launcher stays separate. A top-right shortcut leaves room for that launcher and sits below the panel when open. Refresh existing YouTube tabs after reloading the extension to replace the previous content script. Native visual validation remains pending.
 

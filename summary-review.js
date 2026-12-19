@@ -1,111 +1,243 @@
-// Stage deletions across the filtered set. Explicitly saved takeaways are independent.
+// One local review pass over the filtered library snapshot. Only Finish can delete.
 (() => {
-  function create({send, load, showDate, decision, feedback, keep}) {
+  // Use calendar boundaries in the browser's zone, including 23- and 25-hour days.
+  function periods(now = new Date()) {
+    const year = now.getFullYear(), month = now.getMonth(), date = now.getDate();
+    const day = offset => new Date(year, month, date + offset).getTime();
+    const monday = -((now.getDay() + 6) % 7);
+    const start = new Date(year, month, 1).getTime();
+    return [
+      ['all', 'All time'],
+      ['today', 'Today', day(0), day(1)],
+      ['yesterday', 'Yesterday', day(-1), day(0)],
+      ['week', 'This week', day(monday), day(1)],
+      ['last-week', 'Last week', day(monday - 7), day(monday)],
+      ['seven', 'Last 7 days', day(-6), day(1)],
+      ['month', 'This month', start, day(1)],
+      ['last-month', 'Last month', new Date(year, month - 1, 1).getTime(), start],
+      ['thirty', 'Last 30 days', day(-29), day(1)],
+      ['older', 'Older than 30 days', -Infinity, day(-29)]
+    ].map(([id,name,from,until]) => ({
+      id, name, matches: row => id === 'all' || Number.isFinite(row.savedAt) && row.savedAt >= from && row.savedAt < until
+    }));
+  }
+
+  function create({send, load, showDate, label, destinations, feedback, keepIdea}) {
+    const {add, link, videoMedia, decision} = MVSSummaryViews;
     const $ = id => document.getElementById('review-' + id);
-    const dialog = document.getElementById('reviewer'), body = $('body');
-    const back = $('back'), skip = $('skip'), trash = $('trash'), finish = $('finish');
-    const check = $('check'), idea = $('keep');
-    let items, steps, datedOnly, early, committing = false;
-    function updateCount() {
-      const n = steps.filter(Boolean).length;
-      $('count').textContent = n + ' marked';
-      finish.textContent = n ? 'Delete ' + n + (n === 1 ? ' summary' : ' summaries') : 'Done';
-      finish.classList.toggle('destructive',Boolean(n));
-    }
-    function show() {
-      const row = !early && items[steps.length];
-      const marked = steps.some(Boolean);
-      updateCount();
-      $('heading').textContent = row ? 'Review · ' + (steps.length + 1) + ' of ' + items.length :
-        early ? 'Review marked videos' : 'Review complete';
-      back.textContent = early ? 'Resume' : 'Undo';
-      back.disabled = !steps.length;
-      skip.hidden = trash.hidden = !row;
-      check.hidden = !row || !marked;
-      idea.hidden = !row || !row.summary;
-      idea.textContent = 'Keep idea';
-      idea.onclick = () => keep(row,undefined,() => { idea.textContent = '✓ Idea kept'; });
-      finish.hidden = Boolean(row);
+    const dialog = document.getElementById('reviewer'), body = $('body'), heading = $('heading');
+    const back = $('back'), next = $('next'), check = $('check'), finish = $('finish');
+    const range = $('range'), revisit = $('skipped'), tools = $('destinations');
+    const notifications = document.querySelector('.feedback'), live = document.getElementById('announcements');
+    const marked = new Set(), kept = new Set(), skipped = new Set();
+    let all, items, ranges, index, datedOnly, confirming, actions, thumbnail, player;
+    let committing = false;
+
+    function clearVideo() {
+      player?.stop();
+      player = null;
+      thumbnail?.destroy();
+      actions?.destroy();
+      actions = thumbnail = null;
+      tools.replaceChildren();
       body.replaceChildren();
-      if (row) {
-        const title = document.createElement('a'), meta = document.createElement('p'), date = document.createElement('time');
-        title.href = row.videoUrl; title.target = '_blank'; title.rel = 'noreferrer'; title.textContent = row.title;
-        title.className = 'review-title';
-        showDate(date, row.publishedAt || row.savedAt, row.publishedAt ? 'Published' : 'Saved');
-        meta.append(row.author ? row.author + ' · ' : '', date);
-        const why = document.createElement('div'), text = document.createElement('p');
-        why.className = 'decision'; decision(why,row);
-        text.className = 'summary-text';
-        MVSLunaPoints.render(text, row.videoUrl, row.summary, row.insights?.times);
-        body.append(title, meta, why, text);
-        $('note').textContent = '→ Skip · Delete to mark · ← Undo · Esc to cancel deletions';
-      } else {
-        const label = document.createElement('p');
-        label.textContent = marked ? 'Delete the checked summaries? Takeaways, Reader and Raindrop are unaffected.' : 'No videos marked for deletion.';
-        body.append(label);
-        steps.forEach((item,index) => {
-          if (!item) return;
-          const line = document.createElement('label'), box = document.createElement('input');
-          box.type = 'checkbox'; box.checked = true;
-          box.onchange = () => { steps[index] = box.checked ? item : null; updateCount(); };
-          line.append(box,item.title);
-          body.append(line);
-        });
-        $('note').textContent = marked ? 'Uncheck any video to keep it. Close to cancel all deletions.' : '';
-        // Repeated keys or clicks on the previous button cannot confirm deletion.
-        back.focus();
-      }
       body.scrollTop = 0;
     }
-    function next(remove) {
-      if (committing || early || steps.length === items.length) return;
-      steps.push(remove ? items[steps.length] : null);
+    function updateCount() {
+      const n = marked.size;
+      check.hidden = !n || confirming;
+      check.textContent = 'Review marked (' + n + ')';
+      finish.textContent = n ? 'Delete ' + n + (n === 1 ? ' summary' : ' summaries') : 'Done';
+      finish.classList.toggle('destructive', Boolean(n));
+    }
+    function showVideo(row) {
+      const fragment = $('video').content.cloneNode(true);
+      const find = selector => fragment.querySelector(selector);
+      thumbnail = videoMedia(find('.review-details'), row);
+      const title = find('.review-title');
+      title.href = row.videoUrl;
+      title.textContent = row.title;
+      title.title = 'Open on YouTube';
+      for (const channel of MVSLunaInsights.creators(row)) {
+        const parent = find('.review-channels');
+        const name = channel.url ? link(parent, channel.name, channel.url) : add(parent,'span',channel.name);
+        if (channel.handle) add(name,'small',channel.handle);
+      }
+      showDate(find('.saved'), row.savedAt, 'Saved');
+      showDate(find('.published'), row.publishedAt, 'Published');
+      if (row.topic) add(find('.review-topics'),'span',label(row.topic));
+      const collection = MVSLunaInsights.collection(row);
+      if (collection) add(find('.review-topics'),'span',collection);
+      decision(find('.decision'), row);
+      const state = find('.review-state');
+      state.textContent = marked.has(row) ? 'Marked for deletion' : kept.has(row) ? 'Kept' : skipped.has(row) ? 'Skipped' : '';
+      state.classList.toggle('marked',marked.has(row));
+      const idea = find('#review-idea');
+      idea.hidden = !row.summary;
+      idea.onclick = () => keepIdea(row, undefined, () => { idea.textContent = '✓ Idea kept'; });
+      const text = find('.summary-text');
+      if (row.summary) MVSLunaPoints.render(text, row.videoUrl, row.summary, row.insights?.times);
+      else text.textContent = 'No summary available for this video.';
+      body.append(fragment);
+      player = MVSSummaryPlayer.attach(body, row);
+      actions = destinations.attach(tools, row.videoUrl, row);
+      actions.update(row.title, true);
+      $('status').textContent = [heading.textContent, row.title, state.textContent].filter(Boolean).join(' · ');
+    }
+    function showChecklist() {
+      const list = add(body,'div','','review-list');
+      const remaining = items.filter(item => !marked.has(item) && !kept.has(item));
+      revisit.hidden = index < items.length || !remaining.length;
+      revisit.textContent = 'Review skipped (' + remaining.length + ')';
+      revisit.onclick = () => start(remaining);
+      if (!marked.size) {
+        add(list,'h3','No videos marked for deletion');
+        add(list,'p',remaining.length ? 'Revisit the skipped videos or finish here. All videos stay in Summaries.' : 'All videos will stay in Summaries.');
+      } else {
+        add(list,'h3','Delete the checked summaries?');
+        const outside = marked.size - items.filter(item => marked.has(item)).length;
+        if (outside) add(list,'p',outside + (outside === 1 ? ' mark is' : ' marks are') + ' from outside this review selection.','dated');
+        add(list,'p','Uncheck any video to keep it. Closing cancels all deletions. Your takeaways, Reader and Raindrop saves stay in place.');
+        for (const item of marked) {
+          const line = add(list,'label',''), box = add(line,'input','');
+          box.type = 'checkbox'; box.checked = true;
+          box.onchange = () => {
+            if (box.checked) { marked.add(item); kept.delete(item); }
+            else { marked.delete(item); kept.add(item); }
+            updateCount();
+          };
+          add(line,'span',item.title);
+          showDate(add(line,'time',''),item.savedAt,'Saved');
+        }
+      }
+      $('status').textContent = heading.textContent + ' · ' + marked.size + ' marked';
+    }
+    function show() {
+      clearVideo();
+      const row = !confirming && items[index];
+      const early = index < items.length;
+      heading.textContent = row ? 'Review · ' + (index + 1) + ' of ' + items.length :
+        early ? 'Review marked videos' : 'Review complete';
+      back.querySelector('span').hidden = !confirming;
+      back.title = confirming ? 'Resume review (←)' : 'Previous video (←)';
+      back.setAttribute('aria-label', back.title);
+      back.disabled = !confirming && !index;
+      next.title = index + 1 === items.length ? 'Finish review (→)' : 'Next video (→)';
+      next.setAttribute('aria-label', next.title);
+      next.hidden = $('period').hidden = tools.hidden = $('choices').hidden = confirming;
+      finish.hidden = !confirming;
+      revisit.hidden = true;
+      $('progress').style.width = (confirming ? 100 : (index + 1) / items.length * 100) + '%';
+      body.classList.toggle('review-grid', !confirming);
+      updateCount();
+      if (row) showVideo(row);
+      else showChecklist();
+      // Focus never lands on Delete when pressing a key or clicking repeatedly.
+      if (dialog.open) heading.focus({preventScroll:true});
+    }
+    function start(queue) {
+      items = queue;
+      index = 0;
+      confirming = false;
       show();
     }
-    trash.onclick = () => next(true);
-    skip.onclick = () => next(false);
-    check.onclick = () => { early = true; show(); };
+    function choosePeriod() {
+      start(all.filter(ranges.find(period => period.id === range.value).matches));
+    }
+    function advance(choice) {
+      if (committing || confirming) return;
+      const row = items[index];
+      if (choice) {
+        for (const group of [marked,kept,skipped]) group.delete(row);
+        choice.add(row);
+      }
+      index++;
+      confirming = index === items.length;
+      show();
+    }
+    range.onchange = choosePeriod;
+    $('trash').onclick = () => advance(marked);
+    $('keep').onclick = () => advance(kept);
+    $('skip').onclick = () => advance(skipped);
+    next.onclick = () => advance();
+    check.onclick = () => { confirming = true; show(); };
     back.onclick = () => {
-      if (committing || !steps.length) return;
-      if (early) early = false;
-      else steps.pop();
+      if (committing) return;
+      if (!confirming || index === items.length) index--;
+      confirming = false;
       show();
     };
     $('close').onclick = () => { if (!committing) dialog.close(); };
     dialog.oncancel = e => { if (committing) e.preventDefault(); };
+    window.addEventListener('pagehide', () => player?.stop());
+    function clearSession() {
+      clearVideo();
+      all = items = null;
+      marked.clear(); kept.clear(); skipped.clear();
+      revisit.onclick = null;
+    }
+    dialog.onclose = () => {
+      // Native close events can arrive after a new session has opened.
+      if (dialog.open) return;
+      clearSession();
+      document.body.append(notifications, live);
+    };
     dialog.onkeydown = e => {
-      if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
-      if (['ArrowRight','ArrowLeft','Backspace','Delete'].includes(e.key)) {
+      if (committing || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
+          e.target.matches('input,textarea,select,[contenteditable]')) return;
+      const key = e.key.toLowerCase();
+      if (['arrowdown','arrowup','pagedown','pageup'].includes(key)) {
+        // The heading and pinned controls stay focused when stepping between videos.
+        const column = e.target.closest('.review-details') || body.querySelector('.review-summary');
+        const pane = column && column.scrollHeight > column.clientHeight ? column : body;
+        const step = key.startsWith('page') ? pane.clientHeight * 0.85 : 52;
         e.preventDefault();
-        if (e.key === 'ArrowLeft') back.click();
-        else next(e.key !== 'ArrowRight');
+        pane.scrollTop += key.endsWith('down') ? step : -step;
+        return;
+      }
+      const shortcut = {arrowleft:'back', arrowright:'next', s:'skip', k:'keep', i:'idea', backspace:'trash', delete:'trash'}[key];
+      if (shortcut && (!confirming || shortcut === 'back')) {
+        e.preventDefault();
+        if (!e.repeat && !$(shortcut).hidden) $(shortcut).click();
       }
     };
-    finish.onclick = async () => {
-      if (committing || (!early && steps.length !== items.length)) return;
+    finish.onclick = async event => {
+      if (committing || !confirming || event.detail > 1) return;
       committing = true;
-      finish.disabled = back.disabled = $('close').disabled = true;
+      finish.disabled = back.disabled = revisit.disabled = $('close').disabled = true;
       for (const box of body.querySelectorAll('input')) box.disabled = true;
-      const marked = steps.filter(Boolean);
+      const count = marked.size;
       let removed = 0;
       for (const row of marked) {
         const result = await send(datedOnly ? 'delete-dated' : 'delete', {pageUrl:row.videoUrl,job:row.job});
         if (result.ok) removed++;
       }
       committing = false;
-      finish.disabled = $('close').disabled = false;
+      finish.disabled = revisit.disabled = $('close').disabled = false;
       dialog.close();
-      if (marked.length) {
+      if (count) {
         await load();
-        feedback.show(removed === marked.length ? 'Deleted ' + removed + (removed === 1 ? ' summary.' : ' summaries.') :
-          'Deleted ' + removed + ' of ' + marked.length + '. Some entries changed or were unavailable.', removed !== marked.length);
+        feedback.show(removed === count ? 'Deleted ' + removed + (removed === 1 ? ' summary.' : ' summaries.') :
+          'Deleted ' + removed + ' of ' + count + '. Some entries changed or were unavailable.', removed !== count);
       }
     };
     return (rows,dated) => {
       if (!rows.length || dialog.open) return;
-      items = rows; steps = []; early = false; datedOnly = dated;
-      show(); dialog.showModal();
+      if (all) clearSession();
+      all = rows; datedOnly = dated;
+      ranges = periods();
+      range.replaceChildren();
+      for (const period of ranges) {
+        const count = rows.filter(period.matches).length;
+        const option = new Option(period.name + ' (' + count + ')', period.id);
+        option.disabled = !count;
+        range.add(option);
+      }
+      choosePeriod();
+      dialog.querySelector('.review-actions').append(notifications, live);
+      dialog.showModal();
     };
   }
-  globalThis.MVSSummaryReview = {create};
+  if (typeof module !== 'undefined') module.exports = {periods};
+  else globalThis.MVSSummaryReview = {create};
 })();

@@ -21,6 +21,22 @@
     a.target = '_blank'; a.rel = 'noreferrer'; a.href = href;
     return a;
   }
+  function videoMedia(parent, row) {
+    const media = document.getElementById('video-media').content.firstElementChild.cloneNode(true);
+    const thumb = media.querySelector('.thumbnail-link'), badge = media.querySelector('.duration-badge');
+    thumb.href = row.videoUrl;
+    thumb.setAttribute('aria-label', row.title);
+    badge.textContent = MVSReaderCore.formatVideoDuration(row.duration || row.durationFloor);
+    if (!row.duration && row.durationFloor) {
+      badge.textContent += '+';
+      badge.title = 'Last known caption time. Exact runtime unavailable.';
+    }
+    badge.hidden = !badge.textContent;
+    parent.prepend(media);
+    return MVSWatchThumbnail.attach(thumb.querySelector('img'), row.videoUrl, {
+      onUnavailable: () => { thumb.dataset.thumbnailUnavailable = 'true'; }
+    });
+  }
   const shortDate = date => date.toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
   function decision(parent, row) {
     const info = row.insights, age = I.relevance(row);
@@ -126,5 +142,5 @@
     }
     add(insights,'p','Based on your current summaries and ratings. Collaborations count once for each creator.');
   }
-  globalThis.MVSSummaryViews = {decision,extras,panels,add,button,link};
+  globalThis.MVSSummaryViews = {decision,extras,panels,add,button,link,videoMedia};
 })();
