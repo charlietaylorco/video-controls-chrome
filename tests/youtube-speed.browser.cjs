@@ -1116,6 +1116,60 @@ test('Summaries keeps secondary tools tucked away and opens each menu beside its
   assert.equal(await page.locator('.video').count(),8);
 });
 
+test('Summaries list popover stays anchored while ticking and creating lists and dismisses when the card leaves', async t => {
+  const {page,worker} = await reviewFixture(t,{review:false});
+  t.after(()=>worker.evaluate(async()=>{
+    const db = MVSLuna.storage(indexedDB);
+    const custom = (await db.library()).lists.find(l=>l.name === 'Photography');
+    if (custom) await db.library({id:custom.id,revision:custom.revision,remove:true});
+    await chrome.storage.local.remove('summariesColumns');
+  }));
+  await chooseLayout(page,1);
+  const trigger = page.locator('.list-picker').first(), picker = page.locator('#membership');
+  const checkPosition = async () => {
+    const btn = await trigger.boundingBox(), menu = await picker.boundingBox();
+    assert.ok(Math.abs(menu.x-btn.x)<2,'opens beside Lists');
+    assert.ok(Math.min(Math.abs(btn.y-menu.y-menu.height),Math.abs(menu.y-btn.y-btn.height))<10);
+  };
+  await trigger.click();
+  await page.locator('#membership:popover-open').waitFor();
+  assert.equal(await page.locator(':modal').count(),0);
+  assert.equal(await page.locator('.list-picker[aria-expanded=false]').count(),7);
+  await checkPosition();
+  await page.keyboard.press('Space');
+  await trigger.filter({hasText:'Shortlist'}).waitFor();
+  await checkPosition();
+  assert.ok(await page.locator('#membership input[value=shortlist]:checked:focus').count());
+  await page.click('#create-list');
+  await page.fill('#quick-name','Archive');
+  await page.keyboard.press('Enter');
+  await picker.getByText('Choose a unique list name.').waitFor();
+  await page.fill('#quick-name','Photography');
+  await page.keyboard.press('Enter');
+  await trigger.filter({hasText:'Photography'}).waitFor();
+  await picker.locator('input:checked').nth(1).waitFor();
+  assert.ok(await picker.getByRole('checkbox',{name:'Photography'}).evaluate(el=>document.activeElement===el));
+  assert.equal(await page.locator(':modal').count(),0);
+  if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'list-popover.png')});
+  await page.keyboard.press('Escape');
+  await picker.waitFor({state:'hidden'});
+  assert.ok(await trigger.evaluate(el=>el===document.activeElement));
+  await trigger.click();
+  await trigger.click();
+  await picker.waitFor({state:'hidden'});
+  await page.setViewportSize({width:320,height:450});
+  await trigger.click();
+  const rect = await picker.boundingBox();
+  assert.ok(rect.x>=0 && rect.x+rect.width<=320 && rect.y>=0 && rect.y+rect.height<=450);
+  await page.click('#query');
+  await picker.waitFor({state:'hidden'});
+  assert.ok(await page.locator('#query:focus').count());
+  await trigger.click();
+  await page.check('#membership input[value=archive]');
+  await picker.waitFor({state:'hidden'});
+  assert.equal(await page.locator('.video').count(),7);
+});
+
 test('Summaries keyboard shortcut is registered with Chromium', async () => {
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
   const commands = await worker.evaluate(()=>chrome.commands.getAll());
@@ -1734,7 +1788,8 @@ test('Summaries organises videos by list rules, shows insights and stages dated 
   await card.locator('.list-picker').click();
   await page.check('#membership input[value=shortlist]');
   await page.waitForSelector('#membership input[value=shortlist]:enabled:checked');
-  await page.click('#lists-done');
+  await page.keyboard.press('Escape');
+  await page.locator('#membership').waitFor({state:'hidden'});
   await page.selectOption('#status','dated');
   await page.click('#review');
   await page.click('#review-trash');

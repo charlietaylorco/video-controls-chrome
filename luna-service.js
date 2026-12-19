@@ -152,6 +152,10 @@
           }
           const existing = lists.find(l => l.id === message.id);
           if (message.id && (!existing || existing.revision !== message.revision)) return;
+          // The card popover creates a list and files this save in one write.
+          // Regeneration or deletion in another window cancels both changes.
+          const target = message.video && items.find(row => row.id === message.video.id && row.job === message.video.job);
+          if (message.video && (!target || existing)) return;
           const id = existing?.id || crypto.randomUUID();
           if (message.remove) {
             if (!existing || ['shortlist','archive'].includes(id)) return;
@@ -169,8 +173,9 @@
             const list = {id,name,channels,tags,hidden:message.hidden === true,revision:crypto.randomUUID()};
             if (existing) lists[lists.indexOf(existing)] = list;
             else lists.push(list);
-            if (message.includeExisting) for (const row of items) {
-              if ((matches(row,list) || tagMatch(row,list)) && !row.lists?.includes(id)) videos.put({...row,lists:[...(row.lists || []),id]});
+            if (target || message.includeExisting) for (const row of items) {
+              const include = target === row || message.includeExisting && (matches(row,list) || tagMatch(row,list));
+              if (include && !row.lists?.includes(id)) videos.put({...row,lists:[...(row.lists || []),id]});
             }
           }
           library.put(lists,'lists');

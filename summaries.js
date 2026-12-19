@@ -332,6 +332,7 @@
       if (node.isConnected && grid.moveBefore) grid.moveBefore(node,before);
       else grid.insertBefore(node,before);
     });
+    manager.refreshPicker(cards);
     void fillDetails();
     $('#empty').hidden = found.length > 0;
     const empty = {dated:['Nothing to review','Videos appear here once their relevance window has passed.'],soon:['Nothing urgent','Videos worth watching appear here as they approach the end of their window.']}[view];

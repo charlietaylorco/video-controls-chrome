@@ -243,12 +243,19 @@
     <p class="summary-text"></p>
   </section>
 </template>
-<dialog id="membership" aria-labelledby="membership-heading">
+<div id="membership" class="flyout" popover role="dialog" aria-labelledby="membership-heading" aria-describedby="list-video">
   <h2 id="membership-heading">Save to lists</h2>
-  <p id="list-video"></p>
+  <p id="list-video" class="sr-only"></p>
   <div class="choices"></div>
-  <div class="dialog-actions"><button id="create-list">＋ New list</button><button class="primary" id="lists-done">Done</button></div>
-</dialog>
+  <div class="quick-list">
+    <button id="create-list" class="minor">＋ New list</button>
+    <form id="new-list" hidden>
+      <input class="library-input" id="quick-name" placeholder="List name" aria-label="New list name" required maxlength="60" autocomplete="off">
+      <button class="primary">Add</button>
+    </form>
+    <small id="quick-error" role="alert"></small>
+  </div>
+</div>
 <dialog id="list-editor" aria-labelledby="editor-heading">
   <form>
     <h2 id="editor-heading">New list</h2>

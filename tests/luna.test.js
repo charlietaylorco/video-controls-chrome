@@ -445,6 +445,20 @@ test('matching uses related topics, ignores an unrelated save and drops stale co
   assert.equal(I.compare([row,b]).get('a')[0].other,b);
   assert.equal(I.compare([row,{...b,job:'replaced'}]).size,0);
 });
+test('creating a list from a card links that save atomically or leaves the library untouched',async()=>{
+  const f = fixture();
+  await f.call('add');
+  const row = await f.wait('ready');
+  const create = job => f.call('manage-list',{name:'For later',video:{id:row.id,job}});
+  const before = await f.call('list');
+  assert.deepEqual(await create('replaced'),{error:'changed'});
+  assert.deepEqual(await f.call('list'),before);
+  const result = await create(row.job);
+  assert.ok(result.ok);
+  assert.deepEqual((await f.db(row.id)).lists,[result.id]);
+  assert.equal((await create(row.job)).error,'list_name');
+  assert.equal((await f.call('list')).lists.length,before.lists.length+1);
+});
 test('list rules match by collaborator OR category, apply once, and leave retained saves alone unless requested',async()=>{
   const channels = [{id:ownerId,name:'Publisher'},{id:guestId,name:'Guest'}];
   const f = fixture({read:async()=>({...sample,channels})});

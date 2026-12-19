@@ -2,7 +2,8 @@
   function create({send,load,chooseList,feedback}) {
     const $ = s => document.querySelector(s);
     const editor = $('#list-editor'), picker = $('#membership'), search = $('#find-channel');
-    let lists = [], rows = [], video, editing, saving = false;
+    const choices = $('#membership .choices'), quick = $('#new-list'), create = $('#create-list');
+    let lists = [], rows = [], video, trigger, editing, saving = false;
     function add(parent,tag,text,cls) {
       const el = document.createElement(tag);
       el.textContent = text;
@@ -37,33 +38,69 @@
       }
       add(panel,'p','Use ••• to set channel and category rules or hide a list from All videos.');
     }
-    async function setMembership(listId, value) {
-      const result = await send('membership',{job:video.job,pageUrl:video.videoUrl,listId,add:value});
+    async function setMembership(target, listId, value) {
+      const result = await send('membership',{job:target.job,pageUrl:target.videoUrl,listId,add:value});
       if (!result.ok) {
-        picker.close();
+        if (video === target) picker.hidePopover();
         feedback.show('Couldn’t change this list. The video or list may have changed.',true);
       }
       await load();
     }
-    function showChoices() {
-      const row = rows.find(r => r.job === video.job);
-      if (!row) { picker.close(); return; }
-      const choices = $('#membership .choices');
+    function showChoices(row) {
+      const focused = choices.contains(document.activeElement) && document.activeElement.value;
+      const scroll = choices.scrollTop;
       choices.replaceChildren();
       for (const list of lists) {
         const box = checkbox(choices,list.name,list.id,row.lists?.includes(list.id) || false);
         if (list.hidden) add(box.parentElement,'small','Hidden from All');
         box.onchange = () => {
-          box.disabled = true;
-          void setMembership(list.id,box.checked);
+          void setMembership(video,list.id,box.checked);
         };
+        if (focused === list.id) box.focus({preventScroll:true});
       }
+      choices.scrollTop = scroll;
     }
-    function pick(row) {
+    function anchor(button) {
+      trigger = button;
+      trigger.setAttribute('aria-expanded','true');
+    }
+    function pick(row,button) {
+      if (trigger === button) return picker.hidePopover();
+      if (trigger) picker.hidePopover();
       video = row;
+      anchor(button);
       $('#list-video').textContent = row.title;
-      showChoices();
-      picker.showModal();
+      quick.hidden = true;
+      quick.reset();
+      create.hidden = false;
+      $('#quick-error').textContent = '';
+      showChoices(row);
+      picker.showPopover({source:button});
+      choices.scrollTop = 0;
+      choices.querySelector('input')?.focus({preventScroll:true});
+    }
+    picker.onbeforetoggle = event => {
+      if (event.newState === 'closed') {
+        trigger?.setAttribute('aria-expanded','false');
+        trigger = video = null;
+      }
+    };
+    picker.onkeydown = event => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      const button = trigger;
+      picker.hidePopover();
+      button?.focus({preventScroll:true});
+    };
+    // The grid replaces the card's controls on a library update. Re-anchor to
+    // that same save, or dismiss if hiding/removing the video took it away.
+    function refreshPicker(cards) {
+      if (!video) return;
+      const row = rows.find(r => r.id === video.id && r.job === video.job);
+      const card = row && cards.get(row.id);
+      if (!card) return picker.hidePopover();
+      anchor(card.node.querySelector('.list-picker'));
+      showChoices(row);
     }
     function edit(list) {
       editing = list;
@@ -115,8 +152,7 @@
         return;
       }
       editor.close();
-      if (picker.open && !editing) await setMembership(result.id,true);
-      else await load();
+      await load();
     }
     $('#remove-list').onclick = () => {
       if ($('#remove-list').textContent === 'Confirm deletion') void save(true);
@@ -126,12 +162,32 @@
       }
     };
     $('#list-editor form').onsubmit = e => { e.preventDefault(); void save(false); };
-    $('#create-list').onclick = () => edit();
+    create.onclick = () => {
+      create.hidden = true;
+      quick.hidden = false;
+      $('#quick-name').focus();
+    };
+    quick.onsubmit = async event => {
+      event.preventDefault();
+      const target = video, submit = quick.querySelector('button');
+      if (!target || submit.disabled) return;
+      submit.disabled = true;
+      const result = await send('manage-list',{name:$('#quick-name').value,video:{id:target.id,job:target.job}});
+      if (result.ok || result.error === 'changed') await load();
+      submit.disabled = false;
+      if (target !== video) return;
+      $('#quick-error').textContent = result.ok ? '' : result.error === 'list_name' ?
+        'Choose a unique list name.' : 'Couldn’t create this list. Try again.';
+      if (result.ok) {
+        quick.hidden = true;
+        create.hidden = false;
+        quick.reset();
+        choices.querySelector('input[value="' + CSS.escape(result.id) + '"]')?.focus();
+      }
+    };
     $('#cancel-list').onclick = () => editor.close();
-    $('#lists-done').onclick = () => picker.close();
-    return {render,pick,update(items,configs) {
+    return {render,pick,refreshPicker,update(items,configs) {
       rows = items; lists = configs;
-      if (picker.open) showChoices();
     }};
   }
   globalThis.MVSSummaryLists = {create};

@@ -67,6 +67,11 @@ time, .channel, .privacy { color: var(--muted); font-size: 12px }
     top: calc(anchor(bottom) + 6px);
     position-try-fallbacks: flip-block, --centred;
   }
+  .list-picker[aria-expanded=true] { anchor-name: --active-list }
+  #membership {
+    position-anchor: --active-list;
+    left: clamp(12px,anchor(left),100vw - var(--width) - 12px);
+  }
   @position-try --centred { inset: 12px 0; margin: auto }
 }
 #library-menu { --width: 178px }
@@ -313,7 +318,21 @@ summary { color: var(--accent); font-weight: 550; cursor: pointer }
 .choices label:hover { background: var(--chip) }
 .choices small { margin-left: auto; color: var(--muted); font-size: 11px }
 #tag-rules .choices { display: grid; grid-template-columns: repeat(auto-fit,minmax(155px,1fr)) }
-#remove-list, #create-list { margin-right: auto }
+#remove-list { margin-right: auto }
+#membership { --width: 250px; overflow: auto }
+#membership-heading { font-size: 12px; color: var(--muted); font-weight: 550; margin: 5px 9px }
+#membership .choices { margin: 0; max-height: min(240px,45dvh); overscroll-behavior: contain; font-size: 13px }
+#membership label { padding: 8px 9px }
+#membership input[type=checkbox] { margin: 0; flex: none }
+#membership .choices small { flex: none }
+#membership label:focus-within { background: var(--chip) }
+.quick-list { border-top: 1px solid var(--line); padding-top: 5px; margin-top: 5px }
+#create-list { display: block; width: 100%; padding: 8px 9px; text-align: left; color: var(--accent); font-size: 13px }
+#create-list:hover { background: var(--chip) }
+#new-list { display: flex; gap: 6px; padding: 3px }
+#new-list input { flex: 1; padding: 7px 9px }
+#new-list button { padding: 6px 10px }
+#quick-error:not(:empty) { display: block; padding: 3px; color: var(--error); font-size: 12px }
 @media (max-width: 620px) {
   .toolbar .search-field { flex-basis: 100% }
   .page-actions, .filter-tools { width: 100%; justify-content: space-between; gap: 4px }
