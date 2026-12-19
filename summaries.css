@@ -129,6 +129,14 @@ summary { color: var(--accent); font-weight: 550; cursor: pointer }
 #find-idea { width: 260px }
 #ideas, #upload-results { max-height: 48vh; overflow: auto }
 #upload-groups { margin-right: auto; max-width: 100% }
+#choose-channels { padding: 6px 10px; color: var(--accent) }
+#feed-channels { font-size: 13px; overflow-wrap: anywhere }
+#feed-channels p { color: var(--muted) }
+#feed-channels .library-input { width: 100%; margin-top: 10px }
+#feed-channels #feed-error { color: var(--error) }
+#feed-channels #feed-error:empty { display: none }
+#feed-destination { width: fit-content }
+#feed-channels label:has(:disabled) { color: var(--muted); cursor: default }
 .library-item { display: flex; gap: 12px; align-items: baseline; border-top: 1px solid var(--line); padding: 12px 0; font-size: 14px }
 .library-item > div { flex: 1; min-width: 0 }
 .library-item:last-child { padding-bottom: 0 }

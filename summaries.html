@@ -65,7 +65,9 @@
   </section>
   <section class="library-panel" id="uploads" hidden aria-labelledby="uploads-heading">
     <header><h2 id="uploads-heading">Uploads from YT Lists</h2>
-      <div id="upload-groups"></div><a href="feed.html" target="_blank" rel="noopener">Open YT Lists ↗</a>
+      <div id="upload-groups"></div>
+      <button id="choose-channels" aria-haspopup="dialog">＋ Add channels</button>
+      <a href="feed.html" target="_blank" rel="noopener">Open YT Lists ↗</a>
     </header>
     <p id="upload-note">Recent uploads from your last feed refresh, excluding saved and archived videos. Summarising uses API credits.</p>
     <div id="upload-results" aria-live="polite"></div>
@@ -168,6 +170,19 @@
     </div>
   </form>
 </dialog>
+<dialog id="feed-channels" aria-labelledby="feed-title">
+  <form>
+    <h2 id="feed-title">Add channels to YT Lists</h2>
+    <p>Choose channels from your filtered summaries, including collaborators. This updates your local feed. You decide which uploads to summarise.</p>
+    <div id="feed-destination" class="select-wrap"><select aria-label="Destination in YT Lists"></select></div>
+    <input class="library-input" id="new-feed" aria-label="New YT Lists name" placeholder="New list name" maxlength="60">
+    <input class="library-input" id="find-feed-channel" type="search" aria-label="Find a saved channel" placeholder="Find a channel or @handle">
+    <div class="choices" id="feed-choices"></div>
+    <p id="feed-empty" hidden></p>
+    <p id="feed-error" role="alert"></p>
+    <div class="dialog-actions"><button type="button" id="cancel-feed">Cancel</button><button class="primary">Add channels</button></div>
+  </form>
+</dialog>
 <dialog id="keep" aria-labelledby="keep-title">
   <form>
     <h2 id="keep-title">Keep an idea</h2>
@@ -188,5 +203,5 @@
 <script src="watch-timer-core.js"></script><script src="watch-timer-client.js"></script><script src="watch-timer.js"></script>
 <script src="watch-feedback.js"></script><script src="watch-card-actions.js"></script>
 <script src="reader-core.js"></script><script src="watch-thumbnail.js"></script><script src="luna-topics.js"></script>
-<script src="luna-insights.js"></script><script src="luna-points.js"></script><script src="summary-views.js"></script><script src="summary-review.js"></script><script src="summary-lists.js"></script><script src="summary-ask.js"></script><script src="summary-library.js"></script><script src="summaries.js"></script>
+<script src="luna-insights.js"></script><script src="luna-points.js"></script><script src="summary-views.js"></script><script src="summary-review.js"></script><script src="summary-lists.js"></script><script src="summary-ask.js"></script><script src="summary-channels.js"></script><script src="summary-library.js"></script><script src="summaries.js"></script>
 </body></html>

@@ -90,6 +90,8 @@
 
     const feedKeys = {ytLists:[],ytListsFeedCache:{},ytListsArchived:{},ytListsHideShorts:true,ytListsDurationCache:{}};
     let group = '', uploadRequest = 0;
+    const pickChannels = MVSSummaryChannels.create({feedback,errors,added(id) { group = id; void uploads(); }});
+    $('#choose-channels').onclick = () => pickChannels(filtered,group);
     chrome.storage.onChanged.addListener((changes,area) => {
       if (area === 'local' && !$('#uploads').hidden && Object.keys(changes).some(key => Object.hasOwn(feedKeys,key))) {
         void uploads();
@@ -139,7 +141,7 @@
       }
       parent.replaceChildren();
       if (!videos.length) {
-        const message = !channels.size ? 'No channels here yet. Add channels in YT Lists to see their uploads.' :
+        const message = !channels.size ? 'No channels here yet. Add channels from your summaries or use Add to list on a YouTube channel page.' :
           !cached ? 'No cached uploads for these channels yet. Open YT Lists to refresh the feed.' :
           'No new uploads here. Open YT Lists to check for more.';
         add(parent,'p',message);

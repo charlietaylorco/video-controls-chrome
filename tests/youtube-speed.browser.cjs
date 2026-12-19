@@ -323,7 +323,7 @@ test('Summaries shares the timer, pads both selectors and routes actions for the
     const heading = getComputedStyle(document.querySelector('h1')), count = getComputedStyle(document.querySelector('#total'));
     return heading.fontSize === count.fontSize && heading.color !== count.color;
   }), true);
-  assert.deepEqual(await page.locator('.select-wrap').evaluateAll(wrappers => wrappers.map(wrap =>
+  assert.deepEqual(await page.locator('.select-wrap:visible').evaluateAll(wrappers => wrappers.map(wrap =>
     parseFloat(getComputedStyle(wrap, '::after').right) >= 10 && parseFloat(getComputedStyle(wrap.querySelector('select')).paddingRight) >= 28)), [true, true, true]);
   for (const width of [1160, 760, 360, 320]) {
     await page.setViewportSize({ width, height: 800 });
@@ -614,6 +614,104 @@ test('Summaries asks within filters, keeps an idea after deletion and offers cac
     await MVSLuna.storage(indexedDB)('tutorial002',()=>null);
     await chrome.storage.local.remove(['ytLists','ytListsFeedCache','ytListsArchived','ytListsDurationCache']);
   });
+});
+
+test('Summaries adds only explicitly chosen channels to a local YT list and preserves concurrent changes',async()=>{
+  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+  const ids = ['creators001','creators002','creators003'];
+  const url = await worker.evaluate(async ids=>{
+    const db = MVSLuna.storage(indexedDB);
+    const channels = ['Artist','Collaborator','Hidden'].map((name,i)=>({
+      id:'UC'+String(i).repeat(22),name,handle:'@'+name.toLowerCase(),url:'https://invalid.example/'
+    }));
+    for (const [i,id] of ids.entries()) await db(id,()=>({
+      id,job:id,title:'Lesson '+i,author:'Artist',status:'ready',summary:'Private summary',
+      savedAt:Date.now()-i*10000,videoUrl:'https://www.youtube.com/watch?v='+id,topic:'design',
+      publishedAt:'2026-01-10',channels:i === 0 ? channels.slice(0,2) : [channels[i]],lists:i === 2 ? ['archive'] : []
+    }));
+    await chrome.storage.local.remove('ytLists');
+    return chrome.runtime.getURL('summaries.html');
+  },ids);
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  const read = () => worker.evaluate(async()=>(await chrome.storage.local.get('ytLists')).ytLists);
+  const picker = page.locator('#feed-channels');
+  try {
+    await page.goto(url);
+    await page.locator('.video').first().waitFor();
+    await page.click('[aria-controls=uploads]');
+    await page.getByText(/No channels here/).waitFor();
+    await page.click('#choose-channels');
+    await picker.waitFor();
+    assert.equal(await page.locator('#feed-choices input').count(),2);
+    assert.equal(await page.locator('#feed-choices input:checked').count(),0);
+    await page.fill('#new-feed','Art');
+    await page.fill('#find-feed-channel','@collab');
+    await page.check('#feed-choices label:visible input');
+    await page.press('#find-feed-channel','Enter');
+    assert.ok(await picker.isVisible());
+    await page.click('#cancel-feed');
+    assert.equal(await read(),undefined);
+    await page.click('#choose-channels');
+    await page.fill('#new-feed','Art');
+    await page.getByLabel(/Collaborator @?collaborator/i).first().check();
+    if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'library-channels.png')});
+    await picker.locator('.primary').click();
+    await picker.waitFor({state:'hidden'});
+    const [list] = await read();
+    assert.equal(list.name,'Art');
+    const id = 'UC'+'1'.repeat(22);
+    assert.deepEqual(list.channels,[{id,name:'Collaborator',avatarUrl:'',url:'https://www.youtube.com/channel/'+id}]);
+    await page.getByText(/No cached uploads/).waitFor();
+    await page.click('#choose-channels');
+    await picker.waitFor();
+    assert.equal(await page.locator('#feed-choices input:disabled').count(),1);
+    await page.check('#feed-choices input:enabled');
+    const extra = {id:'external',name:'In another tab',channels:[]};
+    await worker.evaluate(ytLists=>chrome.storage.local.set({ytLists}),[list,extra]);
+    await picker.locator('.primary').click();
+    await picker.waitFor({state:'hidden'});
+    const updated = await read();
+    assert.equal(updated[0].channels.length,2);
+    assert.deepEqual(updated[1],extra);
+    assert.ok(!JSON.stringify(updated).includes('Private summary'));
+    assert.equal((await worker.evaluate(async()=>await MVSLuna.storage(indexedDB)())).length,3);
+    assert.equal(await worker.evaluate(async()=>(await chrome.storage.sync.get('ytLists')).ytLists),undefined);
+    const feedUrl = 'https://www.youtube.com/feeds/videos.xml?channel_id='+id;
+    const fixture = route => route.fulfill({contentType:'text/xml',body:
+      '<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015"><entry><yt:videoId>drawing0001</yt:videoId>'+
+      '<title>A lesson in charcoal</title><published>2026-05-03T12:00:00Z</published></entry></feed>'});
+    await context.route(feedUrl,fixture);
+    try {
+      const opened = context.waitForEvent('page',{timeout:5000});
+      await page.click('#uploads a[href="feed.html"]');
+      const feed = await opened;
+      feed.setDefaultTimeout(6000);
+      await feed.locator('#feed-grid .title').filter({hasText:'A lesson in charcoal'}).waitFor();
+      await page.locator('#upload-results a').filter({hasText:'A lesson in charcoal'}).waitFor();
+      assert.match(await page.locator('#upload-results a').getAttribute('href'),/watch\?v=drawing0001$/);
+      assert.equal((await worker.evaluate(async()=>await MVSLuna.storage(indexedDB)())).length,3);
+      await feed.close();
+    } finally {
+      await context.unroute(feedUrl,fixture);
+    }
+    // Removing a destination in a different tab must not recreate it on submit.
+    await page.click('#choose-channels');
+    await page.selectOption('#feed-destination select',extra.id);
+    await page.locator('#feed-choices input').first().check();
+    await worker.evaluate(ytLists=>chrome.storage.local.set({ytLists}),[updated[0]]);
+    await picker.locator('.primary').click();
+    await page.getByText(/That list was removed/).waitFor();
+    assert.deepEqual(await read(),[updated[0]]);
+    await page.click('#cancel-feed');
+  } finally {
+    await page.close();
+    await worker.evaluate(async ids=>{
+      await chrome.storage.local.remove(['ytLists','ytListsFeedCache','ytListsDurationCache','ytListsOrder']);
+      const db = MVSLuna.storage(indexedDB);
+      for (const id of ids) await db(id,()=>null);
+    },ids);
+  }
 });
 
 test('Summaries caps manual Ask selections, honours suggestions and drops out-of-scope sources across pages',async()=>{
