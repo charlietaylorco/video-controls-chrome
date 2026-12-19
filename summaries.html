@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-palette="graphite">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Summaries · Watchlater</title>
@@ -22,6 +22,38 @@
           <div class="timer-actions"><button id="timer-primary" type="button" disabled>Start</button><button id="timer-reset" type="button" disabled>Reset</button></div>
           <a class="timer-options" href="options.html#watch-timer-default-minutes">Default duration in Options</a>
         </section><span id="timer-status" class="sr-only" role="status" aria-live="polite"></span>
+      </div>
+    </div>
+    <div class="view-settings">
+      <div class="layouts" role="group" aria-label="Summary layout">
+        <button data-columns="1" aria-pressed="false" aria-label="1 column" title="1 column · Video beside summary">
+          <svg viewBox="0 0 20 18" aria-hidden="true"><rect x="2" y="2" width="16" height="14" rx="2"/></svg>
+        </button>
+        <button data-columns="2" aria-pressed="true" aria-label="2 columns" title="2 columns">
+          <svg viewBox="0 0 20 18" aria-hidden="true"><rect x="2" y="2" width="16" height="14" rx="2"/><path d="M10 2v14"/></svg>
+        </button>
+        <button data-columns="3" aria-pressed="false" aria-label="3 columns" title="3 columns">
+          <svg viewBox="0 0 20 18" aria-hidden="true"><rect x="2" y="2" width="16" height="14" rx="2"/><path d="M7.3 2v14m5.4-14v14"/></svg>
+        </button>
+      </div>
+      <button class="theme-toggle" popovertarget="themes" aria-label="Theme" title="Summaries theme">
+        <span class="swatch"></span>Theme
+      </button>
+      <div id="themes" popover aria-label="Summaries theme">
+        <fieldset>
+          <legend>Colour theme</legend>
+          <label><input type="radio" name="summariesPalette" value="graphite" checked><span class="swatch" data-palette="graphite"></span>Graphite</label>
+          <label><input type="radio" name="summariesPalette" value="ocean"><span class="swatch" data-palette="ocean"></span>Ocean</label>
+          <label><input type="radio" name="summariesPalette" value="iris"><span class="swatch" data-palette="iris"></span>Iris</label>
+          <label><input type="radio" name="summariesPalette" value="ember"><span class="swatch" data-palette="ember"></span>Ember</label>
+          <label><input type="radio" name="summariesPalette" value="olive"><span class="swatch" data-palette="olive"></span>Olive</label>
+        </fieldset>
+        <fieldset class="appearance">
+          <legend>Appearance</legend>
+          <label title="Follow the extension’s appearance setting"><input type="radio" name="summariesAppearance" value="auto" checked>Auto</label>
+          <label><input type="radio" name="summariesAppearance" value="light">Light</label>
+          <label><input type="radio" name="summariesAppearance" value="dark">Dark</label>
+        </fieldset>
       </div>
     </div>
     <nav class="page-actions">
@@ -95,7 +127,7 @@
     <svg viewBox="0 0 24 24" width="36" aria-hidden="true"><path d="M10 4c1 6 2 7 8 8-6 1-7 2-8 8-1-6-2-7-8-8 6-1 7-2 8-8ZM19 2v6m-3-3h6"/></svg>
     <h2></h2><p></p><button id="start"></button>
   </section>
-  <section class="videos" aria-label="Video summaries"></section>
+  <section class="videos" data-columns="2" aria-label="Video summaries"></section>
   <nav class="pagination" hidden><button id="previous">Previous</button><span id="page-label"></span><button id="next">Next</button></nav>
   <footer class="privacy">Stored in this browser · GPT-6 Luna receives video details, captions and up to four related summaries for comparison. Transcripts aren’t saved.</footer>
 </main>
@@ -103,24 +135,42 @@
 <template id="video-media">
   <div class="video-media"><a class="thumbnail-link" tabindex="-1" target="_blank" rel="noreferrer"><img class="thumbnail" alt=""></a><span class="duration-badge" hidden></span></div>
 </template>
+<template id="player-controls">
+  <button class="player-close" type="button" aria-label="Close player" title="Close player">
+    <svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>
+  </button>
+  <p class="player-error" role="alert">Couldn’t load the player. Click the video title to watch on YouTube.</p>
+</template>
 <template id="card">
   <article class="video">
-    <div class="video-copy">
-      <h2><a target="_blank" rel="noreferrer"></a></h2>
-      <div class="identity-row">
-        <div class="byline"><div class="channels"></div><time class="published" hidden></time></div>
-        <div class="select-wrap"><select aria-label="Category"></select></div>
+    <div class="video-details">
+      <div class="card-details">
+        <div class="player-heading"><h2><a target="_blank" rel="noreferrer"></a></h2></div>
+        <div class="identity-row">
+          <div class="byline"><div class="channels"></div><time class="published" hidden></time></div>
+          <div class="select-wrap"><select aria-label="Category"></select></div>
+        </div>
+        <div class="decision"></div>
       </div>
+    </div>
+    <div class="video-copy">
+      <h3 class="summary-heading">Summary</h3>
       <p class="progress"></p>
-      <div class="decision"></div>
       <p class="summary-text"></p>
       <div class="extras"></div>
       <div class="card-footer"><time class="saved"></time>
         <div class="location-actions destination-actions"></div>
-        <button class="retry"></button>
-        <button class="trash" aria-label="Delete summary" title="Delete summary">
-          <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
+        <button class="open-sidebar" aria-label="Open summary in sidebar" title="Open summary in sidebar">
+          <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
         </button>
+        <div class="summary-actions">
+          <button class="retry" aria-label="Regenerate" title="Regenerate">
+            <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><path d="M20 10a8.1 8.1 0 1 0-1.6 7M20 4v6h-6"/></svg>
+          </button>
+          <button class="trash" aria-label="Delete summary" title="Delete summary · ⌘-click to delete immediately, including the scratchpad">
+            <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
+          </button>
+        </div>
       </div>
     </div>
   </article>
@@ -152,7 +202,7 @@
     <button id="review-check" class="minor" hidden></button>
     <div id="review-choices">
       <button id="review-skip" aria-keyshortcuts="S" title="Set aside to revisit at the end">Skip <kbd aria-hidden="true">S</kbd></button>
-      <button id="review-keep" class="primary" aria-keyshortcuts="K" title="Keep in Summaries and clear any deletion mark">Keep <kbd aria-hidden="true">K</kbd></button>
+      <button id="review-keep" class="primary" aria-keyshortcuts="K" title="Keep in Summaries and remember as reviewed">Keep <kbd aria-hidden="true">K</kbd></button>
       <button id="review-trash" aria-keyshortcuts="Delete Backspace" title="Mark for deletion. You’ll confirm before anything is deleted.">Mark for deletion <kbd aria-hidden="true">⌫</kbd></button>
     </div>
     <button id="review-finish" class="primary" hidden>Done</button>
@@ -163,12 +213,7 @@
 <template id="review-video">
   <div class="review-details">
     <div class="review-meta">
-      <div class="review-player-actions" hidden>
-        <button class="minor" type="button">Close player</button>
-        <a target="_blank" rel="noreferrer">Open on YouTube ↗</a>
-      </div>
-      <p class="review-player-error" role="alert" hidden>Couldn’t open the player. Use the YouTube link instead.</p>
-      <a class="review-title" target="_blank" rel="noreferrer"></a>
+      <div class="player-heading"><a class="review-title" target="_blank" rel="noreferrer"></a></div>
       <div class="review-channels"></div>
       <div class="review-dates"><time class="saved" hidden></time><time class="published" hidden></time></div>
       <div class="review-topics"></div>
@@ -234,12 +279,13 @@
 </dialog>
 <dialog id="confirm" aria-labelledby="delete-title">
   <form method="dialog"><h2 id="delete-title">Delete this summary?</h2><p id="name"></p>
-    <p>Saved takeaways and Reader entries will stay in place.</p>
+    <p>This also deletes the video’s scratchpad. Saved takeaways and Reader entries will stay in place.</p>
     <div class="dialog-actions"><button value="cancel" autofocus>Cancel</button><button class="destructive" value="delete">Delete</button></div>
   </form>
 </dialog>
 <script src="watch-timer-core.js"></script><script src="watch-timer-client.js"></script><script src="watch-timer.js"></script>
 <script src="watch-feedback.js"></script><script src="watch-card-actions.js"></script>
+<script src="summary-client.js"></script>
 <script src="reader-core.js"></script><script src="watch-thumbnail.js"></script><script src="luna-topics.js"></script>
 <script src="luna-insights.js"></script><script src="luna-points.js"></script><script src="summary-views.js"></script>
 <script src="summary-player.js"></script><script src="summary-review.js"></script>

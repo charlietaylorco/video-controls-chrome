@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en" data-palette="graphite">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Summaries · Watchlater</title>
+  <link rel="stylesheet" href="watch.css">
+  <link rel="stylesheet" href="summaries.css">
+  <link rel="stylesheet" href="summary-sidebar.css">
+</head>
+<body>
+  <header class="panel-header">
+    <button id="library" title="Open the Summaries library">
+      Summaries
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg>
+    </button>
+    <div id="destinations" class="location-actions destination-actions"></div>
+  </header>
+  <p id="notice" role="status"></p>
+  <main id="content">
+    <section id="empty" hidden>
+      <svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M10 4c.7 6.1 2.9 8.3 9 9-6.1.7-8.3 2.9-9 9-.7-6.1-2.9-8.3-9-9 6.1-.7 8.3-2.9 9-9ZM19 1v7m-3.5-3.5h7"/></svg>
+      <h1>Summarise a video</h1>
+      <p>Click the sparkle on a YouTube video or open a saved video from Summaries.</p>
+    </section>
+    <article id="video" hidden>
+      <h1><a id="title" target="_blank" rel="noreferrer"></a></h1>
+      <div id="byline"></div>
+      <div class="decision"></div>
+      <div id="progress" role="status"></div>
+      <button id="retry" class="minor" hidden>Retry summary</button>
+      <p class="summary-text" dir="auto"></p>
+      <footer>
+        <time id="saved"></time>
+        <button id="remove" class="minor" aria-label="Delete summary" title="Delete summary · ⌘-click to delete immediately, including the scratchpad">
+          <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
+        </button>
+      </footer>
+    </article>
+  </main>
+  <section id="pad" aria-label="Scratchpad" hidden>
+    <button id="toggle" aria-controls="drawer" aria-expanded="false">
+      Scratchpad <span id="pad-status"></span>
+      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>
+    </button>
+    <div id="drawer" inert>
+      <div class="drawer-content">
+        <textarea id="notes" dir="auto" spellcheck="false" autocomplete="off" maxlength="50000" aria-label="Notes for this video" placeholder="Jot something down…"></textarea>
+        <div class="pad-actions">
+          <span id="pad-hint" role="status">Only in this browser</span>
+          <button id="reload" class="minor" hidden>Reload notes</button>
+          <button id="save" class="minor" hidden>Retry save</button>
+          <button id="copy" class="minor" disabled>Copy</button>
+        </div>
+      </div>
+    </div>
+  </section>
+  <dialog id="confirm" aria-labelledby="delete-title">
+    <form method="dialog">
+      <h2 id="delete-title">Delete this summary?</h2>
+      <p id="delete-name"></p>
+      <p>This also deletes the scratchpad. Your takeaways and Reader saves will stay in place.</p>
+      <div class="dialog-actions">
+        <button value="cancel" autofocus>Cancel</button>
+        <button value="delete" class="destructive">Delete</button>
+      </div>
+    </form>
+  </dialog>
+  <script src="reader-core.js"></script>
+  <script src="luna-insights.js"></script>
+  <script src="luna-points.js"></script>
+  <script src="summary-views.js"></script>
+  <script src="watch-card-actions.js"></script>
+  <script src="summary-client.js"></script>
+  <script src="summary-sidebar.js"></script>
+</body>
+</html>

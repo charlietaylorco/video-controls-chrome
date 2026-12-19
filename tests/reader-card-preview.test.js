@@ -128,6 +128,32 @@ test('Sparkle uses the shared hover delay and updates a local preview without Re
   assert.equal(f.host.hidden,true);
 });
 
+test('clicking a sparkle suppresses the preview through save updates until fresh hover or keyboard intent', async () => {
+  for (const saved of [false,true]) {
+    const f = fixture({local:true, nativeEvents:true, saved});
+    const item = {videoUrl:B, status:'ready', summary:'Saved summary'};
+    if (saved) f.setTarget({item});
+    await f.hover();
+    f.userClick(f.button);
+    f.setTarget({saved:true,item:{...item,status:'generating',summary:''}});
+    f.run(300);
+    assert.equal(f.api.isActive(),false);
+    f.button.blur();
+    f.setTarget({item});
+    f.run(300);
+    assert.equal(f.api.isActive(),false);
+    f.button.hover = false;
+    f.button.fire('pointerleave');
+    await f.hover();
+    assert.equal(f.host.hidden,false);
+    f.userClick(f.button);
+    assert.equal(f.host.hidden,true);
+    f.button.fire('keydown',{key:'ArrowDown'});
+    assert.equal(f.host.hidden,false);
+    assert.deepEqual(f.messages,[]);
+  }
+});
+
 test('Sparkle keyboard preview closes on Escape and never displays the old video after recycling', () => {
   const f = fixture({local:true});
   f.setTarget({item:{videoUrl:B, status:'ready', summary:'Original'}});

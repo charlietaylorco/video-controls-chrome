@@ -42,6 +42,17 @@ test('Summaries cards send only the chosen video to the three existing destinati
   assert.equal(f.created[0].url, 'downie://XUOpenLink?url=' + video);
   assert.equal(f.updated.length, 0);
 });
+test('The sidebar can save a video to Reader without transferring local notes or a summary', async () => {
+  const f = fixture(), sender = {id:'extension',url:'chrome-extension://extension/summary-sidebar.html'};
+  f.data.readerToken = 'fixture';
+  for (const other of [{...sender,frameId:1},{...sender,url:sender.url+'#untrusted'},{...sender,id:'other'}])
+    assert.equal((await f.action('reader',video,other)).code,'invalid_request');
+  const result = await f.send({type:'watch-card-action',action:'reader',pageUrl:video,title:'Chosen video',author:'Channel',
+    summary:'local only',scratchpad:'secret',text:'secret',notes:'secret'},sender);
+  assert.equal(result.ok,true);
+  assert.equal(f.requests.length,1);
+  assert.deepEqual(JSON.parse(f.requests[0].body),{url:video,saved_using:'minimal-video-speed',title:'Chosen video',author:'Channel'});
+});
 test('Recent saves Raindrop action reuses canonical URL, Unsorted request and saved flags without Reader calls', async () => {
   const f = fixture(); assert.equal((await f.action('raindrop', 'https://youtu.be/alpha?t=4')).ok, true);
   assert.equal(f.requests.length, 1); const request = f.requests[0];

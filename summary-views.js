@@ -26,16 +26,21 @@
     const thumb = media.querySelector('.thumbnail-link'), badge = media.querySelector('.duration-badge');
     thumb.href = row.videoUrl;
     thumb.setAttribute('aria-label', row.title);
-    badge.textContent = MVSReaderCore.formatVideoDuration(row.duration || row.durationFloor);
-    if (!row.duration && row.durationFloor) {
-      badge.textContent += '+';
-      badge.title = 'Last known caption time. Exact runtime unavailable.';
-    }
-    badge.hidden = !badge.textContent;
     parent.prepend(media);
-    return MVSWatchThumbnail.attach(thumb.querySelector('img'), row.videoUrl, {
+    const thumbnail = MVSWatchThumbnail.attach(thumb.querySelector('img'), row.videoUrl, {
       onUnavailable: () => { thumb.dataset.thumbnailUnavailable = 'true'; }
     });
+    function update(item) {
+      badge.textContent = MVSReaderCore.formatVideoDuration(item.duration || item.durationFloor);
+      badge.title = '';
+      if (!item.duration && item.durationFloor) {
+        badge.textContent += '+';
+        badge.title = 'Last known caption time. Exact runtime unavailable.';
+      }
+      badge.hidden = thumb.hidden || !badge.textContent;
+    }
+    update(row);
+    return {update, destroy:thumbnail.destroy};
   }
   const shortDate = date => date.toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
   function decision(parent, row) {

@@ -36,6 +36,7 @@ const DOWNIE_SENT_URLS_KEY = "downieSentUrls";
 const FEED_URL = chrome.runtime.getURL("feed.html");
 const WATCH_URL = chrome.runtime.getURL("watch.html");
 const SUMMARIES_URL = chrome.runtime.getURL("summaries.html");
+const SUMMARY_SIDEBAR_URL = chrome.runtime.getURL("summary-sidebar.html");
 let viewingTimerService;
 const getViewingTimerService = () => viewingTimerService ||= MVSWatchTimerService.create({ storage: chrome.storage.local, alarms: chrome.alarms });
 chrome.alarms?.onAlarm?.addListener(alarm => { if (alarm.name === 'watch-viewing-timer') void getViewingTimerService().handle({ action: 'get' }); });
@@ -496,7 +497,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const cardAction = message?.type === "watch-card-action";
   if (cardAction) {
     const target = MVSReaderCore.canonical(message.pageUrl);
-    const summaries = sender.url === SUMMARIES_URL;
+    const summaries = sender.url === SUMMARIES_URL || sender.url === SUMMARY_SIDEBAR_URL;
     const reader = summaries && message.action === "reader";
     if (sender.id !== chrome.runtime.id || (sender.url !== WATCH_URL && !summaries) ||
         (sender.frameId !== undefined && sender.frameId !== 0) ||

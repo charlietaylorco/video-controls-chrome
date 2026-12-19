@@ -30,8 +30,24 @@
     const range = $('range'), revisit = $('skipped'), tools = $('destinations');
     const notifications = document.querySelector('.feedback'), live = document.getElementById('announcements');
     const marked = new Set(), kept = new Set(), skipped = new Set();
-    let all, items, ranges, index, datedOnly, confirming, actions, thumbnail, player;
+    let all, items, reviewed, ranges, index, datedOnly, confirming, actions, thumbnail, player;
     let committing = false;
+    const previouslyKept = row => row.reviewedVersion && row.reviewedVersion === MVSLunaInsights.version(row);
+    const atBreak = () => reviewed.length > 0 && index === items.length;
+
+    // Record only explicit decisions. A saved summary keeps its place through
+    // an insights refresh, but a newly generated summary gets a fresh review.
+    async function remember(row, value) {
+      if (Boolean(previouslyKept(row)) === value) return;
+      const version = value ? MVSLunaInsights.version(row) : null;
+      const prior = row.reviewedVersion;
+      row.reviewedVersion = version;
+      const result = await send('reviewed',{pageUrl:row.videoUrl, job:row.job, value});
+      if (!result.ok && row.reviewedVersion === version) {
+        row.reviewedVersion = prior;
+        feedback.show('Couldn’t remember the review for “' + row.title + '”.',true);
+      }
+    }
 
     function clearVideo() {
       player?.stop();
@@ -70,7 +86,8 @@
       if (collection) add(find('.review-topics'),'span',collection);
       decision(find('.decision'), row);
       const state = find('.review-state');
-      state.textContent = marked.has(row) ? 'Marked for deletion' : kept.has(row) ? 'Kept' : skipped.has(row) ? 'Skipped' : '';
+      state.textContent = marked.has(row) ? 'Marked for deletion' : kept.has(row) ? 'Kept' : skipped.has(row) ? 'Skipped' :
+        previouslyKept(row) ? 'Previously reviewed' : '';
       state.classList.toggle('marked',marked.has(row));
       const idea = find('#review-idea');
       idea.hidden = !row.summary;
@@ -84,20 +101,47 @@
       actions.update(row.title, true);
       $('status').textContent = [heading.textContent, row.title, state.textContent].filter(Boolean).join(' · ');
     }
-    function showChecklist() {
-      const list = add(body,'div','','review-list');
+    function offerSkipped() {
       const remaining = items.filter(item => !marked.has(item) && !kept.has(item));
       revisit.hidden = index < items.length || !remaining.length;
       revisit.textContent = 'Review skipped (' + remaining.length + ')';
       revisit.onclick = () => start(remaining);
+      return remaining.length;
+    }
+    function showBreak() {
+      const count = reviewed.length;
+      const box = add(body,'div','','review-break');
+      const title = count === 1 ? '1 video already reviewed' : count + ' videos already reviewed';
+      add(box,'h3',title);
+      add(box,'p',items.length ? 'You’ve reached the end of the new videos.' :
+        'Change the save period above or revisit this selection.');
+      const buttons = add(box,'div','','review-break-actions');
+      const again = add(buttons,'button','Review again');
+      again.onclick = () => {
+        items = items.concat(reviewed);
+        reviewed = [];
+        show();
+      };
+      const done = add(buttons,'button',marked.size ? 'Review marked (' + marked.size + ')' : 'Done','primary');
+      done.onclick = () => {
+        if (marked.size) { confirming = true; show(); }
+        else dialog.close();
+      };
+      offerSkipped();
+      check.hidden = true;
+      $('status').textContent = title + '. Choose Review again to revisit them.';
+    }
+    function showChecklist() {
+      const list = add(body,'div','','review-list');
+      const remaining = offerSkipped();
       if (!marked.size) {
         add(list,'h3','No videos marked for deletion');
-        add(list,'p',remaining.length ? 'Revisit the skipped videos or finish here. All videos stay in Summaries.' : 'All videos will stay in Summaries.');
+        add(list,'p',remaining ? 'Revisit the skipped videos or finish here. All videos stay in Summaries.' : 'All videos will stay in Summaries.');
       } else {
         add(list,'h3','Delete the checked summaries?');
         const outside = marked.size - items.filter(item => marked.has(item)).length;
         if (outside) add(list,'p',outside + (outside === 1 ? ' mark is' : ' marks are') + ' from outside this review selection.','dated');
-        add(list,'p','Uncheck any video to keep it. Closing cancels all deletions. Your takeaways, Reader and Raindrop saves stay in place.');
+        add(list,'p','Deleting a summary also deletes its scratchpad. Uncheck a video to keep it. Closing cancels all deletions. Your takeaways, Reader and Raindrop saves stay in place.');
         for (const item of marked) {
           const line = add(list,'label',''), box = add(line,'input','');
           box.type = 'checkbox'; box.checked = true;
@@ -115,22 +159,26 @@
     function show() {
       clearVideo();
       const row = !confirming && items[index];
+      const interstitial = !confirming && atBreak();
       const early = index < items.length;
       heading.textContent = row ? 'Review · ' + (index + 1) + ' of ' + items.length :
-        early ? 'Review marked videos' : 'Review complete';
+        interstitial ? 'Review' : early ? 'Review marked videos' : 'Review complete';
       back.querySelector('span').hidden = !confirming;
       back.title = confirming ? 'Resume review (←)' : 'Previous video (←)';
       back.setAttribute('aria-label', back.title);
       back.disabled = !confirming && !index;
-      next.title = index + 1 === items.length ? 'Finish review (→)' : 'Next video (→)';
+      next.title = index + 1 === items.length && !reviewed.length ? 'Finish review (→)' : 'Next video (→)';
       next.setAttribute('aria-label', next.title);
-      next.hidden = $('period').hidden = tools.hidden = $('choices').hidden = confirming;
+      next.hidden = tools.hidden = $('choices').hidden = !row;
+      $('period').hidden = confirming;
       finish.hidden = !confirming;
       revisit.hidden = true;
-      $('progress').style.width = (confirming ? 100 : (index + 1) / items.length * 100) + '%';
-      body.classList.toggle('review-grid', !confirming);
+      $('progress').style.width = (row ? (index + 1) / items.length * 100 : 100) + '%';
+      body.classList.toggle('review-grid', Boolean(row));
+      body.classList.toggle('review-interstitial', interstitial);
       updateCount();
       if (row) showVideo(row);
+      else if (interstitial) showBreak();
       else showChecklist();
       // Focus never lands on Delete when pressing a key or clicking repeatedly.
       if (dialog.open) heading.focus({preventScroll:true});
@@ -142,17 +190,21 @@
       show();
     }
     function choosePeriod() {
-      start(all.filter(ranges.find(period => period.id === range.value).matches));
+      const selection = all.filter(ranges.find(period => period.id === range.value).matches);
+      const seen = row => kept.has(row) || marked.has(row) || previouslyKept(row);
+      reviewed = selection.filter(seen);
+      start(selection.filter(row => !seen(row)));
     }
     function advance(choice) {
-      if (committing || confirming) return;
+      if (committing || confirming || atBreak()) return;
       const row = items[index];
       if (choice) {
         for (const group of [marked,kept,skipped]) group.delete(row);
         choice.add(row);
+        if (choice === kept || choice === skipped) void remember(row,choice === kept);
       }
       index++;
-      confirming = index === items.length;
+      confirming = index === items.length && !atBreak();
       show();
     }
     range.onchange = choosePeriod;
@@ -163,7 +215,7 @@
     check.onclick = () => { confirming = true; show(); };
     back.onclick = () => {
       if (committing) return;
-      if (!confirming || index === items.length) index--;
+      if (!confirming || index === items.length && !atBreak()) index--;
       confirming = false;
       show();
     };
@@ -172,7 +224,7 @@
     window.addEventListener('pagehide', () => player?.stop());
     function clearSession() {
       clearVideo();
-      all = items = null;
+      all = items = reviewed = null;
       marked.clear(); kept.clear(); skipped.clear();
       revisit.onclick = null;
     }
@@ -196,7 +248,7 @@
         return;
       }
       const shortcut = {arrowleft:'back', arrowright:'next', s:'skip', k:'keep', i:'idea', backspace:'trash', delete:'trash'}[key];
-      if (shortcut && (!confirming || shortcut === 'back')) {
+      if (shortcut && ((!confirming && !atBreak()) || shortcut === 'back')) {
         e.preventDefault();
         if (!e.repeat && !$(shortcut).hidden) $(shortcut).click();
       }

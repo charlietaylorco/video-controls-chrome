@@ -6,8 +6,12 @@
   "action": {
     "default_title": "Recent saves"
   },
+  "side_panel": {
+    "default_path": "summary-sidebar.html"
+  },
   "permissions": [
     "storage",
+    "sidePanel",
     "alarms",
     "tabs",
     "downloads",
