@@ -5,14 +5,23 @@
   const playing = new Set(), inPip = new Set();
   const tell = (frame,action,digit) => frame.contentWindow?.postMessage({type:'summary-pip',action,digit},youtube);
   const sources = new WeakMap();
+  // Playback can restart on its own. Only opening or focusing a player
+  // changes which one owns page shortcuts. Keep the prior one for close.
+  const recent = new Set();
+  function remember(frame) {
+    recent.delete(frame);
+    recent.add(frame);
+  }
   function forget(frame) {
+    recent.delete(frame);
     playing.delete(frame);
     inPip.delete(frame);
   }
   window.addEventListener('message', event=>{
-    if (event.origin !== youtube || event.data?.type !== 'summary-playback') return;
+    if (event.origin !== youtube || !['summary-playback','summary-player-focus'].includes(event.data?.type)) return;
     const frame = [...document.querySelectorAll('.video-media iframe')].find(f=>f.contentWindow === event.source);
     if (!frame) return;
+    if (event.data.type === 'summary-player-focus') return remember(frame);
     const {playing:active,pip,watching} = event.data;
     const source = sources.get(frame);
     if (source && typeof watching === 'boolean')
@@ -49,13 +58,16 @@
       document.querySelector('#notice').textContent = 'Couldn’t open the video.';
     }
   }
-  // A key in the iframe already belongs to YouTube. Only handle page keys
-  // when the player is unambiguous and no form or menu owns the shortcut.
+  // A key in the iframe already belongs to YouTube. Forms and menus also keep their keys.
   document.addEventListener('keydown',event=>{
     let action;
     if (!event.shiftKey) {
+      const key = event.key.toLowerCase();
       if (event.code === 'Space') action = 'toggle-playback';
-      if (event.key.toLowerCase() === 'o') action = 'open';
+      if (key === 'o') action = 'open';
+      if (key === 'm') action = 'toggle-mute';
+      if (key === 'j') action = 'rewind-ten';
+      if (key === 'l') action = 'forward-ten';
       if (event.key === 'ArrowLeft') action = 'rewind';
       if (event.key === 'ArrowRight') action = 'forward';
       if (/^[0-9]$/.test(event.key)) action = 'percentage';
@@ -69,20 +81,19 @@
           'input,textarea,select,button,a,summary,[contenteditable],[role=button],[role=separator],[role=textbox],[role=combobox],[role=searchbox],#video-tools'
         )))) return;
     const scope = document.querySelector('#reviewer[open]') || document.querySelector('.focus-video') || document;
-    const frames = scope.querySelectorAll('.video-media iframe');
+    const frame = [...recent].reverse().find(candidate=>scope.contains(candidate));
     if (action === 'open') {
-      if (frames.length > 1) return;
-      const card = frames[0]?.closest('.video,#review-body') || scope;
+      const card = frame?.closest('.video,#review-body') || scope;
       const links = card.querySelectorAll('.player-heading a');
       if (links.length !== 1 || !MVSReaderCore.canonical(links[0].href)) return;
       event.preventDefault();
-      if (!event.repeat) void openOnYouTube(links[0],frames[0]);
+      if (!event.repeat) void openOnYouTube(links[0],frame);
       return;
     }
-    if (frames.length !== 1) return;
+    if (!frame) return;
     event.preventDefault();
-    if (!event.repeat || !['toggle-playback','percentage'].includes(action))
-      tell(frames[0],action,action === 'percentage' ? Number(event.key) : undefined);
+    if (!event.repeat || !['toggle-playback','toggle-mute','percentage'].includes(action))
+      tell(frame,action,action === 'percentage' ? Number(event.key) : undefined);
   });
   let enabled = true;
   chrome.storage.local.get('summariesAutoPip').then(data=>{ enabled = data.summariesAutoPip !== false; });
@@ -194,6 +205,7 @@
         frame.src = src;
         thumb.hidden = badge.hidden = true;
         media.append(frame);
+        remember(frame);
         if (anchor !== thumb) media.scrollIntoView({block:'nearest'});
         media.tabIndex = -1;
         media.focus({preventScroll:true});
