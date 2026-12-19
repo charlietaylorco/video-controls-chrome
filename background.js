@@ -1,5 +1,8 @@
 importScripts("x-video-download.js", "reader-core.js", "reader-watch-core.js", "reader-watch-store.js", "recent-saves-cloud.js", "sites-sync-bridge.js", "reader-service.js", "reader-watch-service.js", "reader-summary-service.js", "watch-timer-core.js", "watch-timer-service.js");
 
+importScripts("luna-topics.js", "luna-metadata.js", "luna-insights.js", "luna-service.js");
+const luna = globalThis.MVSLuna?.create(chrome, MVSLuna.storage(indexedDB));
+
 let readerPanelService, readerWatchStore, readerWatchService, watchRevision = 0, watchAuthRevision = 0;
 chrome.storage?.onChanged?.addListener((changes, area) => {
   if (area === 'local' && changes.readerToken) { watchAuthRevision++; void readerPanelService?.invalidateAuth(); void recentSavesCloud?.invalidateSource(); }
@@ -32,6 +35,7 @@ const READER_SAVED_URLS_KEY = "readerSavedUrls";
 const DOWNIE_SENT_URLS_KEY = "downieSentUrls";
 const FEED_URL = chrome.runtime.getURL("feed.html");
 const WATCH_URL = chrome.runtime.getURL("watch.html");
+const SUMMARIES_URL = chrome.runtime.getURL("summaries.html");
 let viewingTimerService;
 const getViewingTimerService = () => viewingTimerService ||= MVSWatchTimerService.create({ storage: chrome.storage.local, alarms: chrome.alarms });
 chrome.alarms?.onAlarm?.addListener(alarm => { if (alarm.name === 'watch-viewing-timer') void getViewingTimerService().handle({ action: 'get' }); });
@@ -471,6 +475,10 @@ const pickTargetUrl = (message, sender) => {
 };
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type?.startsWith('luna-') && message.type !== 'luna-changed') {
+    luna.handle(message, sender).then(sendResponse, () => sendResponse({ error: 'storage' }));
+    return true;
+  }
   if (message?.type === 'recent-saves-cloud') {
     const trusted = sender.id === chrome.runtime.id && typeof sender.url === 'string' && sender.url.split('#')[0] === chrome.runtime.getURL('options.html') &&
       (sender.frameId === undefined || sender.frameId === 0) && (!sender.documentLifecycle || sender.documentLifecycle === 'active');
@@ -480,22 +488,29 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === 'viewing-timer') {
     const active = sender.id === chrome.runtime.id && (sender.frameId === undefined || sender.frameId === 0) &&
       (!sender.documentLifecycle || sender.documentLifecycle === 'active');
-    const controls = sender.url === WATCH_URL;
+    const controls = sender.url === WATCH_URL || sender.url === SUMMARIES_URL;
     const reminder = Boolean(MVSReaderCore.youtubeOrigin(sender.url)) && ['get', 'expire', 'dismiss'].includes(message.action);
     if (!active || (!controls && !reminder)) { sendResponse({ ok: false, code: 'invalid_sender' }); return undefined; }
     getViewingTimerService().handle(message).then(sendResponse); return true;
   }
-  const recentCardAction = message?.type === "watch-card-action";
-  if (recentCardAction) {
+  const cardAction = message?.type === "watch-card-action";
+  if (cardAction) {
     const target = MVSReaderCore.canonical(message.pageUrl);
-    if (sender.id !== chrome.runtime.id || sender.url !== WATCH_URL ||
+    const summaries = sender.url === SUMMARIES_URL;
+    const reader = summaries && message.action === "reader";
+    if (sender.id !== chrome.runtime.id || (sender.url !== WATCH_URL && !summaries) ||
         (sender.frameId !== undefined && sender.frameId !== 0) ||
         (sender.documentLifecycle && sender.documentLifecycle !== "active") ||
-        !target || !["raindrop", "downie"].includes(message.action)) {
+        !target || (!reader && !["raindrop", "downie"].includes(message.action))) {
       sendResponse({ ok: false, code: "invalid_request" }); return undefined;
     }
     // Reuse the established transports; the extension page never reads tokens.
-    message = { type: message.action === "raindrop" ? "save-to-raindrop" : "open-in-downie", pageUrl: target };
+    message = reader ? {
+      type: "save-to-reader", pageUrl: target, openExisting: message.openExisting === true,
+      title: typeof message.title === "string" ? message.title.slice(0, 500) : undefined,
+      author: typeof message.author === "string" ? message.author.slice(0, 200) : undefined,
+      durationVideoUrl: target, durationSeconds: message.durationSeconds
+    } : { type: message.action === "raindrop" ? "save-to-raindrop" : "open-in-downie", pageUrl: target };
   }
   if (message?.type === "open-watch-list") {
     if (sender.id !== chrome.runtime.id) { sendResponse({ ok: false, code: "invalid_sender" }); return undefined; }
@@ -655,8 +670,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const tabId = sender?.tab?.id;
     const targetUrl = pickTargetUrl(message, sender);
 
-    if (recentCardAction) {
-      // A protocol handoff must not replace the Recent saves grid. A successful
+    if (cardAction) {
+      // A protocol handoff must not replace the video grid. A successful
       // tabs callback confirms handoff only, not app installation/download.
       const options = { url: encodeDownieActionUrl(targetUrl), active: false };
       if (Number.isInteger(tabId)) options.openerTabId = tabId;

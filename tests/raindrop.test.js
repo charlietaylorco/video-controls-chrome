@@ -85,7 +85,7 @@ test('icon ordering moves existing buttons, ignores unknowns and keeps newly add
   const source = fs.readFileSync(path.join(__dirname, '../content.js'), 'utf8');
   const start = source.indexOf('  const defaultIconOrder =');
   const end = source.indexOf('  let buttonStatusTimer', start);
-  const actions = ['pip', 'download-x', 'downie', 'reader', 'raindrop'];
+  const actions = ['pip', 'download-x', 'downie', 'luna', 'reader', 'raindrop'];
   const buttons = Object.fromEntries(actions.map(action => [action, { action }]));
   const children = actions.map(action => buttons[action]);
   const controls = { appendChild(button) { children.splice(children.indexOf(button), 1); children.push(button); } };
@@ -94,7 +94,7 @@ test('icon ordering moves existing buttons, ignores unknowns and keeps newly add
   } } };
   vm.runInNewContext(source.slice(start, end) + '\nglobalThis.applyOrder = applyIconOrder;', context);
   context.applyOrder(['reader', 'reader', 'unknown', 'downie']);
-  assert.deepEqual(children.map(button => button.action), ['reader', 'downie', 'pip', 'download-x', 'raindrop']);
+  assert.deepEqual(children.map(button => button.action), ['reader', 'downie', 'pip', 'download-x', 'luna', 'raindrop']);
   assert.equal(children[0], buttons.reader);
   context.applyOrder(null);
   assert.deepEqual(children.map(button => button.action), actions);

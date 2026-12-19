@@ -301,6 +301,173 @@ test('dynamic shadow players, pointer-transparent players and narrow controls re
   assert.equal(await shadow.evaluate(v => v.playbackRate), 2);
 });
 
+test('Summaries shares the timer, pads both selectors and routes actions for the displayed video', async () => {
+  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+  const id = 'summary0001', videoUrl = 'https://www.youtube.com/watch?v=' + id;
+  const library = await worker.evaluate(async ({ id, videoUrl }) => {
+    await MVSLuna.storage(indexedDB)(id, () => ({ id, videoUrl, title: 'How documenting my life made me free',
+      author: 'Example channel', duration: 756, status: 'ready', summary: 'Capture the everyday moments that you want to remember.',
+      channels: [{name:'Example channel', handle:'@example', url:'https://www.youtube.com/@example'}], publishedAt:'2026-12-12',
+      topic: 'marketing', savedAt: Date.now(), job: id }));
+    return chrome.runtime.getURL('summaries.html');
+  }, { id, videoUrl });
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  const failures = [];
+  page.on('pageerror', error => failures.push(error.message));
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto(library);
+  await page.locator('[data-action=reader]').waitFor();
+  assert.equal(await page.locator('#total').textContent(), '1');
+  assert.equal(await page.evaluate(() => {
+    const heading = getComputedStyle(document.querySelector('h1')), count = getComputedStyle(document.querySelector('#total'));
+    return heading.fontSize === count.fontSize && heading.color !== count.color;
+  }), true);
+  assert.deepEqual(await page.locator('.select-wrap').evaluateAll(wrappers => wrappers.map(wrap =>
+    parseFloat(getComputedStyle(wrap, '::after').right) >= 10 && parseFloat(getComputedStyle(wrap.querySelector('select')).paddingRight) >= 28)), [true, true, true]);
+  for (const width of [1160, 760, 360, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
+      [...document.querySelectorAll('.card-footer button, select')].every(el => el.getBoundingClientRect().right <= innerWidth)), true);
+    if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT, 'summaries-' + width + '.png'), fullPage:true});
+  }
+  await page.setViewportSize({ width: 1160, height: 800 });
+  await page.click('#viewing-timer');
+  await page.click('#timer-primary');
+  await page.waitForSelector('#viewing-timer[data-phase=running]');
+  await page.click('#timer-primary');
+  await page.waitForSelector('#viewing-timer[data-phase=paused]');
+  await page.click('#timer-reset');
+  await page.waitForSelector('#viewing-timer[data-phase=idle]');
+  await page.click('#timer-close');
+  await page.evaluate(() => {
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    window.actions = [];
+    chrome.runtime.sendMessage = (message, ...args) => {
+      if (!['watch-card-action', 'open-reader-url'].includes(message.type)) return send(message, ...args);
+      window.actions.push(message);
+      if (message.action === 'raindrop') return Promise.resolve({ ok: false, code: 'missing_token' });
+      return Promise.resolve({ ok: true, url: 'https://read.readwise.io/read/fixture' });
+    };
+  });
+  const reader = page.locator('[data-action=reader]');
+  assert.deepEqual(await page.locator('.destination-action').evaluateAll(list => list.map(b => b.title)), ['Save to Reader', 'Save to Raindrop', 'Open in Downie']);
+  await reader.click();
+  await page.waitForSelector('[title="Open in Reader"]');
+  await page.fill('#query', 'Example');
+  await reader.click();
+  await page.click('[data-action=raindrop]');
+  assert.match(await page.locator('#error-toast p').innerText(), /Raindrop token/);
+  await page.click('[data-action=downie]');
+  const actions = await page.evaluate(() => window.actions);
+  assert.deepEqual(actions.map(m => m.action || m.type), ['reader', 'reader', 'open-reader-url', 'raindrop', 'downie']);
+  assert.equal(actions[0].durationSeconds, 756);
+  assert.equal(actions[1].openExisting, true);
+  assert.ok(actions.filter(m => m.action).every(m => m.pageUrl === videoUrl && !('summary' in m) && !('topic' in m)));
+  assert.deepEqual(failures, []);
+  await worker.evaluate(id => MVSLuna.storage(indexedDB)(id, () => null), id);
+});
+
+test('Summaries lists collaborators, filters by identity, searches handles and distinguishes saved and published dates', async () => {
+  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+  const ids = ['summary0002', 'summary0003'];
+  const library = await worker.evaluate(async ids => {
+    const db = MVSLuna.storage(indexedDB);
+    const channels = ['Leonardo Parma', 'Daniel Dalen', 'Studio', 'Fourth creator', 'Studio'].map((name,i) => ({
+      id:'UC' + String(i).repeat(22), name, handle:'@creator' + i, url:'https://www.youtube.com/@creator' + i
+    }));
+    for (const [i,id] of ids.entries()) await db(id, () => ({
+      id, videoUrl:'https://www.youtube.com/watch?v=' + id, title: i ? 'Solo' : 'Collaboration', status:'ready', job:id,
+      savedAt: Date.parse('2026-12-19T13:52:00Z') - i, summary:'Saved text', topic:'marketing',
+      channels: i ? channels.slice(-1) : channels.slice(0,4), publishedAt: i ? '2026-12-12' : '2026-12-05T17:04:00-08:00'
+    }));
+    return chrome.runtime.getURL('summaries.html');
+  }, ids);
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  const failures = [];
+  page.on('pageerror', e => failures.push(e.message));
+  await page.goto(library);
+  const first = page.locator('.video').first();
+  const more = first.locator('.more-channels');
+  await more.waitFor();
+  assert.equal(await first.locator('.channels > a').first().getAttribute('title'), '@creator0');
+  assert.equal(await first.locator('.published').getAttribute('datetime'), '2026-12-06T01:04:00.000Z');
+  assert.match(await first.locator('.published').getAttribute('title'), /^Published .*:04/);
+  assert.match(await first.locator('.saved').getAttribute('title'), /^Saved .*:52/);
+  assert.match(await first.locator('.saved').innerText(), /^Saved /);
+  assert.doesNotMatch(await page.locator('.published').last().getAttribute('title'), /:/);
+  assert.equal(await more.innerText(), '+2');
+  for (const width of [1160, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    await more.hover();
+    await first.locator('.collaborators').waitFor();
+    if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT, 'creators-' + width + '.png')});
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.keyboard.press('Escape');
+    await first.locator('.collaborators').waitFor({state:'hidden'});
+  }
+  await more.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.locator('#creator-filter').waitFor();
+  assert.equal(await page.locator('.video').count(), 1);
+  assert.equal(await first.locator('h2').innerText(), 'Collaboration');
+  await page.click('#creator-filter');
+  assert.equal(await page.locator('.video').count(), 2);
+  await page.fill('#query','@CREATOR3');
+  assert.equal(await page.locator('.video').count(), 1);
+  assert.equal(await first.locator('h2').innerText(), 'Collaboration');
+  const modifier = await first.locator('a.channel').first().evaluate(link => {
+    let result;
+    link.addEventListener('click', event => { result = [event.defaultPrevented, link.href]; event.preventDefault(); }, {once:true});
+    link.dispatchEvent(new MouseEvent('click', {metaKey:true, cancelable:true}));
+    return result;
+  });
+  assert.deepEqual(modifier, [false, 'https://www.youtube.com/@creator0']);
+  assert.deepEqual(failures, []);
+  for (const id of ids) await worker.evaluate(id => MVSLuna.storage(indexedDB)(id, () => null), id);
+});
+
+test('sparkle preview follows the saved card and watch player, not a recycled thumbnail', async () => {
+  const page = await fixture('https://www.youtube.com/watch?v=abcdefghijk');
+  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+  const seed = (id, summary) => worker.evaluate(async ({id,summary}) => {
+    const db = MVSLuna.storage(indexedDB);
+    await db(id, () => summary ? { id, videoUrl:'https://www.youtube.com/watch?v='+id, title:'Example',
+      status:'ready', summary, topic:'design', savedAt:1, job:id } : null);
+    await chrome.storage.local.set({lunaRevision:crypto.randomUUID()});
+  }, {id,summary});
+  await seed('abcdefghijk','Player summary');
+  await seed('firstCard01','Card summary');
+  await page.evaluate(() => document.body.insertAdjacentHTML('afterbegin',
+    '<ytd-video-renderer style="display:block;width:340px;height:240px"><a id="thumbnail" href="/watch?v=firstCard01" style="display:block;width:340px;height:200px;background:#444"></a></ytd-video-renderer>'));
+  const card = page.locator('#thumbnail');
+  const saved = page.locator('#minimal-video-speed-root [data-luna-saved=true]');
+  const preview = page.locator('#mvs-luna-preview');
+  await card.hover();
+  await saved.hover();
+  await preview.waitFor();
+  assert.equal(await saved.getAttribute('aria-expanded'), 'true');
+  const bounds = await preview.boundingBox();
+  await page.mouse.move(bounds.x + 20, bounds.y + 55, { steps: 5 });
+  await page.waitForTimeout(240);
+  assert.ok(await preview.isVisible());
+  await card.evaluate(a => { a.href = '/watch?v=otherCard02'; });
+  await preview.waitFor({state:'hidden'});
+  await card.hover();
+  await page.locator('[data-luna-saved=false]').hover();
+  await page.waitForTimeout(350);
+  assert.ok(!await preview.isVisible());
+  await page.locator('#main').hover();
+  await saved.hover();
+  await preview.waitFor();
+  await seed('abcdefghijk', null);
+  await preview.waitFor({state:'hidden'});
+  await seed('firstCard01', null);
+  assert.deepEqual(errors, []);
+});
+
 test('a recycled thumbnail updates its saved indicator and never borrows the watch player', async () => {
   const page = await fixture();
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
@@ -318,4 +485,98 @@ test('a recycled thumbnail updates its saved indicator and never borrows the wat
   await panel.locator('[data-raindrop-saved=false]').waitFor();
   assert.equal(await panel.locator('[data-rate="2"]').isVisible(), false);
   assert.equal(await rate(page), 1);
+});
+
+test('Summaries organises videos by list rules, shows insights and stages dated deletions for confirmation',async()=>{
+  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+  const library = await worker.evaluate(async () => {
+    const db = MVSLuna.storage(indexedDB);
+    // Insert the referenced saves first, as they would exist at analysis time.
+    for (const i of [2,1,0]) {
+      const id = 'insights00'+i;
+      await db(id,()=>({id, job:id, title:['What the latest polls tell us','The election debate in context','Building a better habit'][i],
+        videoUrl:'https://www.youtube.com/watch?v='+id, savedAt:Date.now()-i*1000, status:'ready', topic:i===2?'mindset':'politics',
+        author:'Example', duration:612, channels:[{id:'UC'+'a'.repeat(22),name:'Example',handle:'@example',url:'https://www.youtube.com/@example'}],
+        publishedAt:new Date(Date.now()-[21,20,6][i]*86400000).toISOString(),
+        summary:'Look beyond the headline.\n\n- Consider how the **sample** was drawn\n- Compare results over several weeks\n\nGive more weight to the trend.',
+        insights:{days:7,reason:'Later polling may change the picture.',watch:'highlights',why:'The worked example adds context to the headline figures.',
+          highlight:93,times:[26,93],collection:i===2?'Building habits':'Election coverage',
+          comparisons:i===0?[{version:'insights001',novel:'Adds a way to check whether the sample is representative.'}]:[]}
+      }));
+    }
+    return chrome.runtime.getURL('summaries.html');
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(6000);
+  const errors = [];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.setViewportSize({width:1160,height:1050});
+  await page.emulateMedia({colorScheme:'dark'});
+  await page.goto(library);
+  const shot = async name => {
+    if(process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'luna-'+name+'.png')});
+  };
+  const card = page.locator('.video').first();
+  const pressed = name => page.locator('[aria-controls="'+name+'"]');
+  await card.waitFor();
+  assert.match(await card.locator('.moment').last().getAttribute('href'),/insights000&t=93s$/);
+  assert.equal(await card.locator('.moment strong').innerText(),'sample');
+  await card.locator('.compare summary').click();
+  assert.match(await card.locator('.compare p').textContent(),/representative/);
+  await shot('cards');
+  await card.getByText('Useful',{exact:true}).click();
+  await page.waitForSelector('.rate [aria-pressed=true]');
+  await card.getByText('Read instead',{exact:true}).click();
+  await page.waitForSelector('.rate button:last-child[aria-pressed=true]');
+  await pressed('insights').click();
+  assert.equal(await page.locator('.metrics strong').nth(1).textContent(),'1');
+  assert.equal(await page.locator('.channel-table td').nth(3).textContent(),'1');
+  await shot('insights');
+  await pressed('collections').click();
+  await page.locator('#collections button').first().click();
+  assert.equal(await page.locator('.video').count(),2);
+  await page.click('#collection-filter');
+  await pressed('lists').click();
+  await page.locator('#lists header button').click();
+  await page.fill('#list-name','News');
+  await page.check('#list-hidden');
+  await page.click('#tag-rules summary');
+  await page.check('#tag-rules input[value=politics]');
+  await page.check('#existing');
+  await shot('rules');
+  await page.click('#list-editor .primary');
+  await page.waitForSelector('#list-editor',{state:'hidden'});
+  await page.waitForFunction(()=>document.querySelectorAll('.video').length===1);
+  assert.equal(await card.locator('h2').textContent(),'Building a better habit');
+  assert.equal(await page.locator('[data-view=soon]').textContent(),'Watch soon 1');
+  await page.locator('#lists .collection').filter({hasText:'News'}).click();
+  assert.equal(await page.locator('.video').count(),2);
+  await card.locator('.list-picker').click();
+  await page.check('#membership input[value=shortlist]');
+  await page.waitForSelector('#membership input[value=shortlist]:enabled:checked');
+  await page.click('#lists-done');
+  await page.click('[data-view=dated]');
+  await page.click('#review');
+  await page.click('#review-trash');
+  await page.click('#review-back');
+  await page.click('#review-skip');
+  await page.keyboard.press('Delete');
+  await shot('confirm');
+  assert.equal(await page.locator('#review-finish').textContent(),'Delete 1 summary');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.video').count(),2);
+  await page.click('#review');
+  await shot('review');
+  await page.click('#review-trash');
+  await page.click('#review-skip');
+  await page.click('#review-finish');
+  await page.waitForFunction(()=>document.querySelectorAll('.video').length===1);
+  assert.equal(await page.locator('[data-view=dated]').getAttribute('aria-pressed'),'true');
+  assert.equal(await card.locator('h2').textContent(),'The election debate in context');
+  await card.locator('.lifetime select').selectOption('0');
+  await page.waitForSelector('#empty');
+  await page.click('#clear');
+  await pressed('insights').click();
+  assert.equal(await page.locator('.metrics strong').nth(1).textContent(),'1');
+  assert.deepEqual(errors,[]);
 });

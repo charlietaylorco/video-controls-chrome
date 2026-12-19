@@ -329,7 +329,7 @@ readerTokenInput.addEventListener("keydown", (event) => {
   saveTokenButton.click();
 });
 
-const iconLabels = { pip: "Picture-in-picture", "download-x": "X download", downie: "Downie", reader: "Reader", raindrop: "Raindrop" };
+const iconLabels = { pip: "Picture-in-picture", "download-x": "X download", downie: "Downie", luna: "Summaries", reader: "Reader", raindrop: "Raindrop" };
 let iconOrder = Object.keys(iconLabels);
 const renderIconOrder = (focusAction, focusDelta) => {
   const list = document.getElementById("icon-order");
@@ -373,12 +373,15 @@ const renderIconOrder = (focusAction, focusDelta) => {
   });
 };
 const showRaindropInput = document.getElementById("show-raindrop");
-chrome.storage.local.get(["iconOrder", "showRaindrop"], (result) => {
+const showLunaInput = document.getElementById("show-luna");
+chrome.storage.local.get(["iconOrder", "showRaindrop", "showLuna"], (result) => {
   iconOrder = [...new Set([...(Array.isArray(result.iconOrder) ? result.iconOrder : []), ...Object.keys(iconLabels)])]
     .filter((action) => Object.hasOwn(iconLabels, action));
   renderIconOrder();
   showRaindropInput.checked = result.showRaindrop !== false;
+  showLunaInput.checked = result.showLuna !== false;
 });
+showLunaInput.addEventListener("change", () => saveToggle("showLuna", showLunaInput.checked, "Summaries visibility saved"));
 showRaindropInput.addEventListener("change", () => saveToggle("showRaindrop", showRaindropInput.checked, "Raindrop visibility saved"));
 
 const showReaderPanelInput = document.getElementById("show-reader-panel");

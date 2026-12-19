@@ -1,6 +1,6 @@
 /* Isolated-world card UI. No credentials, page events carrying API data, or remote HTML. */
 (() => {
-  const create = ({ button, getTarget, onHold = () => {}, onClose = () => {}, onDeleted = () => {}, now = Date.now }) => {
+  const create = ({ button, getTarget, local = false, onHold = () => {}, onClose = () => {}, onDeleted = () => {}, now = Date.now }) => {
     const C = globalThis.MVSReaderCore, cache = new Map();
     const media = matchMedia('(prefers-color-scheme: dark)');
     let session = null, host, root, ui, intent, leave, theme = 'system', suppressFocus = false, scrollingUntil = 0;
@@ -61,30 +61,52 @@
     })[reply.code] || (reply.code === 'rate_limited' ? C.rateLimitMessage(reply, now()) : 'Reader could not complete this request. Try Refresh later.');
     const mount = () => {
       if (host) return;
-      host = document.createElement('div'); host.id = 'mvs-reader-card-preview'; host.hidden = true;
+      host = document.createElement('div'); host.id = local ? 'mvs-luna-preview' : 'mvs-reader-card-preview'; host.hidden = true;
       root = host.attachShadow({ mode: 'closed' });
       const style = node('style', '', root);
       style.textContent = `
+        .moment{text-decoration:none}.moment span{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;text-decoration:underline}
         :host{position:fixed;z-index:2147483001;width:min(340px,calc(100vw - 16px));height:min(292px,calc(100dvh - 16px));font:13px/1.6 Roboto,Arial,sans-serif;color:var(--fg);color-scheme:light;--bg:#fff;--fg:#202124;--muted:#5f6368;--border:#dadce0;--hover:#e5e7eb;--error:#b3261e;--focus:#8a5b00}
         :host([hidden]){display:none}:host([data-theme=dark]){color-scheme:dark;--bg:#202124;--fg:#f1f3f4;--muted:#bcc1c8;--border:#54575d;--hover:#3c4047;--error:#ffb4ab;--focus:#e8ba62}*{box-sizing:border-box}[hidden]{display:none!important}
         .popover{height:100%;display:grid;grid-template-rows:35px minmax(0,1fr) 29px;border:1px solid var(--border);border-radius:10px;background:var(--bg);box-shadow:0 7px 28px #0003;overflow:hidden}header{display:flex;gap:2px;align-items:center;padding:4px 6px;border-bottom:1px solid var(--border)}header>span{flex:1;min-width:0;font-size:12px;font-weight:600}button,a{font:inherit;color:inherit;cursor:pointer}button{border:0;background:transparent}button:hover,a:hover{background:var(--hover)}button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}button:disabled{opacity:.4;cursor:default}.icon{display:grid;place-items:center;width:25px;height:25px;border-radius:5px;padding:4px}svg{width:17px;height:17px}.body{padding:10px 12px;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}.title{font-size:12px;font-weight:600;margin:0 0 8px;white-space:pre-wrap}.summary{white-space:pre-wrap;user-select:text}footer{padding:3px 12px;font-size:11px;color:var(--muted);border-top:1px solid var(--border);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.error{color:var(--error)}.confirmation{font-size:12px}.identity{font-size:10px;color:var(--muted);user-select:text}.confirmation p{margin:0 0 8px}.buttons{display:flex;gap:8px;justify-content:flex-end}.small{padding:4px 9px;border:1px solid var(--border);border-radius:14px}.destructive{color:var(--error);border-color:currentColor}
       `;
-      const box = node('section', '', root, { class: 'popover', role: 'dialog', 'aria-modal': 'false', 'aria-label': 'Reader card summary' });
-      const header = node('header', '', box); node('span', 'Reader summary', header);
+      const box = node('section', '', root, { class: 'popover', role: 'dialog', 'aria-modal': 'false', 'aria-label': local ? 'Watchlater summary' : 'Reader card summary' });
+      const header = node('header', '', box); node('span', local ? 'Watchlater summary' : 'Reader summary', header);
       const iconButton = (label, paths) => { const el = node('button', '', header, { class: 'icon', type: 'button', title: label, 'aria-label': label }); glyph(el, paths); return el; };
-      const refresh = iconButton('Refresh summary', ['M20 7v5h-5', 'M20 12a8 8 0 1 0-2 5']);
-      const link = node('a', '', header, { class: 'icon', title: 'Open in Reader', 'aria-label': 'Open in Reader', target: '_blank', rel: 'noopener noreferrer' }); glyph(link, ['M14 3h7v7', 'M10 14 21 3', 'M10 3H4v17h17v-6']);
-      const trash = iconButton('Delete from Reader', ['M3 6h18', 'M9 6V3h6v3', 'm5 6 1 15h12l1-15', 'M10 10v7', 'M14 10v7']);
-      const dismiss = iconButton('Close summary', ['m6 6 12 12', 'M6 18 18 6']);
       const body = node('div', '', box, { class: 'body', tabindex: '0' });
       const display = node('div', '', body), title = node('p', '', display, { class: 'title' }), summary = node('div', '', display, { class: 'summary' });
+      const status = node('footer', '', box, { role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' });
+      const openGlyph = ['M14 3h7v7', 'M10 14 21 3', 'M10 3H4v17h17v-6'];
+      ui = { body, display, title, summary, status };
+      if (local) {
+        const open = iconButton('Open Summaries', openGlyph);
+        open.addEventListener('click', () => {
+          if (session && valid(session)) void send({ type: 'luna-open' });
+          close();
+        });
+      } else {
+        mountReaderActions(header, iconButton, openGlyph);
+      }
+      ui.dismiss = iconButton('Close summary', ['m6 6 12 12', 'M6 18 18 6']);
+      ui.dismiss.addEventListener('click', () => close(true));
+      host.addEventListener('pointerenter', () => { clearTimeout(leave); onHold(); });
+      host.addEventListener('pointerleave', () => scheduleClose());
+      host.addEventListener('focusin', () => { clearTimeout(leave); onHold(); });
+      root.addEventListener('focusout', event => { if (!root.contains(event.relatedTarget) && event.relatedTarget !== button) scheduleClose(); });
+      document.documentElement.append(host); applyTheme();
+    };
+    const mountReaderActions = (header, iconButton, openGlyph) => {
+      const refresh = iconButton('Refresh summary', ['M20 7v5h-5', 'M20 12a8 8 0 1 0-2 5']);
+      const link = node('a', '', header, { class: 'icon', title: 'Open in Reader', 'aria-label': 'Open in Reader', target: '_blank', rel: 'noopener noreferrer' });
+      glyph(link, openGlyph);
+      const trash = iconButton('Delete from Reader', ['M3 6h18', 'M9 6V3h6v3', 'm5 6 1 15h12l1-15', 'M10 10v7', 'M14 10v7']);
+      const { body } = ui;
       const confirmation = node('div', '', body, { class: 'confirmation', role: 'alertdialog', 'aria-modal': 'false', 'aria-label': 'Delete this video from Reader?' });
       const deleteTitle = node('p', '', confirmation, { class: 'title' }), identity = node('p', '', confirmation, { class: 'identity' });
       node('p', 'Delete this Reader document, including its highlights and notes? This extension cannot undo deletion. Unsaved local notes in open Reader panels stay in their tabs; copy them before closing or reloading.', confirmation);
       const buttons = node('div', '', confirmation, { class: 'buttons' });
       const cancel = node('button', 'Cancel', buttons, { class: 'small', type: 'button' });
       const confirm = node('button', 'Delete document', buttons, { class: 'small destructive', type: 'button' });
-      const status = node('footer', '', box, { role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' });
       refresh.addEventListener('click', () => {
         const s = session; if (!s || s.busy || s.confirm) return;
         cache.delete(s.url); void load(s, true);
@@ -98,14 +120,26 @@
       });
       cancel.addEventListener('click', () => { if (session) { session.confirm = false; render(); trash.focus(); } });
       confirm.addEventListener('click', () => void remove());
-      dismiss.addEventListener('click', () => close(true));
       link.addEventListener('click', event => { if (!session || !valid(session)) { event.preventDefault(); close(); } });
-      host.addEventListener('pointerenter', () => { clearTimeout(leave); onHold(); });
-      host.addEventListener('pointerleave', () => scheduleClose());
-      host.addEventListener('focusin', () => { clearTimeout(leave); onHold(); });
-      root.addEventListener('focusout', event => { if (!root.contains(event.relatedTarget) && event.relatedTarget !== button) scheduleClose(); });
-      ui = { refresh, trash, link, dismiss, body, display, title, summary, confirmation, deleteTitle, identity, cancel, confirm, status };
-      document.documentElement.append(host); applyTheme();
+      Object.assign(ui, { refresh, trash, link, confirmation, deleteTitle, identity, cancel, confirm });
+    };
+    const renderLocal = () => {
+      const item = getTarget()?.item;
+      if (!item || item.videoUrl !== session.url) { close(); return; }
+      const state = { queued: 'Queued', captions: 'Reading YouTube captions', generating: 'Summarising with Luna', failed: 'Open Summaries to retry' }[item.status];
+      const text = item.summary || (item.status === 'failed' ? 'Couldn’t generate this summary.' : 'Your summary will appear here when it’s ready.');
+      ui.title.textContent = item.title || session.title;
+      const points = globalThis.MVSLunaPoints;
+      const key = JSON.stringify([item.videoUrl, text, item.times]);
+      if (ui.localText !== key) {
+        ui.localText = key;
+        if (points) points.render(ui.summary, item.videoUrl, text, item.times);
+        else ui.summary.textContent = text;
+      }
+      const topic = item.topic ? item.topic[0].toUpperCase() + item.topic.slice(1) : '';
+      ui.status.textContent = state || [item.dated && 'May be dated', points?.verdict[item.watch], topic].filter(Boolean).join(' · ') || 'Saved in Summaries';
+      ui.status.title = item.why || '';
+      place();
     };
     const render = () => {
       if (!session || !ui) return;
@@ -200,7 +234,10 @@
       const show = () => {
         const s = session; if (!s || !valid(s)) { close(); return; }
         mount(); host.hidden = false; button.setAttribute('aria-expanded', 'true');
-        render(); void load(s); if (immediate) ui.dismiss.focus();
+        ui.body.scrollTop = 0;
+        if (local) { s.started = true; renderLocal(); }
+        else { render(); void load(s); }
+        if (immediate && session === s) ui.dismiss.focus();
       };
       if (immediate) show(); else intent = setTimeout(show, 300);
     };
@@ -229,7 +266,7 @@
       if (session && !session.started) close(); else place();
     }, true);
     document.addEventListener('visibilitychange', () => { if (document.hidden) close(); });
-    chrome.runtime.onMessage.addListener((message, sender, reply) => {
+    if (!local) chrome.runtime.onMessage.addListener((message, sender, reply) => {
       if (message?.type !== 'reader-card-validate') return;
       const s = session;
       const ok = sender.id === chrome.runtime.id && s && valid(s) && message.lease === s.lease && message.pageUrl === s.page && message.targetUrl === s.url;
@@ -239,6 +276,7 @@
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
       if (changes.readerPanelTheme) { theme = ['light', 'dark'].includes(changes.readerPanelTheme.newValue) ? changes.readerPanelTheme.newValue : 'system'; applyTheme(); }
+      if (local) return;
       if (changes.readerToken) { cache.clear(); close(); }
       if (changes.readerDocumentUpdates) {
         const change = changes.readerDocumentUpdates.newValue;
@@ -287,10 +325,11 @@
     media.addEventListener('change', () => { if (theme === 'system') applyTheme(); });
     return { close, owns, isActive: () => Boolean(session), update() {
       const target = getTarget();
-      if (session && !valid(session)) close();
+      if (session && (!valid(session) || (local && !target?.saved))) close();
+      if (local && session?.started) renderLocal();
       button.setAttribute('aria-haspopup', target?.saved ? 'dialog' : 'false');
       if (!session) button.setAttribute('aria-expanded', 'false');
-      if (target?.saved) button.setAttribute('aria-description', 'Hover or press ArrowDown for the summary. Click to open Reader.');
+      if (target?.saved) button.setAttribute('aria-description', local ? 'Hover or press ArrowDown for the saved summary.' : 'Hover or press ArrowDown for the summary. Click to open Reader.');
       else button.removeAttribute('aria-description');
       if (!session && !suppressFocus && target?.saved && (button.matches(':hover') || button.getRootNode().activeElement === button)) begin();
     } };

@@ -2,6 +2,7 @@
   "name": "minimal-video-speed-tests",
   "private": true,
   "scripts": {
+    "setup:luna": "node scripts/install-luna-host.mjs",
     "test": "node --test --test-concurrency=4 tests/*.test.js",
     "test:browser": "node --test --test-concurrency=1 tests/*.browser.cjs",
     "check": "node scripts/check.mjs && npm test",

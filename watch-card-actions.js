@@ -1,21 +1,24 @@
-/* Recent saves uses existing worker actions and local flags, never credentials. */
+/* Extension cards use existing worker actions and local flags, never credentials. */
 (() => {
-  const create = ({ send, announce }) => {
+  const create = ({ send, announce, summaries = false }) => {
     const C = globalThis.MVSReaderCore, rows = new Set(), pending = new Set(), statuses = new Map(), statusTimers = new Map();
     const specs = {
-      raindrop: { setting: 'showRaindrop', flags: 'raindropSavedUrls', idle: 'Save video to Raindrop', done: 'Saved in Raindrop', working: 'Saving to Raindrop…',
+      ...(summaries ? { reader: { flags: 'readerSavedUrls', idle: 'Save to Reader', done: 'Open in Reader', working: 'Saving to Reader…',
+        path: 'M8 4.5h8A1.5 1.5 0 0 1 17.5 6v13l-5.5-3.25L6.5 19V6A1.5 1.5 0 0 1 8 4.5Z' } } : {}),
+      raindrop: { setting: 'showRaindrop', flags: 'raindropSavedUrls', idle: summaries ? 'Save to Raindrop' : 'Save video to Raindrop', done: 'Saved in Raindrop', working: 'Saving to Raindrop…',
         path: 'M6 19h12a4 4 0 0 0 .7-7.94A7 7 0 0 0 5.2 9.1 5 5 0 0 0 6 19Z' },
-      downie: { setting: 'showDownie', flags: 'downieSentUrls', idle: 'Send to Downie', done: 'Sent to Downie', working: 'Sending to Downie…',
+      downie: { setting: 'showDownie', flags: 'downieSentUrls', idle: summaries ? 'Open in Downie' : 'Send to Downie', done: 'Sent to Downie', working: 'Sending to Downie…',
         path: 'M12 4v9m-3.5-2.5 3.5 3.5 3.5-3.5M5 18h14' }
     };
     let ready = false, config = {};
     const initialChanges = {};
-    const saved = { raindrop: new Set(), downie: new Set() };
+    const saved = { reader: new Set(), raindrop: new Set(), downie: new Set() };
+    const visible = spec => ready && (summaries || config[spec.setting] !== false);
     const readFlags = (action, flags) => { saved[action] = new Set(Object.entries(flags && typeof flags === 'object' ? flags : {}).filter(([, at]) => at).map(([url]) => C.canonical(url)).filter(Boolean)); };
     const render = row => {
       for (const [action, button] of Object.entries(row.buttons)) {
         const spec = specs[action], key = `${action}:${row.url}`, busy = pending.has(key);
-        button.hidden = !ready || config[spec.setting] === false;
+        button.hidden = !visible(spec);
         button.disabled = !row.enabled || busy;
         const label = busy ? spec.working : saved[action].has(row.url) ? spec.done : spec.idle;
         button.title = label; button.setAttribute('aria-label', `${label}: ${row.title}`);
@@ -25,7 +28,7 @@
       row.group.hidden = Object.values(row.buttons).every(button => button.hidden);
     };
     const renderAll = () => rows.forEach(render);
-    chrome.storage.local.get({ showRaindrop: true, showDownie: true, raindropSavedUrls: {}, downieSentUrls: {} }, data => {
+    chrome.storage.local.get({ showRaindrop: true, showDownie: true, raindropSavedUrls: {}, downieSentUrls: {}, ...(summaries ? { readerSavedUrls: {} } : {}) }, data => {
       if (chrome.runtime.lastError) { config = { showRaindrop: false, showDownie: false }; ready = true; renderAll(); return; }
       config = { ...data, ...initialChanges }; ready = true;
       for (const [action, spec] of Object.entries(specs)) readFlags(action, config[spec.flags]);
@@ -40,19 +43,31 @@
       renderAll();
     });
     const failure = (action, reply) => {
-      if (reply.code === 'request_uncertain' || reply.uncertain) return 'The request could not be confirmed. Check ' + (action === 'raindrop' ? 'Raindrop' : 'Downie') + ' before trying again.';
-      if (reply.code === 'runtime_error') return 'The extension is unavailable. Reopen Recent saves after reloading the extension.';
+      if (reply.code === 'request_uncertain' || reply.uncertain) return 'The request could not be confirmed. Check ' + ({ reader: 'Reader', raindrop: 'Raindrop', downie: 'Downie' })[action] + ' before trying again.';
+      if (reply.code === 'runtime_error') return 'The extension is unavailable. Reopen this page after reloading the extension.';
+      if (action === 'reader') {
+        if (reply.code === 'missing_token') return 'Add your Reader token in extension Options.';
+        if ([401, 403].includes(reply.status)) return 'Check your Reader token in extension Options.';
+        return 'Could not confirm the save. Check Reader before trying again.';
+      }
       if (action === 'raindrop') return reply.code === 'missing_token' ? 'Add your Raindrop token in extension Options.'
         : reply.code === 'unauthorized' ? 'Check your Raindrop token in extension Options.' : 'Raindrop save failed. Try again.';
       return 'Could not send to Downie. Check that Downie is installed and its browser prompt is allowed, then try again.';
     };
     const activate = async (row, action) => {
       const key = `${action}:${row.url}`;
-      if (!ready || !row.enabled || !row.group.isConnected || config[specs[action].setting] === false || pending.has(key) || C.canonical(row.url) !== row.url) return;
+      if (!visible(specs[action]) || !row.enabled || !row.group.isConnected || pending.has(key) || C.canonical(row.url) !== row.url) return;
       const origin = row.buttons[action], hadFocus = document.activeElement === origin;
       clearTimeout(statusTimers.get(key)); statuses.delete(key);
       pending.add(key); renderAll();
-      const reply = await send({ type: 'watch-card-action', action, pageUrl: row.url });
+      const openExisting = action === 'reader' && saved.reader.has(row.url);
+      const message = { type: 'watch-card-action', action, pageUrl: row.url };
+      if (action === 'reader') Object.assign(message, { title: row.title, author: row.author, durationSeconds: row.duration, openExisting });
+      const reply = await send(message);
+      let opened = false;
+      if (openExisting && reply.ok && reply.url?.startsWith('https://read.readwise.io/')) {
+        opened = (await send({ type: 'open-reader-url', url: reply.url })).ok;
+      }
       pending.delete(key);
       if (reply.ok) saved[action].add(row.url);
       if ([...rows].some(current => current.url === row.url)) {
@@ -61,11 +76,14 @@
       }
       renderAll();
       if (hadFocus && rows.has(row) && row.group.isConnected && !origin.disabled && !origin.hidden && document.activeElement === document.body) origin.focus({ preventScroll: true });
-      announce(reply.ok ? (action === 'raindrop' ? 'Saved to Raindrop.' : 'Sent to Downie.') + (reply.stateWarning ? ' Local status could not be saved.' : '') : failure(action, reply), !reply.ok || Boolean(reply.stateWarning));
+      if (!reply.ok) return announce(failure(action, reply), true, key);
+      const success = { reader: opened ? 'Opened in Reader.' : 'Saved to Reader.', raindrop: 'Saved to Raindrop.', downie: 'Sent to Downie.' };
+      const warning = openExisting && !opened ? ' Could not open the Reader tab.' : reply.historyWarning ? ' Recent saves could not be updated.' : reply.stateWarning ? ' Local status could not be saved.' : '';
+      announce(success[action] + warning, Boolean(warning), key);
     };
-    const attach = (parent, url) => {
-      const group = document.createElement('div'); group.className = 'card-destination-actions'; group.setAttribute('role', 'group'); group.setAttribute('aria-label', 'Raindrop and Downie'); parent.append(group);
-      const row = { group, url, title: 'video', enabled: false, buttons: {} }; rows.add(row);
+    const attach = (parent, url, { author, duration } = {}) => {
+      const group = document.createElement('div'); group.className = 'card-destination-actions'; group.setAttribute('role', 'group'); group.setAttribute('aria-label', summaries ? 'Reader, Raindrop and Downie' : 'Raindrop and Downie'); parent.append(group);
+      const row = { group, url, author, duration, title: 'video', enabled: false, buttons: {} }; rows.add(row);
       for (const [action, spec] of Object.entries(specs)) {
         const button = document.createElement('button'); button.type = 'button'; button.className = 'destination-action card-destination-action'; button.dataset.action = action;
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false');

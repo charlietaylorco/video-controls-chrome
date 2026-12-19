@@ -12,7 +12,7 @@
   };
   const toggles = {
     hoverPreviewEnabled: true, showHoverSlowZoneHint: false,
-    showDownie: true, showReader: true, showRaindrop: true
+    showDownie: true, showReader: true, showRaindrop: true, showLuna: true
   };
   const keys = [...Object.keys(numeric), ...Object.keys(toggles), "hoverSpeed"];
   const round = value => Math.round(value * 100) / 100;

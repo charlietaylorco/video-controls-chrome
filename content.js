@@ -342,12 +342,14 @@
         color: #d5ffe4;
       }
 
+      .icon-button[data-luna-saved="true"],
       .icon-button[data-raindrop-saved="true"],
       .icon-button[data-reader-saved="true"] {
         background: rgba(199, 255, 219, 0.18);
         color: #d5ffe4;
       }
 
+      .icon-button[data-luna-saved="true"] svg,
       .icon-button[data-raindrop-saved="true"] svg,
       .icon-button[data-reader-saved="true"] svg {
         fill: rgba(213, 255, 228, 0.18);
@@ -483,6 +485,9 @@
             <path d="M5 18h14"></path>
           </svg>
         </button>
+        <button class="icon-button" data-action="luna" type="button" aria-label="Summarise in Watchlater" title="Summarise in Watchlater" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4c1 6 2 7 8 8-6 1-7 2-8 8-1-6-2-7-8-8 6-1 7-2 8-8ZM19 2v6m-3-3h6"/></svg>
+        </button>
         <button class="icon-button" data-action="reader" type="button" aria-label="Save page to Reader" title="Save page to Reader">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path class="reader-bookmark" d="M8 4.5h8A1.5 1.5 0 0 1 17.5 6v13l-5.5-3.25L6.5 19V6A1.5 1.5 0 0 1 8 4.5Z"></path>
@@ -508,13 +513,19 @@
   const feedback = shadowRoot.querySelector(".feedback");
   const feedbackText = shadowRoot.querySelector(".feedback-text");
   const feedbackLink = shadowRoot.querySelector(".feedback-link");
+  feedbackLink.addEventListener("click", event => {
+    if (feedbackLink.getAttribute("href") !== "#luna") return;
+    event.preventDefault();
+    if (event.isTrusted) void sendRuntimeMessage({ type: "luna-open" });
+  });
   const dragHandle = shadowRoot.querySelector(".drag-handle");
   const pipButton = shadowRoot.querySelector('[data-action="pip"]');
   const xDownloadButton = shadowRoot.querySelector('[data-action="download-x"]');
   const downieButton = shadowRoot.querySelector('[data-action="downie"]');
   const readerButton = shadowRoot.querySelector('[data-action="reader"]');
+  const lunaButton = shadowRoot.querySelector('[data-action="luna"]');
   const raindropButton = shadowRoot.querySelector('[data-action="raindrop"]');
-  const defaultIconOrder = ["pip", "download-x", "downie", "reader", "raindrop"];
+  const defaultIconOrder = ["pip", "download-x", "downie", "luna", "reader", "raindrop"];
   const applyIconOrder = (value) => {
     const order = [...new Set([...(Array.isArray(value) ? value : []), ...defaultIconOrder])]
       .filter((action) => defaultIconOrder.includes(action));
@@ -532,6 +543,8 @@
   const readerSavedUrlCache = new Map();
   const readerDeletedUrlCache = new Map();
   let readerCardPreview = null;
+  let lunaPreview = null, lunaItem = null, lunaRequest = 0;
+  const previewActive = () => readerCardPreview?.isActive() || lunaPreview?.isActive();
   const raindropSavedUrlCache = new Map();
   let dragState = null;
   let overlayPositionX = null;
@@ -576,7 +589,7 @@
     window.clearTimeout(buttonStatusTimer);
     buttonStatusTarget = null;
 
-    for (const button of [pipButton, downieButton, readerButton, xDownloadButton, raindropButton]) {
+    for (const button of [pipButton, downieButton, readerButton, lunaButton, xDownloadButton, raindropButton]) {
       delete button.dataset.status;
     }
   };
@@ -584,6 +597,8 @@
   const hidePanel = () => {
     anchorObserver.disconnect();
     readerCardPreview?.close();
+    lunaPreview?.close();
+    setLunaItem(null);
     clearHideTimer();
     clearIdleHideTimer();
     hideHoverZoneHint();
@@ -810,6 +825,8 @@
     downieButton.hidden = !settings.showDownie;
     raindropButton.hidden = !settings.showRaindrop || !isYouTubeReaderSaveUrl(pageUrl);
     readerButton.hidden = !settings.showReader || !isYouTubeReaderSaveUrl(pageUrl);
+    lunaButton.hidden = !settings.showLuna || !youtubePage || window !== window.top || !isYouTubeReaderSaveUrl(pageUrl);
+    refreshLunaItem(pageUrl);
   };
 
   const setDownieSentState = (sent) => {
@@ -990,7 +1007,7 @@
       return "player";
     }
 
-    return settings.showDownie || settings.showReader || settings.showRaindrop ? "card" : "player";
+    return (youtubePage && settings.showLuna) || settings.showDownie || settings.showReader || settings.showRaindrop ? "card" : "player";
   };
 
   const getCurrentContextSource = () => activeMetadataTarget || activeTarget || activeVideo;
@@ -1141,7 +1158,7 @@
     clearIdleHideTimer();
     hideTimer = window.setTimeout(() => {
       hideTimer = 0;
-      if (activePanel || shadowRoot.activeElement || readerCardPreview?.isActive()) {
+      if (activePanel || shadowRoot.activeElement || previewActive()) {
         return;
       }
 
@@ -1160,7 +1177,7 @@
 
   const hidePanelForIdle = () => {
     clearIdleHideTimer();
-    if (shadowRoot.activeElement || readerCardPreview?.isActive()) return;
+    if (shadowRoot.activeElement || previewActive()) return;
 
     if (panel.dataset.visible !== "true") {
       return;
@@ -1181,7 +1198,7 @@
       delayMs <= 0 ||
       activePanel ||
       shadowRoot.activeElement ||
-      readerCardPreview?.isActive() ||
+      previewActive() ||
       dragState ||
       panel.dataset.visible !== "true" ||
       !(hoveredTarget || hoveredVideo)
@@ -1190,7 +1207,7 @@
     }
 
     idleHideTimer = window.setTimeout(() => {
-      if (activePanel || shadowRoot.activeElement || dragState || readerCardPreview?.isActive()) {
+      if (activePanel || shadowRoot.activeElement || dragState || previewActive()) {
         return;
       }
 
@@ -2731,6 +2748,22 @@
       return;
     }
 
+    if (action === "luna") {
+      if (!event.isTrusted || button !== lunaButton || button.hidden) return;
+      const source = getCurrentContextSource();
+      const pageUrl = getAssociatedPageUrl(source);
+      const card = getVideoCardContainer(source);
+      const { response } = await sendRuntimeMessage({
+        type: "luna-add", pageUrl, title: getAssociatedTitle(source), author: getAssociatedAuthor(source),
+        ...globalThis.MVSReaderDuration?.capture({ source: card || source, videoUrl: pageUrl, card: Boolean(card) })
+      });
+      if (getCurrentContextSource() !== source || getAssociatedPageUrl(source) !== pageUrl) return;
+      setButtonStatus(button, response?.ok ? "success" : "error");
+      if (response?.ok) showFeedback("success", response.exists ? "Already in Summaries" : "Added to Summaries", "#luna", "View");
+      else showFeedback("error", "Couldn’t add this video to Summaries");
+      return;
+    }
+
     if (action === "raindrop") {
       if (button.disabled) return;
       const source = getCurrentContextSource();
@@ -2856,23 +2889,60 @@
 
   // Only a unique video link inside the actual card can be a preview target.
   // Never fall back to the active watch URL for a missing/recycled card link.
-  const getReaderCardTarget = () => {
-    if (activeMode !== "card" || !settings.showReader || panel.dataset.visible !== "true") return null;
+  const getCardTarget = () => {
+    if (activeMode !== "card" || panel.dataset.visible !== "true") return null;
     const source = getVideoCardContainer(getCurrentContextSource());
     if (!source?.isConnected) return null;
     const urls = new Set(Array.from(source.querySelectorAll("a[href]"))
       .map(anchor => globalThis.MVSReaderCore?.canonical(anchor.href)).filter(Boolean));
     if (urls.size !== 1) return null;
     const videoUrl = urls.values().next().value;
-    return { source, videoUrl, title: getAssociatedTitle(source),
-      saved: readerButton.dataset.readerSaved === "true" && readerSavedUrlCache.get(readerStateKey(getAssociatedPageUrl(source))) === true };
+    return { source, videoUrl, title: getAssociatedTitle(source) };
+  };
+  const getReaderCardTarget = () => {
+    const target = settings.showReader && getCardTarget();
+    if (!target) return null;
+    return { ...target,
+      saved: readerButton.dataset.readerSaved === "true" && readerSavedUrlCache.get(readerStateKey(getAssociatedPageUrl(target.source))) === true };
+  };
+  const getLunaTarget = () => {
+    if (!lunaItem || lunaButton.hidden || panel.dataset.visible !== "true") return null;
+    const source = getCurrentContextSource();
+    const target = activeMode === "card" ? getCardTarget() :
+      { source, videoUrl: MVSReaderCore.canonical(getAssociatedPageUrl(source)) };
+    if (!target?.source?.isConnected || target.videoUrl !== lunaItem.videoUrl) return null;
+    return { ...target, saved: true, item: lunaItem };
+  };
+  const setLunaItem = item => {
+    lunaItem = item;
+    lunaButton.dataset.lunaSaved = String(Boolean(item));
+    const label = item ? "Saved in Summaries" : "Summarise in Watchlater";
+    lunaButton.title = label;
+    lunaButton.setAttribute("aria-label", label);
+    lunaPreview?.update();
+  };
+  const refreshLunaItem = async pageUrl => {
+    const request = ++lunaRequest;
+    if (!lunaPreview || lunaButton.hidden) { if (lunaItem) setLunaItem(null); return; }
+    const videoUrl = MVSReaderCore.canonical(pageUrl);
+    if (lunaItem && lunaItem.videoUrl !== videoUrl) setLunaItem(null);
+    if (!videoUrl) return;
+    const source = getCurrentContextSource();
+    const { response } = await sendRuntimeMessage({ type: "luna-peek", pageUrl: videoUrl });
+    if (request !== lunaRequest || panel.dataset.visible !== "true" ||
+        source !== getCurrentContextSource() || MVSReaderCore.canonical(getAssociatedPageUrl(source)) !== videoUrl) return;
+    setLunaItem(response?.item?.videoUrl === videoUrl ? response.item : null);
   };
   if (window.top === window && globalThis.MVSReaderCore?.youtubeOrigin(location.href) && globalThis.MVSReaderCardPreview) {
+    const hold = () => { activePanel = true; clearHideTimer(); clearIdleHideTimer(); stopPreview(); };
+    const release = () => { activePanel = panel.matches(":hover"); scheduleHide(); scheduleIdleHide(); };
     readerCardPreview = MVSReaderCardPreview.create({ button: readerButton, getTarget: getReaderCardTarget,
-      onHold() { activePanel = true; clearHideTimer(); clearIdleHideTimer(); stopPreview(); },
-      onClose() { activePanel = false; scheduleHide(); scheduleIdleHide(); },
+      onHold() { lunaPreview?.close(); hold(); },
+      onClose: release,
       onDeleted() { ++readerSavedStateToken; readerSavedUrlCache.clear(); readerDeletedUrlCache.clear(); refreshReaderSavedState(); }
     });
+    lunaPreview = MVSReaderCardPreview.create({ local: true, button: lunaButton, getTarget: getLunaTarget,
+      onHold() { readerCardPreview.close(); hold(); }, onClose: release });
   }
 
   panel.addEventListener("pointerenter", () => {
@@ -2888,7 +2958,7 @@
   });
   panel.addEventListener("focusout", () => {
     window.setTimeout(() => {
-      if (!shadowRoot.activeElement && !readerCardPreview?.isActive()) {
+      if (!shadowRoot.activeElement && !previewActive()) {
         activePanel = false; scheduleHide(); scheduleIdleHide();
       }
     }, 0);
@@ -2956,7 +3026,7 @@
       }
 
       const path = event.composedPath();
-      const inPanel = path.includes(panel) || readerCardPreview?.owns(event);
+      const inPanel = path.includes(panel) || readerCardPreview?.owns(event) || lunaPreview?.owns(event);
 
       if (inPanel) {
         activePanel = true;
@@ -3101,6 +3171,7 @@
 
     storageApi.onChanged?.addListener((changes, areaName) => {
       if (areaName !== "local") return;
+      if (changes.lunaRevision && panel.dataset.visible === "true") void refreshLunaItem(activePageUrl);
       if (changes.iconOrder) applyIconOrder(changes.iconOrder.newValue);
       let changed = false;
       for (const key of MVSPlayback.keys) {
