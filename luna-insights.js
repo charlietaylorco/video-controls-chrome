@@ -68,6 +68,16 @@
   ];
   const collection = row => row.insights?.collection || suggestions.find(([pattern]) => pattern.test(row.title + ' ' + row.summary))?.[1] || '';
   const version = row => row.summaryVersion || row.job;
+  function rank(rows,question) {
+    const words = terms(question);
+    const ranked = rows.filter(r => r.summary && ['ready','failed'].includes(r.status)).map(row => {
+      const labels = [row.title,row.author,row.topic,collection(row),
+        ...creators(row).flatMap(c => [c.name,c.handle])].join(' ');
+      return {row,score:2 * overlap(words,terms(labels)) + overlap(words,terms(row.summary))};
+    }).sort((a,b) => b.score - a.score || b.row.savedAt - a.row.savedAt);
+    // Broad questions can still use the newest saves. Preview the selection before sending.
+    return ranked.filter(r => r.score || !ranked[0].score).slice(0,8).map(r => r.row);
+  }
   function compare(rows) {
     const byVersion = new Map(rows.filter(r => r.summary).map(r => [version(r), r]));
     const news = new Map();
@@ -122,7 +132,7 @@
     const sorted = map => [...map.values()].sort((a,b) => b.count - a.count);
     return {read, saved, potential, total, channels:sorted(channels), collections:sorted(groups)};
   }
-  const api = { bullet, points, related, passages, collection, version, compare, windows, relevance, reading, savings, creators, stats };
+  const api = { bullet, points, related, rank, passages, collection, version, compare, windows, relevance, reading, savings, creators, stats };
   if (typeof module !== 'undefined') module.exports = api;
   else globalThis.MVSLunaInsights = api;
 })();

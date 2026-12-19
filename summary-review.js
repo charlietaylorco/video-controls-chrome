@@ -28,7 +28,7 @@
         $('note').textContent = '→ Skip · Delete to mark · ← Undo · Esc to cancel';
       } else {
         const label = document.createElement('p');
-        label.textContent = marked.length ? 'Delete these local summaries? Reader and Raindrop are unaffected.' : 'No videos marked for deletion.';
+        label.textContent = marked.length ? 'Delete these local summaries? Takeaways, Reader and Raindrop are unaffected.' : 'No videos marked for deletion.';
         body.append(label);
         for (const item of marked) {
           const line = document.createElement('p'); line.textContent = item.title; body.append(line);
