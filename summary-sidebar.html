@@ -20,8 +20,15 @@
   <main id="content">
     <section id="empty" hidden>
       <svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M10 4c.7 6.1 2.9 8.3 9 9-6.1.7-8.3 2.9-9 9-.7-6.1-2.9-8.3-9-9 6.1-.7 8.3-2.9 9-9ZM19 1v7m-3.5-3.5h7"/></svg>
-      <h1>Summarise a video</h1>
-      <p>Click the sparkle on a YouTube watch page or open a saved video from Summaries.</p>
+      <div id="welcome">
+        <h1>Summarise a video</h1>
+        <p>Click the sparkle on a YouTube watch page or open a saved video from Summaries.</p>
+      </div>
+      <div id="unsaved" hidden>
+        <h1>This video isn’t saved</h1>
+        <p>Save it to generate a summary and keep it in your library.</p>
+        <button id="summarise" class="primary">Save to Summaries</button>
+      </div>
     </section>
     <article id="video" hidden>
       <h1><a id="title" target="_blank" rel="noreferrer"></a></h1>
@@ -45,7 +52,7 @@
     </button>
     <div id="drawer" inert>
       <div class="drawer-content">
-        <textarea id="notes" dir="auto" spellcheck="false" autocomplete="off" maxlength="50000" aria-label="Notes for this video" placeholder="Jot something down…"></textarea>
+        <textarea id="notes" dir="auto" spellcheck="false" autocomplete="off" maxlength="50000" aria-label="Notes for this video" aria-describedby="pad-hint" placeholder="Jot something down…"></textarea>
         <div class="pad-actions">
           <span id="pad-hint" role="status">Only in this browser</span>
           <button id="reload" class="minor" hidden>Reload notes</button>

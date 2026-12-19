@@ -333,7 +333,7 @@
     const sidebar = api.runtime.getURL('summary-sidebar.html');
     const panelKey = windowId => 'lunaPanel:' + windowId;
     api.windows?.onRemoved?.addListener(id => {
-      void api.storage.session.remove(panelKey(id)).catch(() => {});
+      void api.storage.session.remove([panelKey(id), panelKey(id) + ':seen']).catch(() => {});
     });
     async function openPage(url, windowId) {
       const scope = Number.isInteger(windowId) ? {windowId} : {};
@@ -489,7 +489,8 @@
         const valid = ownedVariants(record.url).some(url => url === tab.url || url.split('#')[0] === tab.url);
         return {ok:valid && !tab.active && !tab.pendingUrl};
       }
-      const allowed = panel && ['luna-sidebar','luna-scratchpad','luna-retry','luna-open','luna-delete'].includes(msg.type)
+      const saveCurrent = panel && msg.type === 'luna-add' && Number.isInteger(msg.watchTabId);
+      const allowed = saveCurrent || panel && ['luna-sidebar','luna-scratchpad','luna-retry','luna-open','luna-delete'].includes(msg.type)
         || local && !['luna-sidebar','luna-scratchpad'].includes(msg.type)
         || youtube && ['luna-add','luna-open','luna-peek'].includes(msg.type);
       if (!allowed) return {error:'forbidden'};
@@ -505,7 +506,9 @@
       async function selectVideo(receipt) {
         if (!opening) return receipt;
         try {
-          await api.storage.session.set({[panelKey(windowId)]:videoUrl});
+          // Repeating a manual selection must notify a panel that has since
+          // followed another watch page, even if the last click was identical.
+          await api.storage.session.set({[panelKey(windowId)]:{videoUrl, selection:crypto.randomUUID()}});
           if (!await opening) await openPage(sidebar, windowId);
           return receipt;
         } catch {
@@ -533,6 +536,14 @@
         return result;
       }
       if (!id || id.length !== 11) return { error: 'invalid' };
+      if (saveCurrent) {
+        // A click can arrive after an activation or navigation but before the
+        // sidebar hears about it. Only save the displayed, active watch page.
+        const tab = await api.tabs.get(msg.watchTabId).catch(() => null);
+        if (!tab?.active || tab.incognito || tab.pendingUrl || !MVSReaderCore.youtubeOrigin(tab.url) ||
+            new URL(tab.url).pathname !== '/watch' || MVSReaderCore.canonical(tab.url) !== videoUrl)
+          return {error:'changed'};
+      }
       if (msg.type === 'luna-show') {
         if (!opening || !(await db(id))) return {error:'changed'};
         return selectVideo({ok:true});

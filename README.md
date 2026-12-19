@@ -20,7 +20,9 @@ Control playback speed on HTML5 videos, including embedded players. Hover a vide
 
 ## Local YouTube summaries in Helium
 
-Click the sparkle on a YouTube card or player to save the video. On YouTube `/watch` pages this also opens the Chromium sidebar with progress and the finished summary. On feeds, search results, Shorts and other pages, saving leaves the sidebar alone. Clicking again on a watch page reopens the same save without another Luna request. Each window follows its last selection. Browsing YouTube never auto-saves a video.
+Click the sparkle on a YouTube card or player to save the video. On YouTube `/watch` pages this also opens the Chromium sidebar with progress and the finished summary. On feeds, search results, Shorts and other pages, saving leaves the sidebar alone. Clicking again on a watch page reopens the same save without another Luna request.
+
+An open sidebar follows the active YouTube watch page in its own window. Following a link, going back or switching to another watch tab shows that video’s saved summary and notes. Changing the timestamp keeps the current selection. For an unsaved video, choose **Save to Summaries** to generate a summary. Browsing alone never saves a video or calls Luna.
 
 A highlighted sparkle means the video is in your local library. Hover it for 300 ms or focus it and press **ArrowDown** for a preview. Move into the preview to scroll or select text. It shows the category and updates as a summary finishes. Clicking the sparkle dismisses the preview until you hover again or request it with the keyboard. Hovering reads only the matching local entry and never requests captions or calls Luna.
 
@@ -28,7 +30,9 @@ A red slashed sparkle means you previously deleted this video from Summaries. Ea
 
 Choose **Summaries ↗** in the sidebar or **Recent saves → Summaries** in the extension for the full library. **Add video** accepts a link. The sidebar icon on a card opens that save alongside the library. If the browser can’t open a native panel, Watchlater uses a compact extension tab. The toolbar still opens Recent saves. Hide or move the sparkle in **Settings → Video overlay**.
 
-**Scratchpad** opens from the bottom of the sidebar. Notes autosave per video in this browser, including while Luna is working. Copy them to paste into Reader yourself. Notes stay out of prompts, hover previews, cloud sync and external saves. Regenerating keeps them. Deleting a summary also deletes its scratchpad. If another window changed the notes, copy your draft before choosing **Reload notes**.
+**Scratchpad** opens from the bottom of the sidebar. An unsaved video gets a blank **Temporary** pad. Its text stays in memory until you leave the video or close the sidebar. If you save the video while typing, you can still copy the text. Choose **Save notes** to keep it. If another window already saved notes, copy your text before switching to the saved pad.
+
+On saved videos, notes autosave per video in this browser, including while Luna is working. Copy them to paste into Reader yourself. Notes stay out of prompts, hover previews, cloud sync and external saves. Regenerating keeps them. Deleting a summary also deletes its scratchpad. If another window changed the notes, copy your draft before choosing **Reload notes**.
 
 This experiment runs in regular Helium windows on macOS. Each browser profile keeps a separate IndexedDB library with no automatic expiry. Deletion affects that entry alone. Clearing extension data or uninstalling can erase the library.
 

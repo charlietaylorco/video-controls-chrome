@@ -516,7 +516,7 @@ test('Summaries sidebar follows trusted sparkles, live generation and saved card
       self.finishSummary?.({error:'interrupted'});
       chrome.runtime.sendNativeMessage = originalNative;
       await chrome.sidePanel.close?.({windowId}).catch(()=>{});
-      await chrome.storage.session.remove('lunaPanel:'+windowId);
+      await chrome.storage.session.remove(['lunaPanel:'+windowId,'lunaPanel:'+windowId+':seen']);
       await chrome.storage.local.remove(['summariesPalette','summariesAppearance']);
       const db = MVSLuna.storage(indexedDB);
       for (const key of [id,other]) await db(key,()=>null);
@@ -574,13 +574,57 @@ test('Summaries sidebar follows trusted sparkles, live generation and saved card
     history.pushState({},'',path);
     document.dispatchEvent(new Event('yt-navigate-finish'));
   },path);
+  // A watch-to-watch navigation must work without a click or another request to Luna.
+  const unsaved = 'panelFree01', otherUrl = '/watch?v=' + other;
+  await navigate(otherUrl);
+  await wait(()=>inPanel('#title').textContent==='Another video' && !inPanel('#video').hidden);
+  assert.equal(await observer.evaluate(()=>inPanel('#notes').value),'');
+  await navigate('/watch?v='+unsaved);
+  await wait(()=>!inPanel('#unsaved').hidden && !inPanel('#pad').hidden);
+  // Reopening a panel must not replay a selection from before the navigation.
+  await observer.evaluate(()=>{
+    window.oldPanel = panel().document;
+    panel().location.reload();
+  });
+  await wait(()=>panel()?.document !== oldPanel && inPanel('#video') &&
+    (!inPanel('#video').hidden || !inPanel('#empty').hidden));
+  assert.equal(await observer.evaluate(()=>inPanel('#unsaved').hidden),false);
+  await observer.evaluate(()=>{
+    const send = panel().chrome.runtime.sendMessage.bind(panel().chrome.runtime);
+    window.padWrites = [];
+    panel().chrome.runtime.sendMessage = (msg,...args) => {
+      if (msg.type==='luna-scratchpad') padWrites.push(msg.pageUrl);
+      return send(msg,...args);
+    };
+    inPanel('#toggle').click();
+    edit('Temporary notes only');
+    panel().dispatchEvent(new (panel().Event)('focus'));
+  });
+  await navigate('/watch?v='+unsaved+'&t=20&list=sample');
+  await worker.evaluate(()=>chrome.runtime.sendMessage({type:'luna-changed'}).catch(()=>{}));
+  await wait(()=>inPanel('#pad-status').textContent==='Temporary');
+  assert.deepEqual(await observer.evaluate(()=>[
+    inPanel('#video').hidden,inPanel('#notes').value,inPanel('#save').hidden,padWrites
+  ]),[true,'Temporary notes only',true,[]]);
+  assert.deepEqual(await worker.evaluate(async id=>{
+    const {item,text} = await MVSLuna.storage(indexedDB).sidebar(id);
+    return [item,text,payloads.length,JSON.stringify([await chrome.storage.session.get(null),
+      await chrome.storage.local.get(null)]).includes('Temporary notes only')];
+  },unsaved),[null,'',1,false]);
+  await page.goBack();
+  await page.goBack();
+  await wait(()=>!inPanel('#video').hidden && inPanel('#title').textContent==='Another video');
+  await page.goForward();
+  await wait(()=>!inPanel('#unsaved').hidden && inPanel('#notes').value==='');
+  await navigate(url);
+  await wait(()=>inPanel('#notes').value==='here is a private idea\n\n✓');
   await navigate('/feed/subscriptions');
   await page.locator('#thumbnail').hover();
   await page.locator('.panel[data-mode=card] [data-luna-saved=true]').waitFor();
   assert.equal(await sparkle.getAttribute('aria-label'),'Saved in Summaries');
   await sparkle.click();
   await page.locator('#minimal-video-speed-root .feedback-text').filter({hasText:'Already in Summaries'}).waitFor();
-  assert.equal(await worker.evaluate(async key=>(await chrome.storage.session.get(key))[key],'lunaPanel:'+windowId),url);
+  assert.equal(await worker.evaluate(async key=>(await chrome.storage.session.get(key))[key].videoUrl,'lunaPanel:'+windowId),url);
   assert.equal(await observer.evaluate(()=>inPanel('#notes').value),'here is a private idea\n\n✓');
   await page.mouse.move(0,0);
   await navigate(url);
@@ -675,6 +719,82 @@ test('Summaries sidebar follows trusted sparkles, live generation and saved card
   if (process.env.MVS_TEST_OUTPUT)
     await page.locator('#minimal-video-speed-root .panel').screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'deleted-sparkle.png')});
   await worker.evaluate(id=>chrome.storage.session.remove('lunaPanel:'+(id+1)),windowId);
+  assert.deepEqual(errors,[]);
+});
+
+test('Summaries follows the active watch tab and keeps temporary notes private until Save notes', async t => {
+  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+  const id = 'tempNotes01', other = 'tempNotes02';
+  const base = 'https://www.youtube.com/watch?v=';
+  const saved = await fixture(base+other);
+  const current = await fixture(base+id);
+  const source = target => target.href.startsWith(base+id);
+  const captions = route => route.fulfill({contentType:'text/html',body:
+    '<ytd-watch-flexy video-id="'+id+'"><ytd-watch-metadata><h1>New save</h1></ytd-watch-metadata>'+
+    '<ytd-transcript-segment-renderer><span class="segment-text">A local fixture</span></ytd-transcript-segment-renderer></ytd-watch-flexy>'});
+  await context.route(source,captions);
+  await worker.evaluate(async ({base,other})=>{
+    await MVSLuna.storage(indexedDB)(other,()=>({id:other,job:other,videoUrl:base+other,
+      title:'Saved tab',summary:'From the library.',status:'ready',savedAt:1}));
+    self.savedNative = chrome.runtime.sendNativeMessage;
+    self.requests = [];
+    chrome.runtime.sendNativeMessage = async (host,payload) => {
+      requests.push(payload);
+      return {summary:'The new summary.',topic:'science'};
+    };
+  },{base,other});
+  t.after(async()=>{
+    await context.unroute(source,captions);
+    await worker.evaluate(async ids=>{
+      chrome.runtime.sendNativeMessage = savedNative;
+      const db = MVSLuna.storage(indexedDB);
+      for (const key of ids) await db(key,()=>null);
+    },[id,other]);
+  });
+  const panel = await context.newPage();
+  panel.setDefaultTimeout(8500);
+  panel.on('pageerror',error=>errors.push(error.message));
+  await panel.setViewportSize({width:340,height:640});
+  await panel.goto(new URL('summary-sidebar.html',worker.url()).href);
+  await panel.locator('#empty').waitFor();
+  await saved.bringToFront();
+  await panel.locator('#title:visible').filter({hasText:'Saved tab'}).waitFor();
+  await current.bringToFront();
+  await panel.locator('#summarise').waitFor();
+  await panel.evaluate(()=>{
+    document.querySelector('#toggle').click();
+    const notes=document.querySelector('#notes');
+    notes.value='Only for this video';
+    notes.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  await panel.evaluate(()=>Promise.all(document.getAnimations().map(a=>a.finished)));
+  assert.ok(await panel.evaluate(()=>document.querySelector('#summarise').getBoundingClientRect().bottom <
+    document.querySelector('#pad').getBoundingClientRect().top && document.documentElement.scrollWidth<=innerWidth));
+  if(process.env.MVS_TEST_OUTPUT) await panel.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'temporary-notes.png')});
+  await saved.evaluate(()=>history.pushState({},'','/watch?v=unrelated01'));
+  await panel.evaluate(()=>document.querySelector('#summarise').click());
+  await panel.locator('.summary-text:visible, .failed:visible').first().waitFor({timeout:32000});
+  assert.equal(await panel.textContent('.summary-text'),'The new summary.',await panel.innerText('body'));
+  const read = () => worker.evaluate(async id=>(await MVSLuna.storage(indexedDB).sidebar(id)).text,id);
+  assert.equal(await read(),'');
+  assert.equal(await panel.inputValue('#notes'),'Only for this video');
+  assert.equal(await panel.textContent('#pad-status'),'Temporary');
+  assert.ok(await panel.locator('#save').isVisible());
+  assert.ok(await panel.evaluate(()=>Math.abs(document.querySelector('#save').getBoundingClientRect().top -
+    document.querySelector('#copy').getBoundingClientRect().top)<1), 'Save notes and Copy share a row');
+  assert.ok(await panel.locator('#reload').isHidden());
+  if(process.env.MVS_TEST_OUTPUT) await panel.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'save-notes.png')});
+  assert.deepEqual(await worker.evaluate(()=>[requests.length,JSON.stringify(requests).includes('Only for this video')]),[1,false]);
+  await panel.evaluate(()=>document.querySelector('#save').click());
+  await panel.waitForFunction(()=>document.querySelector('#pad-status').textContent==='Saved');
+  assert.equal(await read(),'Only for this video');
+  await saved.evaluate(url=>history.pushState({},'',url),base+other);
+  await saved.bringToFront();
+  await panel.locator('#title:visible').filter({hasText:'Saved tab'}).waitFor();
+  assert.equal(await panel.inputValue('#notes'),'');
+  await current.bringToFront();
+  await panel.locator('#title:visible').filter({hasText:'New save'}).waitFor();
+  assert.equal(await panel.inputValue('#notes'),'Only for this video');
   assert.deepEqual(errors,[]);
 });
 

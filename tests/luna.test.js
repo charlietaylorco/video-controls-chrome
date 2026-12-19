@@ -111,7 +111,8 @@ test('Watch page sparkles open before startup awaits, select per window and reus
   assert.deepEqual(opened,[{windowId:14}]);
   await first;
   const item = await f.wait('ready');
-  assert.equal(session['lunaPanel:14'],video);
+  const firstSelection = session['lunaPanel:14'];
+  assert.equal(firstSelection.videoUrl,video);
   await f.call('peek', {sidebar:true},from);
   await f.call('add',{sidebar:true});
   await f.call('add',{sidebar:true,pageUrl:'https://youtu.be/short'},from);
@@ -123,7 +124,9 @@ test('Watch page sparkles open before startup awaits, select per window and reus
   const local = {...sender,tab:{id:6,windowId:18}};
   assert.equal((await f.call('show',{},local)).ok,true);
   assert.deepEqual(opened,[{windowId:14},{windowId:14},{windowId:18}]);
-  assert.deepEqual(session,{'lunaPanel:14':video,'lunaPanel:18':video});
+  assert.notEqual(session['lunaPanel:14'].selection,firstSelection.selection);
+  assert.equal(session['lunaPanel:14'].videoUrl,video);
+  assert.equal(session['lunaPanel:18'].videoUrl,video);
   assert.equal((await f.call('sidebar',{},panel)).item.job,item.job);
   assert.equal(generations,1);
 });
@@ -140,7 +143,7 @@ test('When native opening fails, reuse the compact page in the click’s window 
   await f.wait('ready');
   assert.equal((await f.call('add',{sidebar:true},from)).exists,true);
   assert.deepEqual(tabs,[{windowId:7,url:panel.url,id:34}]);
-  assert.deepEqual(calls,[{'lunaPanel:7':video},{windowId:7},{'lunaPanel:7':video},{windowId:7},[34,{active:true}]]);
+  assert.deepEqual(calls.map(call=>call['lunaPanel:7']?.videoUrl || call),[video,{windowId:7},video,{windowId:7},[34,{active:true}]]);
 });
 
 test('Sidebar selection errors cannot turn a committed save into a failed one', async () => {
@@ -151,6 +154,27 @@ test('Sidebar selection errors cannot turn a committed save into a failed one', 
   const row = await f.wait('ready');
   assert.deepEqual(await f.call('add',{sidebar:true},from),{ok:true,exists:true,sidebarError:true});
   assert.equal((await f.db(row.id)).job,row.job);
+});
+
+test('A sidebar can save only its current active YouTube watch video', async()=>{
+  let tab;
+  const f = fixture({browser:{...api,tabs:{get:async id=>{
+    assert.equal(id,7);
+    if (!tab) throw Error('closed');
+    return tab;
+  }}}});
+  const save = () => f.call('add',{watchTabId:7},panel);
+  for (const changed of [null,{active:false},{incognito:true},{pendingUrl:video},
+    {url:video.replace('abcdefghijk','another0001')},{url:'https://www.youtube.com/shorts/abcdefghijk'},
+    {url:'https://example.org/watch?v=abcdefghijk'}]) {
+    tab = changed && {active:true,url:video,...changed};
+    assert.equal((await save()).error,'changed');
+    assert.deepEqual(await f.db(),[]);
+  }
+  tab = {active:true,url:video+'&t=14s'};
+  assert.deepEqual(await save(),{ok:true});
+  assert.equal((await f.wait('ready')).videoUrl,video);
+  assert.deepEqual(await save(),{ok:true,exists:true});
 });
 
 test('Scratchpads are panel-only, independent of generation, and removed with the save', async () => {
