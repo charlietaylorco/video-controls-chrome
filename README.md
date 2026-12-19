@@ -36,6 +36,8 @@ Summaries and Recent saves share one viewing timer. Use the bookmark, cloud or d
 
 ### Watching from the library
 
+Press **⌘⇧Y** on Mac or **Ctrl+Shift+Y** elsewhere to open Summaries in your browser. The shortcut brings an existing tab forward without reloading it. Change the binding in `chrome://extensions/shortcuts` under **Open Watchlater Summaries**.
+
 **View** remembers one, two or three columns. On wide screens, the one-column layout places a full-width thumbnail above the video details in the left pane, with the summary on the right. Two columns is the default. Narrow windows show fewer columns until there’s room again.
 
 Use **View → Colour theme** to pick Graphite (the default), Ocean, Iris, Ember or Olive. **Auto** follows the extension’s appearance setting. **Light** and **Dark** override it for Summaries, Review and the sidebar.

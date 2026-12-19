@@ -1116,6 +1116,13 @@ test('Summaries keeps secondary tools tucked away and opens each menu beside its
   assert.equal(await page.locator('.video').count(),8);
 });
 
+test('Summaries keyboard shortcut is registered with Chromium', async () => {
+  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+  const commands = await worker.evaluate(()=>chrome.commands.getAll());
+  const command = commands.find(c=>c.name === 'open-summaries');
+  assert.match(command.shortcut,/Y$/i);
+});
+
 test('Summaries grid remembers one, two and three columns, including a split reading view', async t => {
   const {page,worker} = await reviewFixture(t,{review:false});
   t.after(() => worker.evaluate(() => chrome.storage.local.remove('summariesColumns')));

@@ -5,10 +5,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const own = 'chrome-extension://extension/watch.html';
 function fixture({ tabs = [], fresh, defer = false } = {}) {
-  let action, message, release;
+  let action, command, message, release;
   const created = [], activated = [], focused = [], queried = [];
   const chrome = { runtime: { id: 'extension', getURL: file => `chrome-extension://extension/${file}`, onMessage: { addListener(fn) { message = fn; } } },
     action: { onClicked: { addListener(fn) { action = fn; } } },
+    commands: { onCommand: { addListener(fn) { command = fn; } } },
     tabs: {
       query(options, cb) { queried.push(options); if (defer) release = () => cb(tabs); else cb(tabs); },
       get(id, cb) { cb(fresh || tabs.find(tab => tab.id === id)); },
@@ -17,9 +18,30 @@ function fixture({ tabs = [], fresh, defer = false } = {}) {
     }, windows: { update(id, patch, cb) { focused.push({ id, ...patch }); cb(); } },
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'background.js'), 'utf8'), { chrome, importScripts() {}, URL, AbortSignal });
-  return { action, created, activated, focused, queried, release: () => release(), send: source => new Promise(resolve => message({ type: 'open-watch-list' }, { id: 'extension', tab: source }, resolve)) };
+  return { action, command, created, activated, focused, queried, release: () => release(), send: source => new Promise(resolve => message({ type: 'open-watch-list' }, { id: 'extension', tab: source }, resolve)) };
 }
 const tick = () => new Promise(setImmediate);
+test('Summaries shortcut reuses the exact library, independently of the Recent saves toolbar', async () => {
+  const url = own.replace('watch.html','summaries.html');
+  const f = fixture({ tabs:[{id:1,url:own,windowId:4},{id:2,url,windowId:5},{id:3,url,windowId:4,incognito:true}] });
+  f.command('other',{windowId:4});
+  f.command('open-summaries',{windowId:4,incognito:true});
+  assert.equal(f.queried.length,0);
+  f.command('open-summaries',{windowId:4});
+  f.action({windowId:4});
+  await tick();
+  assert.deepEqual(f.activated,[{id:2,active:true},{id:1,active:true}]);
+  assert.deepEqual(f.focused,[{id:5,focused:true},{id:4,focused:true}]);
+  assert.equal(f.created.length,0);
+  const fresh = fixture({defer:true});
+  fresh.command('open-summaries',{windowId:4});
+  fresh.command('open-summaries',{windowId:4});
+  assert.equal(fresh.queried.length,1);
+  fresh.release();
+  assert.equal(fresh.created.length,1);
+  assert.equal(fresh.created[0].url,url);
+  assert.equal(fresh.created[0].windowId,4);
+});
 test('toolbar creates Recent saves in its own window, leaving YT Lists navigation available', async () => {
   const f = fixture(); f.action({ windowId: 4 }); await tick();
   assert.equal(f.created[0].url, own); assert.equal(f.created[0].windowId, 4); assert.equal(f.activated.length, 0);

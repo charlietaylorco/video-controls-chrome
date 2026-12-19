@@ -6,6 +6,12 @@
   "action": {
     "default_title": "Recent saves"
   },
+  "commands": {
+    "open-summaries": {
+      "suggested_key": { "default": "Ctrl+Shift+Y", "mac": "Command+Shift+Y" },
+      "description": "Open Watchlater Summaries"
+    }
+  },
   "side_panel": {
     "default_path": "summary-sidebar.html"
   },
