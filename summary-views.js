@@ -45,6 +45,14 @@
   const shortDate = date => date.toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
   function decision(parent, row) {
     const info = row.insights, age = I.relevance(row);
+    const promotion = info?.promotion, label = I.promotionLabel(promotion);
+    if (label) {
+      const line = add(parent,'div','','promotion verdict');
+      add(line,'strong',label);
+      line.append(' · ' + promotion.reason);
+      for (const seconds of promotion.times)
+        link(line,' ' + P.timestamp(seconds),row.videoUrl + '&t=' + seconds + 's');
+    }
     if (age.days) {
       const line = add(parent,'div','',age.dated ? 'dated' : 'timely');
       const label = age.dated ? 'May be dated' : age.soon ? 'Watch soon' : 'Time-sensitive';

@@ -67,6 +67,7 @@
       root = host.attachShadow({ mode: 'closed' });
       const style = node('style', '', root);
       style.textContent = `
+        .promotion{margin:0 0 8px;border-left:2px solid var(--focus);padding-left:8px;font-size:12px}
         .list-heading{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
         .lists-toggle{display:flex;align-items:center;gap:5px;font-size:12px;padding:2px 7px;border-radius:6px}
         .lists-toggle::after{content:"";width:5px;height:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:-3px 2px 0}
@@ -85,10 +86,12 @@
       const heading = node('span', local ? 'Watchlater summary' : 'Reader summary', header, {class:'list-heading'});
       const iconButton = (label, paths) => { const el = node('button', '', header, { class: 'icon', type: 'button', title: label, 'aria-label': label }); glyph(el, paths); return el; };
       const body = node('div', '', box, { class: 'body', tabindex: '0' });
-      const display = node('div', '', body), title = node('p', '', display, { class: 'title' }), summary = node('div', '', display, { class: 'summary' });
+      const display = node('div', '', body), title = node('p', '', display, { class: 'title' });
+      const promotion = local && node('p','',display,{class:'promotion'});
+      const summary = node('div', '', display, { class: 'summary' });
       const status = node('footer', '', box, { role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' });
       const openGlyph = ['M14 3h7v7', 'M10 14 21 3', 'M10 3H4v17h17v-6'];
-      ui = { body, display, title, summary, status, heading };
+      ui = { body, display, title, promotion, summary, status, heading };
       if (local) {
         ui.toggle = node('button','Lists',header,{class:'lists-toggle',type:'button','aria-controls':'lists','aria-expanded':'false'});
         ui.lists = node('div','',body,{id:'lists',class:'lists',role:'group','aria-label':'Video lists'});
@@ -190,6 +193,9 @@
       const text = item.summary || (item.status === 'saved' ? 'Saved without a summary. Choose Generate summary in Summaries when you’re ready.' : item.status === 'failed' ? 'Couldn’t generate this summary.' : 'Your summary will appear here when it’s ready.');
       ui.title.textContent = item.title || session.title;
       const points = globalThis.MVSLunaPoints;
+      const promotion = item.promotion?.label;
+      ui.promotion.hidden = !promotion;
+      ui.promotion.textContent = promotion ? promotion + ' · ' + item.promotion.reason : '';
       const key = JSON.stringify([item.videoUrl, text, item.times]);
       if (ui.localText !== key) {
         ui.localText = key;

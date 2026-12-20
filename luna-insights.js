@@ -27,10 +27,9 @@
   // Cues are character offsets into this one request's transcript. Only a
   // real caption start may become a YouTube link, never a generated time.
   function passages(content, cues, summary, duration) {
-    if (!Array.isArray(cues)) return [];
     const chunks = [];
     let last = -1;
-    for (const pair of cues) {
+    for (const pair of Array.isArray(cues) ? cues : []) {
       if (!Array.isArray(pair)) continue;
       const [offset, start] = pair;
       if (!Number.isInteger(offset) || offset <= last || offset >= content.length ||
@@ -40,9 +39,13 @@
       last = offset;
       if (!prev || start - prev.start >= 16 || offset - prev.offset >= 340) chunks.push({ offset, start });
     }
+    // Untimed transcripts can still provide evidence, never seek targets.
+    if (!chunks.length && content.length > 420) {
+      for (let offset = 0; offset < content.length; offset += 420) chunks.push({offset,start:null});
+    }
     const windows = chunks.map(({offset,start},i) => {
       const text = content.slice(offset, Math.min(offset + 420, chunks[i+1]?.offset ?? content.length)).trim();
-      return { start, text, words:terms(text) };
+      return { offset, start, text, words:terms(text) };
     });
     const chosen = new Set();
     for (const point of points(summary).slice(0,10)) {
@@ -51,8 +54,12 @@
         .filter(x => x.score > 0).sort((a,b) => b.score - a.score);
       for (const {w} of ranked.slice(0,2)) chosen.add(w);
     }
-    for (let i = 0; i < windows.length && chosen.size < 22; i += windows.length <= 22 ? 1 : Math.floor(windows.length / 6)) chosen.add(windows[i]);
-    return [...chosen].sort((a,b) => a.start - b.start).map(({start,text}) => ({start,text}));
+    // Bullet matches can cluster in one lesson. Include the opening, middle
+    // and close even if the summary omits the creator's offer.
+    const samples = windows.length <= 22 ? windows.length : 7;
+    for (let i = 0; i < samples; i++) chosen.add(windows[Math.round(i * (windows.length-1) / Math.max(1,samples-1))]);
+    return [...chosen].sort((a,b) => a.offset - b.offset).map(({offset,start,text}) =>
+      ({start,text,percent:Math.floor(100 * offset / content.length)}));
   }
 
   const suggestions = [
@@ -233,8 +240,10 @@
     const sorted = map => [...map.values()].sort((a,b) => b.count - a.count);
     return {read, saved, potential, total, channels:sorted(channels), collections:sorted(groups)};
   }
+  const promotionLabel = note => note?.kind === 'sales_pitch' ? 'Likely sales pitch' :
+    note?.kind === 'sponsor_led' ? 'Likely sponsor-led' : '';
   const customPrompt = value => typeof value === 'string' && value.length <= 6000 ? value.trim() : '';
-  const api = { customPrompt, chatModels, defaultChatModel, validChatModel, chatEfforts, defaultChatEffort, validChatEffort, bullet, points, related, rank, askLimit, askable, subject, passages, collection, version, compare,
+  const api = { promotionLabel, customPrompt, chatModels, defaultChatModel, validChatModel, chatEfforts, defaultChatEffort, validChatEffort, bullet, points, related, rank, askLimit, askable, subject, passages, collection, version, compare,
     kept, playback, windows, relevance, reading, savings, creators, stats, pickLimit, pickSpeeds, pickBudget, pickable, pickSources, validPicks };
   if (typeof module !== 'undefined') module.exports = api;
   else globalThis.MVSLunaInsights = api;

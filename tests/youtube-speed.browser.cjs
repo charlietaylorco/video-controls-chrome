@@ -657,6 +657,7 @@ test('Summaries sidebar opens on the first sparkle from a feed to /watch and fol
   const id = 'panelNote01', other = 'panelNote02', url = 'https://www.youtube.com/watch?v=' + id;
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
   const captions = route => route.fulfill({contentType:'text/html',body:
+    '<script>var ytInitialPlayerResponse = '+JSON.stringify({videoDetails:{videoId:id,shortDescription:'Join the photography course https://example.com/course'}})+';</script>'+
     '<ytd-watch-flexy video-id="'+id+'"><ytd-watch-metadata><h1>A new video</h1></ytd-watch-metadata>'+
     '<div hidden><ytd-transcript-segment-renderer><span class="segment-text">These are the captions for a video about how to take better photographs when there is very little light outside.</span></ytd-transcript-segment-renderer></div></ytd-watch-flexy>'});
   // A direct load does not reproduce the stale sender URL on YouTube.
@@ -732,10 +733,14 @@ test('Summaries sidebar opens on the first sparkle from a feed to /watch and fol
   const preview = page.locator('#mvs-luna-preview');
   assert.ok(await preview.isHidden(),'save updates while the sparkle is focused must not reopen the preview');
   assert.equal(await worker.evaluate(async()=> (await chrome.tabs.query({})).some(tab=>tab.url.includes('#mvs-luna-'))),false);
+  assert.equal(await worker.evaluate(()=>payloads[0].description),'Join the photography course [link]');
   assert.equal(await worker.evaluate(()=>payloads[0].content),'These are the captions for a video about how to take better photographs when there is very little light outside.');
   await worker.evaluate(()=>finishSummary({summary:'A short summary.\n\n- A **key point**',topic:'science',
-    insights:{times:[12],comparisons:[],watch:'highlights',why:'View the example.'}}));
+    insights:{times:[12],comparisons:[],watch:'highlights',why:'View the example.',
+      promotion:{kind:'sales_pitch',reason:'Most steps lead to the photography course.',times:[0,65]}}}));
   await wait(()=>inPanel('.summary-text strong')?.textContent==='key point');
+  assert.equal(await observer.evaluate(()=>inPanel('.decision > :first-child strong').textContent),'Likely sales pitch');
+  assert.equal(await observer.evaluate(()=>inPanel('.promotion a:last-child').href),url+'&t=65s');
   assert.match(await observer.evaluate(()=>panel().getComputedStyle(inPanel('#notes')).fontFamily), /^"Cornelius Sans",/);
   assert.deepEqual(await observer.evaluate(()=>[
     inPanel('#title').textContent,inPanel('.moment').href,inPanel('#progress').offsetHeight,
@@ -1796,6 +1801,7 @@ test('Summaries picks timed groups from all filtered pages on demand and opens t
     const db=MVSLuna.storage(indexedDB);
     for (const [i,fields] of [[2,{archived:true}],[3,{readInstead:true}],[4,{topic:'science'}],[5,{duration:2401}]])
       await db(ids[i],old=>({...old,...fields}));
+    await db(ids[6],old=>({...old,insights:{...old.insights,promotion:{kind:'sponsor_led',reason:'A camera sponsor shapes the whole lesson.',times:[0,400]}}}));
     await chrome.storage.local.set({watchTimerDefaultMinutes:20});
   },ids);
   await page.reload();
@@ -1845,7 +1851,7 @@ test('Summaries picks timed groups from all filtered pages on demand and opens t
   assert.match(await options.nth(1).innerText(),/12:36 at 2×/);
   assert.equal(await page.innerText('.overrun'),'2:36 over');
   assert.match(await options.nth(1).innerText(),/2 videos/);
-  assert.match(await options.first().locator('li small').innerText(),/12:36 at 1×/);
+  assert.match(await options.first().locator('li small').innerText(),/Likely sponsor-led.*12:36 at 1×/);
   for (const width of [1200,760,390,320]) {
     await page.setViewportSize({width,height:820});
     assert.ok(await page.locator('#picks').evaluate(p=>p.scrollWidth<=p.clientWidth && document.documentElement.scrollWidth<=innerWidth));
@@ -1954,6 +1960,33 @@ test('Summaries drag stays under the handle, opens a gap and cancels without sav
   await list.locator('[data-key=status]:last-child').waitFor();
 });
 
+test('Promotional context precedes the watch verdict on cards and in Review and links to real captions',async t=>{
+  const {page,worker,ids} = await reviewFixture(t,{review:false});
+  await worker.evaluate(async id=>{
+    const db = MVSLuna.storage(indexedDB);
+    await db(id,old=>({...old,insights:{...old.insights,promotion:{
+      kind:'sales_pitch',reason:'The tutorial leads to a paid <course> and omits the last step.',times:[0,315]}}}));
+  },ids[0]);
+  await page.reload();
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:'<button>Play video</button>'}));
+  const first = page.locator('.video').first();
+  await first.locator('.promotion').waitFor();
+  assert.equal(await page.locator('.video .promotion').count(),1);
+  assert.deepEqual(await first.locator('.decision strong').allTextContents(),['Likely sales pitch','Watch highlights']);
+  assert.match(await first.locator('.promotion').innerText(),/paid <course>/);
+  assert.deepEqual(await first.locator('.promotion a').allTextContents(),[' 0:00',' 5:15']);
+  await first.locator('.promotion a').last().click();
+  await first.locator('iframe[src*="start=315"]').waitFor();
+  await page.click('.player-close');
+  await page.click('#review');
+  await page.setViewportSize({width:320,height:690});
+  const warning = page.locator('#reviewer .promotion');
+  assert.equal(await warning.locator('strong').innerText(),'Likely sales pitch');
+  assert.ok(await warning.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await page.click('#review-next');
+  assert.equal(await warning.count(),0);
+});
+
 test('Archive is reversible from the menu, footer and Review without changing playback or lists',async t=>{
   const {page,worker,ids} = await reviewFixture(t,{review:false});
   await worker.evaluate(async id=>{
@@ -2008,12 +2041,27 @@ test('Archiving in the sidebar updates the library and Search all can restore th
   await panel.goto(new URL('summary-sidebar.html',worker.url()).href);
   const card = page.locator('.video').filter({hasText:'Photography lesson 1'});
   await card.waitFor();
+  const icon = button=>button.evaluate(el=>{
+    const box = el.querySelector('.archive-box'), arrow = el.querySelector('.archive-arrow');
+    const fill = getComputedStyle(box).fill;
+    return [fill!=='none',getComputedStyle(arrow).stroke!==fill,arrow.getCTM().d<0];
+  });
+  await panel.getByRole('button',{name:'Archive',exact:true}).waitFor();
+  assert.deepEqual(await icon(panel.locator('#archive')),[false,true,false]);
   await panel.getByRole('button',{name:'Archive',exact:true}).click();
   await panel.getByRole('button',{name:'Restore from Archive'}).waitFor();
+  for (const colorScheme of ['light','dark']) {
+    await panel.emulateMedia({colorScheme});
+    assert.deepEqual(await icon(panel.locator('#archive')),[true,true,true]);
+  }
   await card.waitFor({state:'detached'});
   await page.click('#search-all');
+  await card.locator('.more-tools').click();
+  assert.deepEqual(await icon(card.locator('[data-key=archive] .run-action')),[true,true,true]);
+  await page.keyboard.press('Escape');
   await card.locator('.archive',{hasText:'Restore'}).click();
   await panel.getByRole('button',{name:'Archive',exact:true}).waitFor();
+  assert.deepEqual(await icon(panel.locator('#archive')),[false,true,false]);
   await page.click('#search-all');
   await card.waitFor();
 });

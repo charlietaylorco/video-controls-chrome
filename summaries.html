@@ -222,7 +222,7 @@
   </section>
   <section id="videos" class="videos" data-columns="2" aria-label="Video summaries"></section>
   <nav class="pagination" hidden><button id="previous">Previous</button><span id="page-label"></span><button id="next">Next</button></nav>
-  <footer class="privacy">This browser stores summaries, captions and chats. Luna receives video details, captions and up to four related summaries for comparison. Caption translation may use extra credits. Your chosen chat model receives video context and recent messages.</footer>
+  <footer class="privacy">This browser stores summaries, captions and chats. Luna receives video details including the description, captions and up to four related summaries for comparison. Caption translation may use extra credits. Your chosen chat model receives video context and recent messages.</footer>
 </main>
 <aside class="feedback" aria-label="Notifications"><div id="error-toast" class="toast error-toast" hidden><p></p><button type="button" aria-label="Dismiss error"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m3 3 10 10M13 3 3 13"/></svg></button></div><div id="toast" class="toast" hidden><p></p><button type="button" aria-label="Dismiss notification"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m3 3 10 10M13 3 3 13"/></svg></button></div></aside><p id="announcements" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
 <dialog class="library-panel library-dialog" id="takeaways" aria-labelledby="ideas-heading">
@@ -321,7 +321,7 @@
               <svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path d="M20 10a8.1 8.1 0 1 0-1.6 7M20 4v6h-6"/></svg>
             </button>
             <button class="shortcut" data-command="archive">
-              <svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path d="M3 4h18v4H3zM5 8v12h14V8"/><path class="archive-arrow" d="M12 10v7m-3-3 3 3 3-3"/></svg>
+              <svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path class="archive-box" d="M2.5 3.5h19V8h-19zM4 8v13h16V8z"/><path class="archive-arrow" d="M12 11v7m-3.5-3.5L12 18l3.5-3.5"/></svg>
             </button>
             <button class="shortcut" data-command="delete" aria-label="Delete summary" title="Delete summary · ⌘-click to delete immediately">
               <svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
@@ -352,7 +352,7 @@
 <dialog id="new-video" aria-labelledby="add-title">
   <form id="url-form"><h2 id="add-title">Summarise a video</h2>
     <label for="url">YouTube link</label><input id="url" type="url" required autofocus placeholder="https://www.youtube.com/watch?v=…">
-    <p>Helium opens a muted tab and saves captions in this browser for chat. Luna can compare this video with up to four related summaries. Generation uses your OpenAI API credits. Translating captions into English can use extra credits.</p>
+    <p>Helium opens a muted tab and saves captions in this browser for chat. Luna uses the captions and available description and can compare up to four related summaries. Generation uses your OpenAI API credits. Translating captions into English can use extra credits.</p>
     <p id="invalid" role="alert"></p>
     <div class="dialog-actions"><button type="button" id="cancel">Cancel</button><button class="primary" type="submit">Summarise</button></div>
   </form>
@@ -377,7 +377,7 @@
     <div id="review-choices">
       <button id="review-skip" aria-keyshortcuts="S" title="Set aside to revisit at the end">Skip <kbd aria-hidden="true">S</kbd></button>
       <button id="review-keep" class="primary" aria-keyshortcuts="K" title="Keep in Summaries and remember as reviewed">Keep <kbd aria-hidden="true">K</kbd></button>
-      <button id="review-archive"><svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path d="M3 4h18v4H3zM5 8v12h14V8"/><path class="archive-arrow" d="M12 10v7m-3-3 3 3 3-3"/></svg><span></span></button>
+      <button id="review-archive"><svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path class="archive-box" d="M2.5 3.5h19V8h-19zM4 8v13h16V8z"/><path class="archive-arrow" d="M12 11v7m-3.5-3.5L12 18l3.5-3.5"/></svg><span></span></button>
       <button id="review-trash" aria-keyshortcuts="Delete Backspace" title="Mark for deletion. You’ll confirm before anything is deleted.">Mark for deletion <kbd aria-hidden="true">⌫</kbd></button>
     </div>
     <button id="review-finish" class="primary" hidden>Done</button>
