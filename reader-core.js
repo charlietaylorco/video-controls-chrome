@@ -8,6 +8,11 @@
         ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com'].includes(u.hostname) ? u.origin : null;
     } catch { return null; }
   };
+  // Only a single-video embed identifies which save a child frame may access.
+  const youtubeEmbed = value => {
+    const id = /^https:\/\/(?:www\.)?youtube(?:-nocookie)?\.com\/embed\/([\w-]{11})\/?(?:[?#]|$)/.exec(value)?.[1];
+    return id && id !== 'videoseries' && id !== 'live_stream' ? 'https://www.youtube.com/watch?v=' + id : null;
+  };
   const canonical = (value) => {
     try {
       const u = new URL(value);
@@ -106,7 +111,7 @@
     }
     return await deletionContent(doc) === content;
   };
-  const api = { fingerprint, deletionVersion, deletionContent, matchesDeletionVersion, youtubeOrigin, pageKey, canonical, validId, readerSaveState, readerUrl, locations, locationLabel, rateLimitMessage, summaryMessage, durationSeconds, formatVideoDuration, cleanDocument, draft, edit, receive, saved, removed };
+  const api = { fingerprint, deletionVersion, deletionContent, matchesDeletionVersion, youtubeOrigin, youtubeEmbed, pageKey, canonical, validId, readerSaveState, readerUrl, locations, locationLabel, rateLimitMessage, summaryMessage, durationSeconds, formatVideoDuration, cleanDocument, draft, edit, receive, saved, removed };
   globalThis.MVSReaderCore = api;
   if (typeof module !== 'undefined') module.exports = api;
 })();

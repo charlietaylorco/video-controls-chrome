@@ -53,14 +53,14 @@ for (const type of ['keydown','keypress','keyup']) {
 <select id="select"><option>one</option></select><div role="textbox" id="textbox" tabindex="0"></div>
 <div id="shadow"></div><div id="other-fullscreen">Other fullscreen content</div>
 <script>shadow.attachShadow({mode:'open'}).innerHTML='<input id="inner">';</script>`;
-async function fixture(url = 'https://www.youtube.com/watch?v=alpha') {
+async function fixture(url = 'https://www.youtube.com/watch?v=alpha', body = html, frameBody = body) {
   const page = await context.newPage(); page.setDefaultTimeout(6000);
   page.on('pageerror', error => errors.push(error.message));
   let served = false;
   await page.route('**/*', route => {
     if (!route.request().isNavigationRequest()) return route.abort();
     served = true;
-    return route.fulfill({ contentType: 'text/html', body: html });
+    return route.fulfill({ contentType: 'text/html', body:route.request().url() === url ? body : frameBody });
   });
   const firstCommit = page.waitForEvent('framenavigated', frame => frame === page.mainFrame())
     .then(frame => frame.url(), () => null);
@@ -485,6 +485,45 @@ test('Prompt editors keep independent drafts, persist custom instructions and re
   assert.deepEqual(await prefs(),{chatPrompt:'Custom chat'});
   await page.setViewportSize({width:360,height:800});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
+
+test('Readwise video hover shows a working sparkle for each YouTube embed only', async t=>{
+  const ids = ['readwise001','readwise002'];
+  const urls = ['https://www.youtube.com/embed/'+ids[0]+'?start=10',
+    'https://www.youtube-nocookie.com/embed/'+ids[1], 'https://other.example/embed/'+ids[0]];
+  const page = await fixture('https://read.readwise.io/read/item',
+    urls.map(url=>'<iframe width="700" height="410" src="'+url+'"></iframe>').join(''),
+    '<div id="movie_player"><video width="680" height="380"></video><a class="ytp-title-link">Embedded video</a></div>');
+  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+  const windowId = await worker.evaluate(async()=>(await chrome.windows.getCurrent()).id);
+  t.after(()=>worker.evaluate(async({ids,windowId})=>{
+    await chrome.sidePanel.close?.({windowId}).catch(()=>{});
+    await chrome.storage.session.remove(['lunaPanel:'+windowId,'lunaPanel:'+windowId+':seen']);
+    const db = MVSLuna.storage(indexedDB);
+    for (const id of ids) await db(id,()=>null);
+  },{ids,windowId}));
+  for (const i of urls.keys()) {
+    const frame = page.frameLocator('iframe').nth(i);
+    await frame.locator('video').hover();
+    await frame.locator('#minimal-video-speed-root .panel[data-visible=true]').waitFor();
+    const sparkle = frame.locator('#minimal-video-speed-root [data-action=luna]');
+    if (!ids[i]) { assert.ok(await sparkle.isHidden()); continue; }
+    await sparkle.click({modifiers:['Meta']});
+    await frame.locator('[data-luna-saved=true]').waitFor();
+    const row = await worker.evaluate(id=>MVSLuna.storage(indexedDB)(id),ids[i]);
+    assert.equal(row.videoUrl,'https://www.youtube.com/watch?v='+ids[i]);
+    assert.equal(row.title,'Embedded video');
+    assert.equal(row.status,'saved');
+    await sparkle.press('ArrowDown');
+    await frame.locator('#mvs-luna-preview').waitFor();
+    await page.keyboard.press('Escape');
+  }
+  const first = page.frameLocator('iframe').first();
+  await first.locator('video').hover();
+  await first.locator('#minimal-video-speed-root [data-action=luna]').click();
+  await first.locator('.feedback-text').filter({hasText:'Already in Summaries'}).waitFor();
+  const selected = await worker.evaluate(async key=>(await chrome.storage.session.get(key))[key],'lunaPanel:'+windowId);
+  assert.equal(selected.videoUrl,'https://www.youtube.com/watch?v='+ids[0]);
 });
 
 test('Command-click saves without a job and the sparkle preview changes lists in place', async t=>{

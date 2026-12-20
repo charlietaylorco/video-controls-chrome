@@ -673,10 +673,16 @@
     }
     async function handle(msg, sender) {
       const panel = sender.url === sidebar;
-      if (sender.id !== api.runtime.id || (sender.frameId !== 0 && !(panel && sender.frameId === undefined)) || sender.tab?.incognito ||
+      if (sender.id !== api.runtime.id || sender.tab?.incognito ||
           sender.documentLifecycle && sender.documentLifecycle !== 'active') return { error: 'forbidden' };
+      const videoUrl = MVSReaderCore.canonical(msg.pageUrl);
+      const embed = sender.frameId > 0 && Number.isInteger(sender.tab?.id) &&
+        /^https?:\/\//.test(sender.tab.url) && MVSReaderCore.youtubeEmbed(sender.url);
+      if (embed) {
+        if (msg.type !== 'luna-open' && videoUrl !== embed) return {error:'forbidden'};
+      } else if (sender.frameId !== 0 && !(panel && sender.frameId === undefined)) return {error:'forbidden'};
       const local = sender.url === library;
-      const youtube = MVSReaderCore.youtubeOrigin(sender.url) && Number.isInteger(sender.tab?.id);
+      const youtube = sender.frameId === 0 && MVSReaderCore.youtubeOrigin(sender.url) && Number.isInteger(sender.tab?.id);
       // Some Chromium builds expose visible documents in inactive tabs.
       // Require the session's nonce, exact URL and a fresh browser-level check.
       if (youtube && msg.type === 'luna-background') {
@@ -690,10 +696,10 @@
       const saveCurrent = panel && msg.type === 'luna-add' && Number.isInteger(msg.watchTabId);
       const allowed = saveCurrent || panel && ['luna-chat','luna-sidebar','luna-scratchpad','luna-transcript','luna-retry','luna-open','luna-delete'].includes(msg.type)
         || local && msg.type !== 'luna-sidebar'
-        || youtube && (['luna-add','luna-open','luna-peek','luna-playback'].includes(msg.type) ||
+        || youtube && msg.type === 'luna-playback'
+        || (youtube || embed) && (['luna-add','luna-open','luna-peek'].includes(msg.type) ||
           msg.type === 'luna-membership' && typeof msg.add === 'boolean' && typeof msg.job === 'string');
       if (!allowed) return {error:'forbidden'};
-      const videoUrl = MVSReaderCore.canonical(msg.pageUrl);
       const id = videoUrl && new URL(videoUrl).searchParams.get('v');
       const windowId = sender.tab?.windowId;
       // YouTube reuses a document across routes. sender.url can still be the
@@ -704,8 +710,8 @@
         new URL(tabUrl).pathname === '/watch' && !new URL(tabUrl).hash.startsWith('#mvs-luna-');
       const saveOnly = msg.type === 'luna-add' && msg.saveOnly === true;
       const show = local && msg.type === 'luna-show' ||
-        youtube && msg.type === 'luna-add' && !saveOnly && msg.sidebar === true &&
-          MVSReaderCore.youtubeOrigin(tabUrl) && new URL(tabUrl).pathname === '/watch';
+        msg.type === 'luna-add' && !saveOnly && msg.sidebar === true &&
+          (embed || youtube && MVSReaderCore.youtubeOrigin(tabUrl) && new URL(tabUrl).pathname === '/watch');
       // Chromium requires the click's user activation. Open synchronously,
       // before waiting for startup or the IndexedDB commit.
       const opening = show && id?.length === 11 && Number.isInteger(windowId) && openSidebar(windowId);

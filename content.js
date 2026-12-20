@@ -828,7 +828,8 @@
     downieButton.hidden = !settings.showDownie;
     raindropButton.hidden = !settings.showRaindrop || !isYouTubeReaderSaveUrl(pageUrl);
     readerButton.hidden = !settings.showReader || !isYouTubeReaderSaveUrl(pageUrl);
-    lunaButton.hidden = !settings.showLuna || !youtubePage || window !== window.top || !isYouTubeReaderSaveUrl(pageUrl);
+    const summaryTarget = summaryEmbed || (window === window.top && youtubePage && isYouTubeReaderSaveUrl(pageUrl));
+    lunaButton.hidden = !settings.showLuna || !summaryTarget;
     refreshLunaItem(pageUrl);
   };
 
@@ -1391,6 +1392,11 @@
   };
 
   const youtubePage = ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"].includes(location.hostname);
+  // Our own Summaries and Review players already have summary controls.
+  const summaryEmbed = window !== window.top && /^https?:\/\//.test(location.ancestorOrigins[location.ancestorOrigins.length - 1]) &&
+    MVSReaderCore.youtubeEmbed(location.href);
+  const opensSummarySidebar = () => Boolean(summaryEmbed) || location.pathname === "/watch";
+  const getSummaryUrl = source => summaryEmbed || MVSReaderCore.canonical(getAssociatedPageUrl(source));
   const cardsEnabled = youtubePage || ["dailymotion.com", "www.dailymotion.com"].includes(location.hostname);
 
   const isRectVisible = (rect) =>
@@ -2442,6 +2448,7 @@
       return null;
     }
 
+    if (summaryEmbed) return pickTextFromSelectors(document, [".ytp-title-link", "meta[property='og:title']"], cleanTitle);
     const container = getVideoCardContainer(source);
 
     if (container) {
@@ -2512,6 +2519,7 @@
       return null;
     }
 
+    if (summaryEmbed) return pickTextFromSelectors(document, [".ytp-title-channel-name", ".ytp-title-channel-logo"], cleanAuthor);
     if (isYouTubeChannelPage()) {
       const pageAuthor = pickTextFromSelectors(
         document,
@@ -2754,17 +2762,17 @@
     if (action === "luna") {
       if (!event.isTrusted || button !== lunaButton || button.hidden) return;
       const source = getCurrentContextSource();
-      const pageUrl = getAssociatedPageUrl(source);
+      const pageUrl = getSummaryUrl(source);
       const card = getVideoCardContainer(source);
       const saveOnly = event.metaKey || event.ctrlKey;
       const { response } = await sendRuntimeMessage({
-        type: "luna-add", saveOnly, sidebar: !saveOnly && location.pathname === "/watch", pageUrl,
+        type: "luna-add", saveOnly, sidebar: !saveOnly && opensSummarySidebar(), pageUrl,
         watching: !card && window.MVSYouTubeSpeedKeys?.started?.(),
         ...(!card && window.MVSYouTubeSpeedKeys?.position?.()),
         title: getAssociatedTitle(source), author: getAssociatedAuthor(source),
         ...globalThis.MVSReaderDuration?.capture({ source: card || source, videoUrl: pageUrl, card: Boolean(card) })
       });
-      if (getCurrentContextSource() !== source || getAssociatedPageUrl(source) !== pageUrl) return;
+      if (getCurrentContextSource() !== source || getSummaryUrl(source) !== pageUrl) return;
       setButtonStatus(button, response?.ok ? "success" : "error");
       if (response?.sidebarError) showFeedback("error", "Saved in Summaries. Couldn’t open the sidebar.", "#luna", "View");
       else if (response?.ok) showFeedback("success", response.exists ? "Already in Summaries" : saveOnly ? "Saved without summary" : "Added to Summaries", "#luna", "View");
@@ -2916,8 +2924,7 @@
   const getLunaTarget = () => {
     if (!lunaItem || lunaButton.hidden || panel.dataset.visible !== "true") return null;
     const source = getCurrentContextSource();
-    const target = activeMode === "card" ? getCardTarget() :
-      { source, videoUrl: MVSReaderCore.canonical(getAssociatedPageUrl(source)) };
+    const target = activeMode === "card" ? getCardTarget() : { source, videoUrl: getSummaryUrl(source) };
     if (!target?.source?.isConnected || target.videoUrl !== lunaItem.videoUrl) return null;
     return { ...target, saved: true, item: lunaItem };
   };
@@ -2927,7 +2934,7 @@
     lunaButton.dataset.lunaSaved = String(Boolean(item));
     lunaButton.dataset.lunaDeleted = String(Boolean(deletedUrl));
     if (deletedUrl && feedbackLink.getAttribute("href") === "#luna") clearFeedback();
-    const savedLabel = location.pathname === "/watch" ? "Open summary in sidebar" : "Saved in Summaries";
+    const savedLabel = opensSummarySidebar() ? "Open summary in sidebar" : "Saved in Summaries";
     const label = deletedUrl ? "Deleted from Summaries. Click to summarise again" :
       item ? savedLabel : "Summarise in Watchlater";
     lunaButton.title = item ? label : label + " · ⌘-click to save without a summary";
@@ -2937,27 +2944,27 @@
   const refreshLunaItem = async pageUrl => {
     const request = ++lunaRequest;
     if (!lunaPreview || lunaButton.hidden) { if (lunaItem || lunaDeletedUrl) setLunaItem(null); return; }
-    const videoUrl = MVSReaderCore.canonical(pageUrl);
+    const videoUrl = summaryEmbed || MVSReaderCore.canonical(pageUrl);
     const previous = lunaItem?.videoUrl || lunaDeletedUrl;
     if (previous && previous !== videoUrl) setLunaItem(null);
     if (!videoUrl) return;
     const source = getCurrentContextSource();
     const { response } = await sendRuntimeMessage({ type: "luna-peek", pageUrl: videoUrl, withLists: true });
     if (request !== lunaRequest || panel.dataset.visible !== "true" ||
-        source !== getCurrentContextSource() || MVSReaderCore.canonical(getAssociatedPageUrl(source)) !== videoUrl) return;
+        source !== getCurrentContextSource() || getSummaryUrl(source) !== videoUrl) return;
     if (response?.deleted) setLunaItem(null,videoUrl);
     else setLunaItem(response?.item?.videoUrl === videoUrl ? response.item : null);
   };
-  if (window.top === window && globalThis.MVSReaderCore?.youtubeOrigin(location.href) && globalThis.MVSReaderCardPreview) {
+  if ((summaryEmbed || window.top === window && globalThis.MVSReaderCore?.youtubeOrigin(location.href)) && globalThis.MVSReaderCardPreview) {
     const hold = () => { activePanel = true; clearHideTimer(); clearIdleHideTimer(); stopPreview(); };
     const release = () => { activePanel = panel.matches(":hover"); scheduleHide(); scheduleIdleHide(); };
-    readerCardPreview = MVSReaderCardPreview.create({ button: readerButton, getTarget: getReaderCardTarget,
+    if (!summaryEmbed) readerCardPreview = MVSReaderCardPreview.create({ button: readerButton, getTarget: getReaderCardTarget,
       onHold() { lunaPreview?.close(); hold(); },
       onClose: release,
       onDeleted() { ++readerSavedStateToken; readerSavedUrlCache.clear(); readerDeletedUrlCache.clear(); refreshReaderSavedState(); }
     });
     lunaPreview = MVSReaderCardPreview.create({ local: true, button: lunaButton, getTarget: getLunaTarget,
-      onHold() { readerCardPreview.close(); hold(); }, onClose: release });
+      onHold() { readerCardPreview?.close(); hold(); }, onClose: release });
   }
 
   panel.addEventListener("pointerenter", () => {

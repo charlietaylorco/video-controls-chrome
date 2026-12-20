@@ -244,6 +244,31 @@ test('Sparkles away from /watch save without opening or changing a sidebar, even
   assert.equal((await f.db()).length,1);
 });
 
+test('Embedded sparkles can only save, preview and organise their own video', async () => {
+  const opened = [], session = {};
+  const f = fixture({browser:{...api,sidePanel:{open:async opts=>opened.push(opts)},
+    storage:{session:{get:async()=>session,set:async fields=>Object.assign(session,fields)}}}});
+  const frame = {...source,frameId:12,url:'https://www.youtube.com/embed/abcdefghijk?start=9',
+    tab:{id:3,windowId:14,url:'https://read.readwise.io/read/item'}};
+  for (const url of ['https://www.youtube.com.example/embed/abcdefghijk','https://www.youtube.com/watch?v=abcdefghijk',
+    'https://www.youtube.com/embed/videoseries','https://www.youtube.com/embed/otherVideo1']) {
+    assert.equal((await f.call('add',{}, {...frame,url})).error,'forbidden');
+  }
+  for (const action of ['list','background','delete','playback','manage-list','sidebar','chat'])
+    assert.equal((await f.call(action,{},frame)).error,'forbidden');
+  const added = f.call('add',{sidebar:true},frame);
+  assert.deepEqual(opened,[{windowId:14}]);
+  await added;
+  assert.equal(session['lunaPanel:14'].videoUrl,video);
+  const row = await f.wait('ready');
+  const privateFrame = {...frame,url:'https://www.youtube-nocookie.com/embed/abcdefghijk'};
+  assert.equal((await f.call('peek',{},privateFrame)).item.summary,row.summary);
+  const fields = {job:row.job,listId:'shortlist',add:true};
+  assert.ok((await f.call('membership',fields,frame)).ok);
+  for (const action of ['peek','membership','add'])
+    assert.equal((await f.call(action,{...fields,pageUrl:video.replace('abcdefghijk','otherVideo1')},frame)).error,'forbidden');
+});
+
 test('Watch page sparkles open before startup awaits, select per window and reuse an existing job', async () => {
   const opened = [], session = {};
   let generations = 0;
