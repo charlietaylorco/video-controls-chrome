@@ -67,15 +67,15 @@
     function controls() {
       const busy = !!(pending || progress);
       if (busy && menu.matches(':popover-open')) menu.hidePopover();
-      picker.disabled = input.readOnly = busy;
+      picker.disabled = busy;
       submit.hidden = busy;
-      submit.disabled = !input.value.trim() || revision === undefined;
+      submit.disabled = busy || !input.value.trim() || revision === undefined;
       stop.hidden = !busy;
       stop.disabled = !progress?.token;
       clear.disabled = busy;
-      $('.chat-quote').hidden = !quote || busy;
+      $('.chat-quote').hidden = !quote;
       $('.chat-quote span').textContent = quote;
-      input.placeholder = busy ? 'Answering…' : quote ? 'Ask about this passage…' : 'Ask anything…';
+      input.placeholder = busy ? 'Draft a follow-up…' : quote ? 'Ask about this passage…' : 'Ask anything…';
     }
     function close() {
       if (menu.matches(':popover-open')) menu.hidePopover();
@@ -124,9 +124,8 @@
       onChange();
       if (selection) {
         quote = selection;
-        fallback.hidden = true;
-      }
-      controls();
+        draftChanged();
+      } else controls();
       input.focus({preventScroll:true});
       void read();
     }
@@ -276,32 +275,41 @@
     async function submitQuestion(summaryOnly) {
       const question = input.value.trim();
       if (!question || pending || progress || revision === undefined) return;
-      const operation = pending = {quote};
-      status.textContent = input.value = '';
+      const operation = pending = {text:input.value,quote,edited:false};
+      status.textContent = input.value = quote = '';
       fallback.hidden = true;
       controls();
-      const result = await ask('send',{question,quote,summaryOnly,...settings});
+      input.focus({preventScroll:true});
+      const result = await ask('send',{question,quote:operation.quote,summaryOnly,...settings});
       if (pending !== operation) return;
       pending = null;
-      if (result.ok) {
-        if (quote === operation.quote) quote = '';
-      } else {
-        input.value = question;
+      if (!result.ok) {
         status.textContent = messages[result.error] || errors.storage;
-        if (result.error === 'no_captions') {
-          const retry = add(status,'button','Retry','minor inline-retry');
-          retry.onclick = () => submitQuestion(false);
+        // An intentionally emptied draft is still an edit. Never restore or retry over it.
+        if (!operation.edited) {
+          input.value = operation.text;
+          quote = operation.quote;
+          if (result.error === 'no_captions') {
+            const retry = add(status,'button','Retry','minor inline-retry');
+            retry.onclick = () => submitQuestion(false);
+          }
+          fallback.hidden = !result.fallback;
         }
-        fallback.hidden = !result.fallback;
       }
       if (!pane.hidden) await read();
       else controls();
     }
     fallback.onclick = () => submitQuestion(true);
     stop.onclick = () => { if (progress) void ask('stop',{token:progress.token}); };
-    $('.chat-quote button').onclick = () => { quote = ''; controls(); input.focus(); };
+    function draftChanged() {
+      if (pending) pending.edited = true;
+      fallback.hidden = true;
+      status.textContent = '';
+      controls();
+    }
+    $('.chat-quote button').onclick = () => { quote = ''; draftChanged(); input.focus(); };
     $('.chat-form').onsubmit = event => { event.preventDefault(); void submitQuestion(false); };
-    input.oninput = () => { fallback.hidden = true; status.textContent = ''; controls(); };
+    input.oninput = draftChanged;
     input.onkeydown = event => {
       if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
         event.preventDefault();

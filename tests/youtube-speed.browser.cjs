@@ -2729,6 +2729,9 @@ test('Summaries gives missing captions an inline Retry on the card and in the si
     chrome.runtime.sendMessage = (msg,...args)=>{
       if (msg.type!=='luna-chat' || msg.action!=='send') return send(msg,...args);
       attempts.push(msg.question);
+      if (attempts.length > 2) return new Promise(resolve=>{
+        window.failCaptions = () => resolve({error:'no_captions',fallback:true});
+      });
       return Promise.resolve({error:'no_captions',fallback:true});
     };
   });
@@ -2739,6 +2742,18 @@ test('Summaries gives missing captions an inline Retry on the card and in the si
   await page.locator('.chat-status .inline-retry').click();
   assert.deepEqual(await page.evaluate(()=>attempts),['Which lenses did they use?','Which lenses did they use?']);
   await page.locator('.chat-fallback').waitFor();
+  for (const draft of ['Another question','']) {
+    await input.fill('Try again');
+    await input.press('Enter');
+    await page.locator('.chat-stop').waitFor();
+    await input.fill('Another question');
+    if (!draft) await input.fill('');
+    await page.evaluate(()=>failCaptions());
+    await page.locator('.chat-submit').waitFor();
+    assert.equal(await input.inputValue(),draft);
+    assert.ok(await page.locator('.chat-status .inline-retry').isHidden());
+    assert.ok(await page.locator('.chat-fallback').isHidden());
+  }
 });
 
 test('Summaries groups tools under the video, labels regeneration and only bypasses confirmation on Cmd-click', async t => {
@@ -4240,7 +4255,10 @@ test('Summaries video chat attaches selections, streams and shares saved answers
     chrome.runtime.connectNative = () => ({
       onMessage:{addListener(fn){ self.respondChat = fn; }},
       onDisconnect:{addListener(){}},
-      postMessage(data) { questions.push(data); respondChat({delta:'The light shifts [P0].'}); },
+      postMessage(data) {
+        questions.push(data);
+        if (questions.length > 1) respondChat({delta:'The light shifts [P0].'});
+      },
       disconnect(){ self.respondChat = null; }
     });
     if (chrome.runtime.connectNative === originalChatPort) throw Error('No offline chat fixture');
@@ -4306,8 +4324,20 @@ test('Summaries video chat attaches selections, streams and shares saved answers
   await select(first.locator('.summary-text'));
   assert.equal(await worker.evaluate(()=>questions.length),0);
   await input.fill('Why?');
+  await page.click('.chat-submit');
+  await page.getByText(/Thinking…/).waitFor();
+  assert.ok(await input.isEditable());
+  await page.keyboard.type('Explain');
+  await input.press('Shift+Enter');
+  await worker.evaluate(()=>respondChat({delta:'The light shifts'}));
+  await page.getByText('The light shifts',{exact:true}).waitFor();
+  await page.keyboard.type('that.');
   await input.press('Enter');
+  assert.ok(await page.locator('.chat-submit').isDisabled());
+  await input.press('Shift+ArrowLeft');
+  await worker.evaluate(()=>respondChat({delta:' [P0].'}));
   await panel.locator('.chat-time').waitFor();
+  await panel.fill('.chat-entry textarea','Sidebar draft');
   await page.locator('.chat-time').waitFor();
   assert.ok(await page.locator('.chat-stop').isVisible());
   assert.match(await page.locator('.chat-time').getAttribute('href'),/review00000&t=62s$/);
@@ -4317,6 +4347,10 @@ test('Summaries video chat attaches selections, streams and shares saved answers
   assert.equal(await worker.evaluate(()=>questions[0].effort),'high');
   assert.equal(await worker.evaluate(()=>questions[0].quote),'Use the changing light to lead the eye.');
   await worker.evaluate(()=>respondChat({done:true}));
+  await page.locator('.chat-submit:enabled').waitFor();
+  assert.equal(await input.inputValue(),'Explain\nthat.');
+  assert.ok(await input.evaluate(el=>el===document.activeElement && el.value.slice(el.selectionStart,el.selectionEnd)==='.'));
+  assert.equal(await worker.evaluate(()=>questions.length),1);
   await page.evaluate(()=>{ navigator.clipboard.writeText = async text => { window.copiedAnswer = text; }; });
   await page.getByRole('button',{name:'Copy answer'}).click();
   assert.equal(await page.evaluate(()=>window.copiedAnswer),'The light shifts.');
@@ -4329,6 +4363,7 @@ test('Summaries video chat attaches selections, streams and shares saved answers
   };
   await checkReplyActions(page);
   await checkReplyActions(panel);
+  assert.equal(await panel.inputValue('.chat-entry textarea'),'Sidebar draft');
   await first.locator('.open-chat[data-filled=true]').waitFor();
   await page.getByRole('button',{name:'Add to Scratchpad'}).click();
   await page.getByRole('button',{name:'Added to Scratchpad',disabled:true}).waitFor();
@@ -4347,11 +4382,14 @@ test('Summaries video chat attaches selections, streams and shares saved answers
   await choose(page,'Terra');
   await choose(page,'Low');
   await page.click('.picker-done');
-  await input.fill('Explain that.');
   await input.press('Enter');
   await page.locator('.chat-turn').nth(1).locator('.chat-time').waitFor();
+  await input.fill('A different question');
   await page.click('.chat-stop');
   await page.getByText('Stopped.',{exact:true}).waitFor();
+  assert.equal(await input.inputValue(),'A different question');
+  assert.equal(await worker.evaluate(()=>questions[1].question),'Explain\nthat.');
+  assert.equal(await worker.evaluate(()=>questions[1].quote),'');
   assert.equal(await worker.evaluate(()=>questions[1].history.length),1);
   assert.equal(await worker.evaluate(()=>questions[1].model),'gpt-6.1-terra');
   await page.reload();
