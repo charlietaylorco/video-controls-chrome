@@ -166,7 +166,7 @@ Click a collection name to see related videos. Open **•••** to keep an ide
 
 ### Recognising a sales pitch
 
-When the video centres on selling something, the summary should identify the offer up front and explain what you can learn without buying. **Likely sales pitch** flags a sustained push toward an offer. **Likely sponsor-led** means a disclosed sponsor appears to shape the whole video. Look above the watch recommendation for the reason. Click the timestamps, when available, to check the relevant passages.
+Watchlater checks for promotions after writing the summary. **Likely sales pitch** flags a sustained push toward an offer. **Likely sponsor-led** means a disclosed sponsor appears to shape the whole video. Look above the watch recommendation for the reason. Click the timestamps, when available, to check the relevant passages.
 
 The creator’s description provides context. A sponsor break, an affiliate link or an invitation to subscribe alone should leave the recommendation unchanged. A warning requires two supporting caption passages at least 20 percentage points apart in the transcript. The model judges their meaning from text and can miss or misread a promotion. A missing warning gives no assurance of independence.
 
@@ -223,7 +223,12 @@ For setup, use Node 24 and the unpacked extension at this checkout. Keep `OPENAI
 
 The worker opens one muted background tab at a time and uses a temporary declarative request rule to block Google video delivery in that tab. If startup cancels the initial navigation and leaves the extension’s own blank tab untouched, it retries navigation once before reading captions. It reads YouTube's transcript even if hidden by cosmetic filters. Removing the controls or blocking caption requests may prevent extraction. Activating or navigating the temporary tab can interrupt retrieval. Missing captions and interrupted jobs show up under **Needs attention**. Retry manually to avoid repeating a possibly billed request.
 
-The native helper sends the title, channel, domain, caption text and available creator description to GPT-6 Luna with response storage disabled. The extension reads up to 5,000 description characters from the same watch page, replaces HTTP and www links and email addresses with placeholders and never follows those links. Both existing requests use the description, which adds input tokens. The extension leaves the raw description out of saved records, previews and chat requests. Settings and the native helper use the same defaults in `scripts/youtube-summary.txt` and `scripts/youtube-chat.txt`. The analysis request assigns an editable category and analyses the summary, selected caption passages, publication date, up to 30 collection names and up to four related video titles and summaries. List rules, membership and ratings stay local. Analysis failure preserves a successful summary. A manual category choice survives regeneration. These requests use OpenAI API credits. The extension stores captions and completed conversations in separate local records. The API key stays in the native helper’s environment file. Suggested chat questions use the existing analysis request.
+The native helper makes two requests to GPT-6 Luna with response storage disabled. Both use OpenAI API credits.
+
+1. **Summary** uses the title, channel, domain and transcript. The default prompt places the writing goal before the transcript and the style notes after it. A custom prompt replaces both parts.
+2. **Analysis** checks for promotions, assigns an editable category and suggests chat questions. It uses the summary, video title and channel, selected caption passages, available creator description, publication date, up to 30 collection names and up to four related video titles and summaries. Analysis failure preserves a successful summary. A manual category choice survives regeneration.
+
+The extension reads up to 5,000 description characters from the same watch page, replaces HTTP and www links and email addresses with placeholders and never follows those links. The raw description stays out of saved records, previews and chat requests. List rules, membership and ratings stay local. The extension stores captions and completed conversations in separate local records. The API key stays in the native helper’s environment file. Settings and the native helper use the same defaults in `scripts/youtube-summary.txt` and `scripts/youtube-chat.txt`.
 
 ## X/Twitter downloads
 

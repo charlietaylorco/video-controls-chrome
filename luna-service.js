@@ -569,7 +569,7 @@
       const related = I.related(rows, { ...row, title }, transcript.content);
       const collections = I.stats(rows).collections.slice(0, 30).map(c => c.name);
       const data = { title, author: fields.author, content: transcript.content };
-      // Creator copy is context for these two requests only. Keep it out of the
+      // Creator copy is context for analysis only. Keep it out of the
       // caption cache, chat, library rows and timestamp offsets.
       const description = clean(transcript.description,5000)
         .replace(/(?:https?:\/\/|www\.)\S+/gi,'[link]').replace(/\S+@\S+\.\S+/g,'[email]');
