@@ -57,6 +57,13 @@
     {
       "matches": ["https://www.youtube.com/embed/*"],
       "all_frames": true,
+      "js": ["summary-seek.js"],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://www.youtube.com/embed/*"],
+      "all_frames": true,
       "js": ["summary-pip.js"],
       "run_at": "document_start"
     },

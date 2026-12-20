@@ -2596,7 +2596,7 @@ test('Summaries timestamps seek in the matching player without replacing it or c
     await v.play();
   });
   await card.locator('.moment strong').first().click();
-  await child.waitForFunction(()=>document.querySelector('video').currentTime>=62);
+  await child.waitForFunction(()=>document.querySelector('video').currentTime>62.2);
   const state = await video.evaluate(v=>[v.paused,v.playbackRate,v.muted]);
   assert.deepEqual(state,[false,1.75,true]);
   assert.equal(await other.evaluate(v=>v.currentTime),0);
@@ -2610,6 +2610,108 @@ test('Summaries timestamps seek in the matching player without replacing it or c
   await child.waitForFunction(()=>document.querySelector('video').currentTime===62);
   assert.ok(await video.evaluate(v=>v.paused));
   assert.equal(loads,2);
+});
+
+test('Summaries keeps a timestamp chosen before the iframe responds',async t=>{
+  const {page} = await reviewFixture(t,{review:false});
+  const card = page.locator('.video').first();
+  const {promise,resolve} = Promise.withResolvers();
+  let loads = 0;
+  await page.route('https://www.youtube.com/embed/**',async route=>{
+    loads++;
+    await promise;
+    await route.fulfill({contentType:'text/html',body:seekableMedia(90)});
+  });
+  try {
+    await card.locator('.thumbnail-link').click();
+    await card.locator('iframe').waitFor();
+    await card.locator('.verdict a').click();
+  } finally { resolve(); }
+  await card.locator('h2 a[href$="&t=62s"]').waitFor({timeout:3000});
+  assert.equal(await card.frameLocator('iframe').locator('video').evaluate(v=>v.currentTime),62);
+  assert.equal(loads,1);
+});
+
+test('Summaries waits for cold media and confirms the YouTube seek before updating the link',async t=>{
+  const {page} = await reviewFixture(t,{review:false});
+  let loads = 0;
+  await page.route('https://www.youtube.com/embed/**',route=>{
+    loads++;
+    return route.fulfill({contentType:'text/html',body:seekableMedia(90).replace('video.src =',`
+      video.parentElement.seekTo = (time,ahead)=>{
+        video.dataset.jump = time+':'+ahead;
+      };
+      video.src = URL.createObjectURL(new MediaSource());
+      window.finishLoading = ()=>video.src =`)});
+  });
+  const card = page.locator('.video').first();
+  await card.locator('.thumbnail-link').click();
+  const video = card.frameLocator('iframe').locator('video');
+  await video.waitFor();
+  assert.equal(await video.evaluate(v=>v.readyState),0);
+  const title = card.locator('h2 a');
+  const original = await title.getAttribute('href');
+  await card.locator('.verdict a').click();
+  await video.evaluate(()=>window.finishLoading());
+  await card.frameLocator('iframe').locator('video[data-jump]').waitFor({timeout:2500});
+  assert.equal(loads,1);
+  assert.equal(await video.getAttribute('data-jump'),'62:true');
+  assert.equal(await title.getAttribute('href'),original);
+  await video.evaluate(v=>v.currentTime=62);
+  await card.locator('h2 a[href$="&t=62s"]').waitFor();
+  assert.ok(await video.evaluate(v=>v.paused));
+});
+
+test('Summaries offers the requested timestamp when YouTube stalls and clears it on recovery',async t=>{
+  const {page,ids} = await reviewFixture(t,{review:false});
+  let loads = 0;
+  await page.route('https://www.youtube.com/embed/**',route=>{
+    loads++;
+    return route.fulfill({contentType:'text/html',body:seekableMedia(90)});
+  });
+  const card = page.locator('.video').first();
+  await card.locator('.thumbnail-link').click();
+  const video = card.frameLocator('iframe').locator('video[data-ready]');
+  await video.evaluate(v=>{ v.parentElement.seekTo = ()=>{}; });
+  await card.locator('.verdict a').click();
+  const fallback = card.getByRole('button',{name:'Open at 1:02 on YouTube ↗'});
+  await fallback.waitFor({timeout:11000});
+  const url = 'https://www.youtube.com/watch?v='+ids[0]+'&t=62s';
+  const serve = route=>route.fulfill({contentType:'text/html',body:'Watch'});
+  await context.route(url,serve);
+  t.after(()=>context.unroute(url,serve));
+  const [opened] = await Promise.all([context.waitForEvent('page',{timeout:5000}),fallback.click()]);
+  await opened.waitForURL(url,{timeout:5000});
+  await opened.close();
+  await page.bringToFront();
+  await video.evaluate(v=>v.currentTime=62);
+  await fallback.waitFor({state:'detached'});
+  assert.equal(loads,1);
+});
+
+test('Summaries leaves the playback speed alone on the YouTube timeline and during a drag',async t=>{
+  const {page} = await reviewFixture(t,{review:false});
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:seekable+`
+    <style>body{margin:0}video{width:100%;height:100%}.ytp-progress-bar{position:absolute;inset:70% 0 20%}</style>
+    <div class="ytp-progress-bar" role="slider"></div>`}));
+  const card = page.locator('.video').first();
+  await card.locator('.thumbnail-link').click();
+  const frame = card.frameLocator('iframe');
+  const video = frame.locator('video[data-ready]');
+  await frame.locator('#minimal-video-speed-root').waitFor({state:'attached'});
+  await video.evaluate(v=>v.playbackRate=1.75);
+  const child = await (await card.locator('iframe').elementHandle()).contentFrame();
+  const atSpeed = rate=>child.waitForFunction(r=>document.querySelector('video').playbackRate===r,rate);
+  await video.hover();
+  await atSpeed(1);
+  await frame.getByRole('slider').hover();
+  await atSpeed(1.75);
+  const {x,y,width,height} = await video.boundingBox();
+  await page.mouse.down();
+  try {
+    await page.mouse.move(x+width*.65,y+height*.5);
+    assert.equal(await video.evaluate(v=>v.playbackRate),1.75);
+  } finally { await page.mouse.up(); }
 });
 
 test('Summaries loads a timestamp from an unstarted embed and leaves an ad alone',async t=>{

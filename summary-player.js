@@ -18,12 +18,13 @@
     inPip.delete(frame);
   }
   window.addEventListener('message', event=>{
-    if (event.origin !== youtube || !['summary-playback','summary-player-focus'].includes(event.data?.type)) return;
+    if (event.origin !== youtube || !['summary-playback','summary-player-focus','summary-buffering'].includes(event.data?.type)) return;
     const frame = [...document.querySelectorAll('.video-media iframe')].find(f=>f.contentWindow === event.source);
     if (!frame) return;
     if (event.data.type === 'summary-player-focus') return remember(frame);
+    const {source,showFallback} = sources.get(frame) || {};
+    if (event.data.type === 'summary-buffering') return showFallback?.(event.data.seconds);
     const {playing:active,pip,watching} = event.data;
-    const source = sources.get(frame);
     if (source && typeof watching === 'boolean')
       void MVSSummaryClient.send('playback',{...source,watching});
     if (active) playing.add(frame);
@@ -35,15 +36,17 @@
     const {port1,port2} = new MessageChannel();
     try {
       return await new Promise(resolve=>{
-        const timer = setTimeout(()=>resolve(null),action === 'position' ? 350 : 1000);
+        const timer = setTimeout(()=>resolve(null),action === 'position' ? 350 : 9000);
         port1.onmessage = event=>{ clearTimeout(timer); resolve(event.data); };
         frame.contentWindow.postMessage({type:'summary-pip',action,seconds},youtube,[port2]);
       });
     } finally { port1.close(); }
   }
-  async function openOnYouTube(link,frame) {
+  async function openOnYouTube(link,frame,at) {
     const url = new URL(link.href);
-    if (frame) {
+    if (at !== undefined) {
+      url.searchParams.set('t',at+'s');
+    } else if (frame) {
       // Ask only for a position. A loading or unavailable player falls back to the card link.
       const seconds = await requestPlayer(frame,'position');
       if (!frame.isConnected) return;
@@ -146,8 +149,16 @@
     const badge = media.querySelector('.duration-badge');
     const controls = document.getElementById('player-controls').content.cloneNode(true);
     const close = controls.querySelector('.player-close'), error = controls.querySelector('.player-error');
+    const fallback = controls.querySelector('.player-fallback');
     const expand = parent.matches('.video') && controls.querySelector('.expand-video');
     let current;
+
+    function showFallback(seconds) {
+      if (!current || !Number.isSafeInteger(seconds) || seconds < 0) return fallback.remove();
+      fallback.textContent = 'Open at ' + MVSLunaPoints.timestamp(seconds) + ' on YouTube ↗';
+      fallback.onclick = ()=>openOnYouTube(thumb,current.frame,seconds);
+      parent.querySelector('.player-heading').append(fallback);
+    }
 
     function syncHeading() {
       const heading = parent.querySelector('.player-heading');
@@ -167,6 +178,7 @@
       current = null;
       syncHeading();
       error.remove();
+      fallback.remove();
       thumb.hidden = false;
       badge.hidden = !badge.textContent;
       media.removeAttribute('aria-busy');
@@ -175,19 +187,28 @@
     async function openPlayer(anchor, seconds) {
       if (anchor !== thumb && current?.frame?.isConnected) {
         const {frame} = current;
+        fallback.remove();
         remember(frame);
         media.focus({preventScroll:true});
+        // A message sent to the initial about:blank document would be lost.
+        // Keep only the last choice, scoped to this player load.
+        if (media.hasAttribute('aria-busy')) {
+          current.onReady = ()=>openPlayer(anchor,seconds);
+          return;
+        }
         const request = current.seek = requestPlayer(frame,'seek',seconds);
         const result = await request;
         // Closing, switching videos or selecting a later time supersedes this request.
-        if (current?.seek !== request || !frame.isConnected) return;
+        if (current?.seek !== request || !frame.isConnected || result === 'cancelled') return;
         if (result === 'sought') {
+          fallback.remove();
           current.href = anchor.href;
           syncHeading();
           media.scrollIntoView({block:'nearest'});
           return;
         }
-        // Only replace an unstarted embed. Leave active playback intact on failure.
+        if (result === 'stalled') return showFallback(seconds);
+        // Only replace an unstarted or failed embed. Leave active playback intact.
         if (result !== 'unloaded') {
           feedback.show('Couldn’t jump to that time. Try again or ⌘-click to open on YouTube.');
           return;
@@ -216,7 +237,7 @@
         attempt.release = release;
         if (current !== attempt) { release(); return; }
         const frame = document.createElement('iframe');
-        sources.set(frame,{pageUrl:url,savedAt:row.savedAt});
+        sources.set(frame,{source:{pageUrl:url,savedAt:row.savedAt},showFallback});
         attempt.frame = frame;
         frame.title = 'YouTube player · ' + row.title;
         frame.referrerPolicy = 'strict-origin-when-cross-origin';
@@ -224,7 +245,11 @@
         frame.allowFullscreen = true;
         frame.onload = () => {
           release();
-          if (current === attempt) media.removeAttribute('aria-busy');
+          if (current !== attempt) return;
+          media.removeAttribute('aria-busy');
+          const onReady = attempt.onReady;
+          attempt.onReady = null;
+          void onReady?.();
         };
         frame.src = src;
         thumb.hidden = badge.hidden = true;
