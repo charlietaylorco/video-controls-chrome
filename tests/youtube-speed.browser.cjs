@@ -1564,6 +1564,9 @@ test('Summaries theatre keeps the tools below the pinned player for card clicks 
   };
   await check();
   await panel.locator('.chat-entry textarea').fill('Keep this draft');
+  // Keep the pointer over the panel when the keyboard moves to the grip.
+  // Otherwise leaving the editor starts the intentional auto-hide timer.
+  await panel.locator('.chat-entry textarea').hover();
   await page.locator('.video-height').press('ArrowDown');
   await check();
   await panel.locator('.chat-close').click();
