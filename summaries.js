@@ -426,7 +426,7 @@
         videoTools.exitTheatre(node);
         if (retained.delete(row.id)) queueMicrotask(render);
       });
-      if (player) player.theatre.onclick = () => videoTools.theatre(player.theatre);
+      if (player) player.theatre.onclick = () => videoTools.theatre(player.theatre,()=>rows.find(item=>item.id===row.id));
       const expand = find('.expand-video');
       if (expand) expand.onclick = () => {
         videoTools.expand(expand);

@@ -101,6 +101,8 @@ Drag the bottom edge of the expanded player down for a taller video or up for mo
 
 Press **T** or click **Theatre mode** beside the video title to fill the browser tab. The browser controls stay visible. Scroll down past the video to read the dimmed summary and browse other videos. Press **T** again or **Escape** to return to your previous layout, including the player height and any open tools.
 
+In theatre mode, rest the pointer on the far right edge of the video to reveal Chat and Scratchpad over the picture. The panel hides when you move away unless you’re typing in an editor. Click the conversation to resume automatic hiding, or press **Escape** to hide the panel immediately.
+
 Turn on **Settings → Reader & saves → Show transcript** to add **Transcript** below Scratchpad in Summaries, Review and the sidebar. Open it to read the full caption text stored in this browser. Timestamps jump to the video when available. Older saves and videos saved without a summary may have no stored captions. Opening the viewer never fetches captions or uses API credits. Turning it off hides the viewer and leaves the saved captions available for chat.
 
 Opening Chat or Scratchpad puts the tools alongside the video. Click the thumbnail or title at the top of the panel to scroll back to the current summary. Drag the vertical divider to set the panel width, or double-click to reset it. Narrow windows stack the tools below the video. Click **×** or the same open tool’s icon to hide the panel and keep the full-width video. Click the other icon to open that section alongside the first. With the panel closed, use **Back to summaries** or Escape to return to the grid. Switching views keeps the same player and leaves playback up to you.

@@ -32,14 +32,38 @@ body.focus-open .focus-video .video-media {
   z-index: 1; background: #000;
 }
 /* Theatre scrolls the same player with the feed. Keep the dim palette local. */
-body.theatre-open .videos {
-  inset: 0; color-scheme: dark; background: var(--bg); color: var(--text);
+body.theatre-open .videos, body.theatre-open > #video-panel {
+  color-scheme: dark; color: var(--text);
   --bg: #0b0b0c; --surface: #151517; --text: #d3d3d6; --muted: #a0a0a5;
   --line: #343438; --chip: #29292d; --accent: #c0cadc; --accent-text: #17181a;
   --focus: #9fbbff; --error: #ffb4ab;
 }
+body.theatre-open .videos { inset: 0; background: var(--bg) }
 body.theatre-open .focus-video .video-media {
   position: relative; height: 100dvh; min-height: 0; aspect-ratio: auto;
+}
+.theatre-edge {
+  position: absolute; inset: 0 0 0 auto; width: 5px; padding: 0; border: 0;
+  background: transparent; border-radius: 0; outline-offset: -3px;
+}
+.theatre-edge:focus-visible { width: 10px; background: var(--chip) }
+body.theatre-open > #video-panel {
+  --text: #eeeef1; --muted: #c3c4ca; --line: #ffffff29; --accent: #d4dfef;
+  position: fixed; inset: 0 0 0 auto; z-index: 7; width: min(100%,clamp(360px,32vw,500px));
+  background: rgb(18 18 21 / 77%); backdrop-filter: blur(22px) saturate(120%);
+  border-left: 1px solid #ffffff24; box-shadow: -12px 0 40px #0003;
+  overscroll-behavior: contain;
+}
+body.theatre-open #video-panel :is(#video-tools,#video-chat,#chat-toggle,#toggle,#transcript-toggle) {
+  background: transparent;
+}
+body.theatre-open #video-panel :is(#notes,.chat-form) { background: #08080a70 }
+@media (prefers-reduced-motion: no-preference) {
+  body.theatre-open > #video-panel { animation: peek-in .16s ease-out }
+  @keyframes peek-in { from { opacity: 0; transform: translateX(28px) } }
+}
+@media (prefers-reduced-transparency: reduce) {
+  body.theatre-open > #video-panel { background: var(--surface); backdrop-filter: none }
 }
 body.focus-open .videos :is(.video-splitter,.summary-heading) { display: none }
 body.focus-open .focus-video :is(.card-details,.pick-navigation,.video-copy) {

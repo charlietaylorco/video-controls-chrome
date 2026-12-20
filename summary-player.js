@@ -47,7 +47,11 @@
     if (event.data.type === 'summary-theatre') {
       if (frame !== document.activeElement || document.querySelector('dialog[open],:popover-open') || document.fullscreenElement) return;
       const button = sources.get(frame)?.theatre;
-      if (button && (event.data.key === 't' || event.data.key === 'Escape' && button.ariaPressed === 'true')) button.click();
+      if (!button) return;
+      if (event.data.key === 't') button.click();
+      if (event.data.key === 'Escape' && button.ariaPressed === 'true') {
+        (document.querySelector('#video-panel:not([hidden]) .chat-close') || button).click();
+      }
       return;
     }
     const player = sources.get(frame);
