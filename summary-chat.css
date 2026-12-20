@@ -32,11 +32,11 @@ body.focus-open .focus-video .video-media {
   z-index: 1; background: #000;
 }
 body.focus-open .videos :is(.video-splitter,.summary-heading) { display: none }
-body.focus-open .focus-video :is(.card-details,.video-copy) {
-  max-width: 880px; margin-inline: auto; padding: 0 clamp(16px,3vw,32px); border: 0;
+body.focus-open .focus-video :is(.card-details,.pick-navigation,.video-copy) {
+  max-width: 880px; margin-inline: auto; padding-inline: clamp(16px,3vw,32px); border: 0;
 }
-body.focus-open .focus-video .card-details { padding-top: 18px }
-body.focus-open .focus-video .video-copy { padding-bottom: 16px }
+body.focus-open .focus-video .card-details { padding-block: 18px 0 }
+body.focus-open .focus-video .video-copy { padding-block: 0 16px }
 body.focus-open .focus-video .summary-text { font-size: 16px; line-height: 1.7; min-height: 0 }
 body.focus-open .videos .video:not(.focus-video) .card-details { padding: 14px 16px 16px }
 body.focus-open .videos .video:not(.focus-video) .video-copy { padding: 18px 22px; border-left: 1px solid var(--line) }

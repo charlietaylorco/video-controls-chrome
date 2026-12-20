@@ -4,7 +4,7 @@
   const clock = seconds => MVSReaderCore.formatVideoDuration(Math.ceil(seconds));
   const $ = id => document.getElementById('pick-' + id);
 
-  function create({send,errors,watch}) {
+  function create({send,errors,watch,closeVideoTools}) {
     const form = $('form'), submit = form.querySelector('button'), intent = $('intent');
     const minutes = $('minutes'), speed = $('speed'), extra = $('extra');
     const output = $('results'), hint = $('hint'), navigation = document.createElement('nav');
@@ -78,6 +78,7 @@
         if (!details) return;
         navigation.replaceChildren();
         button(navigation,'↑ Back to suggestions',() => {
+          if (document.body.classList.contains('focus-open')) closeVideoTools();
           links[index].focus({preventScroll:true});
           option.scrollIntoView({block:'center'});
         });
