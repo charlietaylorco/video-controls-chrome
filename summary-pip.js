@@ -51,13 +51,84 @@
   window.addEventListener('focus',focusPlayer);
   window.addEventListener('pointerdown',focusPlayer,true);
 
+  let cancelSeek;
+  function jump(video,seconds) {
+    const request = new CustomEvent('mvs-summary-seek',{detail:seconds,cancelable:true});
+    if (video.dispatchEvent(request)) video.currentTime = seconds;
+  }
+
+  function seek(video,seconds,port) {
+    cancelSeek?.();
+    const reply = result=>port?.postMessage(result);
+    if (!Number.isSafeInteger(seconds) || seconds < 0 ||
+        document.querySelector('#movie_player.ad-showing, #movie_player.ad-interrupting') ||
+        video?.closest('.ad-showing, .ad-interrupting')) return reply('unavailable');
+    // An untouched poster needs a start URL. A player fetching its first
+    // media segment already has a source, even before it knows its duration.
+    if (!video || video.error || (!video.readyState && !video.currentSrc && !video.src && !video.srcObject))
+      return reply('unloaded');
+
+    const controller = new AbortController();
+    const {signal} = controller;
+    const timeout = setTimeout(()=>finish('stalled'),8000);
+    function finish(result) {
+      clearTimeout(timeout);
+      controller.abort();
+      cancelSeek = null;
+      reply(result);
+    }
+    cancelSeek = ()=>finish('cancelled');
+    window.addEventListener('pointerdown',cancelSeek,{capture:true,signal});
+    window.addEventListener('keydown',cancelSeek,{capture:true,signal});
+    video.addEventListener('error',()=>finish('stalled'),{signal});
+    function start() {
+      if (video !== playerVideo() || video.closest('.ad-showing, .ad-interrupting') ||
+          seconds >= video.duration) return finish('unavailable');
+      // currentTime can report the target while the decoder is still stuck.
+      const paused = video.paused;
+      function check() {
+        if (video !== playerVideo() || video.closest('.ad-showing, .ad-interrupting')) return finish('unavailable');
+        if (video.seeking || video.readyState < 2) return;
+        const delta = video.currentTime - seconds;
+        if (paused ? Math.abs(delta) < .5 : !video.paused && delta > 0 && delta <= Math.max(1,video.playbackRate))
+          finish('sought');
+      }
+      for (const type of ['seeked','playing','timeupdate','loadeddata']) video.addEventListener(type,check,{signal});
+      try { jump(video,seconds); }
+      catch { return finish('unavailable'); }
+      if (paused) check();
+    }
+    if (video.readyState) start();
+    else video.addEventListener('loadedmetadata',start,{once:true,signal});
+  }
+
+  // Native timeline clicks can stall just like a timestamp jump. Offer a
+  // handoff without restarting the stream or interrupting a slow connection.
+  let stallTimer;
+  function buffering(event) {
+    const video = event.target;
+    if (!(video instanceof HTMLVideoElement) || video !== playerVideo()) return;
+    const notify = seconds=>parent.postMessage({type:'summary-buffering',seconds},origin);
+    clearTimeout(stallTimer);
+    notify(null);
+    if (event.type !== 'seeking' || video.closest('.ad-showing, .ad-interrupting')) return;
+    const seconds = Math.floor(video.currentTime);
+    stallTimer = setTimeout(()=>{
+      if (video === playerVideo() && video.seeking && !video.closest('.ad-showing, .ad-interrupting')) notify(seconds);
+    },8000);
+  }
+  for (const type of ['seeking','seeked','playing']) document.addEventListener(type,buffering,true);
+
   window.addEventListener('message',event=>{
     if (!event.isTrusted || event.source !== window.parent || event.origin !== origin || event.data?.type !== 'summary-pip') return;
     const action = event.data.action;
     const video = playerVideo();
-    const ready = video?.readyState && !video.closest('.ad-showing, .ad-interrupting');
+    const ad = video?.closest('.ad-showing, .ad-interrupting');
+    const ready = video?.readyState && !ad;
     if (action === 'position') {
       event.ports[0]?.postMessage(ready ? Math.floor(video.currentTime) : null);
+    } else if (action === 'seek') {
+      seek(video,event.data.seconds,event.ports[0]);
     } else if (action === 'pause') {
       video?.pause();
     } else if (action === 'toggle-mute') {
@@ -70,7 +141,8 @@
       const digit = event.data.digit;
       if (action === 'percentage' && (!Number.isInteger(digit) || digit < 0 || digit > 9)) return;
       const time = action === 'percentage' ? video.duration * digit / 10 : video.currentTime + jumps[action];
-      video.currentTime = Math.max(0,Math.min(video.duration,time));
+      cancelSeek?.();
+      jump(video,Math.max(0,Math.min(video.duration,time)));
     } else if (action === 'faster' || action === 'slower') {
       if (video && !video.closest('.ad-showing, .ad-interrupting')) stepRate?.(video,action === 'faster' ? .25 : -.25);
     } else if (action === 'toggle-playback') {

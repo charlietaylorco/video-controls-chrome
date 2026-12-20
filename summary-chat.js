@@ -163,7 +163,7 @@
         link.rel = 'noreferrer';
         link.title = 'Watch from ' + link.textContent;
         link.onclick = event => {
-          if (!pane.closest('#reviewer') && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey &&
+          if (!event.button && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey &&
               watch?.(row,link,seconds)) {
             event.preventDefault();
           }

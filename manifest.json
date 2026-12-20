@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Minimal Video Speed",
-  "version": "1.3.3",
+  "version": "1.3.4",
   "description": "A minimal top-left overlay for controlling HTML video playback speed.",
   "icons": {
     "16": "icons/watchlater-16.png",
@@ -54,6 +54,13 @@
     "open_in_tab": true
   },
   "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/embed/*"],
+      "all_frames": true,
+      "js": ["summary-seek.js"],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
     {
       "matches": ["https://www.youtube.com/embed/*"],
       "all_frames": true,

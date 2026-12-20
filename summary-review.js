@@ -98,7 +98,7 @@
       else text.textContent = 'No summary available for this video.';
       videoTools.chat.selection(text,row);
       body.append(fragment);
-      player = MVSSummaryPlayer.attach(body, row);
+      player = MVSSummaryPlayer.attach(body, row, feedback);
       videoTools.review(row,body,player);
       actions = destinations.attach(tools, row.videoUrl, row);
       actions.update(row.title, true);

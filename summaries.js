@@ -368,7 +368,7 @@
       existing.player?.update(row);
       existing.actions = actions;
     } else {
-      const player = MVSSummaryPlayer.attach(node,row,() => {
+      const player = MVSSummaryPlayer.attach(node,row,feedback,() => {
         if (closeOtherPlayers) for (const other of cards.values()) {
           if (other.node !== node) other.player?.stop();
         }

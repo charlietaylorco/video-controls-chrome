@@ -3059,7 +3059,11 @@
       const nextVideo = nextContext?.video || null;
       const nextTarget = nextContext?.target || null;
       const nextSource = nextContext?.metadataTarget || nextTarget || nextVideo || null;
-      const nextPreviewRate = getHoverPreviewRateAtPoint(nextVideo, event.clientX, event.clientY);
+      // YouTube draws its scrubber over the video. Crossing speed bands
+      // while choosing a time must not change the player's playback rate.
+      const scrubbing = youtubePage && (event.buttons || path.some(node => node instanceof Element &&
+        node.matches('.ytp-progress-bar-container,.ytp-progress-bar,.ytPlayerProgressBarHost,[role="slider"]')));
+      const nextPreviewRate = scrubbing ? null : getHoverPreviewRateAtPoint(nextVideo, event.clientX, event.clientY);
 
       if (buttonStatusTarget && buttonStatusTarget !== nextSource) {
         clearTransientButtonStatuses();
@@ -3069,7 +3073,7 @@
         clearFeedback();
       }
 
-      hoveredVideo = nextVideo;
+      hoveredVideo = scrubbing ? null : nextVideo;
       hoveredTarget = nextSource;
 
       if (!nextTarget) {
