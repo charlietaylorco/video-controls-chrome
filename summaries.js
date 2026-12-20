@@ -61,11 +61,11 @@
     if (!sort.value) sort.selectedIndex = 0;
     if (old !== sort.value && rows.length) filter();
   }
-  chrome.storage.local.get({summariesColumns:2,summariesSort:'saved-new',summariesCloseOtherPlayers:false}, settings => {
+  const settingsReady = chrome.storage.local.get({summariesColumns:2,summariesSort:'saved-new',summariesCloseOtherPlayers:false}).then(settings => {
     layout(settings.summariesColumns);
     restoreSort(settings.summariesSort);
     closeOtherPlayers = settings.summariesCloseOtherPlayers === true;
-  });
+  }).catch(()=>{});
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     if (changes.summariesColumns) layout(changes.summariesColumns.newValue);
@@ -257,6 +257,7 @@
   // Only request missing metadata for displayed cards, one at a time per page.
   const attempted = new Set();
   let found = [], visible = [], enriching = false, feedLimit = 0;
+  let sidebarId, requestedId;
   // Continue through the current results in batches, wrapping to earlier pages
   // once. Keep the normal page size and the live player when leaving this view.
   function batch(offset,count) {
@@ -268,7 +269,7 @@
         grid.scrollHeight-grid.scrollTop-grid.clientHeight > 400) return;
     const next = batch(visible.length,size);
     feedLimit = visible.length + next.length;
-    for (const item of next) grid.append(card(item));
+    for (const item of next) if (!cards.has(item.id)) grid.append(card(item));
     visible.push(...next);
     void fillDetails();
   }
@@ -281,6 +282,14 @@
   }
   function updateFeed(card,open) {
     for (const {node} of cards.values()) placeDecision(node,open);
+    if (sidebarId && (!open || cards.get(sidebarId)?.node !== card)) {
+      const extra = !visible.some(item=>item.id === sidebarId);
+      sidebarId = null;
+      if (extra || !open && feedLimit) {
+        if (!open) feedLimit = 0;
+        render();
+      }
+    }
     if (open) return;
     if (feedLimit) {
       feedLimit = 0;
@@ -503,9 +512,13 @@
     const pages = Math.ceil(found.length / size);
     page = Math.max(0, Math.min(page, pages - 1));
     visible = feedLimit ? batch(0,feedLimit) : found.slice(page * size, (page + 1) * size);
+    // The sidebar can point outside the current page, search or list. Show
+    // just that extra card while expanded, without changing the results.
+    const target = sidebarId && rows.find(row=>row.id === sidebarId);
+    const displayed = target && !visible.includes(target) ? [...visible,target] : visible;
     // Keep each visible player connected across queue, metadata and filter
     // updates. Replacing its parent would restart a playing YouTube video.
-    const ids = new Set(visible.map(item=>item.id));
+    const ids = new Set(displayed.map(item=>item.id));
     for (const [id, entry] of cards) {
       if (ids.has(id)) continue;
       if (entry.node.classList.contains('focus-video')) {
@@ -519,7 +532,7 @@
       entry.node.remove();
       cards.delete(id);
     }
-    visible.forEach((item,index) => {
+    displayed.forEach((item,index) => {
       const node = card(item), before = grid.children[index] || null;
       if (node === before) return;
       if (node.isConnected && grid.moveBefore) grid.moveBefore(node,before);
@@ -543,6 +556,7 @@
   async function load() {
     const ticket = ++revision;
     const result = await send('list');
+    await settingsReady;
     if (ticket !== revision) return;
     if (!result.items) { notice.textContent = errors[result.error] || errors.storage; return; }
     rows = result.items;
@@ -564,6 +578,28 @@
     for (const key of [...topics, '']) if (used.has(key)) categories.add(new Option(label(key), key));
     categories.value = used.has(current) ? current : '*';
     render();
+    if (requestedId) expandRequestedVideo();
+  }
+  function expandRequestedVideo() {
+    // Leave any open review or unsaved editor intact until the user exits it.
+    const dialog = document.querySelector('dialog[open]');
+    if (dialog) {
+      dialog.addEventListener('close',expandRequestedVideo,{once:true});
+      return;
+    }
+    const id = requestedId;
+    requestedId = null;
+    const item = rows.find(row=>row.id === id);
+    if (!item) return;
+    const previous = grid.querySelector('.focus-video');
+    if (previous && previous !== cards.get(id)?.node) videoTools.close();
+    sidebarId = id;
+    if (!cards.has(id)) grid.append(card(item));
+    const node = cards.get(id).node;
+    const button = node.querySelector('.expand-video');
+    if (previous !== node || !$('#video-panel').hidden) videoTools.expand(button);
+    grid.scrollTop = 0;
+    button.focus({preventScroll:true});
   }
   const filter = () => {
     if (document.body.classList.contains('focus-open')) videoTools.close();
@@ -649,5 +685,21 @@
   }
   setInterval(refreshWindows,60000);
   document.addEventListener('visibilitychange',refreshWindows);
-  void load();
+  async function listenForSidebar() {
+    const tab = await chrome.tabs.getCurrent();
+    if (!tab) return;
+    const key = 'lunaExpand:'+tab.id;
+    function consume(id) {
+      requestedId = id;
+      void chrome.storage.session.remove(key);
+    }
+    chrome.storage.onChanged.addListener((changes,area)=>{
+      if (area !== 'session' || !changes[key]?.newValue) return;
+      consume(changes[key].newValue);
+      void load();
+    });
+    const initial = await chrome.storage.session.get(key);
+    if (initial[key] && !requestedId) consume(initial[key]);
+  }
+  void listenForSidebar().catch(()=>{}).then(load);
 })();

@@ -3780,6 +3780,75 @@ test('Summaries video chat attaches selections, streams and shares saved answers
   await page.evaluate(async()=>chrome.sidePanel.close?.({windowId:(await chrome.windows.getCurrent()).id}));
 });
 
+test('Summaries sidebar expands its saved video in a new or filtered library without autoplay',async t=>{
+  const {page,worker,ids} = await reviewFixture(t,{review:false,extra:8});
+  const library = page.url();
+  const windowId = await page.evaluate(async()=>(await chrome.windows.getCurrent()).id);
+  const key = 'lunaPanel:'+windowId;
+  t.after(()=>worker.evaluate(key=>chrome.storage.session.remove([key,key+':seen']),key));
+  await page.locator('.video').first().waitFor();
+  await page.fill('#query','longer look at composition');
+  assert.equal(await page.locator('.video').count(),1);
+  const select = async id=>{
+    const videoUrl = 'https://www.youtube.com/watch?v='+id;
+    await worker.evaluate(({key,videoUrl})=>chrome.storage.session.set({
+      [key]:{selection:crypto.randomUUID(),videoUrl}
+    }),{key,videoUrl});
+    await panel.locator('#title[href="'+videoUrl+'"]').waitFor();
+    return videoUrl;
+  };
+  const panel = await context.newPage();
+  panel.setDefaultTimeout(5000);
+  await panel.goto(new URL('summary-sidebar.html',worker.url()).href);
+  const open = ()=>panel.locator('#library').click();
+  const focused = (tab,url)=>tab.locator('.focus-video h2 a[href="'+url+'"]');
+  await panel.locator('#empty').waitFor();
+  await open();
+  await page.waitForFunction(()=>!document.hidden);
+  assert.equal(await page.locator('.focus-video').count(),0);
+  await panel.bringToFront();
+  const video = await select(ids[15]);
+  const count = context.pages().length;
+  await open();
+  await focused(page,video).waitFor();
+  assert.equal(context.pages().length,count);
+  assert.ok(await page.locator('#video-panel').isHidden());
+  assert.equal(await page.locator('iframe').count(),0);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#query').inputValue(),'longer look at composition');
+  assert.equal(await page.locator('.video').count(),1);
+  await page.close();
+
+  await panel.bringToFront();
+  const [fresh] = await Promise.all([context.waitForEvent('page',{timeout:5000}),open()]);
+  fresh.setDefaultTimeout(5000);
+  await fresh.waitForURL(library);
+  await focused(fresh,video).waitFor();
+  assert.equal(await fresh.locator('iframe').count(),0);
+  const grid = fresh.locator('.videos');
+  await grid.evaluate(el=>el.scrollTop=el.scrollHeight);
+  const links = grid.locator('.video h2 a');
+  await links.nth(ids.length-1).waitFor();
+  const results = await links.evaluateAll(nodes=>nodes.map(a=>new URL(a.href).searchParams.get('v')));
+  assert.equal(new Set(results).size,results.length,'each video appears once');
+  assert.deepEqual(results.filter(id=>ids.includes(id)).sort(),ids);
+  await focused(fresh,video).waitFor();
+  await fresh.keyboard.press('Escape');
+  assert.equal(await fresh.locator('.video').count(),12);
+  assert.equal(await fresh.locator('#page-label').textContent(),'Page 1 of 2');
+  await panel.bringToFront();
+  const next = await select(ids[0]);
+  await open();
+  await focused(fresh,next).waitFor();
+  await panel.bringToFront();
+  await open();
+  await fresh.waitForFunction(()=>!document.hidden);
+  await focused(fresh,next).waitFor();
+  await fresh.reload();
+  await fresh.locator('.video').first().waitFor();
+  assert.equal(await fresh.locator('.focus-video').count(),0);
+});
+
 test('Summaries title opens a tab with the matching sidebar, respects modifier clicks and seeks without navigation',async t=>{
   const {page,worker,ids} = await reviewFixture(t,{review:false});
   const id = ids[1], url = 'https://www.youtube.com/watch?v='+id;
@@ -3845,4 +3914,9 @@ test('Summaries title opens a tab with the matching sidebar, respects modifier c
   assert.equal(watch.url(),url);
   assert.equal(context.pages().length,count);
   assert.ok(await watch.evaluate(()=>testPlayer===document.querySelector('#main')));
+  await page.evaluate(()=>watchPanel().document.querySelector('#library').click());
+  await page.locator('.focus-video h2 a[href="'+url+'"]').waitFor();
+  assert.equal(await page.locator('iframe').count(),0);
+  assert.ok(await watch.evaluate(()=>testPlayer===document.querySelector('#main') && !testPlayer.paused));
+  assert.equal(context.pages().length,count);
 });

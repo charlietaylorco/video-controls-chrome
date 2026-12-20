@@ -45,6 +45,7 @@
     if (confirm.open) confirm.close('cancel');
     tools.reset();
     row = null;
+    $('#library').title = 'Open the Summaries library';
     actions?.destroy();
     $('#destinations').replaceChildren();
     $('#video').hidden = true;
@@ -58,6 +59,7 @@
     const same = row && row.title === item.title && row.author === item.author && row.duration === item.duration;
     if (confirm.open && row?.job !== item.job) confirm.close('cancel');
     row = item;
+    $('#library').title = 'Expand this video in Summaries';
     tools.bind(item);
     chat.selection($('.summary-text'),item);
     // Consume the card request only once the matching pad has loaded. Focus
@@ -170,13 +172,13 @@
       button.disabled = false;
     }
   };
-  $('#library').onclick = async () => {
-    const result = await send('open');
-    if (result.error) notice(errors[result.error] || errors.storage,true);
-  };
   async function start() {
     const current = await chrome.windows.getCurrent();
     if (current.incognito) { notice(errors.forbidden,true); return; }
+    $('#library').onclick = async () => {
+      const result = await send('open',{pageUrl:row?.videoUrl,windowId:current.id});
+      if (result.error) notice(errors[result.error] || errors.storage,true);
+    };
     const key = 'lunaPanel:' + current.id, seenKey = key + ':seen';
     let navigation = 0;
     // A click can reach session storage before the panel loads. Honour it once,

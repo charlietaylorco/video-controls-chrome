@@ -466,8 +466,7 @@
       const scope = Number.isInteger(windowId) ? {windowId} : {};
       const tab = (await api.tabs.query(scope.windowId === undefined ? {currentWindow:true} : scope))
         .find(t => t.url === url && !t.pendingUrl);
-      if (tab) await api.tabs.update(tab.id, {active:true});
-      else await api.tabs.create({url,...scope});
+      return tab ? api.tabs.update(tab.id, {active:true}) : api.tabs.create({url,...scope});
     }
     async function openSidebar(windowId) {
       try {
@@ -707,7 +706,11 @@
       }
       if (!await ready) return { error: 'storage' };
       if (msg.type === 'luna-open') {
-        await openPage(library,windowId);
+        const tab = await openPage(library,panel ? msg.windowId : windowId);
+        // A new library may not be listening yet. Address only the chosen tab
+        // and keep the library URL unchanged for subsequent opens.
+        if (panel && id?.length === 11 && Number.isInteger(tab?.id))
+          await api.storage.session.set({['lunaExpand:'+tab.id]:id});
         return { ok: true };
       }
       if (msg.type === 'luna-list') return db.library();
