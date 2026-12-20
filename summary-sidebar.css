@@ -72,9 +72,9 @@ h1 { font-size: 19px; line-height: 1.3; letter-spacing: -.025em }
 .summary-text { white-space: pre-wrap; line-height: 1.7; font-size: 14px }
 #video footer { display: flex; justify-content: space-between; align-items: center; margin-top: 14px }
 #saved { margin-right: auto }
-#regenerate, #remove { display: flex; padding: 6px; border-radius: 8px }
-#regenerate:hover, #remove:hover { background: var(--chip) }
-#regenerate:hover { color: var(--accent) }
+#regenerate, #archive, #remove { display: flex; padding: 6px; border-radius: 8px }
+#regenerate:hover, #archive:hover, #remove:hover { background: var(--chip) }
+#regenerate:hover, #archive:hover { color: var(--accent) }
 @media (prefers-reduced-motion: no-preference) {
   #regenerate svg { transition: transform .26s ease-out }
   #regenerate:enabled:hover svg { transform: rotate(35deg) }

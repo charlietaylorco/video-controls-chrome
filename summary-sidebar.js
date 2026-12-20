@@ -104,6 +104,11 @@
     $('#retry').textContent = savedOnly ? 'Generate summary' : 'Retry';
     $('#retry').title = 'Read captions and generate a summary · Uses API credits';
     $('#regenerate').hidden = item.status !== 'ready';
+    MVSSummaryClient.archiveControl($('#archive'),item,async (action,target,fields)=>{
+      if (target.videoUrl !== pageUrl || target.job !== row?.job) return;
+      const result = await send(action,{pageUrl:target.videoUrl,job:target.job,...fields});
+      if (result.error && pageUrl === target.videoUrl) notice(errors[result.error] || errors.storage,true);
+    });
     $('#regenerate').disabled = $('#retry').disabled = false;
     const decision = $('.decision');
     decision.replaceChildren();

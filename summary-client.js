@@ -56,6 +56,13 @@
     if (area === 'local' && Object.keys(defaults).some(key => changes[key])) applyTheme();
   });
   applyTheme();
+  function archiveControl(button,row,change) {
+    const label = row.archived ? 'Restore from Archive' : 'Archive';
+    button.title = button.ariaLabel = label;
+    button.classList.toggle('restore',!!row.archived);
+    button.onclick = () => change('archive',row,{value:!row.archived});
+    return row.archived ? 'Restore' : label;
+  }
   const quickDelete = event => event.isTrusted && event.button === 0 && event.metaKey;
-  globalThis.MVSSummaryClient = {errors, progress, send, destinations, quickDelete, applyTheme};
+  globalThis.MVSSummaryClient = {errors, progress, send, destinations, archiveControl, quickDelete, applyTheme};
 })();

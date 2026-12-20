@@ -162,7 +162,7 @@
         !pickSpeeds.includes(speed) || ![0,5,10].includes(extra)) return null;
     return {target:minutes*60*speed, maximum:(minutes+extra)*60*speed};
   }
-  const pickable = row => typeof row?.summary === 'string' && row.summary.trim().length > 0 && askable(row) && !row.readInstead &&
+  const pickable = row => typeof row?.summary === 'string' && row.summary.trim().length > 0 && askable(row) && !row.readInstead && !row.archived &&
     Number.isSafeInteger(row.duration) && row.duration > 0;
   function pickSources(rows,intent,budget) {
     const candidates = rows.filter(r => pickable(r) && r.duration <= budget.maximum);

@@ -128,6 +128,8 @@
       const text = errors[result.error] || errors.storage;
       if (document.body.classList.contains('focus-open')) feedback.show(text,true);
       else notice.textContent = text;
+    } else if (action === 'archive') {
+      feedback.show(values.value ? 'Archived. Find it in Status → Archive.' : 'Restored from Archive.');
     }
     await load();
   }
@@ -142,7 +144,7 @@
   const {chat} = videoTools;
   const review = MVSSummaryReview.create({videoTools,send,load,showDate,label,destinations,feedback,keepIdea:library.keep,reviewPicker:manager.reviewPicker,
     viewKept(items) {
-      statuses = {decision:'kept'};
+      statuses = statuses.location ? {location:'archive',decision:'kept'} : {decision:'kept'};
       session = new Map(items.map(row=>[row.id,row.savedAt]));
       filter();
       $('#session-filter').focus();
@@ -292,7 +294,7 @@
   const attempted = new Set();
   const retained = new Set();
   let found = [], visible = [], enriching = false, feedLimit = 0;
-  let sidebarId, requestedVideo;
+  let extraId, requestedVideo;
   // Continue through the current results in batches, wrapping to earlier pages
   // once. Keep the normal page size and the live player when leaving this view.
   function batch(offset,count) {
@@ -317,10 +319,10 @@
   }
   function updateFeed(card,open) {
     for (const {node} of cards.values()) placeDecision(node,open);
-    if (sidebarId && (!open || cards.get(sidebarId)?.node !== card)) {
-      cards.get(sidebarId)?.player?.cancelTransfer();
-      const extra = !visible.some(item=>item.id === sidebarId);
-      sidebarId = null;
+    if (extraId && (!open || cards.get(extraId)?.node !== card)) {
+      cards.get(extraId)?.player?.cancelTransfer();
+      const extra = !visible.some(item=>item.id === extraId);
+      extraId = null;
       if (extra || !open && feedLimit) {
         if (!open) feedLimit = 0;
         render();
@@ -407,6 +409,11 @@
     organize(find('.organize-scroll'),offset);
     find('.identity-row').append(noteActions(row));
     showDate(find('.saved'), row.savedAt, 'Saved');
+    if (row.archived) {
+      const saved = find('.saved');
+      saved.append(' · Archived');
+      saved.ariaLabel = saved.title + ' · Archived';
+    }
     const actions = destinations.attach(find('.destination-actions'), row.videoUrl, row);
     actions.update(row.title, true);
     if (existing) {
@@ -452,6 +459,12 @@
       $('#name').textContent = row.title;
       $('#confirm').showModal();
     };
+    const archive = find('.video-actions [data-command=archive]');
+    const archiveLabel = MVSSummaryClient.archiveControl(archive,row,change);
+    const footerArchive = find('.archive');
+    footerArchive.textContent = archiveLabel;
+    footerArchive.title = archive.title;
+    footerArchive.onclick = archive.onclick;
     find('.trash').onclick = remove;
     shortcuts.attach(node, {regenerate,remove,busy,label:retry.textContent});
     // A rating or a different video's progress refreshes all visible cards.
@@ -547,6 +560,15 @@
   const allVideos = statusMenu.querySelector('[value=all]');
   function showAllVideos() { statuses = {}; session = null; filter(); }
   allVideos.onclick = showAllVideos;
+  const archive = statusMenu.querySelector('[value=archive]');
+  function showArchive() {
+    // Entering Archive must include completed videos even from To watch.
+    statuses = {location:'archive'};
+    session = null;
+    filter();
+  }
+  archive.onclick = () => statuses.location ? showAllVideos() : showArchive();
+  $('#archive-filter').onclick = () => { delete statuses.location; filter(); };
   statusMenu.onkeydown = event => {
     const buttons = [...statusMenu.querySelectorAll('button')];
     const step = {ArrowDown:1,ArrowUp:-1}[event.key];
@@ -567,7 +589,6 @@
   function results(ages,inScope) {
     const words = query.value.toLowerCase().trim().split(/\s+/);
     const matching = rows.filter(row => {
-      if (session && session.get(row.id) !== row.savedAt) return false;
       if (categories.value !== '*' && categories.value !== row.topic) return false;
       const channels = creators(row);
       if (creator && !channels.some(c => sameCreator(c, creator))) return false;
@@ -577,6 +598,7 @@
       return words.every(word => haystack.includes(word));
     });
     const matches = {
+      archive:row=>row.archived && (!listId || row.lists?.includes(listId)),
       undecided:row=>reviewable(row) && !I.kept(row), kept:I.kept,
       'to-watch':row=>I.playback(row)!=='watched',
       watching:row=>I.playback(row)==='watching', watched:row=>I.playback(row)==='watched',
@@ -587,8 +609,12 @@
     // Each count predicts replacing just that group, retaining the other filters.
     function subset(selection) {
       const tests = Object.values(selection).map(key=>matches[key]);
-      // Jobs in hidden lists still need a way to be found and retried.
-      if (listId || (!previousFilters && !['pending','failed'].includes(selection.generation))) tests.push(inScope);
+      if (session) tests.push(row=>session.get(row.id)===row.savedAt);
+      if (!selection.location) {
+        // Jobs in hidden lists still need a way to be found and retried.
+        if (listId || (!previousFilters && !['pending','failed'].includes(selection.generation))) tests.push(inScope);
+        else if (!previousFilters) tests.push(row=>!row.archived);
+      }
       return matching.filter(row=>tests.every(test=>test(row)));
     }
     for (const {button,group,label,count} of statusOptions) {
@@ -597,6 +623,9 @@
       count.textContent = subset({...statuses,[group]:button.value}).length;
       if (active || !statuses[group]) showFilter(group,active && label);
     }
+    archive.ariaPressed = String(!!statuses.location);
+    archive.querySelector('span').textContent = matching.filter(matches.archive).length;
+    showFilter('archive',statuses.location && 'Archive');
     const active = !!session || Object.keys(statuses).length > 0;
     allVideos.ariaPressed = String(!active);
     $('#status').classList.toggle('active',active);
@@ -608,13 +637,13 @@
     const ages = new Map(rows.map(r => [r.id, I.relevance(r)]));
     const selectedList = lists.find(list => list.id === listId);
     const hidden = new Set(lists.filter(list => list.hidden).map(list => list.id));
-    const inScope = row => selectedList ? row.lists?.includes(listId) : !row.lists?.some(id => hidden.has(id));
+    const inScope = row => !row.archived && (selectedList ? row.lists?.includes(listId) : !row.lists?.some(id => hidden.has(id)));
     const filtered = results(ages,inScope);
     if (countsOnly) return;
     syncToolbar();
     found = order(filtered,ages);
     // Broadening a local search doesn't opt hidden videos into AI tools.
-    const available = found.filter(inScope);
+    const available = statuses.location ? found : found.filter(inScope);
     library.scope(available);
     picks.scope(available,listId);
     const queue = found.filter(reviewable);
@@ -633,9 +662,8 @@
     const pages = Math.ceil(found.length / size);
     page = Math.max(0, Math.min(page, pages - 1));
     visible = feedLimit ? batch(0,feedLimit) : found.slice(page * size, (page + 1) * size);
-    // The sidebar can point outside the current page, search or list. Show
-    // just that extra card while expanded, without changing the results.
-    const target = sidebarId && rows.find(row=>row.id === sidebarId);
+    // Sidebar selections and newly archived videos can fall outside the results.
+    const target = extraId && rows.find(row=>row.id === extraId);
     const displayed = [...visible];
     if (target && !visible.includes(target)) displayed.push(target);
     // Keep an open player and its notes available when playback changes its status.
@@ -686,8 +714,12 @@
       if (!rows.length) prompt('What would you like to summarise?',
         'Paste a YouTube link here or click the sparkle beside the Reader bookmark on a video. You can keep browsing while the summary arrives.',
         'Paste a link',()=>$('#add').click());
-      else if (!previousFilters && !view && !selectedList && !rows.some(inScope)) prompt('All videos are in hidden lists',
-        'Open a list to see its videos or change its visibility.','View lists',()=>panel($('[aria-controls="lists"]')));
+      else if (statuses.location && !rows.some(row=>row.archived)) prompt('Archive is empty',
+        'Use Archive beside Delete to put a video here.','Back to library',reset);
+      else if (!previousFilters && !statuses.location && !view && !selectedList && rows.every(row=>row.archived)) prompt('All videos are archived',
+        'View your archived videos or restore them to the library.','View Archive',showArchive);
+      else if (!previousFilters && !statuses.location && !view && !selectedList && !rows.some(inScope)) prompt('No visible videos',
+        'Open a hidden list or choose Archive in Status.','View lists',()=>panel($('[aria-controls="lists"]')));
       else if (!otherFilters && statuses.playback === 'to-watch') prompt('You’re all caught up',
         'Your watched videos are still in All videos.','Show all videos',showAllVideos);
       else if (empty) prompt(...empty);
@@ -704,6 +736,11 @@
     await settingsReady;
     if (ticket !== revision) return;
     if (!result.items) { notice.textContent = errors[result.error] || errors.storage; return; }
+    // Filing an expanded video must leave its player and unsent chat draft
+    // in place until the user closes it, including changes from the sidebar.
+    const focused = document.body.classList.contains('focus-open') && rows.find(row=>cards.get(row.id)?.node.classList.contains('focus-video'));
+    if (focused && result.items.some(row=>row.id===focused.id && !!row.archived !== !!focused.archived))
+      extraId = focused.id;
     rows = result.items;
     videoTools.sync(rows);
     library.update(rows,result.takeaways || []);
@@ -739,7 +776,7 @@
     if (!item) return;
     const previous = grid.querySelector('.focus-video');
     if (previous && previous !== cards.get(id)?.node) videoTools.close();
-    sidebarId = id;
+    extraId = id;
     if (!cards.has(id)) grid.append(card(item));
     const {node,player} = cards.get(id);
     const button = node.querySelector('.expand-video');

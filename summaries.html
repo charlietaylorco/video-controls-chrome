@@ -35,7 +35,7 @@
       <div class="search-field">
         <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
         <input id="query" type="search" aria-label="Search summaries" placeholder="Search summaries…">
-        <button id="search-all" title="Search the entire library, including watched videos and hidden lists">Search all</button>
+        <button id="search-all" title="Search the entire library, including watched videos, Archive and hidden lists">Search all</button>
         <button id="clear" aria-label="Clear filters" title="Clear filters" hidden><span>Clear filters</span></button>
       </div>
       <div class="sort-control">
@@ -72,6 +72,7 @@
       </div>
       <div id="status-menu" class="flyout" popover aria-label="Filter by status">
         <button value="all" autofocus>All videos</button>
+        <button value="archive">Archive<span></span></button>
         <fieldset data-group="decision">
           <legend>Review</legend>
           <button value="undecided">Needs review</button>
@@ -151,6 +152,7 @@
         <section id="collections" class="browse-strip" hidden aria-label="Collections">
           <div class="toolbar-scroll"><div class="groups"></div></div>
         </section>
+        <button id="archive-filter" hidden></button>
         <button id="decision-filter" hidden></button>
         <button id="playback-filter" hidden></button>
         <button id="relevance-filter" hidden></button>
@@ -196,7 +198,7 @@
               <p id="source-hint"></p>
               <ol aria-label="Choose sources"></ol>
             </details>
-            <label><input id="whole-library" type="checkbox"> All videos, including hidden lists</label>
+            <label><input id="whole-library" type="checkbox"> All videos, including Archive and hidden lists</label>
             <span id="ask-cost" title="Luna receives your question and selected summaries with titles, channels and publication dates.">Uses API credits</span>
           </div>
           <div id="answer" role="status"></div>
@@ -318,6 +320,9 @@
             <button class="shortcut" data-command="regenerate" title="Regenerate" aria-label="Regenerate">
               <svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path d="M20 10a8.1 8.1 0 1 0-1.6 7M20 4v6h-6"/></svg>
             </button>
+            <button class="shortcut" data-command="archive">
+              <svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path d="M3 4h18v4H3zM5 8v12h14V8"/><path class="archive-arrow" d="M12 10v7m-3-3 3 3 3-3"/></svg>
+            </button>
             <button class="shortcut" data-command="delete" aria-label="Delete summary" title="Delete summary · ⌘-click to delete immediately">
               <svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
             </button>
@@ -336,8 +341,9 @@
       <footer class="summary-footer">
         <time class="saved"></time>
         <div class="summary-actions">
-          <button class="retry">Regenerate</button>
-          <button class="trash" aria-label="Delete summary" title="Delete summary · ⌘-click to delete immediately, including chat, captions and scratchpad">Delete</button>
+          <button class="retry" data-command="regenerate">Regenerate</button>
+          <button class="archive" data-command="archive"></button>
+          <button class="trash" data-command="delete" aria-label="Delete summary" title="Delete summary · ⌘-click to delete immediately, including chat, captions and scratchpad">Delete</button>
         </div>
       </footer>
     </div>
@@ -371,6 +377,7 @@
     <div id="review-choices">
       <button id="review-skip" aria-keyshortcuts="S" title="Set aside to revisit at the end">Skip <kbd aria-hidden="true">S</kbd></button>
       <button id="review-keep" class="primary" aria-keyshortcuts="K" title="Keep in Summaries and remember as reviewed">Keep <kbd aria-hidden="true">K</kbd></button>
+      <button id="review-archive"><svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path d="M3 4h18v4H3zM5 8v12h14V8"/><path class="archive-arrow" d="M12 10v7m-3-3 3 3 3-3"/></svg><span></span></button>
       <button id="review-trash" aria-keyshortcuts="Delete Backspace" title="Mark for deletion. You’ll confirm before anything is deleted.">Mark for deletion <kbd aria-hidden="true">⌫</kbd></button>
     </div>
     <button id="review-finish" class="primary" hidden>Done</button>
