@@ -1663,7 +1663,8 @@ test('Summaries sorts across pages, puts missing dates and runtimes last, and pa
   await worker.evaluate(async ids=>{
     const db=MVSLuna.storage(indexedDB);
     for (const [i,fields] of [[0,{publishedAt:''}],[2,{publishedAt:'2026-12-01',duration:1900,windowDays:30}],
-      [12,{publishedAt:'2017-02-11',duration:100,windowDays:7,watching:true}],[13,{watching:true}]])
+      [4,{watching:true}],[6,{watching:true,lastPlayedAt:100}],[8,{watching:true,lastPlayedAt:100}],
+      [12,{publishedAt:'2017-02-11',duration:100,windowDays:7,watching:true}],[13,{watching:true,lastPlayedAt:200}]])
       await db(ids[i],old=>({...old,...fields}));
   },ids);
   await page.reload();
@@ -1693,7 +1694,13 @@ test('Summaries sorts across pages, puts missing dates and runtimes last, and pa
   await page.keyboard.press('Escape');
   const links = ()=>page.locator('.video h2 a').evaluateAll(els=>els.map(el=>el.href));
   await sort('in-progress');
-  assert.deepEqual((await links()).slice(0,4),[id(12),id(13),id(0),id(1)]);
+  assert.deepEqual(await links(),[13,6,8,4,12,0,1,2,3,5,7,9].map(id));
+  await page.click('#next');
+  assert.deepEqual(await links(),[id(10),id(11)]);
+  await page.click('#previous');
+  await page.click('#review');
+  assert.equal(await page.locator('.review-title').getAttribute('href'),id(13));
+  await page.keyboard.press('Escape');
   await sort('random');
   const first = await links();
   await page.click('#next');
@@ -3034,7 +3041,7 @@ test('Summaries shortcuts follow the most recently focused grid player until it 
   assert.equal(await player(1).evaluate(v=>v.muted),true);
 });
 
-test('Summaries keeps a player connected as In progress first moves it across pages',async t=>{
+test('Summaries updates In progress first on return without moving the active player',async t=>{
   const {page,worker,ids} = await reviewFixture(t,{review:false,extra:6});
   t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesSort')));
   await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:seekable}));
@@ -3045,6 +3052,8 @@ test('Summaries keeps a player connected as In progress first moves it across pa
   await video.evaluate(v=>v.play());
   await page.waitForFunction(()=>document.querySelector('#status-menu [value=watching] span').textContent==='1');
   assert.ok(await video.evaluate(v=>!v.paused));
+  assert.equal(await page.locator('.video').count(),2);
+  assert.equal(await page.locator('.video').last().locator('iframe').count(),1);
   await page.click('.player-close');
   await page.waitForFunction(()=>document.querySelectorAll('.video').length===2);
   await page.click('#previous');
@@ -3054,6 +3063,9 @@ test('Summaries keeps a player connected as In progress first moves it across pa
   await page.waitForFunction(()=>document.querySelector('#status-menu [value=watched] span').textContent==='1');
   await page.click('.player-close');
   await page.locator('.video h2 a[href$="'+ids.at(-1)+'"]').waitFor({state:'detached'});
+  await chooseStatus(page,'all');
+  await page.click('#next');
+  assert.ok((await page.locator('.video h2 a').last().getAttribute('href')).endsWith(ids.at(-1)));
 });
 
 test('Summaries resumes unfinished playback after reload while explicit timestamps take precedence',async t=>{
@@ -3119,6 +3131,8 @@ test('Summaries In progress shows recent plays on return without moving cards du
   await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:seekableMedia(90)}));
   const order = ()=>page.locator('.video h2 a').evaluateAll(links=>links.map(link=>new URL(link.href).searchParams.get('v')));
   const initial = [ids[3],ids[2],ids[0],ids[1]];
+  await page.selectOption('#sort','in-progress');
+  assert.deepEqual(await order(),[...initial,...ids.slice(4)]);
   await chooseStatus(page,'watching');
   assert.deepEqual(await order(),initial);
   assert.equal(await page.locator('#sort option:checked').textContent(),'Recently played');
@@ -3134,7 +3148,8 @@ test('Summaries In progress shows recent plays on return without moving cards du
   await page.fill('#query','Studio');
   assert.deepEqual(await order(),initial);
   await chooseStatus(page,'to-watch');
-  assert.equal(await page.inputValue('#sort'),'saved-new');
+  assert.equal(await page.inputValue('#sort'),'in-progress');
+  assert.deepEqual(await order(),[ids[1],ids[3],ids[2],ids[0],...ids.slice(4)]);
   await chooseStatus(page,'watching');
   assert.deepEqual(await order(),[ids[1],ids[3],ids[2],ids[0]]);
   await page.selectOption('#sort','saved-new');

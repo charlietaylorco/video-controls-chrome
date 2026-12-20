@@ -138,7 +138,9 @@ The **Sort videos** icon beside search stays visible inside lists and collection
 
 **Status → In progress** has its own sort setting and defaults to **Recently played**. Starting or resuming playback in Summaries, Review or a YouTube watch tab updates the play time in this browser. Cards keep their place while you browse. Return to **In progress** to see the latest order. Videos without a recorded play time follow in newest-saved order. Other views default to **Saved · newest first**.
 
-**In progress first** puts unfinished videos you’ve started at the top, with newest saves first in each group. **Random** keeps the same shuffle as you browse, filter and review. Reload Summaries or switch away from Random and back to reshuffle.
+**In progress first** shows your most recently played unfinished videos first, then unwatched videos by newest save. In-progress videos without a recorded play time follow the known plays in newest-saved order. If you include watched videos, they come last, newest saves first.
+
+**Random** keeps the same shuffle as you browse, filter and review. Reload Summaries or switch away from Random and back to reshuffle.
 
 On a card, open the category or list menu and type the first letters of a name to jump to it. Enter selects a category. Space toggles a list and saves the change immediately. **New list** creates a list and adds this video. Click outside or press Escape to close the popover.
 
