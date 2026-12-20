@@ -278,7 +278,6 @@
         frame.title = 'YouTube player · ' + row.title;
         frame.referrerPolicy = 'strict-origin-when-cross-origin';
         frame.allow = 'encrypted-media; fullscreen; picture-in-picture';
-        frame.allowFullscreen = true;
         frame.onload = () => {
           release();
           if (current !== attempt) return;

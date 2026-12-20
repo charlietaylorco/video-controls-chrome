@@ -381,7 +381,9 @@
   function library(watch,feedback,onFocusChange) {
     const panel = document.querySelector('#video-panel'), host = document.querySelector('#video-tools');
     const grid = document.querySelector('.videos');
-    const split = MVSSummarySplit.create(document.body,'summariesToolsSplit',feedback,{panel:true});
+    // Update the player alongside the panel width. Observing the grid here
+    // would resize the same grid whenever the player height changes.
+    const split = MVSSummarySplit.create(document.body,'summariesToolsSplit',feedback,{panel:true,onResize:resizeVideo});
     let current, focused, thumbnail, reviewPlayer, request = 0;
     const heightGrip = grip(document.body,'video height',grid.id,value=>{
       if (!focused) return;
@@ -400,7 +402,6 @@
       document.body.style.setProperty('--stage-height',height+'px');
       document.body.style.setProperty('--stage-limit',limit+'px');
     }
-    new ResizeObserver(resizeVideo).observe(grid);
     window.addEventListener('resize',resizeVideo);
     const tools = create({refresh,watch:(row,link,seconds)=>reviewPlayer ?
       reviewPlayer.seek(link,seconds) : watch(row,link,seconds),beforeOpen:show,collapsed() {
@@ -436,8 +437,8 @@
     function setPanel(open) {
       panel.hidden = !open;
       document.body.classList.toggle('chat-open',open);
-      split.refresh();
-      resizeVideo();
+      if (open && innerWidth > 740) split.refresh();
+      else resizeVideo();
       labelExpand(open ? 'Expand video' : 'Back to summaries');
     }
     function expand(button) {

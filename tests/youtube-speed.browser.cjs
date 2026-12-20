@@ -1331,6 +1331,12 @@ async function reviewFixture(t, {review = true,extra = 0} = {}) {
 
 test('Summaries focuses one video with or without tools and keeps the same player and library position',async t=>{
   const {page,worker} = await reviewFixture(t,{review:false});
+  await page.evaluate(()=>{
+    window.resizeErrors = [];
+    window.addEventListener('error',event=>{
+      if (event.message.startsWith('ResizeObserver')) window.resizeErrors.push(event.message);
+    });
+  });
   t.after(()=>worker.evaluate(()=>chrome.storage.local.remove(['summariesToolsSplit','summariesColumns'])));
   let loads = 0;
   await page.route('https://www.youtube.com/embed/**',route=>{
@@ -1376,6 +1382,7 @@ test('Summaries focuses one video with or without tools and keeps the same playe
   await check(720);
   await divider.press('ArrowLeft');
   await check(708);
+  assert.equal((await frame.boundingBox()).height,Math.round(708*9/16));
   await expand.click();
   assert.ok(await panel.isHidden());
   await card.locator('.open-chat').click();
@@ -1410,6 +1417,7 @@ test('Summaries focuses one video with or without tools and keeps the same playe
   assert.ok(await page.locator('#query').isHidden());
   await page.keyboard.press('Escape');
   assert.ok(await page.locator('#query').isVisible());
+  assert.deepEqual(await page.evaluate(()=>window.resizeErrors),[]);
   assert.equal(loads,1);
 });
 
@@ -2585,6 +2593,10 @@ test('Summaries groups tools under the video, labels regeneration and only bypas
 
 test('Summaries player keeps the thumbnail and title geometry in each layout and Review', async t => {
   const {page, worker} = await reviewFixture(t,{review:false});
+  const warnings = [];
+  page.on('console',message=>{
+    if (/allowfullscreen/i.test(message.text())) warnings.push(message.text());
+  });
   t.after(() => worker.evaluate(() => chrome.storage.local.remove('summariesColumns')));
   await page.route('https://www.youtube.com/embed/**',route => route.fulfill({contentType:'text/html',
     body:'<body style="background:#1e242a;color:white"><button>Play</button></body>'}));
@@ -2598,6 +2610,8 @@ test('Summaries player keeps the thumbnail and title geometry in each layout and
     const before = await geometry(root);
     await root.locator('.thumbnail-link').click();
     await root.locator('iframe').waitFor();
+    assert.ok(await root.frameLocator('iframe').getByText('Play',{exact:true}).evaluate(el=>el.ownerDocument.fullscreenEnabled));
+    assert.deepEqual(warnings,[]);
     assert.deepEqual(await geometry(root),before);
     assert.equal(await root.getByText('Open on YouTube',{exact:false}).count(),0);
     assert.ok((await root.locator('iframe').boundingBox()).height>=200);
