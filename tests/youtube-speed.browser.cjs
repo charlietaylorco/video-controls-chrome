@@ -4368,7 +4368,7 @@ test('Summaries organises videos by list rules, shows insights and stages dated 
         videoUrl:'https://www.youtube.com/watch?v='+id, savedAt:Date.now()-i*1000, status:'ready', topic:i===2?'mindset':'politics',
         author:'Example', duration:612, channels:[{id:'UC'+'a'.repeat(22),name:'Example',handle:'@example',url:'https://www.youtube.com/@example'}],
         publishedAt:new Date(Date.now()-[21,20,6][i]*86400000).toISOString(),
-        summary:'Look beyond the headline.\n\n- Consider how the **sample** was drawn\n- Compare results over several weeks\n\nGive more weight to the trend.',
+        summary:'Look beyond the headline.\n\n- 0:00–1:20 — Consider how the **sample** was drawn\n- 1:20–3:12 — Compare results over several weeks\n\nGive more weight to the trend.',
         insights:{days:7,reason:'Later polling may change the picture.',watch:'highlights',why:'The worked example adds context to the headline figures.',
           highlight:93,times:[26,93],collection:i===2?'Building habits':'Election coverage',
           comparisons:i===0?[{version:'insights001',novel:'Adds a way to check whether the sample is representative.'}]:[]}
@@ -4420,6 +4420,9 @@ test('Summaries organises videos by list rules, shows insights and stages dated 
   assert.equal(await page.locator('.video').count(),1);
   await page.click('#clear');
   assert.match(await card.locator('.moment').last().getAttribute('href'),/insights000&t=93s$/);
+  assert.deepEqual(await card.locator('.moment').allTextContents(),
+    ['- Consider how the sample was drawn 0:26','- Compare results over several weeks 1:33']);
+  assert.deepEqual(await card.locator('.moment span').allTextContents(),['0:26','1:33']);
   assert.equal(await card.locator('.moment strong').innerText(),'sample');
   await card.locator('.compare summary').click();
   assert.match(await card.locator('.compare p').textContent(),/representative/);

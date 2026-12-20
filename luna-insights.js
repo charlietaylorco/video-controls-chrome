@@ -1,6 +1,25 @@
 // Local library rules shared by the extension and the native helper.
 (() => {
   const bullet = /^\s*[-*•–—]\s+(.+)$/;
+  // Strip chapter labels, not clock times in prose. Keep one line per point so
+  // verified caption links and saved point references retain their indexes.
+  const stamp = String.raw`\d{1,3}:[0-5]\d(?::[0-5]\d)?`;
+  const chapter = String.raw`${stamp}(?:\s*[-–—]\s*${stamp})?`;
+  const reference = String.raw`(?:\[${chapter}\]|\(${chapter}\))`;
+  const chapterStart = new RegExp(String.raw`^(\*\*)?(?:${reference}|${chapter})(\*\*)?` +
+    String.raw`(?!\s*[ap]\.?m\b)(?=\s|[-–—:|])\s*(?:[-–—:|]\s*)?`, 'i');
+  const chapterReference = new RegExp(String.raw`\s*${reference}`, 'g');
+  function withoutChapters(text, {description = false} = {}) {
+    if (!text?.includes(':')) return text;
+    return text.replace(/[^\r\n]+/g, line => {
+      const point = line.match(bullet)?.[1];
+      if (!point && !description) return line;
+      const body = point || line.trimStart();
+      const clean = body.replace(chapterStart, (_,open,close) => open && !close ? open : '')
+        .replace(chapterReference,'');
+      return clean && clean !== body ? line.slice(0,-body.length) + clean : line;
+    });
+  }
   const points = text => (text || '').split('\n').flatMap(line => line.match(bullet)?.slice(1) || []);
   const stop = new Set(('a an the and for you your yours this that with from have more into about there their some they them should could would what when where which these those than just will can also how has was were been being are why who all one our out but his her its not new use using get make most like video videos after over before even only first need does way own people every much best other many without doing really time').split(' '));
   function terms(text) {
@@ -243,7 +262,7 @@
   const promotionLabel = note => note?.kind === 'sales_pitch' ? 'Likely sales pitch' :
     note?.kind === 'sponsor_led' ? 'Likely sponsor-led' : '';
   const customPrompt = value => typeof value === 'string' && value.length <= 6000 ? value.trim() : '';
-  const api = { promotionLabel, customPrompt, chatModels, defaultChatModel, validChatModel, chatEfforts, defaultChatEffort, validChatEffort, bullet, points, related, rank, askLimit, askable, subject, passages, collection, version, compare,
+  const api = { promotionLabel, customPrompt, chatModels, defaultChatModel, validChatModel, chatEfforts, defaultChatEffort, validChatEffort, bullet, withoutChapters, points, related, rank, askLimit, askable, subject, passages, collection, version, compare,
     kept, playback, windows, relevance, reading, savings, creators, stats, pickLimit, pickSpeeds, pickBudget, pickable, pickSources, validPicks };
   if (typeof module !== 'undefined') module.exports = api;
   else globalThis.MVSLunaInsights = api;
