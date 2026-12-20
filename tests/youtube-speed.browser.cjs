@@ -1858,13 +1858,31 @@ test('Summaries picks timed groups from all filtered pages on demand and opens t
     if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'picks-'+width+'.png')});
   }
   await page.setViewportSize({width:1200,height:820});
+  const expand = page.locator('.video:has(.pick-navigation) .expand-video');
+  const back = page.getByRole('button',{name:'↑ Back to suggestions'});
+  const checkNavigation = async () => {
+    const row = await page.locator('.focus-video .pick-navigation').boundingBox();
+    const copy = await page.locator('.focus-video .video-copy').boundingBox();
+    assert.deepEqual([row.x,row.width],[copy.x,copy.width]);
+    assert.equal((await back.boundingBox()).x,(await page.locator('.focus-video .summary-text').boundingBox()).x);
+  };
   await options.nth(1).locator('button').first().click();
   await page.locator('iframe[src*="'+ids[14]+'"]').waitFor();
   assert.equal(await page.innerText('#page-label'),'Page 2 of 2');
+  await expand.click();
+  await checkNavigation();
+  await expand.click();
+  await back.click();
+  assert.ok(await options.nth(1).locator('li').first().locator('button:focus').count());
   await page.getByRole('button',{name:'Next video →'}).click();
   await page.locator('iframe[src*="'+ids[1]+'"]').waitFor();
-  await page.getByRole('button',{name:'↑ Back to suggestions'}).click();
-  assert.ok(await options.nth(1).locator('button:focus').count());
+  await expand.click();
+  await checkNavigation();
+  await page.setViewportSize({width:390,height:820});
+  await checkNavigation();
+  await back.click();
+  assert.ok(await options.nth(1).locator('li').last().locator('button:focus').count());
+  await page.setViewportSize({width:1200,height:820});
   await page.fill('#pick-intent','Something light');
   assert.equal(await options.count(),0);
   await submit.click();
