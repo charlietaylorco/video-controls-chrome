@@ -8,6 +8,8 @@
   const statusMenu = $('#status-menu'), categories = $('#category'), query = $('#query'), notice = $('#notice');
   let statuses = {playback:'to-watch'}, session;
   const sort = $('#sort');
+  const searchAll = $('#search-all');
+  let previousFilters;
   const randomRanks = new Map();
   const feedback = MVSWatchFeedback.create({ routine: $('#toast'), error: $('#error-toast'), live: $('#announcements') });
   const cards = new Map();
@@ -543,7 +545,7 @@
     function subset(selection) {
       const tests = Object.values(selection).map(key=>matches[key]);
       // Jobs in hidden lists still need a way to be found and retried.
-      if (listId || !['pending','failed'].includes(selection.generation)) tests.push(inScope);
+      if (listId || (!previousFilters && !['pending','failed'].includes(selection.generation))) tests.push(inScope);
       return matching.filter(row=>tests.every(test=>test(row)));
     }
     for (const {button,group,label,count} of statusOptions) {
@@ -568,6 +570,7 @@
     if (countsOnly) return;
     syncToolbar();
     found = order(filtered,ages);
+    // Broadening a local search doesn't opt hidden videos into AI tools.
     const available = found.filter(inScope);
     library.scope(available);
     picks.scope(available,listId);
@@ -640,7 +643,7 @@
       if (!rows.length) prompt('What would you like to summarise?',
         'Paste a YouTube link here or click the sparkle beside the Reader bookmark on a video. You can keep browsing while the summary arrives.',
         'Paste a link',()=>$('#add').click());
-      else if (!view && !selectedList && !rows.some(inScope)) prompt('All videos are in hidden lists',
+      else if (!previousFilters && !view && !selectedList && !rows.some(inScope)) prompt('All videos are in hidden lists',
         'Open a list to see its videos or change its visibility.','View lists',()=>panel($('[aria-controls="lists"]')));
       else if (!otherFilters && statuses.playback === 'to-watch') prompt('You’re all caught up',
         'Your watched videos are still in All videos.','Show all videos');
@@ -708,7 +711,30 @@
     page = 0;
     render();
   };
-  const reset = () => { query.value = ''; categories.value = '*'; creator = collection = listId = session = null; statuses = {}; filter(); };
+  function clearScope() {
+    categories.value = '*';
+    creator = collection = listId = session = null;
+    statuses = {};
+  }
+  const reset = () => { query.value = ''; clearScope(); filter(); };
+  const searchHint = searchAll.title;
+  searchAll.onclick = () => {
+    if (previousFilters) {
+      ({creator,collection,listId,session,statuses} = previousFilters);
+      if (!lists.some(list=>list.id === listId)) listId = null;
+      categories.value = previousFilters.category;
+      if (categories.selectedIndex < 0) categories.value = '*';
+      previousFilters = null;
+    } else {
+      previousFilters = {creator,collection,listId,session,statuses,category:categories.value};
+      clearScope();
+    }
+    searchAll.classList.toggle('active',!!previousFilters);
+    searchAll.textContent = previousFilters ? 'Back to filters' : 'Search all';
+    searchAll.title = previousFilters ? 'Restore the previous filters and keep this search' : searchHint;
+    filter();
+    query.focus();
+  };
   for (const [name,clear] of [['lists',()=>{listId=null;}],['collections',()=>{collection=null;}]]) {
     const strip = $('#'+name);
     const tab = tabs.find(tab=>tab.getAttribute('aria-controls') === name);
@@ -749,9 +775,14 @@
     if (msg.type === 'luna-changed') void load();
     if (msg.type === 'summary-playback-changed') {
       const item = rows.find(row => row.id === msg.id && row.savedAt === msg.savedAt);
-      if (!item || item.watching === msg.watching && item.watched === msg.watched) return;
+      if (!item) return;
+      item.resumeSeconds = msg.resumeSeconds;
+      item.resumeDuration = msg.resumeDuration;
+      const changed = item.watching !== msg.watching || item.watched !== msg.watched;
       item.watching = msg.watching;
       item.watched = msg.watched;
+      MVSSummaryPlayer.syncProgress(item);
+      if (!changed) return;
       const reorders = sort.value === 'in-progress' && (!statuses.playback || statuses.playback === 'to-watch');
       const refilters = statuses.playback && !(statuses.playback === 'to-watch' && item.watching);
       if ((reorders || statuses.playback === 'unwatched' || statuses.playback === 'to-watch' && item.watched) &&

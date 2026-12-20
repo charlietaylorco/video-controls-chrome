@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const root = path.resolve(__dirname, '..');
+const positions = fs.readFileSync(path.join(root, 'summary-position.js'), 'utf8');
 const source = fs.readFileSync(path.join(root, 'content.js'), 'utf8');
 const { createController } = require('../playback-core.js');
 function fixture() {
@@ -27,6 +28,7 @@ function fixture() {
     onMessage:{addListener:fn=>listeners.set('message',fn)}}};
   const context = { chrome, window, document, Element, HTMLVideoElement, URL, Set, DOMException, crypto,
     playback: createController(), activeVideo: video, updateUi() {}, panel: { dataset: {} } };
+  vm.runInNewContext(positions, context);
   vm.runInNewContext(fs.readFileSync(path.join(root, 'youtube-speed-keys.js'), 'utf8'), context);
   const controller = source.slice(source.indexOf('  const applyRate ='), source.indexOf('  const isPointInsideRect'));
   vm.runInNewContext('const getBaseRate = playback.base;\n' + controller, context);
@@ -141,12 +143,43 @@ test('early registration is limited to top-level YouTube and overlay settings/ha
   const bootstrap = fs.readFileSync(path.join(root, 'youtube-speed-keys.js'), 'utf8');
   const window = { addEventListener() { registered++; } }; window.top = window;
   const context = {window, document:{addEventListener() {}},chrome:{runtime:{onMessage:{addListener(){}}}}};
+  vm.runInNewContext(positions, context);
   vm.runInNewContext(bootstrap, context); const first = registered;
   vm.runInNewContext(bootstrap, context); assert.equal(registered, first);
   const iframe = {top:window, addEventListener() { assert.fail('iframe must not register'); }};
   vm.runInNewContext(bootstrap, {window:iframe}); assert.equal(iframe.MVSYouTubeSpeedKeys, undefined);
 });
 
+
+test('resume tracks only active content and flushes paused and backward seeks',()=>{
+  const handlers = {};
+  const listen = (type,fn)=>{handlers[type]=fn;};
+  const window = {addEventListener:listen}, document = {addEventListener:listen};
+  vm.runInNewContext(positions,{window,document});
+  const video = {currentTime:4.5,duration:60};
+  const fire = type=>handlers[type]({target:video,isTrusted:true});
+  const reports = [];
+  let main = video;
+  window.MVSSummaryPosition(()=>main,(point,flush)=>reports.push([point.resumeSeconds,flush,point.resumeDuration]),true);
+  fire('seeked');
+  fire('playing');
+  fire('timeupdate');
+  video.currentTime = 4.9;
+  fire('timeupdate');
+  video.paused = true;
+  fire('pause');
+  video.currentTime = 1;
+  fire('seeked');
+  main = null; // Ad or different player.
+  fire('pause');
+  main = video;
+  video.duration = Infinity;
+  fire('seeked');
+  fire('emptied');
+  video.duration = 60;
+  fire('seeked');
+  assert.deepEqual(reports,[[4,false,60],[4,true,60],[1,true,60]]);
+});
 
 test('sidebar reads the matching watch position without changing the player',()=>{
   const f = fixture();

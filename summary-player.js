@@ -17,16 +17,51 @@
     playing.delete(frame);
     inPip.delete(frame);
   }
+  function showProgress(bar,row,point=row) {
+    const watched = MVSLunaInsights.playback(row) === 'watched';
+    const {resumeSeconds,resumeDuration} = point;
+    bar.value = watched ? 1 : resumeDuration ? resumeSeconds / resumeDuration : 0;
+    const time = MVSLunaPoints.timestamp;
+    bar.ariaValueText = watched ? 'Watched' : resumeDuration ? time(resumeSeconds) + ' of ' + time(resumeDuration)
+      : row.watching ? 'In progress' : 'Unwatched';
+  }
+  // A watch tab or Review can update the same video in the grid.
+  function syncProgress(row) {
+    for (const bar of document.querySelectorAll('.video-media progress')) {
+      if (bar.dataset.video === row.id) showProgress(bar,row);
+    }
+  }
+  // Keep the latest second in memory for Close. Only write periodically or
+  // when playback pauses, seeks or leaves the page.
+  function flushPosition(player) {
+    if (!player?.point) return;
+    void MVSSummaryClient.send('playback',{...player.source,...player.point});
+    player.point = undefined;
+    player.lastWrite = performance.now();
+  }
   window.addEventListener('message', event=>{
-    if (event.origin !== youtube || !['summary-playback','summary-player-focus','summary-buffering'].includes(event.data?.type)) return;
+    if (event.origin !== youtube || !['summary-playback','summary-player-focus','summary-buffering','summary-position'].includes(event.data?.type)) return;
     const frame = [...document.querySelectorAll('.video-media iframe')].find(f=>f.contentWindow === event.source);
     if (!frame) return;
     if (event.data.type === 'summary-player-focus') return remember(frame);
-    const {source,showFallback,attempt} = sources.get(frame) || {};
+    const player = sources.get(frame);
+    if (!player) return;
+    const {source,showFallback,attempt} = player;
+    if (event.data.type === 'summary-position') {
+      const {resumeSeconds,resumeDuration,flush} = event.data;
+      if (!Number.isSafeInteger(resumeSeconds) || resumeSeconds < 0 ||
+          !Number.isSafeInteger(resumeDuration) || resumeDuration <= resumeSeconds) return;
+      player.point = {resumeSeconds,resumeDuration};
+      player.draw(player.point);
+      if (flush || player.lastWrite === undefined || performance.now()-player.lastWrite >= 10000)
+        flushPosition(player);
+      return;
+    }
     if (event.data.type === 'summary-buffering') return showFallback?.(event.data.seconds);
     const {playing:active,pip,watching} = event.data;
     if (event.data.started && attempt?.transfer) void transferPlayback(attempt);
-    if (source && typeof watching === 'boolean')
+    if (watching === false) player.point = undefined;
+    if (typeof watching === 'boolean')
       void MVSSummaryClient.send('playback',{...source,watching});
     if (active) playing.add(frame);
     else playing.delete(frame);
@@ -174,6 +209,9 @@
     const id = new URL(url).searchParams.get('v');
     const media = parent.querySelector('.video-media'), thumb = media.querySelector('a');
     const badge = media.querySelector('.duration-badge');
+    const bar = media.querySelector('progress');
+    bar.dataset.video = row.id;
+    const draw = point=>showProgress(bar,row,point);
     const controls = document.getElementById('player-controls').content.cloneNode(true);
     const close = controls.querySelector('.player-close'), error = controls.querySelector('.player-error');
     const fallback = controls.querySelector('.player-fallback');
@@ -199,6 +237,7 @@
 
     function stop() {
       if (!current) return;
+      flushPosition(sources.get(current.frame));
       forget(current.frame);
       current.frame?.remove();
       current.release?.();
@@ -213,6 +252,8 @@
     }
     close.onclick = () => { stop(); thumb.focus({preventScroll:true}); };
     async function openPlayer(anchor, seconds, transfer) {
+      if (anchor === thumb && row.watching && !row.watched && Number.isSafeInteger(row.resumeSeconds) && row.resumeSeconds > 0)
+        seconds = row.resumeSeconds;
       // A sidebar position has no clicked timestamp link.
       const href = anchor?.href ?? url + '&t=' + seconds + 's';
       if (anchor !== thumb && current?.frame?.isConnected) {
@@ -273,7 +314,7 @@
         attempt.release = release;
         if (current !== attempt) { release(); return; }
         const frame = document.createElement('iframe');
-        sources.set(frame,{source:{pageUrl:url,savedAt:row.savedAt},showFallback,attempt});
+        sources.set(frame,{source:{pageUrl:url,savedAt:row.savedAt},showFallback,attempt,draw});
         attempt.frame = frame;
         frame.title = 'YouTube player · ' + row.title;
         frame.referrerPolicy = 'strict-origin-when-cross-origin';
@@ -311,6 +352,7 @@
     // without replacing the thumbnail, controls or running iframe.
     function update(item) {
       row = item;
+      draw(sources.get(current?.frame)?.point);
       syncHeading();
       thumb.setAttribute('aria-label', 'Watch here · ' + row.title);
       if (current?.frame) current.frame.title = 'YouTube player · ' + row.title;
@@ -340,5 +382,5 @@
     }
     return {stop,update,watch,seek,cancelTransfer};
   }
-  globalThis.MVSSummaryPlayer = {attach};
+  globalThis.MVSSummaryPlayer = {attach,syncProgress};
 })();

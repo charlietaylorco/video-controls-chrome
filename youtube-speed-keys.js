@@ -51,6 +51,12 @@
     const video = currentVideo();
     if (video && !location.hash.startsWith('#mvs-luna-') && !video.closest('.ad-showing, .ad-interrupting')) return video;
   }
+  // Send checkpoints only on interaction or leaving the page, so an unsaved
+  // YouTube video doesn't wake the extension worker throughout playback.
+  window.MVSYouTubeSpeedKeys.position = window.MVSSummaryPosition(watchVideo,point=>{
+    if (chrome.runtime?.id)
+      void chrome.runtime.sendMessage({type:'luna-playback',pageUrl:location.href,...point}).catch(()=>{});
+  });
   // A sparkle save can come after the first playing event.
   window.MVSYouTubeSpeedKeys.started = () => {
     const video = watchVideo();

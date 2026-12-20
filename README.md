@@ -124,6 +124,10 @@ In **Edit lists**, click a list to edit it or drag its pill to reorder it. Use �
 
 Summaries opens in **To watch**, which includes **Unwatched** and **In progress**. When a video finishes, its open player stays available until you close it or change filters. Remove the **To watch** pill to include completed videos, or choose **Status → Watched** to see just those videos.
 
+Search starts within your current filters. **Search all** in the search field keeps your words and includes the entire library, even watched videos and hidden lists. You can narrow those results with filters. **Back to filters** restores your previous selection and keeps the current search text. Ask and What to watch keep their own rules for hidden lists.
+
+For unfinished videos, **Watch here** in Summaries and Review loads the player at the last position recorded in this browser. Press Play to continue. The thin bar under each thumbnail and player shows your progress. It stays full for watched videos, even during replays. Playback in a YouTube watch tab can update your position too. A timestamp or a position sent from the sidebar takes priority. Finishing a video or manually changing its watched status clears the saved position.
+
 **Status** lets you combine one choice each from **Review**, **Playback**, **Relevance** and **Summary**. Choose **Kept** and **Unwatched** to find videos you decided to keep and haven’t started here. The counts reflect your other filters. Select a choice again to remove it. **All videos** clears the Status choices together.
 
 The **Sort videos** icon beside search stays visible inside lists and collections. A dot appears when you change the order from **Saved · newest first**. Sort by saved or published date in either direction, shortest or longest runtime, or earliest best-before date. The order applies across pages and within each Review pass. Missing values come last. Watchlater remembers your choice in this browser, even when you clear filters.

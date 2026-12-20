@@ -5,6 +5,11 @@
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
   const clean = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
   const pending = row => ['queued', 'captions', 'translating', 'generating'].includes(row?.status);
+  function playbackPosition({resumeSeconds,resumeDuration}) {
+    if (Number.isSafeInteger(resumeSeconds) && resumeSeconds >= 0 &&
+        Number.isSafeInteger(resumeDuration) && resumeDuration > resumeSeconds)
+      return {resumeSeconds,resumeDuration};
+  }
   const defaults = () => [
     {id:'shortlist', name:'Shortlist', hidden:false, channels:[]},
     {id:'archive', name:'Archive', hidden:true, channels:[]}
@@ -745,16 +750,22 @@
       }
       if (!id || id.length !== 11) return { error: 'invalid' };
       if (msg.type === 'luna-playback') {
-        if (typeof msg.watching !== 'boolean' || (local ? !Number.isFinite(msg.savedAt) : !watchingPage))
+        const point = msg.watching === undefined && playbackPosition(msg);
+        if ((!point && typeof msg.watching !== 'boolean') || (local ? !Number.isFinite(msg.savedAt) : !watchingPage))
           return {error:'invalid'};
         const item = await db(id,old=>{
           if (!old || (local && old.savedAt !== msg.savedAt)) return;
           // Replaying a completed video doesn't put it back on the unfinished list.
-          if (I.playback(old) === 'watched' || (msg.watching && old.watching)) return;
-          return {...old,watching:msg.watching,watched:!msg.watching};
+          if (I.playback(old) === 'watched') return;
+          if (point) {
+            if (!old.watching || old.resumeSeconds === point.resumeSeconds && old.resumeDuration === point.resumeDuration) return;
+            return {...old,...point};
+          }
+          if (msg.watching && old.watching) return;
+          return {...old,watching:msg.watching,watched:!msg.watching,resumeSeconds:undefined,resumeDuration:undefined};
         });
         if (item) void api.runtime.sendMessage({type:'summary-playback-changed',id,savedAt:item.savedAt,
-          watching:item.watching,watched:item.watched}).catch(()=>{});
+          watching:item.watching,watched:item.watched,...playbackPosition(item)}).catch(()=>{});
         return {ok:true};
       }
       if (msg.type === 'luna-transcript') {
@@ -809,13 +820,13 @@
         if (msg.type === 'luna-add') {
           if (old) return;
           return { id, videoUrl, job: crypto.randomUUID(), status: saveOnly ? 'saved' : 'queued', savedAt: Date.now(), sortOnSave:true,
-            ...(watchingPage && msg.watching === true ? {watching:true} : {}),
+            ...(watchingPage && msg.watching === true ? {watching:true,...playbackPosition(msg)} : {}),
             title: clean(msg.title, 500) || 'YouTube · ' + id, author: clean(msg.author, 200),
             duration: MVSReaderCore.durationSeconds(msg.durationSeconds), summary: '', topic: '' };
         }
         if (!old || old.job !== msg.job) return;
         if (msg.type === 'luna-watched' && typeof msg.value === 'boolean')
-          return {...old,watched:msg.value,watching:false};
+          return {...old,watched:msg.value,watching:false,resumeSeconds:undefined,resumeDuration:undefined};
         if (msg.type === 'luna-delete') return null;
         if (msg.type === 'luna-membership' && lists.some(l => l.id === msg.listId)) {
           const ids = new Set(old.lists || []);
