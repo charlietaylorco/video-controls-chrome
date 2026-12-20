@@ -191,6 +191,17 @@ test('other sites keep native handlers and their existing controller', async () 
   await page.close();
 });
 
+test('YouTube embeds outside Summaries keep their own speed shortcuts', async () => {
+  const page = await fixture('https://example.com/',
+    '<iframe src="https://www.youtube.com/embed/alpha"></iframe>',html);
+  const frame = page.frameLocator('iframe');
+  await frame.locator('#minimal-video-speed-root').waitFor({state:'attached'});
+  await frame.locator('#outside').focus();
+  await key(page);
+  // The fixture listens on both window and document in capture and bubble.
+  assert.equal(await frame.locator('#main').evaluate(()=>window.nativeChanges),4);
+});
+
 test('hover preview and configured overlay step share their saved rate with keyboard control', async () => {
   const page = await fixture();
   // Configure through the isolated world's real storage API, never the user's profile.
@@ -1402,6 +1413,82 @@ async function reviewFixture(t, {review = true,extra = 0} = {}) {
   if (review) await page.click('#review');
   return {page,worker,ids};
 }
+
+test('Summaries theatre fills the tab, scrolls with the feed and restores the same player',async t=>{
+  const {page,worker} = await reviewFixture(t,{review:false});
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesColumns')));
+  // Helium can reload the first extension page while a new profile starts.
+  await page.waitForLoadState('networkidle');
+  let loads = 0;
+  await page.route('https://www.youtube.com/embed/**',route=>{
+    loads++;
+    return route.fulfill({contentType:'text/html',body:'<button>Play video</button>'});
+  });
+  const card = page.locator('.videos .video').nth(4), frame = card.locator('iframe');
+  const play = page.frameLocator('.focus-video iframe').getByText('Play video');
+  const grid = page.locator('.videos'), panel = page.locator('#video-panel');
+  const grip = page.locator('.video-height');
+  await chooseLayout(page,1);
+  await card.locator('.video-media').evaluate(el=>el.scrollIntoView({block:'center'}));
+  await card.locator('.expand-video').click();
+  await play.waitFor();
+  const initial = await frame.boundingBox(), bar = await grip.boundingBox();
+  await page.mouse.move(bar.x+bar.width/2,bar.y+bar.height/2);
+  await page.mouse.down();
+  await page.mouse.move(bar.x+bar.width/2,bar.y+bar.height/2+110,{steps:4});
+  await page.mouse.up();
+  const wide = await frame.boundingBox();
+  assert.equal(wide.height,initial.height+110);
+  await page.keyboard.down('t');
+  await page.keyboard.down('t');
+  await page.keyboard.up('t');
+  assert.deepEqual(await frame.boundingBox(),{x:0,y:0,width:1200,height:820});
+  assert.equal(await page.evaluate(()=>!!document.fullscreenElement),false);
+  assert.equal(await grid.evaluate(el=>getComputedStyle(el).colorScheme),'dark');
+  assert.ok(await grip.isHidden());
+  await page.mouse.move(600,420);
+  await page.mouse.wheel(0,670);
+  await page.waitForFunction(()=>document.querySelector('.videos').scrollTop>600);
+  assert.ok((await frame.boundingBox()).y < -600);
+  assert.ok((await card.locator('.player-heading').boundingBox()).y < 300);
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await frame.boundingBox(),wide);
+  assert.equal(await grid.evaluate(el=>el.scrollTop),0);
+  await grip.dblclick();
+  assert.deepEqual(await frame.boundingBox(),initial);
+  await grip.press('End');
+  assert.equal((await frame.boundingBox()).height,740);
+  await grip.press('Enter');
+  assert.deepEqual(await frame.boundingBox(),initial);
+
+  await card.locator('.open-chat').click();
+  await page.fill('.chat-entry textarea','draft');
+  const split = await frame.boundingBox();
+  await grid.evaluate(el=>el.scrollTop=120);
+  await play.click();
+  await page.keyboard.press('t');
+  await panel.waitFor({state:'hidden'});
+  assert.deepEqual(await frame.boundingBox(),{x:0,y:0,width:1200,height:820});
+  await page.keyboard.press('Escape');
+  await panel.waitFor();
+  assert.deepEqual(await frame.boundingBox(),split);
+  assert.equal(await grid.evaluate(el=>el.scrollTop),120);
+  assert.equal(await page.inputValue('.chat-entry textarea'),'draft');
+  await page.click('.chat-close');
+  await page.keyboard.press('Escape');
+  const small = await frame.boundingBox();
+  await card.getByRole('button',{name:'Theatre mode'}).click();
+  await page.setViewportSize({width:860,height:560});
+  assert.deepEqual(await frame.boundingBox(),{x:0,y:0,width:860,height:560});
+  await page.setViewportSize({width:1200,height:820});
+  await page.keyboard.press('t');
+  assert.deepEqual(await frame.boundingBox(),small);
+  await page.keyboard.press('t');
+  assert.deepEqual(await frame.boundingBox(),{x:0,y:0,width:1200,height:820});
+  await card.locator('.player-close').click();
+  assert.equal(await page.locator('body.focus-open,body.theatre-open').count(),0);
+  assert.equal(loads,1);
+});
 
 test('Summaries focuses one video with or without tools and keeps the same player and library position',async t=>{
   const {page,worker} = await reviewFixture(t,{review:false});
@@ -3568,6 +3655,31 @@ test('Summaries In progress tracks actual playback in the library and YouTube, i
   assert.equal(await page.locator('.video').count(),0);
 });
 
+test('Summaries speed keys step once inside the focused player in wide and theatre views',async t=>{
+  const {page} = await reviewFixture(t,{review:false});
+  await page.waitForLoadState('networkidle');
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:html}));
+  await page.locator('.video .expand-video').first().click();
+  const frame = page.frameLocator('.focus-video iframe');
+  const video = frame.locator('#main');
+  await video.evaluate(v=>{ v.tabIndex = 0; v.playbackRate = 2; });
+  await video.click();
+  await page.mouse.move(1100,10);
+  await key(page,'Shift+>');
+  assert.equal(await video.evaluate(v=>v.playbackRate),2.25);
+  await key(page,'t');
+  await page.locator('body.theatre-open').waitFor();
+  await key(page,'Shift+<');
+  assert.equal(await video.evaluate(v=>v.playbackRate),2);
+  assert.equal(await video.evaluate(()=>window.nativeChanges),0);
+  assert.equal(await frame.locator('#preview').evaluate(v=>v.playbackRate),1);
+  const search = frame.locator('#search');
+  await search.press('Shift+<');
+  await search.press('Shift+>');
+  assert.equal(await search.inputValue(),'<>');
+  assert.equal(await video.evaluate(v=>v.playbackRate),2);
+});
+
 test('Summaries Space controls the expanded embed without scrolling or stealing keys from editors',async t=>{
   const {page} = await reviewFixture(t,{review:false});
   await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:`
@@ -3603,8 +3715,8 @@ test('Summaries Space controls the expanded embed without scrolling or stealing 
     await field.press('Space');
     await field.press(faster);
     await field.press(slower);
-    for (const key of ['o','1','0','j','l','m','ArrowLeft','ArrowRight']) await field.press(key);
-    assert.equal(await field.inputValue(),' ><o10jlm');
+    for (const key of ['o','1','0','j','l','m','t','ArrowLeft','ArrowRight']) await field.press(key);
+    assert.equal(await field.inputValue(),' ><o10jlmt');
   };
   await type(page.locator('#notes'));
   await page.locator('#chat-toggle').press('Space');

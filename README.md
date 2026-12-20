@@ -89,14 +89,17 @@ When the page has focus, these shortcuts control the player you most recently op
 | Key | Action |
 | --- | --- |
 | **Space** | Play or pause |
+| **T** | Toggle theatre mode for an open player in the grid or expanded view |
 | **M** | Mute or unmute |
 | **← / →** | Jump back or forward five seconds |
 | **J / L** | Jump back or forward ten seconds |
 | **1–9 / 0** | Jump to 10–90% or return to the start |
-| **Shift+Period / Shift+Comma** | Increase or decrease speed by 0.25× |
+| **Shift+Period / Shift+Comma** | Increase or decrease speed by 0.25×, even when the video itself has focus |
 | **O** | Open YouTube in a new tab without the sidebar and pause the embed. Use the current playback position when available, falling back to the selected link. |
 
-Drag the bottom edge of the player up for more reading space. Double-click the handle or press Enter to restore the original height. Each expanded session starts at the default height. Below the player, each card keeps its details under the thumbnail with the viewing recommendation and summary alongside them. The two sides stack when space is tight. This leaves your usual library layout unchanged.
+Drag the bottom edge of the expanded player down for a taller video or up for more reading space. Double-click the handle or press Enter to restore the original height. Each expanded session starts at the default height. Below the player, each card keeps its details under the thumbnail with the viewing recommendation and summary alongside them. The two sides stack when space is tight. This leaves your usual library layout unchanged.
+
+Press **T** or click **Theatre mode** beside the video title to fill the browser tab. The browser controls stay visible. Scroll down past the video to read the dimmed summary and browse other videos. Press **T** again or **Escape** to return to your previous layout, including the player height and any open tools.
 
 Turn on **Settings → Reader & saves → Show transcript** to add **Transcript** below Scratchpad in Summaries, Review and the sidebar. Open it to read the full caption text stored in this browser. Timestamps jump to the video when available. Older saves and videos saved without a summary may have no stored captions. Opening the viewer never fetches captions or uses API credits. Turning it off hides the viewer and leaves the saved captions available for chat.
 

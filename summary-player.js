@@ -40,10 +40,16 @@
     player.lastWrite = performance.now();
   }
   window.addEventListener('message', event=>{
-    if (event.origin !== youtube || !['summary-playback','summary-player-focus','summary-buffering','summary-position'].includes(event.data?.type)) return;
+    if (event.origin !== youtube || !['summary-playback','summary-player-focus','summary-buffering','summary-position','summary-theatre'].includes(event.data?.type)) return;
     const frame = [...document.querySelectorAll('.video-media iframe')].find(f=>f.contentWindow === event.source);
     if (!frame) return;
     if (event.data.type === 'summary-player-focus') return remember(frame);
+    if (event.data.type === 'summary-theatre') {
+      if (frame !== document.activeElement || document.querySelector('dialog[open],:popover-open') || document.fullscreenElement) return;
+      const button = sources.get(frame)?.theatre;
+      if (button && (event.data.key === 't' || event.data.key === 'Escape' && button.ariaPressed === 'true')) button.click();
+      return;
+    }
     const player = sources.get(frame);
     if (!player) return;
     const {source,showFallback,attempt} = player;
@@ -123,13 +129,14 @@
       document.querySelector('#notice').textContent = 'Couldn’t open the video.';
     }
   }
-  // A key in the iframe already belongs to YouTube. Forms and menus also keep their keys.
+  // Forms and menus keep their keys. The embed forwards theatre keys separately.
   document.addEventListener('keydown',event=>{
     let action;
     if (!event.shiftKey) {
       const key = event.key.toLowerCase();
       if (event.code === 'Space') action = 'toggle-playback';
       if (key === 'o') action = 'open';
+      if (key === 't') action = 'theatre';
       if (key === 'm') action = 'toggle-mute';
       if (key === 'j') action = 'rewind-ten';
       if (key === 'l') action = 'forward-ten';
@@ -142,11 +149,19 @@
     if (!action || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
         event.altKey || event.ctrlKey || event.metaKey || event.getModifierState('AltGraph') ||
         document.designMode === 'on' || document.querySelector('dialog[open]:not(#reviewer),:popover-open') ||
-        [...event.composedPath(),document.activeElement].some(node=>node instanceof Element && (node.isContentEditable || node.matches(
+        [...event.composedPath(),document.activeElement].some(node=>node instanceof Element &&
+          !(action === 'theatre' && node.matches('.theatre-video,.expand-video,.video-height')) && (node.isContentEditable || node.matches(
           'input,textarea,select,button,a,summary,[contenteditable],[role=button],[role=separator],[role=textbox],[role=combobox],[role=searchbox],#video-tools'
         )))) return;
     const scope = document.querySelector('#reviewer[open]') || document.querySelector('.focus-video') || document;
     const frame = [...recent].reverse().find(candidate=>scope.contains(candidate));
+    if (action === 'theatre') {
+      const button = sources.get(frame)?.theatre;
+      if (!button || document.fullscreenElement) return;
+      event.preventDefault();
+      if (!event.repeat) button.click();
+      return;
+    }
     if (action === 'open') {
       const card = frame?.closest('.video,#review-body') || scope;
       const links = card.querySelectorAll('.player-heading a');
@@ -216,6 +231,7 @@
     const close = controls.querySelector('.player-close'), error = controls.querySelector('.player-error');
     const fallback = controls.querySelector('.player-fallback');
     const expand = parent.matches('.video') && controls.querySelector('.expand-video');
+    const theatre = expand && controls.querySelector('.theatre-video');
     const actions = parent.querySelector('.thumbnail-actions');
     let current;
 
@@ -241,7 +257,13 @@
           else host.append(actions);
         }
       }
-      if (expand) (current ? heading : media).append(expand);
+      if (expand) {
+        if (current) heading.append(theatre,expand);
+        else {
+          theatre.remove();
+          media.append(expand);
+        }
+      }
     }
 
     function stop() {
@@ -323,7 +345,7 @@
         attempt.release = release;
         if (current !== attempt) { release(); return; }
         const frame = document.createElement('iframe');
-        sources.set(frame,{source:{pageUrl:url,savedAt:row.savedAt},showFallback,attempt,draw});
+        sources.set(frame,{source:{pageUrl:url,savedAt:row.savedAt},showFallback,attempt,draw,theatre});
         attempt.frame = frame;
         frame.title = 'YouTube player · ' + row.title;
         frame.referrerPolicy = 'strict-origin-when-cross-origin';
@@ -389,7 +411,7 @@
     function cancelTransfer() {
       if (current) current.transfer = null;
     }
-    return {stop,update,watch,seek,cancelTransfer};
+    return {stop,update,watch,seek,cancelTransfer,theatre};
   }
   globalThis.MVSSummaryPlayer = {attach,syncProgress};
 })();

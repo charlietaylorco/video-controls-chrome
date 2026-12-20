@@ -387,7 +387,7 @@
     let current, focused, thumbnail, reviewPlayer, request = 0;
     const heightGrip = grip(document.body,'video height',grid.id,value=>{
       if (!focused) return;
-      focused.height = value >= Number(heightGrip.ariaValueMax) ? undefined : value;
+      focused.height = value === undefined ? undefined : Math.max(200,Math.min(value,Number(heightGrip.ariaValueMax)));
       resizeVideo();
     },1);
     heightGrip.classList.add('video-height');
@@ -396,9 +396,11 @@
     function resizeVideo() {
       if (!focused) return;
       const stacked = !panel.hidden && innerWidth <= 740;
-      const limit = Math.max(200,Math.round(Math.min(grid.clientWidth*9/16,innerHeight*(stacked ? .31 : .68))));
-      const height = size(heightGrip,focused.height ?? limit,200,limit);
-      heightGrip.hidden = limit === 200;
+      const initial = Math.max(200,Math.round(Math.min(grid.clientWidth*9/16,innerHeight*(stacked ? .31 : .68))));
+      // Leave a strip of the feed available below a pinned player.
+      const limit = stacked ? initial : Math.max(initial,innerHeight-80);
+      const height = size(heightGrip,focused.height ?? initial,200,limit);
+      heightGrip.hidden = !!focused.theatre || limit === 200;
       document.body.style.setProperty('--stage-height',height+'px');
       document.body.style.setProperty('--stage-limit',limit+'px');
     }
@@ -423,6 +425,7 @@
       const card = button.closest('.video');
       const scroll = focused?.scroll ?? window.scrollY;
       if (focused) {
+        clearTheatre();
         focused.card.classList.remove('focus-video');
         labelExpand('Expand video');
       }
@@ -438,11 +441,42 @@
       return expand;
     }
     function setPanel(open) {
+      if (open) clearTheatre();
       panel.hidden = !open;
       document.body.classList.toggle('chat-open',open);
       if (open && innerWidth > 740) split.refresh();
       else resizeVideo();
       labelExpand(open ? 'Expand video' : 'Back to summaries');
+    }
+    function clearTheatre() {
+      if (!focused.theatre) return;
+      const {button} = focused.theatre;
+      button.ariaPressed = 'false';
+      button.title = 'Theatre mode (T)';
+      focused.theatre = null;
+      document.body.classList.remove('theatre-open');
+    }
+    function exitTheatre(card) {
+      if (!focused?.theatre || focused.card !== card) return;
+      const {fromGrid,toolsOpen,scroll} = focused.theatre;
+      if (fromGrid) return close();
+      clearTheatre();
+      setPanel(toolsOpen);
+      grid.scrollTop = scroll;
+    }
+    function theatre(button) {
+      const card = button.closest('.video');
+      if (focused?.theatre && focused.card === card) return exitTheatre(card);
+      const fromGrid = !focused || focused.card !== card;
+      if (fromGrid) expand(card.querySelector('.expand-video'));
+      focused.theatre = {button,fromGrid,toolsOpen:!panel.hidden,scroll:grid.scrollTop};
+      button.ariaPressed = 'true';
+      button.title = 'Exit theatre mode (T)';
+      document.body.classList.add('theatre-open');
+      setPanel(false);
+      grid.scrollTop = 0;
+      const media = card.querySelector('.video-media');
+      if (!media.contains(document.activeElement)) media.focus({preventScroll:true});
     }
     function expand(button) {
       if (focused?.card.contains(button) && panel.hidden) return close();
@@ -462,6 +496,7 @@
     function close() {
       resetTools();
       if (!focused) return;
+      clearTheatre();
       const {card,button,scroll} = focused;
       const expand = labelExpand('Expand video');
       focused = null;
@@ -498,6 +533,7 @@
       void refresh();
     }
     function dismiss() {
+      if (focused?.theatre) return exitTheatre(focused.card);
       if (!focused || panel.hidden) return close();
       setPanel(false);
       const media = focused.card.querySelector('.video-media');
@@ -519,7 +555,7 @@
       if (msg.type==='summary-notes-changed' && current?.id===msg.id && (!msg.editor || msg.editor!==tools.draft?.editor)) void refresh();
     });
     window.addEventListener('focus',()=>{ if (current) void refresh(); });
-    return {chat:tools.chat,close,expand,
+    return {chat:tools.chat,close,expand,theatre,exitTheatre,
       toggle(item,button) {
         const chat = button.classList.contains('open-chat');
         const section = host.querySelector(chat ? '#video-chat' : '#drawer');

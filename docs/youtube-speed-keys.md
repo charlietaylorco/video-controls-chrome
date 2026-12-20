@@ -1,7 +1,8 @@
-# YouTube watch speed keys
+# YouTube speed keys
 
 `Shift+,` and `Shift+.` change the current watch video's speed by 0.25x on
-`youtube.com`, `www.youtube.com` and `m.youtube.com` `/watch?v=…` pages.
+`youtube.com`, `www.youtube.com` and `m.youtube.com` `/watch?v=…` pages
+and in focused Summaries and Review players.
 For example, `1.75 → 2 → 2.25` and `3 → 2.75 → 2.5 → 2.25 → 2 → 1.75`.
 Off-grid rates keep their offset: `3.1 → 2.85`. Held keys repeat normally.
 
@@ -19,10 +20,12 @@ back to YouTube's supported menu rates. It reuses `content.js`'s rate rounding,
 and presets are unchanged. Browser-rejected rates retain the previous speed and
 saved state; Chromium rejects rates below 0.0625x even inside the extension clamp.
 
-Each key resolves the live main video inside `#movie_player`, checks the watch
+On watch pages, each key resolves the live main video inside `#movie_player`, checks the watch
 route and optional `ytd-watch-flexy` video identity, skips navigation gaps and
 hidden/missing/disconnected videos, and supports the current player in fullscreen.
-Other routes, frames, music.youtube.com and other sites keep their existing keys.
+Keyboard events stay inside a focused iframe, so Summaries and Review install
+the same listener in their direct YouTube embeds after checking the parent origin.
+Other sites' embeds and music.youtube.com keep their existing keys.
 
 ## Validation
 
