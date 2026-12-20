@@ -216,6 +216,7 @@
     const close = controls.querySelector('.player-close'), error = controls.querySelector('.player-error');
     const fallback = controls.querySelector('.player-fallback');
     const expand = parent.matches('.video') && controls.querySelector('.expand-video');
+    const actions = parent.querySelector('.thumbnail-actions');
     let current;
 
     function showFallback(seconds) {
@@ -232,6 +233,14 @@
       title.title = 'Open YouTube in a new tab with the sidebar · ⌘-click or Ctrl-click for just the video';
       if (current) heading.append(close);
       else close.remove();
+      // Keep the controls available without covering YouTube's player.
+      if (actions) {
+        const host = current ? parent.querySelector('.video-actions') : media;
+        if (actions.parentElement !== host) {
+          if (current) host.prepend(actions);
+          else host.append(actions);
+        }
+      }
       if (expand) (current ? heading : media).append(expand);
     }
 

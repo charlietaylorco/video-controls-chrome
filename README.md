@@ -106,11 +106,11 @@ When you switch tabs in the same window, Summaries and Review try to pop out the
 
 Beside the channel and publication date, a filled notepad means the video has saved notes. A filled speech bubble means it has a saved conversation. Clearing the notes or chat restores the outline.
 
-Category, Lists and the suggested collection sit below the channel. Scroll sideways or use the arrows to see longer labels. A pinned shortcut and **•••** sit on the right. Both stay on that line while the pills scroll. A fade and arrow show where more labels are available.
+Summaries thumbnails always show **Save to Reader**, **Save to Raindrop** and **Open in Downie** at the top left. **Archive** and **Delete** sit above the duration. A subtle green tint shows where you’ve saved or sent the video, just like the video overlay. Archived videos show a filled **Restore** icon with an upward arrow. Opening the player moves both groups below the video until you close it. Review keeps its own controls.
 
-Hover over **•••** to preview the menu or click to keep it open. Reader, Raindrop and Downie keep the menu open so you can use several in a row. Press Escape or click outside to dismiss it.
+Category, Lists and the suggested collection sit below the channel. Scroll sideways or use the arrows to see longer labels. A fade and arrow show where more labels are available.
 
-Use the pin beside Reader, Raindrop, Downie, Regenerate, Archive or Delete to choose a single shortcut for all cards. Reader starts pinned. Click its pin again to unpin. Drag the handles or focus a handle and use ↑ or ↓ to reorder the actions. This browser remembers your choices. The footer actions follow their order in the menu.
+Hover over **•••** to preview the menu or click to keep it open. Click the pin beside **Regenerate** to show or hide its shortcut next to **•••** on all cards. Press Escape or click outside to dismiss the menu.
 
 At the bottom of each card, **Regenerate** runs the summary again. In the sidebar, use the circular arrow. Failed saves show **Retry**. Both actions fetch fresh captions and request a new summary even when the video already has a transcript. Your notes, chat history, list memberships and manual category stay in place. For missing captions, Retry sits beside the error on the card and in the sidebar. **Delete** asks for confirmation wherever you use it. **Cmd-click** Delete or the sidebar bin to immediately delete the summary, scratchpad, captions and conversation. Review still confirms batch deletions.
 
@@ -128,7 +128,7 @@ In **Edit lists**, click a list to edit it or drag its pill to reorder it. Use �
 
 Summaries opens in **To watch**, which includes **Unwatched** and **In progress**. When a video finishes in **To watch** or **In progress**, it counts as watched immediately. Its card and chat stay available until you close the player or change filters, so you can still file or delete it. Remove the **To watch** pill to include completed videos, or choose **Status → Watched** to see just those videos.
 
-**Archive** beside **Delete** on a card, in **•••** or in the sidebar puts the video away. The outlined box with a down arrow changes to a filled box with an up arrow for **Restore**. Finishing a video alone never archives it. Archived videos leave the regular library, list results and watch suggestions. Their summaries, captions, notes, chats, playback progress and list memberships stay intact. An expanded video and its chat stay open until you close them. Choose **Status → Archive** to see them, including completed videos, then **Restore** to return a video to its previous lists and playback filters.
+**Archive** on a card or in the sidebar puts the video away. The outlined box with a down arrow changes to a filled box with an up arrow for **Restore**. Finishing a video alone never archives it. Archived videos leave the regular library, list results and watch suggestions. Their summaries, captions, notes, chats, playback progress and list memberships stay intact. An expanded video and its chat stay open until you close them. Choose **Status → Archive** to see them, including completed videos, then **Restore** to return a video to its previous lists and playback filters.
 
 The first time the updated extension opens your library, it moves every video in the old Archive list into Archive. The upgrade removes that list and its automatic filing rules. Other lists and their rules stay in place.
 

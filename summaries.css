@@ -29,8 +29,8 @@ body { font-family: "Cornelius Sans", -apple-system, BlinkMacSystemFont, "Segoe 
   --focus: light-dark(#a64420,#ffcb97);
 }
 .swatch[data-palette=olive] { --bg: light-dark(#f6f5f2,#171916); --accent: light-dark(#536844,#bed5a6) }
-:root[data-theme=dark][data-palette] .destination-actions { color: var(--text); --action-success: var(--accent) }
-:root[data-palette] .destination-actions .destination-action[data-saved=true] {
+:root[data-theme=dark][data-palette] .destination-actions:not(.video-media *) { color: var(--text); --action-success: var(--accent) }
+:root[data-palette] .destination-actions:not(.video-media *) .destination-action[data-saved=true] {
   color: var(--accent); background: color-mix(in srgb,var(--accent) 18%,var(--surface));
 }
 .toolbar { gap: 10px; margin: 0 0 18px; align-items: center; flex-wrap: nowrap }
@@ -90,7 +90,7 @@ time, .channel, .privacy { color: var(--muted); font-size: 12px }
 .card-tools .minor[aria-pressed=true]::after { content: '✓'; color: var(--accent) }
 .card-tools .rate, .card-tools .relevance { border-top: 1px solid var(--line); padding-top: 5px; margin-top: 5px }
 .card-tools { --width: 248px; overscroll-behavior: contain }
-.action-list:not(:only-child) { padding-bottom: 5px; margin-bottom: 5px; border-bottom: 1px solid var(--line) }
+.card-tools .action-choice:not(:only-child) { padding-bottom: 5px; margin-bottom: 5px; border-bottom: 1px solid var(--line) }
 .action-choice { display: flex; align-items: center; border-radius: 7px }
 .reordering { user-select: none; cursor: grabbing }
 .reordering .action-choice.lifted, .browse-strip .reordering .collection.lifted {
@@ -111,12 +111,9 @@ time, .channel, .privacy { color: var(--muted); font-size: 12px }
 .action-choice .run-action svg { width: 16px; flex-shrink: 0 }
 .action-choice .move-action { cursor: grab; touch-action: none }
 .action-choice .move-action:active { cursor: grabbing }
-.action-choice .pin-action[aria-pressed=true], .action-choice [data-saved=true] { color: var(--accent) }
-.pin-action[aria-pressed=true] svg, .action-choice[data-key=reader] [data-saved=true] svg { fill: currentColor }
+.action-choice .pin-action[aria-pressed=true] { color: var(--accent) }
+.pin-action[aria-pressed=true] svg { fill: currentColor }
 .shortcut { height: 28px }
-.video-actions :is(.shortcut,.destination-action):not(.pinned),
-.video-actions .destination-actions:not(:has(.pinned)) { display: none }
-.action-choice[data-key=delete] .run-action:hover, .shortcut[data-command=delete]:hover { color: var(--error) }
 .inline-retry.minor { margin-left: 8px; padding: 0; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 2px }
 .layouts { display: flex; align-items: center; gap: 2px; border-radius: 10px; border: 1px solid var(--line); padding: 2px }
 .layouts button { display: grid; place-items: center; flex: 1; height: 31px; padding: 0; color: var(--muted); background: none; border: 0; border-radius: 7px }
@@ -261,6 +258,45 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 }
 .video-media .expand-video { width: 30px; padding: 0; transition: background .16s, transform .16s }
 .video-media .expand-video:is(:hover,:focus-visible) { background: #090c09; transform: scale(1.07) }
+.thumbnail-actions, .filing-actions { display: flex; align-items: center; gap: 5px }
+.filing-actions button {
+  display: grid; place-items: center; width: 28px; height: 28px; padding: 0;
+  color: var(--muted); background: transparent; border: 0;
+}
+.filing-actions button:hover { color: var(--accent); background: var(--chip) }
+.filing-actions [data-command=delete]:hover { color: var(--error) }
+/* Match the player panel in content.js. The inline player toolbar uses the page palette. */
+.video-media .thumbnail-actions { display: contents; --focus: #f5f1e8 }
+.video-media .thumbnail-actions > :is(.destination-actions,.filing-actions) {
+  position: absolute; padding: 6px; border: 1px solid rgba(255,255,255,.18);
+  border-radius: 12px; background: rgba(12,12,12,.82); color: #f5f1e8;
+  box-shadow: 0 10px 26px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.08);
+  backdrop-filter: blur(14px);
+  --action-success: #d5ffe4; --action-error: #ffd6d6;
+}
+.video-media .thumbnail-actions button { width: 30px; height: 30px }
+.video-media :is(.card-destination-actions,.filing-actions) { gap: 4px }
+.video-media .destination-actions { top: 10px; left: 10px }
+.video-media .filing-actions { right: 8px; bottom: 34px; flex-direction: column }
+.video-media .duration-badge[hidden] ~ .thumbnail-actions .filing-actions { bottom: 10px }
+.video-media .filing-actions button { color: inherit; background: rgba(255,255,255,.08); outline-offset: 2px }
+.video-media .filing-actions svg { stroke-width: 1.8 }
+.video-media .filing-actions button:hover { background: rgba(255,255,255,.16); filter: none }
+.video-media .filing-actions [data-command=delete]:is(:hover,:focus-visible) { color: var(--action-error) }
+@media (prefers-reduced-motion: no-preference) {
+  .video-media .filing-actions button { transition: background-color 120ms, color 120ms, transform 120ms }
+  .video-media .filing-actions button:hover:not(:active) { transform: translateY(-1px) }
+}
+.video-media .filing-actions button.restore {
+  --accent: var(--action-success); --accent-text: #13221a;
+  background: rgba(199,255,219,.18);
+}
+@container (max-width: 420px) {
+  .context-row:has(.thumbnail-actions) { flex-direction: column; align-items: stretch }
+  .context-row:has(.thumbnail-actions) .organize { flex: auto }
+  .video-actions:has(.thumbnail-actions) { justify-content: end }
+  .video-actions .thumbnail-actions { margin-right: auto }
+}
 .expand-video path:last-child,
 body.focus-open:not(.chat-open) .focus-video .expand-video path:first-child { display: none }
 body.focus-open:not(.chat-open) .focus-video .expand-video path:last-child { display: block }
@@ -355,10 +391,11 @@ body.focus-open:not(.chat-open) .focus-video .expand-video path:last-child { dis
 .summary-actions .trash:hover, .failed, #invalid { color: var(--error) }
 .progress { font-size: 13px; margin: 14px 0 8px }
 .summary-text { margin: 14px 0 20px; line-height: 1.65 }
-.destination-actions .destination-action[data-saved=false][data-status=""] { background: transparent; color: var(--muted) }
-.destination-actions .destination-action[data-saved=false][data-status=""]:hover { color: var(--accent); background: var(--chip) }
+.destination-actions:not(.video-media *) .destination-action[data-saved=false][data-status=""] { background: transparent; color: var(--muted) }
+.destination-actions:not(.video-media *) .destination-action[data-saved=false][data-status=""]:hover { color: var(--accent); background: var(--chip) }
 .destination-actions .destination-action svg { width: 16px; height: 16px }
 .destination-actions [data-action=reader][data-saved=true] svg { fill: currentColor }
+.video-media .destination-actions [data-action=reader][data-saved=true] svg { fill: rgba(213,255,228,.18) }
 .empty { margin-top: 24px; background: var(--surface); border-style: solid }
 .empty h2 { margin: 12px 0 6px }
 .empty button { margin-top: 20px }
