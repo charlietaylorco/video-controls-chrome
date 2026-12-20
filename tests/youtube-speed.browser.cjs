@@ -3049,10 +3049,27 @@ test('Summaries In progress tracks actual playback in the library and YouTube, i
   await other.evaluate(v=>v.currentTime=v.duration);
   await count(1);
   await watch.close();
+  assert.equal(await page.locator('.video').count(),1,'a finished video in another tab leaves the results');
   await page.locator('.thumbnail-link').click();
+  await page.click('.open-chat');
+  await page.fill('.chat-entry textarea','What did I miss?');
   await video.evaluate(async v=>{ await v.play(); v.currentTime=v.duration; });
   await count(0);
+  assert.equal(await page.locator('.focus-video iframe').count(),1,'keep the open player after completion');
+  assert.equal(await page.locator('.video-media progress').evaluate(bar=>bar.value),1);
+  assert.equal(await page.inputValue('.chat-entry textarea'),'What did I miss?');
+  await page.click('.list-picker');
+  await page.check('#membership input[value=shortlist]');
+  await page.waitForSelector('#membership input[value=shortlist]:enabled:checked');
+  await page.keyboard.press('Escape');
+  await page.locator('#membership').waitFor({state:'hidden'});
+  assert.ok(await page.locator('.chat-entry textarea').isVisible());
+  assert.equal(await page.inputValue('.chat-entry textarea'),'What did I miss?');
+  await page.click('.trash');
+  await page.click('#confirm [value=cancel]');
+  await page.click('.player-close');
   await page.locator('#empty').waitFor();
+  assert.equal(await page.locator('.video').count(),0);
 });
 
 test('Summaries Space controls the expanded embed without scrolling or stealing keys from editors',async t=>{
