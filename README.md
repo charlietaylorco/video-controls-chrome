@@ -78,7 +78,7 @@ Choose **Watch here** on a thumbnail or click a timestamp, then press **Play** i
 
 If you pick a timestamp while the player loads, the latest choice takes priority. Moving over YouTube’s timeline leaves playback speed alone. If a jump stalls for eight seconds, **Open at … on YouTube** appears under the title. It opens the requested time in a new tab. You can also keep waiting in the same player. The option disappears when playback recovers.
 
-In Summaries, choose **Expand video** beside **Watch here** or beside the loaded player’s close button. The video stays at the top while you scroll through its summary and the other videos in your filtered library. More cards load as you scroll, starting on the current page and continuing through earlier pages after you reach the end. You can organise or delete other cards without interrupting playback.
+Choose **Expand video** beside **Watch here** to load the player at full width with the same saved position. Press **Play** to start. If the player is already open, the arrow beside its close button expands it without reloading. The video stays at the top while you scroll through its summary and the other videos in your filtered library. More cards load as you scroll, starting on the current page and continuing through earlier pages after you reach the end. You can organise or delete other cards without interrupting playback.
 
 When the page has focus, these shortcuts control the player you most recently opened, clicked or focused in the grid. Closing it returns control to the previous player. Hovering leaves the choice unchanged. Expanded view and Review take priority while open. Inputs, editors and menus keep their normal keys.
 
