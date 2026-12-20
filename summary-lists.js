@@ -18,30 +18,47 @@
       label.append(text);
       return box;
     }
+    const groups = $('#lists .groups'), change = $('#edit-lists');
+    const icons = $('#toolbar-choice').content;
+    let managing = false, cancelDrag;
+    $('#new-list-action').onclick = () => edit();
+    change.onclick = () => {
+      managing = !managing;
+      render();
+      showScrollArrows(groups);
+    };
+    async function move(id,moveTo) {
+      const order = lists.map(list=>list.id);
+      if (moveTo < 0 || moveTo >= order.length || order[moveTo] === id) return;
+      const result = await send('manage-list',{id,moveTo,order});
+      if (!result.ok) {
+        feedback.show('Couldn’t save the list order. Try again.',true);
+        await load();
+      }
+    }
     function render() {
-      const groups = $('#lists .groups'), change = $('#edit-lists');
+      cancelDrag?.();
+      const focus = groups.contains(document.activeElement) && document.activeElement.dataset.key;
+      const scroll = groups.scrollLeft;
       groups.replaceChildren();
-      groups.classList.remove('editing');
-      $('#new-list-action').onclick = () => edit();
-      change.textContent = 'Edit lists';
-      change.setAttribute('aria-pressed','false');
-      change.onclick = () => {
-        const managing = change.getAttribute('aria-pressed') !== 'true';
-        change.setAttribute('aria-pressed',String(managing));
-        change.textContent = managing ? 'Done' : 'Edit lists';
-        groups.classList.toggle('editing',managing);
-        for (const button of groups.children) {
-          button.ariaLabel = (managing ? 'Edit ' : 'Filter by ') + button.title;
-        }
-        showScrollArrows(groups);
-      };
+      groups.classList.toggle('editing',managing);
+      change.setAttribute('aria-pressed',String(managing));
+      change.textContent = managing ? 'Done' : 'Edit lists';
       for (const list of lists) {
         const button = add(groups,'button',list.name,'collection');
-        button.title = list.name;
-        button.onclick = () => groups.classList.contains('editing') ? edit(list) : chooseList(list.id);
-        add(button,'span',rows.filter(r => r.lists?.includes(list.id)).length);
-        if (list.hidden) add(button,'small','Hidden');
+        button.dataset.key = list.id;
+        const count = rows.filter(r => r.lists?.includes(list.id)).length;
+        const label = list.name + (list.hidden ? ' · Hidden from All videos' : '');
+        button.title = managing ? 'Edit ' + label + ' · Drag or use ← → to reorder' : label;
+        button.ariaLabel = (managing ? '' : 'Filter by ') + button.title + ' · ' + count;
+        button.onclick = () => managing ? edit(list) : chooseList(list.id);
+        if (list.hidden) button.prepend(icons.querySelector('.visibility-action svg').cloneNode(true));
+        if (managing) button.prepend(icons.querySelector('.move-action svg').cloneNode(true));
+        add(button,'span',count);
       }
+      cancelDrag = managing ? MVSSummaryActions.reorder(groups,move,{horizontal:true}) : null;
+      groups.scrollTo({left:scroll,behavior:'instant'});
+      if (focus) [...groups.children].find(button=>button.dataset.key === focus)?.focus();
     }
     async function setMembership(target, listId, value) {
       const result = await send('membership',{job:target.job,pageUrl:target.videoUrl,listId,add:value});
@@ -217,7 +234,7 @@
       }
     };
     $('#cancel-list').onclick = () => editor.close();
-    return {render,pick,refreshPicker,update(items,configs) {
+    return {render,pick,refreshPicker,leave() { managing = false; },update(items,configs) {
       rows = items; lists = configs;
     }};
   }

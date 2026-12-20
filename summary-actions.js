@@ -2,16 +2,27 @@
 (() => {
   const defaults = ['reader','raindrop','downie','regenerate','delete'];
   const template = document.querySelector('#action-choice');
-  function reorder(list,move) {
-    const menu = list.closest('[popover]');
+  function reorder(list,move,{horizontal=false}={}) {
+    const menu = horizontal ? list : list.closest('[popover]');
+    const coord = horizontal ? 'clientX' : 'clientY', scrollKey = horizontal ? 'scrollLeft' : 'scrollTop';
+    const near = horizontal ? 'left' : 'top', far = horizontal ? 'right' : 'bottom';
+    const translate = px => (horizontal ? 'translateX(' : 'translateY(')+px+'px)';
+    const arrows = horizontal ? ['ArrowLeft','ArrowRight'] : ['ArrowUp','ArrowDown'];
     const index = row => [...list.children].indexOf(row);
-    let dragging = false;
+    let cancelDrag, dragged;
     function startDrag(event) {
-      const handle = event.currentTarget, row = handle.parentElement;
-      if (dragging || event.button || !event.isPrimary) return;
-      dragging = true;
+      const handle = event.currentTarget, row = horizontal ? handle : handle.parentElement;
+      if (cancelDrag || event.button || !event.isPrimary) return;
+      dragged = null;
+      cancelDrag = () => finish(false);
       const id = event.pointerId, start = index(row), rows = [...list.children];
-      const height = row.offsetHeight, scroll = menu.scrollTop;
+      for (const item of rows) for (const animation of item.getAnimations()) animation.cancel();
+      const scroll = menu[scrollKey], boxes = rows.map(item=>item.getBoundingClientRect());
+      // Pills vary in width. Align the leading edge when moving back and the
+      // trailing edge when moving forward, including the space between pills.
+      const slots = boxes.map((box,i)=>i < start ? box[near]-boxes[start][near] : box[far]-boxes[start][far]);
+      const gap = horizontal ? parseFloat(getComputedStyle(list).columnGap) : 0;
+      const span = boxes[start][far]-boxes[start][near]+gap;
       const listeners = new AbortController(), options = {signal:listeners.signal};
       let target = start, frame, active = false;
       handle.setPointerCapture(id);
@@ -19,43 +30,44 @@
       function preview(pointer) {
         if (pointer.pointerId !== id) return;
         cancelAnimationFrame(frame);
-        const dy = pointer.clientY-event.clientY + menu.scrollTop-scroll;
-        if (!active && Math.abs(dy)<3) return;
+        const distance = pointer[coord]-event[coord] + menu[scrollKey]-scroll;
+        if (!active && Math.abs(distance)<3) return;
         if (!active) {
           active = true;
-          for (const item of rows) for (const animation of item.getAnimations()) animation.cancel();
+          dragged = row;
           list.classList.add('reordering');
           row.classList.add('lifted');
         }
-        const offset = Math.max(-start*height,Math.min(dy,(rows.length-1-start)*height));
-        row.style.transform = 'translateY('+offset+'px)';
-        const slot = start + Math.round(offset/height);
+        const offset = Math.max(slots[0],Math.min(distance,slots.at(-1)));
+        row.style.transform = translate(offset);
+        let slot = 0;
+        while (slot+1 < slots.length && offset >= (slots[slot]+slots[slot+1])/2) slot++;
         if (target !== slot) {
           target = slot;
           rows.forEach((item,i)=>{
             if (i === start) return;
             const shift = i < start && i >= target ? 1 : i > start && i <= target ? -1 : 0;
-            item.style.transform = shift ? 'translateY('+shift*height+'px)' : '';
+            item.style.transform = shift ? translate(shift*span) : '';
           });
         }
         const box = menu.getBoundingClientRect();
         const bounds = list.getBoundingClientRect();
         let step = 0;
-        if (pointer.clientY < box.top+24 && bounds.top < box.top) step = -6;
-        if (pointer.clientY > box.bottom-24 && bounds.bottom > box.bottom) step = 6;
+        if (pointer[coord] < box[near]+24 && (horizontal || bounds.top < box.top)) step = -6;
+        if (pointer[coord] > box[far]-24 && (horizontal || bounds.bottom > box.bottom)) step = 6;
         if (step) frame = requestAnimationFrame(()=>{
-          const previous = menu.scrollTop;
-          menu.scrollTop += step;
-          if (menu.scrollTop !== previous) preview(pointer);
+          const previous = menu[scrollKey];
+          menu[scrollKey] += step;
+          if (menu[scrollKey] !== previous) preview(pointer);
         });
       }
       function finish(commit) {
         listeners.abort();
         cancelAnimationFrame(frame);
-        dragging = false;
+        cancelDrag = null;
         if (handle.hasPointerCapture(id)) handle.releasePointerCapture(id);
         if (!active) return;
-        const from = row.getBoundingClientRect().top;
+        const from = row.getBoundingClientRect()[near];
         list.classList.remove('reordering');
         row.classList.remove('lifted');
         for (const item of rows) item.style.transform = '';
@@ -64,9 +76,9 @@
         const before = target > start ? rows[target].nextSibling : rows[target];
         if (list.moveBefore) list.moveBefore(row,before);
         else list.insertBefore(row,before);
-        const delta = from-row.getBoundingClientRect().top;
+        const delta = from-row.getBoundingClientRect()[near];
         if (delta && matchMedia('(prefers-reduced-motion: no-preference)').matches)
-          row.animate([{transform:'translateY('+delta+'px)'},{transform:'none'}], {duration:140,easing:'ease-out'});
+          row.animate([{transform:translate(delta)},{transform:'none'}], {duration:140,easing:'ease-out'});
         move(row.dataset.key,target);
       }
       handle.addEventListener('pointermove',preview,options);
@@ -88,14 +100,19 @@
     }
 
     for (const row of list.children) {
-      const key = row.dataset.key, handle = row.querySelector('.move-action');
+      const key = row.dataset.key, handle = horizontal ? row : row.querySelector('.move-action');
+      // The whole pill also opens the editor on a click without a drag.
+      if (horizontal) handle.addEventListener('click',event=>{
+        if (event.detail && dragged === row) event.stopImmediatePropagation();
+      },true);
       handle.onkeydown = event => {
-        if (!['ArrowUp','ArrowDown'].includes(event.key)) return;
+        if (!arrows.includes(event.key)) return;
         event.preventDefault();
-        if (!dragging) move(key,index(row)+(event.key === 'ArrowUp' ? -1 : 1));
+        if (!cancelDrag) move(key,index(row)+(event.key === arrows[0] ? -1 : 1));
       };
       handle.onpointerdown = startDrag;
     }
+    return () => cancelDrag?.();
   }
   function create(feedback) {
     let pinned = 'reader', order = defaults;
@@ -134,17 +151,13 @@
         feedback.show('Couldn’t save the shortcut settings.',true);
       });
     }
-    function move(key,index) {
-      if (index < 0 || index >= order.length || index === order.indexOf(key)) return;
-      const next = order.filter(item=>item !== key);
-      next.splice(index,0,key);
-      save({pinned,order:next});
-    }
     function attach(card,{regenerate,remove,busy,label}) {
       const toolbar = card.querySelector('.video-actions');
       const more = toolbar.querySelector('.more-tools'), menu = more.popoverTargetElement;
       const list = document.createElement('div');
       list.className = 'action-list';
+      // A drop updates the visible order before the storage notification arrives.
+      const visibleOrder = () => [...list.children].map(row=>row.dataset.key);
       menu.prepend(list);
       const retry = toolbar.querySelector('[data-command=regenerate]');
       retry.disabled = busy;
@@ -173,11 +186,16 @@
           else button.click();
         };
         const pin = row.querySelector('.pin-action');
-        pin.onclick = () => save({order,pinned:key === pinned ? null : key});
+        pin.onclick = () => save({order:visibleOrder(),pinned:key === pinned ? null : key});
         const handle = row.querySelector('.move-action');
         handle.title = handle.ariaLabel = 'Move ' + (key === 'delete' ? 'Delete' : button.title) + ' · Drag or use ↑ ↓';
       }
-      reorder(list,move);
+      reorder(list,(key,index)=>{
+        if (index < 0 || index >= list.children.length) return;
+        const next = visibleOrder().filter(item=>item !== key);
+        next.splice(index,0,key);
+        save({pinned,order:next});
+      });
       const refresh = () => sync.forEach(update=>update());
       refresh();
       apply(card);

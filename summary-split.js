@@ -1,7 +1,7 @@
 // Each view has its own saved split. A narrow window can temporarily limit
 // the split without changing the width chosen on a larger screen.
 (() => {
-  function create(grid,key,feedback,{panel=false}={}) {
+  function create(grid,key,feedback,{panel=false,onResize}={}) {
     const initial = panel ? 70 : 46;
     const selector = panel ? '.panel-splitter' : '.video-splitter';
     const property = panel ? '--focus-width' : '--video-width';
@@ -11,6 +11,7 @@
     function paint(percent,handle,anchor) {
       value = Math.min(100-minimum,Math.max(minimum,Math.round(percent * 10) / 10));
       grid.style.setProperty(property,value + (panel ? 'vw' : '%'));
+      onResize?.();
       for (const divider of grid.querySelectorAll(selector)) {
         divider.ariaValueMin = minimum;
         divider.ariaValueMax = 100-minimum;

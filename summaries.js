@@ -5,8 +5,10 @@
   const {errors, progress, send} = MVSSummaryClient;
   let rows = [], page = 0, revision = 0, selected, creator;
   const size = 12;
-  const statuses = $('#status'), categories = $('#category'), query = $('#query'), notice = $('#notice');
+  const statusMenu = $('#status-menu'), categories = $('#category'), query = $('#query'), notice = $('#notice');
+  let statuses = {playback:'to-watch'}, session;
   const sort = $('#sort');
+  const randomRanks = new Map();
   const feedback = MVSWatchFeedback.create({ routine: $('#toast'), error: $('#error-toast'), live: $('#announcements') });
   const cards = new Map();
   const shortcuts = MVSSummaryActions.create(feedback);
@@ -40,6 +42,7 @@
     chrome.storage.local.set({summariesColumns}).catch(() => feedback.show('Couldn’t remember this layout.', true));
   };
   sort.onchange = () => {
+    randomRanks.clear();
     filter();
     chrome.storage.local.set({summariesSort:sort.value}).catch(() => feedback.show('Couldn’t remember the sort order.',true));
   };
@@ -59,13 +62,16 @@
     const old = sort.value;
     sort.value = value;
     if (!sort.value) sort.selectedIndex = 0;
-    if (old !== sort.value && rows.length) filter();
+    if (old !== sort.value) {
+      randomRanks.clear();
+      if (rows.length) filter();
+    }
   }
-  chrome.storage.local.get({summariesColumns:2,summariesSort:'saved-new',summariesCloseOtherPlayers:false}, settings => {
+  const settingsReady = chrome.storage.local.get({summariesColumns:2,summariesSort:'saved-new',summariesCloseOtherPlayers:false}).then(settings => {
     layout(settings.summariesColumns);
     restoreSort(settings.summariesSort);
     closeOtherPlayers = settings.summariesCloseOtherPlayers === true;
-  });
+  }).catch(()=>{});
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     if (changes.summariesColumns) layout(changes.summariesColumns.newValue);
@@ -112,11 +118,16 @@
   const picks = MVSSummaryPicks.create({send,errors,watch:watchPick});
   const videoTools = MVSSummaryTools.library((row,link,seconds)=>cards.get(row.id)?.player?.seek(link,seconds),feedback,updateFeed);
   const {chat} = videoTools;
-  const review = MVSSummaryReview.create({videoTools,send,load,showDate,label,destinations,feedback,keepIdea:library.keep});
+  const review = MVSSummaryReview.create({videoTools,send,load,showDate,label,destinations,feedback,keepIdea:library.keep,
+    viewKept(items) {
+      statuses = {decision:'kept'};
+      session = new Map(items.map(row=>[row.id,row.savedAt]));
+      filter();
+      $('#session-filter').focus();
+    }});
   function chooseList(id) {
     panel(null);
     listId = id;
-    statuses.value = 'all'; creator = collection = null; query.value = ''; categories.value = '*';
     filter();
   }
   const tabs = [...document.querySelectorAll('#toolbar-items [aria-expanded]')];
@@ -138,6 +149,7 @@
       tab.setAttribute('aria-expanded',String(!section.hidden));
     }
     if (name !== 'picks') picks.leave();
+    if (name !== 'lists') manager.leave();
     if (name === 'lists') manager.render();
     else if (name === 'picks') picks.open();
     else if (name === 'collections') showCollections(rows,chooseCollection);
@@ -256,7 +268,9 @@
   }
   // Only request missing metadata for displayed cards, one at a time per page.
   const attempted = new Set();
+  const retained = new Set();
   let found = [], visible = [], enriching = false, feedLimit = 0;
+  let sidebarId, requestedVideo;
   // Continue through the current results in batches, wrapping to earlier pages
   // once. Keep the normal page size and the live player when leaving this view.
   function batch(offset,count) {
@@ -268,7 +282,7 @@
         grid.scrollHeight-grid.scrollTop-grid.clientHeight > 400) return;
     const next = batch(visible.length,size);
     feedLimit = visible.length + next.length;
-    for (const item of next) grid.append(card(item));
+    for (const item of next) if (!cards.has(item.id)) grid.append(card(item));
     visible.push(...next);
     void fillDetails();
   }
@@ -281,6 +295,15 @@
   }
   function updateFeed(card,open) {
     for (const {node} of cards.values()) placeDecision(node,open);
+    if (sidebarId && (!open || cards.get(sidebarId)?.node !== card)) {
+      cards.get(sidebarId)?.player?.cancelTransfer();
+      const extra = !visible.some(item=>item.id === sidebarId);
+      sidebarId = null;
+      if (extra || !open && feedLimit) {
+        if (!open) feedLimit = 0;
+        render();
+      }
+    }
     if (open) return;
     if (feedLimit) {
       feedLimit = 0;
@@ -372,6 +395,8 @@
         if (closeOtherPlayers) for (const other of cards.values()) {
           if (other.node !== node) other.player?.stop();
         }
+      },()=>{
+        if (retained.delete(row.id)) queueMicrotask(render);
       });
       const expand = find('.expand-video');
       if (expand) expand.onclick = () => videoTools.expand(expand);
@@ -432,6 +457,12 @@
     if (mode === 'saved-new') return items;
     const direction = ['published-new','longest'].includes(mode) ? -1 : 1;
     function value(row) {
+      if (mode === 'in-progress') return I.playback(row)==='watching' ? 0 : 1;
+      // Keep the same shuffle across pages, filters, Review and library updates.
+      if (mode === 'random') {
+        if (!randomRanks.has(row.id)) randomRanks.set(row.id,Math.random());
+        return randomRanks.get(row.id);
+      }
       if (mode === 'saved-old') return row.savedAt;
       if (mode.startsWith('published')) {
         const date = row.publishedAt;
@@ -455,15 +486,43 @@
     pill.textContent = name;
     pill.ariaLabel = 'Remove filter · ' + name;
   }
-  let scoped = [];
-  function render() {
-    const view = statuses.value;
+  const statusOptions = [...statusMenu.querySelectorAll('fieldset button')].map(button=>{
+    const group = button.parentElement.dataset.group;
+    const label = button.textContent;
+    // Reserve the default pill's space before data arrives so the grid doesn't
+    // slide down under a user who has already started scrolling.
+    if (statuses[group] === button.value) showFilter(group,label);
+    const count = MVSSummaryViews.add(button,'span','');
+    button.onclick = () => {
+      if (statuses[group] === button.value) delete statuses[group];
+      else statuses[group] = button.value;
+      filter();
+    };
+    return {button,group,label,count};
+  });
+  const allVideos = statusMenu.querySelector('[value=all]');
+  allVideos.onclick = () => { statuses = {}; session = null; filter(); };
+  statusMenu.onkeydown = event => {
+    const buttons = [...statusMenu.querySelectorAll('button')];
+    const step = {ArrowDown:1,ArrowUp:-1}[event.key];
+    if (!step) return;
+    event.preventDefault();
+    buttons[(buttons.indexOf(event.target)+step+buttons.length)%buttons.length].focus();
+  };
+  for (const section of statusMenu.querySelectorAll('fieldset')) {
+    const group = section.dataset.group;
+    $('#'+group+'-filter').onclick = ()=>{
+      delete statuses[group];
+      filter();
+      ($('#status').hidden ? $('#view-toggle') : $('#status')).focus({preventScroll:true});
+    };
+  }
+  $('#session-filter').onclick = ()=>{ session = null; filter(); };
+  const reviewable = row => !progress[row.status] && (statuses.relevance === 'dated' || !!row.summary);
+  function results(ages,inScope) {
     const words = query.value.toLowerCase().trim().split(/\s+/);
-    const ages = new Map(rows.map(r => [r.id, I.relevance(r)]));
-    const selectedList = lists.find(list => list.id === listId);
-    const hidden = new Set(lists.filter(list => list.hidden).map(list => list.id));
-    const inScope = row => selectedList ? row.lists?.includes(listId) : !row.lists?.some(id => hidden.has(id));
     const matching = rows.filter(row => {
+      if (session && session.get(row.id) !== row.savedAt) return false;
       if (categories.value !== '*' && categories.value !== row.topic) return false;
       const channels = creators(row);
       if (creator && !channels.some(c => sameCreator(c, creator))) return false;
@@ -472,40 +531,77 @@
       const haystack = [row.title, ...channels.flatMap(c => [c.name, c.handle]), group, row.summary, label(row.topic)].join(' ').toLowerCase();
       return words.every(word => haystack.includes(word));
     });
-    scoped = matching.filter(inScope);
-    const byAge = key => scoped.filter(row => ages.get(row.id)[key]);
-    // Jobs in hidden lists still need a way to be found and retried.
-    const jobs = selectedList ? scoped : matching;
-    const results = {
-      watching:scoped.filter(row => row.watching),
-      all:scoped, saved:scoped.filter(row => row.status === 'saved'), dated:byAge('dated'), soon:byAge('soon'),
-      pending:jobs.filter(row => progress[row.status]), failed:jobs.filter(row => row.status === 'failed')
+    const matches = {
+      undecided:row=>reviewable(row) && !I.kept(row), kept:I.kept,
+      'to-watch':row=>I.playback(row)!=='watched',
+      watching:row=>I.playback(row)==='watching', watched:row=>I.playback(row)==='watched',
+      unwatched:row=>I.playback(row)==='unwatched',
+      dated:row=>ages.get(row.id).dated, soon:row=>ages.get(row.id).soon,
+      saved:row=>row.status==='saved', pending:row=>progress[row.status], failed:row=>row.status==='failed'
     };
-    for (const option of statuses.options) {
-      if (option.value !== 'all') option.label = option.text + ' · ' + results[option.value].length;
+    // Each count predicts replacing just that group, retaining the other filters.
+    function subset(selection) {
+      const tests = Object.values(selection).map(key=>matches[key]);
+      // Jobs in hidden lists still need a way to be found and retried.
+      if (listId || !['pending','failed'].includes(selection.generation)) tests.push(inScope);
+      return matching.filter(row=>tests.every(test=>test(row)));
     }
+    for (const {button,group,label,count} of statusOptions) {
+      const active = statuses[group] === button.value;
+      button.ariaPressed = String(active);
+      count.textContent = subset({...statuses,[group]:button.value}).length;
+      if (active || !statuses[group]) showFilter(group,active && label);
+    }
+    const active = !!session || Object.keys(statuses).length > 0;
+    allVideos.ariaPressed = String(!active);
+    $('#status').classList.toggle('active',active);
+    showFilter('session',session && 'This review');
+    return subset(statuses);
+  }
+  function render(countsOnly = false) {
+    const view = statuses.relevance || statuses.generation;
+    const ages = new Map(rows.map(r => [r.id, I.relevance(r)]));
+    const selectedList = lists.find(list => list.id === listId);
+    const hidden = new Set(lists.filter(list => list.hidden).map(list => list.id));
+    const inScope = row => selectedList ? row.lists?.includes(listId) : !row.lists?.some(id => hidden.has(id));
+    const filtered = results(ages,inScope);
+    if (countsOnly) return;
     syncToolbar();
-    found = order(results[view],ages);
+    found = order(filtered,ages);
     const available = found.filter(inScope);
     library.scope(available);
     picks.scope(available,listId);
-    const reviewable = found.filter(row => !progress[row.status] && (view === 'dated' || row.summary));
-    $('#review').hidden = !reviewable.length;
-    $('#review span').textContent = ' ' + reviewable.length + (reviewable.length === 1 ? ' video' : ' videos');
-    $('#review').onclick = () => review(reviewable,view === 'dated');
-    for (const select of [statuses,categories])
-      showFilter(select.id,select.selectedIndex>0 && select.selectedOptions[0].text);
+    const queue = found.filter(reviewable);
+    const undecided = queue.filter(row=>!I.kept(row)).length;
+    $('#review').hidden = !queue.length;
+    $('#review span').textContent = undecided ? ' ' + undecided + (undecided === 1 ? ' video' : ' videos') : ' again';
+    $('#review').onclick = () => review(queue,view === 'dated',statuses.decision === 'kept');
+    showFilter('category',categories.selectedIndex>0 && categories.selectedOptions[0].text);
     showFilter('creator',creator?.name);
     showFilter('collection',collection);
     showFilter('list',selectedList?.name);
     $('#total').textContent = found.length === rows.length ? rows.length : found.length + ' of ' + rows.length;
-    $('#clear').hidden = !(query.value || view !== 'all' || categories.value !== '*' || creator || collection || selectedList);
+    const otherFilters = query.value || session || Object.values(statuses).some(key=>key !== 'to-watch') ||
+      categories.value !== '*' || creator || collection || selectedList;
+    $('#clear').hidden = !otherFilters;
     const pages = Math.ceil(found.length / size);
     page = Math.max(0, Math.min(page, pages - 1));
     visible = feedLimit ? batch(0,feedLimit) : found.slice(page * size, (page + 1) * size);
+    // The sidebar can point outside the current page, search or list. Show
+    // just that extra card while expanded, without changing the results.
+    const target = sidebarId && rows.find(row=>row.id === sidebarId);
+    const displayed = [...visible];
+    if (target && !visible.includes(target)) displayed.push(target);
+    // Keep an open player and its notes available when playback changes its status.
+    for (const id of retained) {
+      const row = rows.find(item=>item.id===id);
+      if (row && !displayed.includes(row))
+        displayed.splice([...grid.children].indexOf(cards.get(id)?.node),0,row);
+      else retained.delete(id);
+    }
     // Keep each visible player connected across queue, metadata and filter
     // updates. Replacing its parent would restart a playing YouTube video.
-    const ids = new Set(visible.map(item=>item.id));
+    const ids = new Set(displayed.map(item=>item.id));
     for (const [id, entry] of cards) {
       if (ids.has(id)) continue;
       if (entry.node.classList.contains('focus-video')) {
@@ -519,7 +615,7 @@
       entry.node.remove();
       cards.delete(id);
     }
-    visible.forEach((item,index) => {
+    displayed.forEach((item,index) => {
       const node = card(item), before = grid.children[index] || null;
       if (node === before) return;
       if (node.isConnected && grid.moveBefore) grid.moveBefore(node,before);
@@ -528,13 +624,29 @@
     split.refresh();
     manager.refreshPicker(cards);
     void fillDetails();
-    $('#empty').hidden = found.length > 0;
-    const empty = {saved:['No videos saved without a summary','Command-click the sparkle on a YouTube video to save it here.'],dated:['Nothing to review','Videos appear here once their relevance window has passed.'],soon:['Nothing urgent','Videos worth watching appear here as they approach the end of their window.']}[view];
-    const allHidden = view === 'all' && !selectedList && rows.length && !rows.some(inScope);
-    $('#empty h2').textContent = allHidden ? 'All videos are in hidden lists' : rows.length ? empty?.[0] || 'No matching videos' : 'What would you like to summarise?';
-    $('#empty p').textContent = allHidden ? 'Open a list to see its videos or change its visibility.' : rows.length ? empty?.[1] || 'Try a different category or search.' : 'Paste a YouTube link here or click the sparkle beside the Reader bookmark on a video. You can keep browsing while the summary arrives.';
-    $('#start').textContent = allHidden ? 'View lists' : rows.length ? 'Clear filters' : 'Paste a link';
-    $('#start').onclick = () => allHidden ? panel($('[aria-controls="lists"]')) : rows.length ? reset() : $('#add').click();
+    $('#empty').hidden = displayed.length > 0;
+    if (!displayed.length) {
+      const empty = {
+        saved:['No videos saved without a summary','Command-click the sparkle on a YouTube video to save it here.'],
+        dated:['Nothing to review','Videos appear here once their relevance window has passed.'],
+        soon:['Nothing urgent','Videos worth watching appear here as they approach the end of their window.']
+      }[view];
+      function prompt(title,description,label='Clear filters',action=reset) {
+        $('#empty h2').textContent = title;
+        $('#empty p').textContent = description;
+        $('#start').textContent = label;
+        $('#start').onclick = action;
+      }
+      if (!rows.length) prompt('What would you like to summarise?',
+        'Paste a YouTube link here or click the sparkle beside the Reader bookmark on a video. You can keep browsing while the summary arrives.',
+        'Paste a link',()=>$('#add').click());
+      else if (!view && !selectedList && !rows.some(inScope)) prompt('All videos are in hidden lists',
+        'Open a list to see its videos or change its visibility.','View lists',()=>panel($('[aria-controls="lists"]')));
+      else if (!otherFilters && statuses.playback === 'to-watch') prompt('You’re all caught up',
+        'Your watched videos are still in All videos.','Show all videos');
+      else if (empty) prompt(...empty);
+      else prompt('No matching videos','Try a different category or search.');
+    }
     $('.pagination').hidden = pages <= 1;
     $('#page-label').textContent = 'Page ' + (page + 1) + ' of ' + pages;
     $('#previous').disabled = !page;
@@ -543,6 +655,7 @@
   async function load() {
     const ticket = ++revision;
     const result = await send('list');
+    await settingsReady;
     if (ticket !== revision) return;
     if (!result.items) { notice.textContent = errors[result.error] || errors.storage; return; }
     rows = result.items;
@@ -564,13 +677,38 @@
     for (const key of [...topics, '']) if (used.has(key)) categories.add(new Option(label(key), key));
     categories.value = used.has(current) ? current : '*';
     render();
+    expandRequestedVideo();
+  }
+  function expandRequestedVideo() {
+    if (!requestedVideo) return;
+    // Leave any open review or unsaved editor intact until the user exits it.
+    const dialog = document.querySelector('dialog[open]');
+    if (dialog) {
+      dialog.addEventListener('close',expandRequestedVideo,{once:true});
+      return;
+    }
+    const {id,seconds,transfer} = requestedVideo;
+    requestedVideo = null;
+    const item = rows.find(row=>row.id === id);
+    if (!item) return;
+    const previous = grid.querySelector('.focus-video');
+    if (previous && previous !== cards.get(id)?.node) videoTools.close();
+    sidebarId = id;
+    if (!cards.has(id)) grid.append(card(item));
+    const {node,player} = cards.get(id);
+    const button = node.querySelector('.expand-video');
+    if (previous !== node || !$('#video-panel').hidden) videoTools.expand(button);
+    grid.scrollTop = 0;
+    if (Number.isSafeInteger(seconds) && seconds >= 0 && player?.seek(null,seconds,transfer)) return;
+    button.focus({preventScroll:true});
   }
   const filter = () => {
+    retained.clear();
     if (document.body.classList.contains('focus-open')) videoTools.close();
     page = 0;
     render();
   };
-  const reset = () => { query.value = ''; categories.value = '*'; creator = collection = listId = null; statuses.value = 'all'; filter(); };
+  const reset = () => { query.value = ''; categories.value = '*'; creator = collection = listId = session = null; statuses = {}; filter(); };
   for (const [name,clear] of [['lists',()=>{listId=null;}],['collections',()=>{collection=null;}]]) {
     const strip = $('#'+name);
     const tab = tabs.find(tab=>tab.getAttribute('aria-controls') === name);
@@ -580,17 +718,15 @@
       panel(tab);
       strip.querySelector('.collection, #new-list-action')?.focus({preventScroll:true});
     };
-    strip.onkeydown = event=>{ if (event.key === 'Escape') closePanel(); };
+    strip.onkeydown = event=>{ if (event.key === 'Escape' && !event.defaultPrevented) closePanel(); };
   }
   $('#creator-filter').onclick = () => { creator = null; filter(); };
-  for (const select of [statuses,categories]) {
-    $('#'+select.id+'-filter').onclick = () => {
-      select.selectedIndex = 0;
-      filter();
-      (select.parentElement.hidden ? $('#view-toggle') : select).focus({preventScroll:true});
-    };
-  }
-  statuses.onchange = categories.onchange = query.oninput = filter;
+  $('#category-filter').onclick = () => {
+    categories.selectedIndex = 0;
+    filter();
+    (categories.parentElement.hidden ? $('#view-toggle') : categories).focus({preventScroll:true});
+  };
+  categories.onchange = query.oninput = filter;
   $('#clear').onclick = () => { reset(); query.focus(); };
   $('#add').onclick = () => { $('#invalid').textContent = ''; $('#new-video').showModal(); };
   $('#cancel').onclick = () => $('#new-video').close();
@@ -613,14 +749,14 @@
     if (msg.type === 'luna-changed') void load();
     if (msg.type === 'summary-playback-changed') {
       const item = rows.find(row => row.id === msg.id && row.savedAt === msg.savedAt);
-      if (!item || item.watching === msg.watching) return;
+      if (!item || item.watching === msg.watching && item.watched === msg.watched) return;
       item.watching = msg.watching;
-      if (statuses.value === 'watching') render();
-      else {
-        // Starting playback should not rebuild cards or disturb the current selection.
-        const option = statuses.querySelector('[value=watching]');
-        option.label = option.text + ' · ' + scoped.filter(row => row.watching).length;
-      }
+      item.watched = msg.watched;
+      const reorders = sort.value === 'in-progress' && (!statuses.playback || statuses.playback === 'to-watch');
+      const refilters = statuses.playback && !(statuses.playback === 'to-watch' && item.watching);
+      if ((reorders || statuses.playback === 'unwatched' || statuses.playback === 'to-watch' && item.watched) &&
+          cards.get(item.id)?.node.querySelector('iframe')) retained.add(item.id);
+      render(!reorders && !refilters);
     }
     if (msg.type === 'summary-activity') {
       const item = rows.find(r => r.id === msg.id && r.savedAt === msg.savedAt);
@@ -634,7 +770,10 @@
     }
     if (msg.type === 'summary-review-changed') {
       const item = rows.find(r => r.id === msg.id && r.job === msg.job);
-      if (item) item.reviewedVersion = msg.reviewedVersion;
+      if (item) {
+        item.reviewedVersion = msg.reviewedVersion;
+        if (!$('#reviewer').open) render();
+      }
     }
   });
   let lastCheck = Date.now();
@@ -649,5 +788,21 @@
   }
   setInterval(refreshWindows,60000);
   document.addEventListener('visibilitychange',refreshWindows);
-  void load();
+  async function listenForSidebar() {
+    const tab = await chrome.tabs.getCurrent();
+    if (!tab) return;
+    const key = 'lunaExpand:'+tab.id;
+    function consume(video) {
+      requestedVideo = video;
+      void chrome.storage.session.remove(key);
+    }
+    chrome.storage.onChanged.addListener((changes,area)=>{
+      if (area !== 'session' || !changes[key]?.newValue) return;
+      consume(changes[key].newValue);
+      void load();
+    });
+    const initial = await chrome.storage.session.get(key);
+    if (initial[key] && !requestedVideo) consume(initial[key]);
+  }
+  void listenForSidebar().catch(()=>{}).then(load);
 })();

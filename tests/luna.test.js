@@ -66,7 +66,34 @@ test('Playback only changes an existing save for the current watch page or match
   await f.call('playback',{savedAt,watching:false});
   const [row] = await f.db();
   assert.equal(row.watching,false);
+  assert.equal(row.watched,true);
   assert.equal(row.status,'saved');
+});
+
+test('Watched survives replays, can be cleared per save, and recognises prior completion flags', async()=>{
+  const f = fixture();
+  const {playback} = MVSLunaInsights;
+  assert.equal(playback({watching:false}),'watched');
+  assert.equal(playback({watching:true}),'watching');
+  assert.equal(playback({}),'unwatched');
+  await f.call('add',{saveOnly:true});
+  const {savedAt,job} = await f.wait('saved');
+  const state = async()=>playback((await f.db())[0]);
+  for (const from of [source,panel])
+    assert.equal((await f.call('watched',{job,value:true},from)).error,'forbidden');
+  assert.equal((await f.call('watched',{job:'stale',value:true})).error,'changed');
+  assert.equal(await state(),'unwatched');
+  await f.call('watched',{job,value:true});
+  await f.call('playback',{savedAt,watching:true});
+  assert.equal(await state(),'watched');
+  await f.call('watched',{job,value:false});
+  assert.equal(await state(),'unwatched');
+  await f.call('playback',{savedAt,watching:true});
+  assert.equal(await state(),'watching');
+  await f.call('playback',{savedAt,watching:false});
+  assert.equal(await state(),'watched');
+  await f.call('retry',{job});
+  assert.equal(playback(await f.wait('ready')),'watched');
 });
 
 test('Save only stays local through restart, list changes and repeated saves until explicit generation', async()=>{
@@ -664,6 +691,21 @@ test('creating a list from a card links that save atomically or leaves the libra
   assert.deepEqual((await f.db(row.id)).lists,[result.id]);
   assert.equal((await create(row.job)).error,'list_name');
   assert.equal((await f.call('list')).lists.length,before.lists.length+1);
+});
+test('moving a list preserves current rules and memberships and rejects stale positions',async()=>{
+  const f = fixture();
+  await f.call('add');
+  const row = await f.wait('ready');
+  const manage = fields => f.call('manage-list',fields);
+  const {id} = await manage({name:'Later',video:{id:row.id,job:row.job}});
+  const initial = (await f.call('list')).lists;
+  const move = {id,moveTo:0,order:initial.map(list=>list.id)};
+  await manage({...initial.at(-1),name:'Watch soon',hidden:true,tags:['finance']});
+  const before = await f.call('list');
+  for (const moveTo of [-1,1.5,3]) assert.equal((await manage({...move,moveTo})).error,'changed');
+  assert.equal((await manage(move)).ok,true);
+  assert.equal((await manage({...move,moveTo:1})).error,'changed');
+  assert.deepEqual(await f.call('list'),{...before,lists:[before.lists[2],...before.lists.slice(0,2)]});
 });
 test('list rules match by collaborator OR category, apply once, and leave retained saves alone unless requested',async()=>{
   const channels = [{id:ownerId,name:'Publisher'},{id:guestId,name:'Guest'}];

@@ -203,9 +203,26 @@
       return new Promise((resolve,reject) => {
         const tx = db.transaction(['library','videos'], message ? 'readwrite' : 'readonly');
         const library = tx.objectStore('library'), videos = tx.objectStore('videos');
-        const configs = library.get('lists'), totals = library.get('removed');
-        const ideas = !message && library.get('takeaways'), all = videos.getAll();
+        const configs = library.get('lists');
         let result = {error:'changed'};
+        tx.oncomplete = () => resolve(result);
+        tx.onabort = () => reject(tx.error);
+        if (message?.moveTo !== undefined) {
+          // Move only the list. Keep any concurrent edits to rules and visibility,
+          // and reject a drop if the order changed since the drag began.
+          configs.onsuccess = () => {
+            const lists = configs.result || defaults(), {id,moveTo,order} = message;
+            const from = lists.findIndex(list => list.id === id);
+            if (from < 0 || !Number.isInteger(moveTo) || moveTo < 0 || moveTo >= lists.length ||
+                !Array.isArray(order) || order.length !== lists.length || lists.some((list,i)=>list.id !== order[i])) return;
+            lists.splice(moveTo,0,...lists.splice(from,1));
+            library.put(lists,'lists');
+            result = {ok:true,id};
+          };
+          return;
+        }
+        const totals = library.get('removed');
+        const ideas = !message && library.get('takeaways'), all = videos.getAll();
         all.onsuccess = () => {
           const lists = configs.result || defaults(), items = all.result;
           if (!message) {
@@ -243,8 +260,6 @@
           library.put(lists,'lists');
           result = {ok:true,id};
         };
-        tx.oncomplete = () => resolve(result);
-        tx.onabort = () => reject(tx.error);
       });
     };
     transact.takeaway = async (message,chatTime) => {
@@ -466,8 +481,7 @@
       const scope = Number.isInteger(windowId) ? {windowId} : {};
       const tab = (await api.tabs.query(scope.windowId === undefined ? {currentWindow:true} : scope))
         .find(t => t.url === url && !t.pendingUrl);
-      if (tab) await api.tabs.update(tab.id, {active:true});
-      else await api.tabs.create({url,...scope});
+      return tab ? api.tabs.update(tab.id, {active:true}) : api.tabs.create({url,...scope});
     }
     async function openSidebar(windowId) {
       try {
@@ -707,7 +721,13 @@
       }
       if (!await ready) return { error: 'storage' };
       if (msg.type === 'luna-open') {
-        await openPage(library,windowId);
+        const tab = await openPage(library,panel ? msg.windowId : windowId);
+        // A new library may not be listening yet. Address only the chosen tab
+        // and keep the library URL unchanged for subsequent opens.
+        if (panel && id?.length === 11 && Number.isInteger(tab?.id)) {
+          const seconds = Number.isSafeInteger(msg.seconds) && msg.seconds >= 0 ? msg.seconds : null;
+          await api.storage.session.set({['lunaExpand:'+tab.id]:{id,seconds,transfer:msg.transfer}});
+        }
         return { ok: true };
       }
       if (msg.type === 'luna-list') return db.library();
@@ -728,10 +748,13 @@
         if (typeof msg.watching !== 'boolean' || (local ? !Number.isFinite(msg.savedAt) : !watchingPage))
           return {error:'invalid'};
         const item = await db(id,old=>{
-          if (!old || (local && old.savedAt !== msg.savedAt) || !!old.watching === msg.watching) return;
-          return {...old,watching:msg.watching};
+          if (!old || (local && old.savedAt !== msg.savedAt)) return;
+          // Replaying a completed video doesn't put it back on the unfinished list.
+          if (I.playback(old) === 'watched' || (msg.watching && old.watching)) return;
+          return {...old,watching:msg.watching,watched:!msg.watching};
         });
-        if (item) void api.runtime.sendMessage({type:'summary-playback-changed',id,savedAt:item.savedAt,watching:item.watching}).catch(()=>{});
+        if (item) void api.runtime.sendMessage({type:'summary-playback-changed',id,savedAt:item.savedAt,
+          watching:item.watching,watched:item.watched}).catch(()=>{});
         return {ok:true};
       }
       if (msg.type === 'luna-transcript') {
@@ -791,6 +814,8 @@
             duration: MVSReaderCore.durationSeconds(msg.durationSeconds), summary: '', topic: '' };
         }
         if (!old || old.job !== msg.job) return;
+        if (msg.type === 'luna-watched' && typeof msg.value === 'boolean')
+          return {...old,watched:msg.value,watching:false};
         if (msg.type === 'luna-delete') return null;
         if (msg.type === 'luna-membership' && lists.some(l => l.id === msg.listId)) {
           const ids = new Set(old.lists || []);
@@ -815,14 +840,13 @@
         return selectVideo({ok:true, exists:true});
       }
       if (msg.type === 'luna-reviewed') {
-        // Keeping a video affects only the next review. Leave the active grid,
-        // sidebar selection and YouTube hover previews undisturbed.
+        // Only the library needs the decision. Leave the sidebar and previews alone.
         void api.runtime.sendMessage({type:'summary-review-changed',id,job:next.job,reviewedVersion:next.reviewedVersion}).catch(()=>{});
         return {ok:true};
       }
       notify();
       if (msg.type !== 'luna-add' && next?.job !== msg.job) chat.cancel(id,msg.job);
-      if (next?.status === 'queued' && msg.type !== 'luna-membership') { queue.push(next); void drain(); }
+      if (next?.status === 'queued' && !['luna-membership','luna-watched'].includes(msg.type)) { queue.push(next); void drain(); }
       return selectVideo({ok:true});
     }
     return { handle };

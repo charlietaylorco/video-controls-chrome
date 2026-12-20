@@ -62,7 +62,7 @@
 #review-check { color: var(--dated); font-weight: 550; font-variant-numeric: tabular-nums }
 #review-choices, #review-skipped { margin-left: auto }
 #review-choices { gap: 9px }
-#review-choices button, #review-finish, #review-skipped { font-size: 13px; height: 38px; white-space: nowrap; font-weight: 550 }
+#review-choices button, #review-finish, #review-skipped, #review-view-kept { font-size: 13px; height: 38px; white-space: nowrap; font-weight: 550 }
 #review-choices button { display: inline-flex; align-items: center; justify-content: center }
 #reviewer kbd { display: inline-grid; place-items: center; font-family: inherit; font-size: 11px; font-weight: 500; line-height: 1; min-width: 18px; height: 18px; padding: 0 3px; border-radius: 4px; margin-left: 9px; border: 1px solid color-mix(in srgb,currentColor 28%,transparent) }
 #reviewer #review-trash kbd { font-size: 12px }
@@ -72,12 +72,14 @@
 .review-list p.dated { color: var(--dated); margin-bottom: 8px }
 .review-list label { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 12px; align-items: baseline; cursor: pointer; padding: 14px 0; border-top: 1px solid var(--line) }
 #review-body.review-interstitial { display: grid; place-items: center; padding: var(--pad) }
+#review-body:has(.review-list):not(:has(input)) { display: grid; place-items: center; text-align: center }
 .review-break { text-align: center }
 .review-break h3 { margin: 0; font-size: 22px; letter-spacing: -.025em }
 .review-break p { margin: 8px 0 22px; color: var(--muted) }
 .review-break-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px }
 .review-break-actions button { min-width: 115px; font-size: 13px }
-#reviewer .review-interstitial + .review-actions:has(#review-skipped[hidden]) { padding: 0; border: 0 }
+#reviewer .review-interstitial + .review-actions:has(#review-skipped[hidden]):has(#review-view-kept[hidden]) { padding: 0; border: 0 }
+.feedback .toast .view-kept { display: inline; width: auto; height: auto; color: inherit; font: inherit; text-decoration: underline; margin-left: 8px; padding: 0 }
 .review-list input { margin: 0; accent-color: var(--accent) }
 .review-list input:not(:checked) + span { color: var(--muted) }
 

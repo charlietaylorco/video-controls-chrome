@@ -92,6 +92,17 @@
     const menu = add(actions,'div','','flyout card-tools');
     menu.popover = 'auto';
     more.popoverTargetElement = menu;
+    const watched = button(menu,'',()=>{
+      menu.hidePopover();
+      void change('watched',row,{value:I.playback(row)!=='watched'});
+    });
+    const syncPlayback = ()=>{ watched.textContent = I.playback(row)==='watched' ? 'Mark as unwatched' : 'Mark as watched'; };
+    syncPlayback();
+    menu.addEventListener('beforetoggle',syncPlayback);
+    if (I.kept(row)) button(menu,'Return to review',()=>{
+      menu.hidePopover();
+      void change('reviewed',row,{value:false});
+    }).disabled = busy;
     if (!row.summary) return;
     button(menu,'Keep idea',() => {
       menu.hidePopover();

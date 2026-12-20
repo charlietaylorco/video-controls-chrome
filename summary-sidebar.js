@@ -15,6 +15,21 @@
     notice(title === row?.title ? text : text + ' · ' + title, error);
   });
 
+  async function watchPlayer(url,type,seconds) {
+    if (!url || url !== watchUrl) return;
+    const tabId = watchTab;
+    try {
+      const tab = await chrome.tabs.get(tabId);
+      if (!tab.active || tab.pendingUrl || tabId !== watchTab || url !== watchUrl ||
+          url !== pageUrl || MVSReaderCore.canonical(tab.url) !== url) return;
+      const result = await chrome.tabs.sendMessage(tabId,{
+        type,videoId:new URL(url).searchParams.get('v'),seconds
+      },{frameId:0});
+      if (result?.token) result.transfer = {tabId,windowId:tab.windowId,url:tab.url,token:result.token};
+      return result;
+    } catch { /* An older tab may need a refresh after an extension update. */ }
+  }
+
   // Keep ordinary links for other videos and modified clicks. Never navigate
   // the watch tab itself, so the page, playback state and drafts survive.
   document.addEventListener('click',async event=>{
@@ -25,15 +40,8 @@
     if (!match) return;
     event.preventDefault();
     const tabId = watchTab, url = watchUrl;
-    try {
-      const tab = await chrome.tabs.get(tabId);
-      if (!tab.active || tab.pendingUrl || tabId !== watchTab || url !== watchUrl ||
-          url !== pageUrl || MVSReaderCore.canonical(tab.url) !== url) return;
-      const result = await chrome.tabs.sendMessage(tabId,{
-        type:'summary-seek',videoId:new URL(url).searchParams.get('v'),seconds:Number(match[1])
-      },{frameId:0});
-      if (result?.ok) return;
-    } catch { /* An older tab may need a refresh after an extension update. */ }
+    const result = await watchPlayer(url,'summary-seek',Number(match[1]));
+    if (result?.ok) return;
     if (pageUrl === url && watchTab === tabId)
       notice('Couldn’t jump in this player. Try again or ⌘-click to open a new tab.',true);
   });
@@ -45,6 +53,7 @@
     if (confirm.open) confirm.close('cancel');
     tools.reset();
     row = null;
+    $('#library').title = 'Open the Summaries library';
     actions?.destroy();
     $('#destinations').replaceChildren();
     $('#video').hidden = true;
@@ -58,6 +67,7 @@
     const same = row && row.title === item.title && row.author === item.author && row.duration === item.duration;
     if (confirm.open && row?.job !== item.job) confirm.close('cancel');
     row = item;
+    $('#library').title = 'Expand this video in Summaries';
     tools.bind(item);
     chat.selection($('.summary-text'),item);
     // Consume the card request only once the matching pad has loaded. Focus
@@ -170,13 +180,17 @@
       button.disabled = false;
     }
   };
-  $('#library').onclick = async () => {
-    const result = await send('open');
-    if (result.error) notice(errors[result.error] || errors.storage,true);
-  };
   async function start() {
     const current = await chrome.windows.getCurrent();
     if (current.incognito) { notice(errors.forbidden,true); return; }
+    $('#library').onclick = async () => {
+      // Read before activating Summaries, while the watch tab is still visible.
+      const url = row?.videoUrl;
+      const position = await watchPlayer(url,'summary-position');
+      const result = await send('open',{pageUrl:url,windowId:current.id,
+        seconds:position?.seconds,transfer:position?.transfer});
+      if (result.error) notice(errors[result.error] || errors.storage,true);
+    };
     const key = 'lunaPanel:' + current.id, seenKey = key + ':seen';
     let navigation = 0;
     // A click can reach session storage before the panel loads. Honour it once,

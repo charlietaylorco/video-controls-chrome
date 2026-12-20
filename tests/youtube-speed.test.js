@@ -25,17 +25,22 @@ function fixture() {
   window.top = window;
   const chrome = {runtime:{id:'test',getURL:file=>'chrome-extension://test/'+file,
     onMessage:{addListener:fn=>listeners.set('message',fn)}}};
-  const context = { chrome, window, document, Element, HTMLVideoElement, URL, Set, DOMException,
+  const context = { chrome, window, document, Element, HTMLVideoElement, URL, Set, DOMException, crypto,
     playback: createController(), activeVideo: video, updateUi() {}, panel: { dataset: {} } };
   vm.runInNewContext(fs.readFileSync(path.join(root, 'youtube-speed-keys.js'), 'utf8'), context);
   const controller = source.slice(source.indexOf('  const applyRate ='), source.indexOf('  const isPointInsideRect'));
   vm.runInNewContext('const getBaseRate = playback.base;\n' + controller, context);
   return { video, player, window, document, context,
-    seek(seconds,videoId='alpha',from='summary-sidebar.html') {
+    message(message,from='summary-sidebar.html') {
       let response;
-      listeners.get('message')({type:'summary-seek',seconds,videoId},
-        {id:'test',url:chrome.runtime.getURL(from)},result=>response=result);
-      return response?.ok;
+      listeners.get('message')(message,{id:'test',url:chrome.runtime.getURL(from)},result=>response=result);
+      return response;
+    },
+    position(videoId='alpha',from) {
+      return this.message({type:'summary-position',videoId},from)?.seconds;
+    },
+    seek(seconds,videoId='alpha',from) {
+      return this.message({type:'summary-seek',seconds,videoId},from)?.ok;
     },
     fire(type = 'keydown', overrides = {}) {
       const event = { key: '>', code: 'Period', keyCode: 190, shiftKey: true,
@@ -142,6 +147,50 @@ test('early registration is limited to top-level YouTube and overlay settings/ha
   vm.runInNewContext(bootstrap, {window:iframe}); assert.equal(iframe.MVSYouTubeSpeedKeys, undefined);
 });
 
+
+test('sidebar reads the matching watch position without changing the player',()=>{
+  const f = fixture();
+  Object.assign(f.video,{duration:80,readyState:4,currentTime:42.9,paused:true});
+  assert.equal(f.position(),42);
+  assert.equal(f.video.currentTime,42.9);
+  assert.equal(f.video.paused,true);
+  assert.equal(f.position('alpha','summaries.html'),undefined);
+  assert.equal(f.position('other'),undefined);
+  f.video.currentTime = 0;
+  assert.equal(f.position(),0);
+  for (const time of [-1,NaN,80,Infinity]) {
+    f.video.currentTime = time;
+    assert.equal(f.position(),undefined);
+  }
+  f.video.currentTime = 10;
+  f.document.hidden = true;
+  assert.equal(f.position(),undefined);
+  f.document.hidden = false;
+  f.video.closest = selector=>selector.includes('.ad-showing') ? f.player : null;
+  assert.equal(f.position(),undefined);
+});
+
+test('only the current transfer can pause the watch tab and returning to it cancels the move',()=>{
+  const f = fixture();
+  let pauses = 0;
+  Object.assign(f.video,{duration:80,readyState:4,currentTime:10,pause:()=>pauses++});
+  const start = ()=>f.message({type:'summary-position',videoId:'alpha'}).token;
+  const finish = (token,from='summaries.html')=>f.message({type:'summary-transfer',token,finish:true},from)?.ok;
+  const first = start(), second = start();
+  assert.equal(finish(first),false);
+  assert.equal(finish(second,'summary-sidebar.html'),undefined);
+  f.fire('visibilitychange');
+  assert.equal(finish(second),false);
+  const third = start();
+  f.fire('yt-navigate-start');
+  f.fire('yt-navigate-finish');
+  assert.equal(finish(third),false);
+  assert.equal(pauses,0);
+  const last = start();
+  assert.equal(finish(last),true);
+  assert.equal(finish(last),false);
+  assert.equal(pauses,1);
+});
 
 test('sidebar seeking checks the current player, sender, time, navigation and ads',()=>{
   const f = fixture();
