@@ -1395,7 +1395,8 @@ test('Summaries focuses one video with or without tools and keeps the same playe
   await expand.click();
   assert.equal(await page.locator('.videos .focus-video:visible').count(),1);
   assert.ok(await panel.isHidden());
-  assert.equal(loads,0);
+  await page.frameLocator('.focus-video iframe').getByText('Play video').waitFor();
+  assert.equal(loads,1);
   const initial = await media.boundingBox();
   assert.deepEqual([initial.x,initial.y,initial.width],[0,0,1200]);
   assert.ok(initial.height <= 820-200);
@@ -1405,8 +1406,6 @@ test('Summaries focuses one video with or without tools and keeps the same playe
   await heightBar.press('Enter');
   assert.equal((await media.boundingBox()).height,initial.height);
   if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'video-expanded.png')});
-  await card.locator('.thumbnail-link').click();
-  await page.frameLocator('iframe').getByText('Play video').waitFor();
   await card.locator('.open-chat').click();
   await page.fill('.chat-entry textarea','What should I look for?');
   const frame = card.locator('iframe');
@@ -3180,6 +3179,13 @@ test('Summaries resumes unfinished playback after reload while explicit timestam
   assert.equal(await start(),'9');
   assert.ok(await video.evaluate(v=>v.paused));
   await page.click('.player-close');
+  await card.locator('.expand-video').click();
+  assert.equal(await start(),'9');
+  assert.ok(await video.evaluate(v=>v.paused));
+  await page.click('.player-close');
+  await card.getByRole('button',{name:'Back to summaries'}).click();
+  assert.equal(await card.locator('iframe').count(),0);
+  assert.ok(await card.locator('.thumbnail-link').isVisible());
   await card.locator('.decision a').first().click();
   assert.equal(await start(),'62');
   await page.click('.player-close');

@@ -421,7 +421,11 @@
         if (retained.delete(row.id)) queueMicrotask(render);
       });
       const expand = find('.expand-video');
-      if (expand) expand.onclick = () => videoTools.expand(expand);
+      if (expand) expand.onclick = () => {
+        videoTools.expand(expand);
+        // The arrow moves to the heading when a player is already open.
+        if (expand.closest('.focus-video .video-media')) player.watch();
+      };
       cards.set(row.id,{node,thumbnail,player,actions});
     }
     chat.selection(find('.summary-text'),row);
