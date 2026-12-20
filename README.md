@@ -122,11 +122,13 @@ In **Edit lists**, click a list to edit it or drag its pill to reorder it. Use �
 
 **Ask**, **What to watch** and **Uploads** open below the filters. **Insights** and **Takeaways** open in dialogs. Press Escape to return to your place. Panels and toolbar changes animate unless you prefer reduced motion.
 
-**Status** and **Category** keep their names when you filter. Your selections appear as pills below the toolbar. Use × to remove just one filter, or choose **All videos** or **All categories** in the corresponding menu. **Clear filters** resets the entire search. To jump to a category, type its first letters and press Enter.
+**Status** and **Category** keep their names when you filter. Your selections appear as pills below the toolbar. Use × to remove just one filter, or choose **All videos** or **All categories** in the corresponding menu. To jump to a category, type its first letters and press Enter.
 
 Summaries opens in **To watch**, which includes **Unwatched** and **In progress**. When a video finishes in **To watch** or **In progress**, it counts as watched immediately. Its card and chat stay available until you close the player or change filters, so you can still file or delete it. Remove the **To watch** pill to include completed videos, or choose **Status → Watched** to see just those videos.
 
-Search starts within your current filters. **Search all** in the search field keeps your words and includes the entire library, even watched videos and hidden lists. You can narrow those results with filters. **Back to filters** restores your previous selection and keeps the current search text. Ask and What to watch keep their own rules for hidden lists.
+**Clear filters** and **Add video** return you to **To watch** unless **Search all** is active.
+
+Search starts within your current filters. **Search all** includes watched videos and hidden lists until you choose **Back to filters**. Switching between these views keeps your search text. Ask and What to watch keep their own rules for hidden lists.
 
 For unfinished videos, **Watch here** in Summaries and Review loads the player at the last position recorded in this browser. Press Play to continue. The thin bar under each thumbnail and player shows your progress. It stays full for watched videos, even during replays. Playback in a YouTube watch tab can update your position too. A timestamp or a position sent from the sidebar takes priority. Finishing a video or manually changing its watched status clears the saved position.
 
