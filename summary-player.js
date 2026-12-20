@@ -69,6 +69,7 @@
     }
     if (event.data.type === 'summary-buffering') return showFallback?.(event.data.seconds);
     const {playing:active,pip,watching} = event.data;
+    player.instance = event.data.instance;
     if (event.data.started && attempt?.transfer) void transferPlayback(attempt);
     if (watching === false) player.point = undefined;
     if (typeof watching === 'boolean')
@@ -133,26 +134,29 @@
       document.querySelector('#notice').textContent = 'Couldn’t open the video.';
     }
   }
-  // Forms and menus keep their keys. The embed forwards theatre keys separately.
-  document.addEventListener('keydown',event=>{
-    let action;
-    if (!event.shiftKey) {
-      const key = event.key.toLowerCase();
-      if (event.code === 'Space') action = 'toggle-playback';
-      if (key === 'o') action = 'open';
-      if (key === 't') action = 'theatre';
-      if (key === 'm') action = 'toggle-mute';
-      if (key === 'j') action = 'rewind-ten';
-      if (key === 'l') action = 'forward-ten';
-      if (event.key === 'ArrowLeft') action = 'rewind';
-      if (event.key === 'ArrowRight') action = 'forward';
-      if (/^[0-9]$/.test(event.key)) action = 'percentage';
+  function syncTheatre(card) {
+    const frame = card.querySelector('iframe');
+    if (frame) frame.contentWindow?.postMessage({
+      type:'summary-theatre-mode',active:sources.get(frame)?.theatre?.ariaPressed === 'true'
+    },youtube);
+  }
+  // Only an isolated extension script can request a new tab from a focused embed.
+  chrome.runtime.onMessage.addListener((message,sender)=>{
+    if (message?.type !== 'summary-open-youtube' || sender.id !== chrome.runtime.id ||
+        document.querySelector('dialog[open],:popover-open') || document.fullscreenElement) return;
+    const frame = document.querySelector('body.theatre-open .focus-video iframe');
+    if (!frame || frame !== document.activeElement || !message.instance || sources.get(frame)?.instance !== message.instance) return;
+    const link = frame.closest('.video').querySelector('.player-heading a');
+    if (link && MVSReaderCore.canonical(link.href)) {
+      void chrome.tabs.getCurrent().then(tab=>{
+        if (tab && tab.id === sender.tab?.id) void openOnYouTube(link,frame);
+      });
     }
-    if (event.shiftKey && (event.key === '>' || event.key === '.')) action = 'faster';
-    if (event.shiftKey && (event.key === '<' || event.key === ',')) action = 'slower';
-    if (!action || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
-        event.altKey || event.ctrlKey || event.metaKey || event.getModifierState('AltGraph') ||
-        document.designMode === 'on' || document.querySelector('dialog[open]:not(#reviewer),:popover-open') ||
+  });
+  // Forms and menus keep their keys. Escape belongs to the active panel or view.
+  document.addEventListener('keydown',event=>{
+    const action = MVSSummaryShortcut(event);
+    if (!action || action === 'escape' || document.querySelector('dialog[open]:not(#reviewer),:popover-open') ||
         [...event.composedPath(),document.activeElement].some(node=>node instanceof Element &&
           !(action === 'theatre' && node.matches('.theatre-video,.expand-video,.video-height')) && (node.isContentEditable || node.matches(
           'input,textarea,select,button,a,summary,[contenteditable],[role=button],[role=separator],[role=textbox],[role=combobox],[role=searchbox],#video-tools'
@@ -176,10 +180,17 @@
     }
     if (!frame) return;
     event.preventDefault();
-    if (!event.repeat || !['toggle-playback','toggle-mute','percentage'].includes(action))
+    if (!event.repeat || MVSSummaryShortcut.repeats(action))
       tell(frame,action,action === 'percentage' ? Number(event.key) : undefined);
   });
   let enabled = true;
+  function resumeInline(event) {
+    if (event.isTrusted && !document.hidden) {
+      for (const frame of inPip) tell(frame,'restore');
+    }
+  }
+  window.addEventListener('pointerdown',resumeInline,true);
+  window.addEventListener('keydown',resumeInline,true);
   chrome.storage.local.get('summariesAutoPip').then(data=>{ enabled = data.summariesAutoPip !== false; });
   chrome.storage.onChanged.addListener((changes,area)=>{
     if (area === 'local' && changes.summariesAutoPip) enabled = changes.summariesAutoPip.newValue !== false;
@@ -198,10 +209,22 @@
       if (windowId !== currentWindow || active === (tabId === tab.id)) return;
       active = tabId === tab.id;
       if (active) {
-        for (const frame of document.querySelectorAll('.video-media iframe')) tell(frame,'return');
+        for (const frame of document.querySelectorAll('.video-media iframe')) {
+          tell(frame,'return');
+          if (!enabled) tell(frame,'restore');
+        }
       } else if (enabled && !inPip.size && !document.fullscreenElement) {
         const frame = [...playing].at(-1);
-        if (frame?.isConnected) tell(frame,'leave');
+        if (frame?.isConnected) {
+          // Extension messaging can carry a recent interaction from Summaries
+          // into the playing embed, even when focus is in the tools.
+          const instance = sources.get(frame)?.instance;
+          void chrome.tabs.sendMessage(tab.id,{type:'summary-auto-pip',instance}).catch(()=>false).then(sent=>{
+            if (!frame.isConnected) return;
+            if (active && sent) tell(frame,'return');
+            else if (!active && !sent) tell(frame,'leave');
+          });
+        }
       }
     });
   });
@@ -314,7 +337,7 @@
           fallback.remove();
           current.href = href;
           syncHeading();
-          media.scrollIntoView({block:'nearest'});
+          if (!parent.classList.contains('focus-video')) media.scrollIntoView({block:'nearest'});
           return;
         }
         if (result === 'stalled') return showFallback(seconds);
@@ -358,6 +381,7 @@
           release();
           if (current !== attempt) return;
           media.removeAttribute('aria-busy');
+          if (theatre?.ariaPressed === 'true') syncTheatre(parent);
           const onReady = attempt.onReady;
           attempt.onReady = null;
           void onReady?.();
@@ -366,7 +390,7 @@
         thumb.hidden = badge.hidden = true;
         media.append(frame);
         remember(frame);
-        if (anchor !== thumb) media.scrollIntoView({block:'nearest'});
+        if (anchor !== thumb && !parent.classList.contains('focus-video')) media.scrollIntoView({block:'nearest'});
         media.tabIndex = -1;
         media.focus({preventScroll:true});
       } catch {
@@ -396,7 +420,7 @@
         anchor.title = (anchor === thumb ? 'Load YouTube player' : 'Watch from ' + MVSLunaPoints.timestamp(seconds)) + ' · ⌘-click to open on YouTube';
         anchor.onclick = event => {
           if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
-              media.clientWidth < 200 || parent.clientHeight < 200) return;
+              media.clientWidth < 200 || media.clientHeight < 200 && parent.clientHeight < 200) return;
           event.preventDefault();
           void openPlayer(anchor, seconds);
         };
@@ -417,5 +441,5 @@
     }
     return {stop,update,watch,seek,cancelTransfer,theatre};
   }
-  globalThis.MVSSummaryPlayer = {attach,syncProgress};
+  globalThis.MVSSummaryPlayer = {attach,syncProgress,syncTheatre};
 })();

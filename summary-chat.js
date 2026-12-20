@@ -63,6 +63,9 @@
       <button value="save" class="primary"></button></div></form>`;
     document.body.append(editor);
     let row, quote = '', revision, progress, request = 0, pending, live;
+    // Switching cards in the library should leave an unsent question with its video.
+    const drafts = beforeOpen && new Map();
+    const draftKey = item=>item.id+':'+item.savedAt+':'+item.job;
     const ask = (action,fields) => send('chat',{action,pageUrl:row.videoUrl,job:row.job,revision,...fields});
     function controls() {
       const busy = !!(pending || progress);
@@ -108,7 +111,12 @@
       toggle.dataset.filled = String(!!next?.hasChat);
       if (next?.job !== row?.job || next?.id !== row?.id) {
         close();
-        input.value = quote = status.textContent = '';
+        if (row && (input.value || quote)) drafts?.set(draftKey(row),{text:input.value,quote});
+        const draft = next && drafts?.get(draftKey(next));
+        if (draft) drafts.delete(draftKey(next));
+        input.value = draft?.text ?? '';
+        quote = draft?.quote ?? '';
+        status.textContent = '';
         log.replaceChildren();
         fallback.hidden = true;
         progress = pending = live = revision = undefined;

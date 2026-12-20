@@ -270,15 +270,17 @@
       get draft() { return draft; },forget:()=>drafts.delete(draft?.key)};
   }
 
-  function grip(host,name,control,change,direction = -1) {
+  function grip(host,name,control,change,{direction = -1,vertical = false,save} = {}) {
     const bar = document.createElement('div');
+    const coordinate = vertical ? 'clientX' : 'clientY';
+    const [back,forward] = vertical ? ['ArrowLeft','ArrowRight'] : ['ArrowUp','ArrowDown'];
     bar.className = 'tool-resize';
     bar.tabIndex = 0;
     bar.setAttribute('role','separator');
-    bar.setAttribute('aria-orientation','horizontal');
+    bar.setAttribute('aria-orientation',vertical ? 'vertical' : 'horizontal');
     bar.setAttribute('aria-controls',control);
     bar.ariaLabel = 'Resize ' + name;
-    bar.title = 'Drag or use ↑ ↓ to resize · Double-click to reset';
+    bar.title = 'Drag or use '+(vertical ? '← →' : '↑ ↓')+' to resize · Double-click to reset';
     let drag;
     function cancel(event) {
       if (event.key !== 'Escape') return;
@@ -291,25 +293,29 @@
       if (host.classList.contains('resizing-tools') || event.button || !event.isPrimary) return;
       event.preventDefault();
       bar.setPointerCapture(event.pointerId);
-      drag = {id:event.pointerId,y:event.clientY,start:Number(bar.ariaValueNow)};
+      drag = {id:event.pointerId,position:event[coordinate],start:Number(bar.ariaValueNow)};
       host.classList.add('resizing-tools');
       document.addEventListener('keydown',cancel,true);
     };
     bar.onpointermove = event=>{
-      if (drag?.id === event.pointerId) change(drag.start + direction*(event.clientY-drag.y));
+      if (drag?.id === event.pointerId) change(drag.start + direction*(event[coordinate]-drag.position));
+    };
+    bar.onpointerup = event=>{
+      if (drag?.id === event.pointerId && Number(bar.ariaValueNow) !== drag.start) save?.();
     };
     bar.onlostpointercapture = () => {
       drag = null;
       document.removeEventListener('keydown',cancel,true);
       host.classList.remove('resizing-tools');
     };
-    bar.ondblclick = () => change(undefined);
+    bar.ondblclick = () => { change(undefined); save?.(); };
     bar.onkeydown = event=>{
       const value = Number(bar.ariaValueNow);
-      const sizes = {ArrowUp:value-20*direction,ArrowDown:value+20*direction,Home:0,End:Infinity,Enter:undefined};
+      const sizes = {[back]:value-20*direction,[forward]:value+20*direction,Home:0,End:Infinity,Enter:undefined};
       if (!Object.hasOwn(sizes,event.key)) return;
       event.preventDefault();
       change(sizes[event.key]);
+      save?.();
     };
     return bar;
   }
@@ -384,29 +390,87 @@
     // Update the player alongside the panel width. Observing the grid here
     // would resize the same grid whenever the player height changes.
     const split = MVSSummarySplit.create(document.body,'summariesToolsSplit',feedback,{panel:true,onResize:resizeVideo});
-    let current, focused, thumbnail, reviewPlayer, request = 0;
+    // The tools can belong to a different card from the pinned player.
+    let current, toolCard, focused, thumbnail, reviewPlayer, request = 0;
+    let theatreHeight, theatreWidth;
+    function saveSize(key,value) {
+      const write = value === undefined ? chrome.storage.local.remove(key) : chrome.storage.local.set({[key]:value});
+      write.catch(()=>feedback.show('Couldn’t remember the theatre size.',true));
+    }
     const heightGrip = grip(document.body,'video height',grid.id,value=>{
       if (!focused) return;
-      focused.height = value === undefined ? undefined : Math.max(200,Math.min(value,Number(heightGrip.ariaValueMax)));
+      const height = value === undefined ? undefined :
+        Math.max(Number(heightGrip.ariaValueMin),Math.min(value,Number(heightGrip.ariaValueMax)));
+      if (focused.theatre) theatreHeight = height;
+      else focused.height = height;
       resizeVideo();
-    },1);
+    },{direction:1,save(){
+      if (focused?.theatre) saveSize('summariesTheatreHeight',theatreHeight);
+    }});
     heightGrip.classList.add('video-height');
     heightGrip.hidden = true;
     panel.before(heightGrip);
+    // The overlay has its own width. Never overwrite it just because the window shrank.
+    const widthGrip = grip(document.body,'theatre panel',panel.id,value=>{
+      const width = fitWidth(value);
+      theatreWidth = value === undefined ? undefined : width;
+    },{vertical:true,save:()=>saveSize('summariesTheatreWidth',theatreWidth)});
+    widthGrip.classList.add('theatre-width');
+    panel.append(widthGrip);
+    function fitWidth(value = Math.min(500,Math.max(360,innerWidth*.32))) {
+      const limit = Math.min(innerWidth,Math.max(360,Math.round(innerWidth*.8)));
+      const width = size(widthGrip,value,320,limit);
+      widthGrip.hidden = limit <= 320;
+      panel.style.setProperty('--theatre-width',width+'px');
+      return width;
+    }
+    chrome.storage.local.get(['summariesTheatreWidth','summariesTheatreHeight']).then(prefs=>{
+      if (Number.isFinite(prefs.summariesTheatreWidth)) theatreWidth ??= prefs.summariesTheatreWidth;
+      if (Number.isFinite(prefs.summariesTheatreHeight)) theatreHeight ??= prefs.summariesTheatreHeight;
+      if (focused?.theatre) {
+        fitWidth(theatreWidth);
+        resizeVideo();
+      }
+    }).catch(()=>{});
+    function scrollTheatre() {
+      const theatre = focused?.theatre;
+      if (!theatre) return;
+      const height = Math.max(theatre.pin,innerHeight-grid.scrollTop);
+      if (height === theatre.height) return;
+      theatre.height = height;
+      heightGrip.hidden = height > theatre.pin;
+      document.body.style.setProperty('--stage-height',height+'px');
+    }
+    grid.addEventListener('scroll',scrollTheatre);
+    function resizeTheatre(theatre) {
+      const min = Math.min(200,Math.floor(innerHeight*.5));
+      const max = Math.max(min,Math.min(innerHeight-120,Math.floor(innerHeight*.75)));
+      const initial = Math.min(innerHeight*.38,innerWidth*9/16);
+      // Keep the same text just beneath the handle while resizing a pinned player.
+      const offset = theatre.collapse === undefined ? -1 : grid.scrollTop-theatre.collapse;
+      theatre.pin = size(heightGrip,theatreHeight ?? initial,min,max);
+      theatre.collapse = innerHeight-theatre.pin;
+      grid.style.setProperty('--pinned-height',theatre.pin+'px');
+      if (offset>=0) grid.scrollTop = theatre.collapse+offset;
+      theatre.height = undefined;
+      scrollTheatre();
+    }
     function resizeVideo() {
       if (!focused) return;
+      if (focused.theatre) return resizeTheatre(focused.theatre);
       const stacked = !panel.hidden && innerWidth <= 740;
       const initial = Math.max(200,Math.round(Math.min(grid.clientWidth*9/16,innerHeight*(stacked ? .31 : .68))));
       // Leave a strip of the feed available below a pinned player.
       const limit = stacked ? initial : Math.max(initial,innerHeight-80);
       const height = size(heightGrip,focused.height ?? initial,200,limit);
-      heightGrip.hidden = !!focused.theatre || limit === 200;
+      heightGrip.hidden = limit === 200;
       document.body.style.setProperty('--stage-height',height+'px');
       document.body.style.setProperty('--stage-limit',limit+'px');
     }
     // A visible vertical divider already calls resizeVideo through split.refresh.
     window.addEventListener('resize',()=>{
-      if (panel.hidden || innerWidth <= 740) resizeVideo();
+      if (focused?.theatre) fitWidth(theatreWidth);
+      if (focused?.theatre || panel.hidden || innerWidth <= 740) resizeVideo();
     });
     const tools = create({refresh,watch:(row,link,seconds)=>reviewPlayer ?
       reviewPlayer.seek(link,seconds) : watch(row,link,seconds),beforeOpen:show,collapsed() {
@@ -441,14 +505,26 @@
       return expand;
     }
     function setPanel(open) {
+      // The split changes the height of thumbnails and wrapped text above the
+      // selected card. Keep its controls in the same place in the feed.
+      const anchor = !focused.theatre && panel.hidden === open && toolCard !== focused.card &&
+        toolCard?.querySelector('.note-actions');
+      const offset = ()=>anchor.getBoundingClientRect().top-grid.getBoundingClientRect().top;
+      const before = anchor && offset();
+      const visible = anchor && before >= 0 && before < grid.clientHeight;
       panel.hidden = !open;
       if (focused.theatre) {
         edge.ariaExpanded = String(open);
-        if (open) return;
+        if (open) {
+          fitWidth(theatreWidth);
+          return;
+        }
+        if (panel.contains(document.activeElement)) document.activeElement.blur();
       }
       document.body.classList.toggle('chat-open',open);
       if (open && innerWidth > 740) split.refresh();
       else resizeVideo();
+      if (visible) grid.scrollTop += offset()-Math.min(before,grid.clientHeight-anchor.offsetHeight);
       labelExpand(open ? 'Expand video' : 'Back to summaries');
     }
     // The edge sits above the iframe, where pointer events can reach the page.
@@ -471,18 +547,28 @@
       if (!focused?.theatre || panel.hidden) return;
       clearTimeout(hideTimer);
       hideTimer = setTimeout(()=>{
-        // The reply log can take focus for scrolling. Only an editor pins the peek.
-        if (!focused?.theatre || panel.hidden || overPanel || panel.querySelector('textarea:focus') ||
+        if (!focused?.theatre || panel.hidden || overPanel || document.querySelector('.resizing-tools') ||
             document.querySelector('dialog[open],:popover-open')) return;
         setPanel(false);
       },180);
     }
-    edge.onpointermove = event=>{
-      if (!peekTimer && event.pointerType === 'mouse' && !event.buttons) peekTimer = setTimeout(peek,180);
-    };
-    edge.onpointerleave = ()=>{
+    // The iframe can receive the next move without the page seeing pointerleave.
+    // Start watching at the edge, even if the panel opens without animation.
+    function watchPlayer() {
+      if (focused?.theatre) focused.card.querySelector('iframe')?.contentWindow.postMessage(
+        {type:'summary-panel-enter'},'https://www.youtube.com');
+    }
+    function cancelPeek() {
       clearTimeout(peekTimer);
       peekTimer = null;
+    }
+    edge.onpointermove = event=>{
+      if (peekTimer || event.pointerType !== 'mouse' || event.buttons) return;
+      watchPlayer();
+      peekTimer = setTimeout(peek,180);
+    };
+    edge.onpointerleave = ()=>{
+      cancelPeek();
       hidePeek();
     };
     edge.onclick = ()=>{
@@ -495,28 +581,29 @@
     }
     panel.addEventListener('pointerenter',()=>{
       overPanel = true;
-      // Moving straight into the embedded player can skip the panel's pointerleave.
-      if (focused?.theatre) focused.card.querySelector('iframe')?.contentWindow.postMessage(
-        {type:'summary-panel-enter'},'https://www.youtube.com');
+      watchPlayer();
     });
     panel.addEventListener('pointerleave',leavePanel);
     panel.addEventListener('focusout',hidePeek);
     window.addEventListener('message',event=>{
-      if (!focused?.theatre || panel.hidden || event.origin !== 'https://www.youtube.com' ||
+      if (!focused?.theatre || event.origin !== 'https://www.youtube.com' ||
           event.data?.type !== 'summary-player-enter') return;
-      if (focused.card.querySelector('iframe')?.contentWindow === event.source) leavePanel();
+      if (focused.card.querySelector('iframe')?.contentWindow !== event.source) return;
+      cancelPeek();
+      leavePanel();
     });
     function clearTheatre() {
       if (!focused.theatre) return;
-      clearTimeout(peekTimer);
-      peekTimer = null;
+      cancelPeek();
       clearTimeout(hideTimer);
       overPanel = false;
       edge.remove();
       const {button} = focused.theatre;
       button.ariaPressed = 'false';
       button.title = 'Theatre mode (T)';
+      MVSSummaryPlayer.syncTheatre(focused.card);
       focused.theatre = null;
+      grid.style.removeProperty('--pinned-height');
       document.body.classList.remove('theatre-open');
     }
     function exitTheatre(card) {
@@ -524,7 +611,7 @@
       const {fromGrid,toolsOpen,scroll} = focused.theatre;
       if (fromGrid) return close();
       clearTheatre();
-      setPanel(toolsOpen);
+      setPanel(toolsOpen && !!toolCard);
       grid.scrollTop = scroll;
     }
     function theatre(button,getItem) {
@@ -535,9 +622,10 @@
       focused.theatre = {button,getItem,fromGrid,toolsOpen:!panel.hidden,scroll:grid.scrollTop};
       button.ariaPressed = 'true';
       button.title = 'Exit theatre mode (T)';
+      MVSSummaryPlayer.syncTheatre(card);
       document.body.classList.add('theatre-open');
-      setPanel(false);
       grid.scrollTop = 0;
+      setPanel(false);
       const media = card.querySelector('.video-media');
       media.append(edge);
       if (!media.contains(document.activeElement)) media.focus({preventScroll:true});
@@ -552,10 +640,16 @@
       request++;
       reviewPlayer = null;
       current = null;
+      toolCard = null;
       thumbnail?.destroy();
       thumbnail = null;
       tools.reset();
       if (!panel.contains(host)) panel.append(host);
+    }
+    function removeCard(card) {
+      if (card !== toolCard) return;
+      if (!panel.hidden) setPanel(false);
+      resetTools();
     }
     function close() {
       resetTools();
@@ -574,20 +668,19 @@
       (button.isConnected && button.matches('button') ? button : expand)?.focus({preventScroll:true});
     }
     function show(item,button,review) {
+      // Switching tools inside the panel keeps the layout chosen by its opener.
+      if (grid.contains(button)) panel.classList.toggle('from-summary',button !== edge);
       if (current?.id === item.id && current.savedAt === item.savedAt && !review) {
-        if (focused && panel.hidden) {
-          setPanel(true);
-          if (!focused.theatre) grid.scrollTop = 0;
-        }
+        if (focused && panel.hidden) setPanel(true);
         return;
       }
       if (current || review) resetTools();
       current = item;
       if (review) review.append(host);
       else {
-        if (!focused?.card.contains(button)) focus(button);
+        if (!focused) focus(button);
+        toolCard = button.closest('.video');
         setPanel(true);
-        if (!focused.theatre) grid.scrollTop = 0;
         panel.querySelector('strong').textContent = item.title;
         const image = panel.querySelector('img');
         image.hidden = false;
@@ -613,10 +706,11 @@
       dismiss();
     },true);
     panel.querySelector('.jump-summary').onclick = ()=>{
-      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const top = focused.theatre ? focused.card.querySelector('.video-media').offsetHeight : 0;
+      const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+      const top = focused.theatre?.collapse ?? 0;
       if (focused.theatre) dismiss();
-      grid.scrollTo({top,behavior:reduced ? 'instant' : 'smooth'});
+      if (toolCard !== focused.card) toolCard.scrollIntoView({block:'start',behavior});
+      else grid.scrollTo({top,behavior});
     };
     document.addEventListener('keydown',event=>{
       if (!focused || event.key!=='Escape' || event.isComposing || event.defaultPrevented ||
@@ -628,11 +722,11 @@
       if (msg.type==='summary-notes-changed' && current?.id===msg.id && (!msg.editor || msg.editor!==tools.draft?.editor)) void refresh();
     });
     window.addEventListener('focus',()=>{ if (current) void refresh(); });
-    return {chat:tools.chat,close,expand,theatre,exitTheatre,
+    return {chat:tools.chat,close,expand,theatre,exitTheatre,removeCard,
       toggle(item,button) {
         const chat = button.classList.contains('open-chat');
         const section = host.querySelector(chat ? '#video-chat' : '#drawer');
-        if (!panel.hidden && focused?.card.contains(button) && !section.hidden) return dismiss();
+        if (!panel.hidden && toolCard?.contains(button) && !section.hidden) return dismiss();
         if (chat) return tools.chat.open(item,button);
         show(item,button);
         tools.expand(true);
@@ -641,7 +735,7 @@
       sync(rows) {
         if (!current) return;
         const item = rows.find(r=>r.id===current.id && r.savedAt===current.savedAt);
-        if (!item) return close();
+        if (!item) return focused && toolCard !== focused.card ? removeCard(toolCard) : close();
         current = item;
         tools.bind(item);
       }

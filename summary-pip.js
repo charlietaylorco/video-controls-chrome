@@ -3,6 +3,8 @@
   if (window === window.top || window.parent !== window.top) return;
   const origin = chrome.runtime.getURL('').slice(0,-1);
   if (location.ancestorOrigins[0] !== origin) return;
+  // Review and the grid can have the same YouTube URL open simultaneously.
+  const instance = crypto.randomUUID();
   const playerVideo = () => document.querySelector('#movie_player video.html5-main-video') || document.querySelector('video');
   function contentVideo() {
     const video = playerVideo();
@@ -23,13 +25,20 @@
     const started = main && event.type === 'playing' && !video.paused;
     const watching = main && !video.closest('.ad-showing, .ad-interrupting') &&
       ['playing','ended'].includes(event.type) ? event.type === 'playing' : undefined;
-    window.parent.postMessage({type:'summary-playback',playing:!!playing(),pip:!!document.pictureInPictureElement,watching,started},origin);
+    window.parent.postMessage({type:'summary-playback',instance,playing:!!playing(),pip:!!document.pictureInPictureElement,watching,started},origin);
   }
   function restore() {
     if (automatic && document.pictureInPictureElement === automatic)
       void document.exitPictureInPicture().catch(()=>{});
     automatic = null;
   }
+  // Opening PiP consumes the browser's transient user activation. Keep the
+  // existing window through repeat tab switches until the viewer interacts.
+  function resumeInline(event) {
+    if (automatic && event.isTrusted && !document.hidden) restore();
+  }
+  window.addEventListener('pointerdown',resumeInline,true);
+  window.addEventListener('keydown',resumeInline,true);
   async function popOut() {
     const video = playing();
     if (pending || !video || document.pictureInPictureElement || document.fullscreenElement ||
@@ -49,10 +58,14 @@
   document.addEventListener('leavepictureinpicture',()=>{ automatic = null; report(); },true);
   report();
 
-  // Confirm playback from the isolated script before retiring a watch tab.
   chrome.runtime.onMessage.addListener((message,sender,reply)=>{
-    if (message?.type !== 'summary-playing' || sender.id !== chrome.runtime.id ||
-        sender.url !== chrome.runtime.getURL('summaries.html') || message.url !== location.href) return;
+    if (sender.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL('summaries.html')) return;
+    if (message?.type === 'summary-auto-pip' && message.instance === instance) {
+      control('leave');
+      return reply(true);
+    }
+    // Confirm playback from the isolated script before retiring a watch tab.
+    if (message?.type !== 'summary-playing' || message.url !== location.href) return;
     const video = playerVideo();
     if (!video || video.paused || video.ended || video.error || video.readyState < 2) return reply(null);
     reply(video.closest('.ad-showing, .ad-interrupting') ? 'ad' : 'content');
@@ -67,15 +80,34 @@
   function pointerBack() {
     window.parent.postMessage({type:'summary-player-enter'},origin);
   }
+  let theatre = false;
+  const held = new Set();
+  function consume(event) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
   window.addEventListener('keydown',event=>{
-    const key = event.key === 'Escape' ? event.key : event.key.toLowerCase();
-    if (!['t','Escape'].includes(key) || !event.isTrusted || event.defaultPrevented || event.repeat ||
-        event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+    const action = MVSSummaryShortcut(event);
+    // Shift+comma/period already have an early capture listener for every embed.
+    if (!event.isTrusted || !action || event.shiftKey || (!theatre && action !== 'theatre') ||
         document.fullscreenElement || document.querySelector('dialog[open],:popover-open') ||
         event.composedPath().some(node=>node instanceof Element && (node.isContentEditable ||
-          node.matches('input,textarea,select,[role=textbox],[role=searchbox],[role=combobox],[role=menu]')))) return;
-    window.parent.postMessage({type:'summary-theatre',key},origin);
-  });
+          node.matches('input,textarea,select,[role=textbox],[role=searchbox],[role=combobox],[role=menu],[role=menuitem]')))) return;
+    held.add(event.code);
+    consume(event);
+    if (event.repeat && !MVSSummaryShortcut.repeats(action)) return;
+    if (action === 'theatre' || action === 'escape') {
+      window.parent.postMessage({type:'summary-theatre',key:action === 'theatre' ? 't' : 'Escape'},origin);
+    } else if (action === 'open') {
+      void chrome.runtime.sendMessage({type:'summary-open-youtube',instance});
+    } else control(action,{digit:Number(event.key)});
+  },true);
+  for (const type of ['keypress','keyup']) window.addEventListener(type,event=>{
+    if (!held.has(event.code)) return;
+    if (type === 'keyup') held.delete(event.code);
+    consume(event);
+  },true);
+  window.addEventListener('blur',()=>held.clear());
 
   let cancelSeek;
   function jump(video,seconds) {
@@ -147,19 +179,26 @@
 
   window.addEventListener('message',event=>{
     if (!event.isTrusted || event.source !== window.parent || event.origin !== origin) return;
+    if (event.data?.type === 'summary-theatre-mode') {
+      theatre = event.data.active === true;
+      return;
+    }
     if (event.data?.type === 'summary-panel-enter') {
       window.addEventListener('pointermove',pointerBack,{capture:true,once:true});
       return;
     }
     if (event.data?.type !== 'summary-pip') return;
-    const action = event.data.action;
+    control(event.data.action,event.data,event.ports[0]);
+  });
+
+  function control(action,{digit,seconds} = {},port) {
     const video = playerVideo();
     const ad = video?.closest('.ad-showing, .ad-interrupting');
     const ready = video?.readyState && !ad;
     if (action === 'position') {
-      event.ports[0]?.postMessage(ready ? Math.floor(video.currentTime) : null);
+      port?.postMessage(ready ? Math.floor(video.currentTime) : null);
     } else if (action === 'seek') {
-      seek(video,event.data.seconds,event.ports[0]);
+      seek(video,seconds,port);
     } else if (action === 'pause') {
       video?.pause();
     } else if (action === 'toggle-mute') {
@@ -169,7 +208,6 @@
       else video.muted = !video.muted;
     } else if (Object.hasOwn(jumps,action) || action === 'percentage') {
       if (!ready || !Number.isFinite(video.duration)) return;
-      const digit = event.data.digit;
       if (action === 'percentage' && (!Number.isInteger(digit) || digit < 0 || digit > 9)) return;
       const time = action === 'percentage' ? video.duration * digit / 10 : video.currentTime + jumps[action];
       cancelSeek?.();
@@ -181,12 +219,14 @@
       if (video && !video.paused) return video.pause();
       if (play?.getClientRects().length) return play.click();
       if (video) void video.play().catch(()=>{});
-    } else if (event.data.action === 'leave') {
+    } else if (action === 'leave') {
       away = true;
       void popOut();
-    } else if (event.data.action === 'return') {
+    } else if (action === 'return') {
       away = false;
+      if (automatic?.paused) restore();
+    } else if (action === 'restore') {
       restore();
     }
-  });
+  }
 })();

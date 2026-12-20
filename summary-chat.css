@@ -31,17 +31,29 @@ body.focus-open .focus-video .video-media {
   position: fixed; inset: 0 auto auto 0; width: var(--stage-width); height: var(--stage-height);
   z-index: 1; background: #000;
 }
-/* Theatre scrolls the same player with the feed. Keep the dim palette local. */
+/* Let the live player stick to the whole feed, past its own summary. */
 body.theatre-open .videos, body.theatre-open > #video-panel {
   color-scheme: dark; color: var(--text);
   --bg: #0b0b0c; --surface: #151517; --text: #d3d3d6; --muted: #a0a0a5;
   --line: #343438; --chip: #29292d; --accent: #c0cadc; --accent-text: #17181a;
   --focus: #9fbbff; --error: #ffb4ab;
 }
-body.theatre-open .videos { inset: 0; background: var(--bg) }
-body.theatre-open .focus-video .video-media {
-  position: relative; height: 100dvh; min-height: 0; aspect-ratio: auto;
+body.theatre-open .videos { inset: 0; gap: 0; background: var(--bg); scroll-padding-top: var(--pinned-height) }
+body.theatre-open .videos .video:not(.focus-video) { margin-top: 18px }
+body.theatre-open .videos .focus-video, body.theatre-open .focus-video .video-details { display: contents }
+body.theatre-open .focus-video :is(.card-details,.pick-navigation,.video-copy) {
+  flex: none; order: -1; width: 100%;
 }
+body.theatre-open .focus-video .video-media {
+  position: sticky; flex: none; order: -2; min-height: 0; aspect-ratio: auto; z-index: 2;
+}
+/* Reserve the rest of the first screen outside the sticky box. */
+body.theatre-open .focus-video .card-details {
+  margin-top: calc(100dvh - var(--stage-height));
+}
+/* A single short result still needs enough scroll range to reach the handle. */
+body.theatre-open .focus-video:only-child .video-copy { min-height: calc(100dvh - var(--pinned-height)) }
+body.theatre-open .focus-video:only-child .summary-footer { margin-top: 0 }
 .theatre-edge {
   position: absolute; inset: 0 0 0 auto; width: 5px; padding: 0; border: 0;
   background: transparent; border-radius: 0; outline-offset: -3px;
@@ -49,18 +61,28 @@ body.theatre-open .focus-video .video-media {
 .theatre-edge:focus-visible { width: 10px; background: var(--chip) }
 body.theatre-open > #video-panel {
   --text: #eeeef1; --muted: #c3c4ca; --line: #ffffff29; --accent: #d4dfef;
-  position: fixed; inset: 0 0 0 auto; z-index: 7; width: min(100%,clamp(360px,32vw,500px));
+  position: fixed; inset: 0 0 0 auto; z-index: 7; width: var(--theatre-width);
   background: rgb(18 18 21 / 77%); backdrop-filter: blur(22px) saturate(120%);
   border-left: 1px solid #ffffff24; box-shadow: -12px 0 40px #0003;
   overscroll-behavior: contain;
+}
+/* The video edge always opens a full-height peek. Card tools share the feed's height. */
+body.theatre-open:has(> .video-height:not([hidden])) > #video-panel.from-summary {
+  top: var(--stage-height);
 }
 body.theatre-open #video-panel :is(#video-tools,#video-chat,#chat-toggle,#toggle,#transcript-toggle) {
   background: transparent;
 }
 body.theatre-open #video-panel :is(#notes,.chat-form) { background: #08080a70 }
+body.theatre-open > #video-panel[hidden] { pointer-events: none }
 @media (prefers-reduced-motion: no-preference) {
-  body.theatre-open > #video-panel { animation: peek-in .16s ease-out }
-  @keyframes peek-in { from { opacity: 0; transform: translateX(28px) } }
+  body.theatre-open > #video-panel {
+    transition: transform .16s ease-out, opacity .16s ease-out, display .16s allow-discrete;
+  }
+  body.theatre-open > #video-panel[hidden] { opacity: 0; transform: translateX(28px) }
+  @starting-style {
+    body.theatre-open > #video-panel { opacity: 0; transform: translateX(28px) }
+  }
 }
 @media (prefers-reduced-transparency: reduce) {
   body.theatre-open > #video-panel { background: var(--surface); backdrop-filter: none }
@@ -71,12 +93,11 @@ body.focus-open .focus-video :is(.card-details,.pick-navigation,.video-copy) {
 }
 body.focus-open .focus-video .card-details { padding-block: 18px 0 }
 body.focus-open .focus-video .video-copy { padding-block: 0 16px }
-body.focus-open .focus-video .summary-text { font-size: 16px; line-height: 1.7; min-height: 0 }
+body.focus-open .videos .summary-text { min-height: 0 }
 body.focus-open .videos .video:not(.focus-video) .card-details { padding: 14px 16px 16px }
 body.focus-open .videos .video:not(.focus-video) .video-copy { padding: 18px 22px; border-left: 1px solid var(--line) }
 body.focus-open .videos .video:not(.focus-video) .context-row { padding-bottom: 0; border: 0 }
 body.focus-open .videos .video:not(.focus-video) .decision { margin-top: 0 }
-body.focus-open .videos .video:not(.focus-video) .summary-text { font-size: 15px; line-height: 1.65; min-height: 0 }
 body.focus-open .videos .video:not(.focus-video) .decision:empty + .summary-heading + .progress:empty + .summary-text { margin-top: 0 }
 @container (max-width: 679px) {
   body.focus-open .videos .video:not(.focus-video) :is(.video-details,.video-copy) { grid-column: 1 / -1 }
@@ -329,6 +350,13 @@ body.resizing-tools iframe { pointer-events: none }
   z-index: 7; width: 76px; transform: translateX(-50%);
 }
 .video-height::before { width: 44px; box-shadow: 0 0 0 1px var(--surface); background: var(--muted) }
+.tool-resize.theatre-width { display: none }
+body.theatre-open .theatre-width {
+  display: grid; position: absolute; inset: 0 auto 0 0; width: 12px; height: auto; margin: 0; cursor: ew-resize;
+}
+body.theatre-open .theatre-width::before { width: 4px; height: 42px; background: var(--muted) }
+body.theatre-open .theatre-width:is(:hover,:active,:focus-visible)::before { height: 52px; background: var(--accent) }
+body.theatre-open.resizing-tools:has(.theatre-width:active) { cursor: ew-resize }
 #drawer { padding-inline: var(--gutter); overflow: auto }
 .drawer-content { display: flex; flex-direction: column; height: 100% }
 .pad-actions { display: flex; align-items: center }
