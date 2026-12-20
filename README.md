@@ -84,7 +84,7 @@ If you pick a timestamp while the player loads, the latest choice takes priority
 
 Choose **Expand video** beside **Watch here** to load the player at full width with the same saved position. Press **Play** to start. If the player is already open, the arrow beside its close button expands it without reloading. The video stays at the top while you scroll through its summary and the other videos in your filtered library. More cards load as you scroll, starting on the current page and continuing through earlier pages after you reach the end. You can organise or delete other cards without interrupting playback.
 
-When the page has focus, these shortcuts control the player you most recently opened, clicked or focused in the grid. Closing it returns control to the previous player. Hovering leaves the choice unchanged. Expanded view and Review take priority while open. In theatre mode the shortcuts also work with focus inside the video, including when it is pinned. Inputs, editors and menus keep their normal keys.
+When the page has focus, these shortcuts control the player you most recently opened, expanded, clicked or focused. This includes a second video you play below the expanded player. Closing it returns control to the previous player. Hovering leaves the choice unchanged. Theatre mode and Review take priority while open. The number keys also work inside the video in every layout. In theatre mode all the shortcuts work inside the video. Inputs, editors and menus keep their normal keys.
 
 | Key | Action |
 | --- | --- |
@@ -115,7 +115,7 @@ Drag the vertical divider to set the panel width, or double-click to reset it. N
 
 Several cards can play independently. Changing layout or receiving a summary keeps visible players open. The **×** beside the title closes the player. Paging or filtering a video out of the grid also closes it. To close the other players in the grid whenever you open one, enable **Settings → Reader & Recent saves → Close other players**.
 
-When you switch tabs in the same window, Summaries and Review try to pop out the playing video, even when focus is in Chat or Scratchpad. If several are playing, the last one you started takes priority. Automatic PiP stays open across repeated tab switches. When you return, click or press a key in the tab to bring the video back inline. A paused video returns immediately. PiP windows you opened manually stay under your control.
+When you switch tabs in the same window, Summaries and Review try to pop out the playing video, even when focus is in Chat or Scratchpad. If several are playing, the last one you started takes priority. Automatic PiP stays open across repeated tab switches, even if you move the mouse over the player. When you return, click or press a key in the tab to bring the video back inline. A paused video returns immediately. PiP windows you opened manually stay under your control.
 
 Helium can require a recent click or keystroke in the tab to open a new PiP window. If the video stays inline, use the PiP button on the video. You can turn off **Settings → Reader & Recent saves → Automatic picture-in-picture**.
 

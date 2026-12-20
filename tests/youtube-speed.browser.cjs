@@ -3725,6 +3725,45 @@ test('Summaries shortcuts follow the most recently focused grid player until it 
   assert.equal(await player(1).evaluate(v=>v.muted),true);
 });
 
+test('Summaries number keys follow the last player after the first video ends',async t=>{
+  const {page,ids} = await reviewFixture(t,{review:false});
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:seekableMedia(100)}));
+  const card = i=>page.locator('.video').filter({has:page.locator('h2 a[href*="?v='+ids[i]+'"]')});
+  const video = i=>card(i).frameLocator('iframe').locator('video[data-ready]');
+  await card(0).locator('.thumbnail-link').click();
+  await video(0).evaluate(async v=>{await v.play(); v.currentTime=v.duration;});
+  await page.waitForFunction(()=>document.querySelector('.video-media progress').value===1);
+  await card(1).locator('.thumbnail-link').click();
+  await video(1).evaluate(v=>{v.tabIndex=0;});
+  await video(1).click();
+  const child = page.frames().find(frame=>frame.url().includes('/embed/'+ids[1]));
+  const seek = async digits=>{
+    for (const digit of digits) {
+      await page.keyboard.press(digit);
+      await child.waitForFunction(time=>Math.abs(document.querySelector('video').currentTime-time)<.1,
+        Number(digit)*10,{timeout:2000});
+    }
+    assert.ok(await video(0).evaluate(v=>v.ended));
+  };
+  await seek('1234567890');
+  await card(0).locator('.summary-text').click();
+  await seek('9876543210');
+  await card(0).locator('.expand-video').click();
+  await card(0).locator('.summary-text').click();
+  await page.keyboard.press('m');
+  await page.frames().find(frame=>frame.url().includes('/embed/'+ids[0]))
+    .waitForFunction(()=>!document.querySelector('video').muted);
+  await video(1).click();
+  await video(1).evaluate(v=>v.play());
+  await card(1).locator('.summary-text').click();
+  await page.keyboard.press('5');
+  await child.waitForFunction(()=>{
+    const video = document.querySelector('video');
+    return !video.paused && video.currentTime>=50 && video.currentTime<52;
+  });
+  assert.ok(await video(0).evaluate(v=>v.ended));
+});
+
 test('Summaries updates In progress first on return without moving the active player',async t=>{
   const {page,worker,ids} = await reviewFixture(t,{review:false,extra:6});
   t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesSort')));
@@ -4008,8 +4047,8 @@ test('Summaries theatre handles every shortcut inside the focused embed exactly 
   await page.keyboard.press('Escape');
   await theatre.waitFor({state:'hidden'});
   await video.focus();
-  await page.keyboard.press('2');
-  assert.equal(await video.evaluate(v=>v.currentTime),60);
+  await seek('2',20);
+  await seek('6',60);
   await page.keyboard.press('t');
   await theatre.waitFor();
   const url = 'https://www.youtube.com/watch?v='+ids[0]+'&t=60s';
@@ -4144,6 +4183,9 @@ test('Summaries automatic PiP follows tab switches and respects manual PiP and o
   const player = card.frameLocator('iframe');
   await player.getByText('Play video').click();
   await player.locator('video[data-playing=yes]').waitFor();
+  // A pointer parked over the player must not close PiP on tab activation.
+  await player.locator('video').hover();
+  const point = await player.locator('video').boundingBox();
   // Observe these switches without evaluating anything inside the player.
   // Playwright evaluations can grant a new user activation.
   const signal = text=>page.waitForEvent('console',{predicate:msg=>msg.text()===text});
@@ -4152,6 +4194,9 @@ test('Summaries automatic PiP follows tab switches and respects manual PiP and o
   t.after(()=>other.close());
   await firstEnter;
   await Promise.all([signal('PiP return 1'),page.bringToFront()]);
+  // Moving over the player grants no new activation for the next switch.
+  await page.mouse.move(10,10);
+  await page.mouse.move(point.x+point.width/2,point.y+point.height/2,{steps:4});
   await other.bringToFront();
   await Promise.all([signal('PiP return 2'),page.bringToFront()]);
   const state = () => player.locator('video').evaluate(v=>[!v.paused,document.pictureInPictureElement===v]);
@@ -4198,6 +4243,7 @@ test('Summaries automatic PiP follows tab switches and respects manual PiP and o
   await other.bringToFront();
   await page.bringToFront();
   await player.locator('video[data-returns="5"]').waitFor();
+  await player.locator('video').hover();
   await card.locator('.summary-text').click();
   assert.deepEqual(await state(),[true,true]);
 
@@ -4221,8 +4267,12 @@ test('Summaries automatic PiP follows tab switches and respects manual PiP and o
   await other.bringToFront();
   await embed.locator('video[data-pip=yes]').waitFor();
   await page.bringToFront();
+  await page.locator('#reviewer .summary-text').hover();
+  await embed.locator('video').hover();
+  assert.equal(await embed.locator('video').evaluate(v=>document.pictureInPictureElement===v),true);
   await page.locator('#reviewer .summary-text').click();
   await embed.locator('video[data-pip=no]').waitFor();
+  assert.equal(await embed.locator('video').evaluate(v=>v.paused),false);
 });
 
 test('Summaries grid keeps concurrent native players across updates, with optional single-player mode', async t => {

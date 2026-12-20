@@ -89,7 +89,8 @@
   window.addEventListener('keydown',event=>{
     const action = MVSSummaryShortcut(event);
     // Shift+comma/period already have an early capture listener for every embed.
-    if (!event.isTrusted || !action || event.shiftKey || (!theatre && action !== 'theatre') ||
+    if (!event.isTrusted || !action || event.shiftKey ||
+        (!theatre && action !== 'theatre' && action !== 'percentage') ||
         document.fullscreenElement || document.querySelector('dialog[open],:popover-open') ||
         event.composedPath().some(node=>node instanceof Element && (node.isContentEditable ||
           node.matches('input,textarea,select,[role=textbox],[role=searchbox],[role=combobox],[role=menu],[role=menuitem]')))) return;

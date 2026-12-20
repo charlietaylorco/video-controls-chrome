@@ -495,6 +495,7 @@
       }
       focused = {card,button,scroll,height:focused?.height};
       card.classList.add('focus-video');
+      MVSSummaryPlayer.select(card);
       document.body.classList.add('focus-open');
       onFocusChange(card,true);
       grid.scrollTop = 0;
