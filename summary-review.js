@@ -93,7 +93,18 @@
       showDate(find('.saved'), row.savedAt, 'Saved');
       showDate(find('.published'), row.publishedAt, 'Published');
       if (row.topic) add(find('.review-topics'),'span',label(row.topic));
-      releasePicker = reviewPicker(find('.review-topics'),row,dialog);
+      // Like list changes, archiving saves immediately without advancing Review.
+      const archive = $('archive');
+      releasePicker = reviewPicker(find('.review-topics'),row,dialog,current=>{
+        archive.disabled = !current || marked.has(row);
+        const label = MVSSummaryClient.archiveControl(archive,current || row,async (action,target,fields)=>{
+          const result = await send(action,{pageUrl:target.videoUrl,job:target.job,...fields});
+          if (!result.ok) feedback.show('Couldn’t change the archive status. Check the latest entry.',true);
+          await load();
+        });
+        archive.querySelector('span').textContent = label;
+        if (marked.has(row)) archive.title = 'Remove the deletion mark before archiving';
+      });
       const collection = MVSLunaInsights.collection(row);
       if (collection) add(find('.review-topics'),'span',collection);
       decision(find('.decision'), row);

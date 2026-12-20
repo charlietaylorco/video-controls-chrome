@@ -954,8 +954,10 @@ test('Summaries follows the active watch tab and keeps temporary notes private u
   await panel.evaluate(()=>document.querySelector('#summarise').click());
   await panel.locator('.summary-text:visible, .failed:visible').first().waitFor({timeout:32000});
   assert.equal(await panel.textContent('.summary-text'),'The new summary.',await panel.innerText('body'));
-  assert.ok(await panel.locator('#regenerate').evaluate(el=>el.nextElementSibling.id==='remove' &&
-    el.getBoundingClientRect().right<=el.nextElementSibling.getBoundingClientRect().left));
+  const buttons = panel.locator('#video footer button');
+  assert.deepEqual(await buttons.evaluateAll(els=>els.map(el=>el.id)),['regenerate','archive','remove']);
+  assert.ok(await buttons.evaluateAll(els=>els.every((el,i)=>!i ||
+    els[i-1].getBoundingClientRect().right<=el.getBoundingClientRect().left)));
   const read = () => worker.evaluate(async id=>(await MVSLuna.storage(indexedDB).sidebar(id)).text,id);
   assert.equal(await read(),'');
   assert.equal(await panel.inputValue('#notes'),'Only for this video');
@@ -1027,7 +1029,7 @@ test('Summaries asks within filters, keeps an idea after deletion and offers cac
     for (const id of ['tutorial001','tutorial002']) {
       await db(id,()=>({id,job:id,title:id === 'tutorial001' ? 'Building a prototype' : 'Prototype feedback',
         videoUrl:'https://www.youtube.com/watch?v='+id,author:'Design lessons',channels:[{name:'Design lessons',handle:'@design'}],
-        status:'ready',savedAt:Date.now(),publishedAt:'2026-01-01',lists:id === 'tutorial002' ? ['archive'] : [],
+        status:'ready',savedAt:Date.now(),publishedAt:'2026-01-01',archived:id === 'tutorial002',
         topic:'design',summary:'Start with a small test.\n- Try a paper prototype',insights:{times:[65],
           actions:[{point:0,text:'Sketch a prototype before building it.'}]}}));
     }
@@ -1160,7 +1162,7 @@ test('Summaries adds only explicitly chosen channels to a local YT list and pres
     for (const [i,id] of ids.entries()) await db(id,()=>({
       id,job:id,title:'Lesson '+i,author:'Artist',status:'ready',summary:'Private summary',
       savedAt:Date.now()-i*10000,videoUrl:'https://www.youtube.com/watch?v='+id,topic:'design',
-      publishedAt:'2026-01-10',channels:i === 0 ? channels.slice(0,2) : [channels[i]],lists:i === 2 ? ['archive'] : []
+      publishedAt:'2026-01-10',channels:i === 0 ? channels.slice(0,2) : [channels[i]],archived:i === 2
     }));
     await chrome.storage.local.remove('ytLists');
     return chrome.runtime.getURL('summaries.html');
@@ -1792,7 +1794,7 @@ test('Summaries picks timed groups from all filtered pages on demand and opens t
   t.after(()=>worker.evaluate(()=>chrome.storage.local.remove(['pickSpeed','pickExtra','watchTimerDefaultMinutes'])));
   await worker.evaluate(async ids=>{
     const db=MVSLuna.storage(indexedDB);
-    for (const [i,fields] of [[2,{lists:['archive']}],[3,{readInstead:true}],[4,{topic:'science'}],[5,{duration:2401}]])
+    for (const [i,fields] of [[2,{archived:true}],[3,{readInstead:true}],[4,{topic:'science'}],[5,{duration:2401}]])
       await db(ids[i],old=>({...old,...fields}));
     await chrome.storage.local.set({watchTimerDefaultMinutes:20});
   },ids);
@@ -1952,15 +1954,87 @@ test('Summaries drag stays under the handle, opens a gap and cancels without sav
   await list.locator('[data-key=status]:last-child').waitFor();
 });
 
-test('Summaries Search all includes hidden and watched videos and restores the previous filters',async t=>{
+test('Archive is reversible from the menu, footer and Review without changing playback or lists',async t=>{
   const {page,worker,ids} = await reviewFixture(t,{review:false});
-  await worker.evaluate(async ids=>{
+  await worker.evaluate(async id=>{
     const db = MVSLuna.storage(indexedDB);
-    await db(ids[0],row=>({...row,lists:['archive'],watched:true}));
-    await db(ids[2],row=>({...row,lists:['shortlist']}));
-  },ids);
+    await db(id,row=>({...row,watched:true,lists:['shortlist']}));
+  },ids[0]);
+  await page.reload();
+  await chooseStatus(page,'watched');
+  const card = page.locator('.video').filter({hasText:'Photography lesson 1'});
+  await card.locator('.more-tools').click();
+  await card.locator('[data-key=archive] .run-action').click();
+  await page.locator('#empty').waitFor();
   await page.reload();
   await page.locator('.video').first().waitFor();
+  assert.equal(await page.innerText('#status-menu [value=archive] span'),'1');
+  await chooseStatus(page,'archive');
+  assert.equal(await page.locator('.video').count(),1);
+  assert.equal(await card.locator('.list-picker').innerText(),'Shortlist');
+  assert.ok(await page.locator('#playback-filter').isHidden());
+  await card.locator('.archive').click();
+  await page.getByText('Archive is empty').waitFor();
+  await chooseStatus(page,'all','watched');
+  await card.waitFor();
+  await page.click('#review');
+  await page.click('#review-archive');
+  await page.locator('#review-archive.restore').waitFor();
+  assert.equal(await page.locator('.video').count(),0);
+  await page.click('#review-archive');
+  await card.waitFor({state:'attached'});
+  await page.click('#review-close');
+  const row = await worker.evaluate(id=>MVSLuna.storage(indexedDB)(id),ids[0]);
+  assert.equal(row.archived,false);
+  assert.equal(row.watched,true);
+  assert.deepEqual(row.lists,['shortlist']);
+});
+
+test('Archiving in the sidebar updates the library and Search all can restore the save',async t=>{
+  const {page,worker,ids} = await reviewFixture(t,{review:false});
+  const key = await worker.evaluate(async id=>{
+    const key = 'lunaPanel:'+(await chrome.windows.getCurrent()).id;
+    const row = await MVSLuna.storage(indexedDB)(id);
+    await chrome.storage.session.set({[key]:{videoUrl:row.videoUrl,selection:'archive'}});
+    return key;
+  },ids[0]);
+  const panel = await context.newPage();
+  panel.setDefaultTimeout(5000);
+  t.after(async()=>{
+    await panel.close();
+    await worker.evaluate(key=>chrome.storage.session.remove([key,key+':seen']),key);
+  });
+  await panel.setViewportSize({width:320,height:690});
+  await panel.goto(new URL('summary-sidebar.html',worker.url()).href);
+  const card = page.locator('.video').filter({hasText:'Photography lesson 1'});
+  await card.waitFor();
+  await panel.getByRole('button',{name:'Archive',exact:true}).click();
+  await panel.getByRole('button',{name:'Restore from Archive'}).waitFor();
+  await card.waitFor({state:'detached'});
+  await page.click('#search-all');
+  await card.locator('.archive',{hasText:'Restore'}).click();
+  await panel.getByRole('button',{name:'Archive',exact:true}).waitFor();
+  await page.click('#search-all');
+  await card.waitFor();
+});
+
+test('Summaries Search all includes archived and watched videos and restores the previous filters',async t=>{
+  const {page,worker,ids} = await reviewFixture(t,{review:false});
+  const music = await hiddenList(t,worker,'Music');
+  await worker.evaluate(async ({ids,music})=>{
+    const db = MVSLuna.storage(indexedDB);
+    await db(ids[0],row=>({...row,archived:true,watched:true,lists:[music]}));
+    await db(ids[2],row=>({...row,lists:['shortlist']}));
+  },{ids,music});
+  await page.reload();
+  await page.locator('.video').first().waitFor();
+  await libraryPanel(page,'lists');
+  await page.click('#lists .collection[data-key="'+music+'"]');
+  await chooseStatus(page,'all');
+  assert.equal(await page.locator('.video').count(),0);
+  await chooseStatus(page,'archive');
+  assert.equal(await page.locator('.video').count(),1);
+  await page.click('#clear');
   await libraryPanel(page,'lists');
   await page.click('#lists .collection[data-key=shortlist]');
   await page.fill('#query','Studio');
@@ -2008,6 +2082,7 @@ test('Summaries Search all includes hidden and watched videos and restores the p
 
 test('Summaries toolbar keeps filters in line, returns to lists and persists visibility and order', async t=>{
   const {page,worker,ids} = await reviewFixture(t,{review:false});
+  await hiddenList(t,worker,'Long photography lessons');
   const keys = ['summariesToolbar','summariesPalette','summariesAppearance','summariesColumns','summariesSort'];
   t.after(()=>worker.evaluate(keys=>chrome.storage.local.remove(keys),keys));
   await worker.evaluate(async ids=>{
@@ -2202,7 +2277,7 @@ test('Summaries keeps secondary tools tucked away and opens each menu beside its
   const {page} = await reviewFixture(t,{review:false});
   await page.locator('.video').first().waitFor();
   assert.deepEqual(await page.locator('.page-header button:visible').evaluateAll(els=>els.map(el=>el.id)),
-    ['viewing-timer','review','add']);
+    ['summaries-home','viewing-timer','review','add']);
   assert.equal(await page.locator('.organize-scroll .list-picker').first().innerText(),'Lists');
   assert.equal(await page.locator('.more-tools').first().innerText(),'•••');
   assert.ok(await page.locator('#clear').isHidden());
@@ -2247,22 +2322,29 @@ test('Summaries keeps secondary tools tucked away and opens each menu beside its
   assert.equal(await page.locator('.video').count(),8);
 });
 
-test('Summaries reorders list pills in Edit lists, cancels a drag and keeps the order in the picker',async t=>{
-  const {page,worker} = await reviewFixture(t,{review:false});
-  const id = await worker.evaluate(async()=> (await MVSLuna.storage(indexedDB).library({name:'Longer photography lessons'})).id);
+async function hiddenList(t,worker,name) {
+  const id = await worker.evaluate(async name=>(await MVSLuna.storage(indexedDB).library({name,hidden:true})).id,name);
   t.after(()=>worker.evaluate(async id=>{
     const db = MVSLuna.storage(indexedDB);
     const list = (await db.library()).lists.find(list=>list.id===id);
     await db.library({id,revision:list.revision,remove:true});
   },id));
+  return id;
+}
+
+test('Summaries reorders list pills in Edit lists, cancels a drag and keeps the order in the picker',async t=>{
+  const {page,worker} = await reviewFixture(t,{review:false});
+  const music = await hiddenList(t,worker,'Music');
+  const id = await hiddenList(t,worker,'Longer photography lessons');
   await page.reload();
   await page.locator('.video').first().waitFor();
   await libraryPanel(page,'lists');
   const strip = page.locator('#lists .groups');
-  const archive = strip.locator('[data-key=archive]');
-  assert.doesNotMatch(await archive.innerText(),/Hidden/);
-  assert.match(await archive.getAttribute('aria-label'),/Hidden from All videos/);
-  assert.ok(await archive.locator('svg:first-child .slash').count());
+  assert.equal(await strip.locator('[data-key=archive]').count(),0);
+  const hidden = strip.locator('[data-key="'+music+'"]');
+  assert.doesNotMatch(await hidden.innerText(),/Hidden/);
+  assert.match(await hidden.getAttribute('aria-label'),/Hidden from All videos/);
+  assert.ok(await hidden.locator('svg:first-child .slash').count());
   await page.click('#edit-lists');
   if (process.env.MVS_TEST_OUTPUT) await page.locator('#lists').screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'edit-lists.png')});
   const pill = strip.locator('[data-key="'+id+'"]');
@@ -2285,7 +2367,9 @@ test('Summaries reorders list pills in Edit lists, cancels a drag and keeps the 
   await strip.locator('[data-key="'+id+'"]:nth-child(2):focus').waitFor();
   await page.reload();
   await page.locator('.list-picker').first().click();
-  assert.deepEqual(await page.locator('#membership .choices input').evaluateAll(els=>els.map(el=>el.value)),['shortlist',id,'archive']);
+  assert.deepEqual(await page.locator('#membership .choices input').evaluateAll(els=>els.map(el=>el.value)),['shortlist',id,music]);
+  const edges = await page.locator('#membership .choices small').evaluateAll(labels=>labels.map(el=>el.getBoundingClientRect().right));
+  assert.ok(Math.abs(edges[0]-edges[1])<1,'Hidden from All aligns for wrapped and short list names');
 });
 
 test('Summaries list popover stays anchored while ticking and creating lists and dismisses when the card leaves', async t => {
@@ -2297,6 +2381,8 @@ test('Summaries list popover stays anchored while ticking and creating lists and
     await chrome.storage.local.remove('summariesColumns');
   }));
   await chooseLayout(page,1);
+  const music = await hiddenList(t,worker,'Music');
+  await page.reload();
   const trigger = page.locator('.list-picker').first(), picker = page.locator('#membership');
   const checkPosition = async () => {
     const btn = await trigger.boundingBox(), menu = await picker.boundingBox();
@@ -2308,8 +2394,8 @@ test('Summaries list popover stays anchored while ticking and creating lists and
   assert.equal(await page.locator(':modal').count(),0);
   assert.equal(await page.locator('.list-picker[aria-expanded=false]').count(),7);
   await checkPosition();
-  await page.keyboard.type('arc');
-  assert.equal(await page.evaluate(()=>document.activeElement.value),'archive');
+  await page.keyboard.type('mus');
+  assert.equal(await page.evaluate(()=>document.activeElement.value),music);
   await page.keyboard.type('sh');
   assert.equal(await page.evaluate(()=>document.activeElement.value),'shortlist');
   await page.keyboard.press('Space');
@@ -2341,7 +2427,7 @@ test('Summaries list popover stays anchored while ticking and creating lists and
   await picker.waitFor({state:'hidden'});
   assert.ok(await page.locator('#query:focus').count());
   await trigger.click();
-  await page.check('#membership input[value=archive]');
+  await page.check('#membership input[value="'+music+'"]');
   await picker.waitFor({state:'hidden'});
   assert.equal(await page.locator('.video').count(),7);
 });
@@ -2636,7 +2722,7 @@ test('Summaries keeps unused pins plain and mirrors Reader documents, deletion a
     await card.locator('[data-action='+action+'][data-saved=true]').waitFor();
     assert.equal(await plain(current),false);
   }
-  for (const pinned of ['regenerate','delete']) {
+  for (const pinned of ['regenerate','archive','delete']) {
     await set({summariesActions:{pinned}});
     const current = card.locator('[data-command='+pinned+'].pinned');
     await current.waitFor();
@@ -2700,7 +2786,7 @@ test('Summaries opens actions on hover, remembers a reordered menu and pins Dele
   await page.reload();
   const pin = card.locator('[data-command=delete].pinned');
   await pin.waitFor();
-  assert.deepEqual(await card.locator('.summary-footer button').allInnerTexts(),['Delete','Regenerate']);
+  assert.deepEqual(await card.locator('.summary-footer button').allInnerTexts(),['Delete','Regenerate','Archive']);
   await pin.click();
   await page.locator('#confirm[open] [value=cancel]').click();
   await more.click();
@@ -2809,7 +2895,7 @@ test('Summaries groups tools under the video, labels regeneration and only bypas
   await first.locator('.card-details .rate [aria-pressed=true]').waitFor();
   await page.keyboard.press('Escape');
   assert.ok(await more.evaluate(el=>el===document.activeElement));
-  assert.deepEqual(await first.locator('.summary-footer button').allInnerTexts(),['Regenerate','Delete']);
+  assert.deepEqual(await first.locator('.summary-footer button').allInnerTexts(),['Regenerate','Archive','Delete']);
   const bin = first.getByRole('button',{name:'Delete summary'});
   for (const modifiers of [[],['Shift']]) {
     await bin.click({modifiers});
@@ -3291,6 +3377,27 @@ test('Summaries In progress shows recent plays on return without moving cards du
   assert.deepEqual(await order(),ids.slice(0,4));
 });
 
+test('Archive keeps the finished player and chat draft open until the user closes it',async t=>{
+  const {page} = await reviewFixture(t,{review:false});
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:seekable}));
+  const card = page.locator('.video').filter({hasText:'Photography lesson 1'});
+  await card.locator('.thumbnail-link').click();
+  await card.locator('.open-chat').click();
+  await page.fill('.chat-entry textarea','What did I miss?');
+  await page.frameLocator('iframe').locator('video[data-ready]').evaluate(async v=>{await v.play(); v.currentTime=v.duration;});
+  await page.waitForFunction(()=>document.querySelector('#status-menu [value=watched] span').textContent==='1');
+  await card.locator('.more-tools').click();
+  await card.locator('[data-key=archive] .run-action').click();
+  await card.locator('.archive',{hasText:'Restore'}).waitFor();
+  assert.ok(await card.locator('iframe').isVisible());
+  assert.equal(await page.inputValue('.chat-entry textarea'),'What did I miss?');
+  await page.click('.chat-close');
+  await card.locator('.expand-video').click();
+  await card.waitFor({state:'detached'});
+  await chooseStatus(page,'archive');
+  await card.waitFor();
+});
+
 test('Summaries In progress tracks actual playback in the library and YouTube, independently of generation',async t=>{
   const {page,ids} = await reviewFixture(t,{review:false});
   const serve = route=>route.fulfill({contentType:'text/html',body:seekable});
@@ -3669,6 +3776,7 @@ test('Review can file new and previously reviewed videos even when a hidden list
     const list = (await db.library()).lists.find(l=>l.name==='Studio picks');
     if (list) await db.library({id:list.id,revision:list.revision,remove:true});
   }));
+  const music = await hiddenList(t,worker,'Music');
   const button = page.locator('#review-body .list-picker'), picker = page.locator('#membership');
   await button.click();
   await page.keyboard.type('sh');
@@ -3683,15 +3791,15 @@ test('Review can file new and previously reviewed videos even when a hidden list
   await page.locator('.review-state').filter({hasText:'Previously reviewed'}).waitFor();
   await button.click();
   assert.ok(await picker.locator('[value=shortlist]').isChecked());
-  await picker.locator('[value=archive]').check();
-  await button.filter({hasText:'Archive'}).waitFor();
+  await picker.locator('[value="'+music+'"]').check();
+  await button.filter({hasText:'Music'}).waitFor();
   assert.equal(await page.locator('.videos .video').count(),0);
   await page.click('#create-list');
   await page.fill('#quick-name','Studio picks');
   await page.keyboard.press('Enter');
   await button.filter({hasText:'Studio picks'}).waitFor();
-  await picker.locator('[value=archive]').uncheck();
-  await button.filter({hasNotText:'Archive'}).waitFor();
+  await picker.locator('[value="'+music+'"]').uncheck();
+  await button.filter({hasNotText:'Music'}).waitFor();
   await page.keyboard.press('Escape');
   assert.ok((await page.getAttribute('.review-title','href')).endsWith(ids[0]));
   await page.click('#review-close');

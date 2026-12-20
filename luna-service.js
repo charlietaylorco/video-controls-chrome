@@ -11,8 +11,7 @@
       return {resumeSeconds,resumeDuration};
   }
   const defaults = () => [
-    {id:'shortlist', name:'Shortlist', hidden:false, channels:[]},
-    {id:'archive', name:'Archive', hidden:true, channels:[]}
+    {id:'shortlist', name:'Shortlist', hidden:false, channels:[]}
   ];
   const matches = (row, list) => list.channels.some(c => row.channels?.some(ch => ch.id === c.id));
   const tagMatch = (row, list) => row.topic && list.tags?.includes(row.topic);
@@ -36,25 +35,41 @@
     let opening;
     function open() {
       return opening ||= new Promise((resolve, reject) => {
-        const req = indexedDB.open('mvs-luna-v1', 3);
+        const req = indexedDB.open('mvs-luna-v1', 4);
         req.onupgradeneeded = event => {
           if (!event.oldVersion) req.result.createObjectStore('videos', { keyPath: 'id' });
           if (event.oldVersion < 2) {
             req.result.createObjectStore('library');
             return;
           }
-          // Backfill existing notes and conversations once, without reading captions.
+          // Migrate memberships even when the default lists were never persisted.
+          // The list and every video change together in the upgrade transaction.
           const library = req.transaction.objectStore('library');
+          const lists = library.get('lists');
+          lists.onsuccess = () => {
+            if (lists.result) library.put(lists.result.filter(list => list.id !== 'archive'),'lists');
+          };
           const cursor = req.transaction.objectStore('videos').openCursor();
           cursor.onsuccess = () => {
             const entry = cursor.result;
             if (!entry) return;
             const row = entry.value;
+            const archived = row.lists?.includes('archive');
+            if (archived) {
+              row.archived = true;
+              row.lists = row.lists.filter(id => id !== 'archive');
+            }
+            // Only pre-v3 databases need the notes and conversation backfill.
+            if (event.oldVersion >= 3) {
+              if (archived) entry.update(row);
+              entry.continue();
+              return;
+            }
             const pad = library.get('scratchpad:' + row.id), chat = library.get('chat:' + row.id);
             chat.onsuccess = () => {
               if (pad.result?.text.trim()) row.hasNotes = true;
               if (chat.result?.turns.length) row.hasChat = true;
-              if (row.hasNotes || row.hasChat) entry.update(row);
+              if (archived || row.hasNotes || row.hasChat) entry.update(row);
               entry.continue();
             };
           };
@@ -242,12 +257,12 @@
           if (message.video && (!target || existing)) return;
           const id = existing?.id || crypto.randomUUID();
           if (message.remove) {
-            if (!existing || ['shortlist','archive'].includes(id)) return;
+            if (!existing || id === 'shortlist') return;
             lists.splice(lists.indexOf(existing),1);
             for (const row of items) if (row.lists?.includes(id)) videos.put({...row,lists:row.lists.filter(key => key !== id)});
           } else {
             const name = clean(message.name,60);
-            if (!name || lists.some(l => l.id !== id && l.name.toLowerCase() === name.toLowerCase())) {
+            if (!name || name.toLowerCase() === 'archive' || lists.some(l => l.id !== id && l.name.toLowerCase() === name.toLowerCase())) {
               result = {error:'list_name'}; return;
             }
             const known = new Map([...(existing?.channels || []),...items.flatMap(row => row.channels || [])]
@@ -694,7 +709,7 @@
         return {ok:valid && !tab.active && !tab.pendingUrl};
       }
       const saveCurrent = panel && msg.type === 'luna-add' && Number.isInteger(msg.watchTabId);
-      const allowed = saveCurrent || panel && ['luna-chat','luna-sidebar','luna-scratchpad','luna-transcript','luna-retry','luna-open','luna-delete'].includes(msg.type)
+      const allowed = saveCurrent || panel && ['luna-chat','luna-sidebar','luna-scratchpad','luna-transcript','luna-retry','luna-open','luna-archive','luna-delete'].includes(msg.type)
         || local && msg.type !== 'luna-sidebar'
         || youtube && msg.type === 'luna-playback'
         || (youtube || embed) && (['luna-add','luna-open','luna-peek'].includes(msg.type) ||
@@ -838,6 +853,8 @@
         if (msg.type === 'luna-watched' && typeof msg.value === 'boolean')
           return {...old,watched:msg.value,watching:false,completedAt:msg.value ? Date.now() : undefined,
             lastPlayedAt:undefined,resumeSeconds:undefined,resumeDuration:undefined};
+        if (msg.type === 'luna-archive' && typeof msg.value === 'boolean')
+          return {...old,archived:msg.value};
         if (msg.type === 'luna-delete') return null;
         if (msg.type === 'luna-membership' && lists.some(l => l.id === msg.listId)) {
           const ids = new Set(old.lists || []);
@@ -868,7 +885,7 @@
       }
       notify();
       if (msg.type !== 'luna-add' && next?.job !== msg.job) chat.cancel(id,msg.job);
-      if (next?.status === 'queued' && !['luna-membership','luna-watched'].includes(msg.type)) { queue.push(next); void drain(); }
+      if (next?.status === 'queued' && !['luna-membership','luna-watched','luna-archive'].includes(msg.type)) { queue.push(next); void drain(); }
       return selectVideo({ok:true});
     }
     return { handle };

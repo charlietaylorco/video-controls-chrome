@@ -34,6 +34,7 @@
       submit.textContent = busy ? 'Choosing…' : 'Suggest videos';
       if (!budget) hint.textContent = 'Choose between 1 and 360 minutes.';
       else if (!rows.length) hint.textContent = 'No videos in this view. Try clearing your filters or adding a video.';
+      else if (rows.every(row=>row.archived)) hint.textContent = 'Archived videos are excluded from suggestions. Restore a video to include it.';
       else if (!known.length) hint.textContent = 'Suggestions need a summary and an exact runtime. Videos marked “Read instead” are skipped.';
       else if (!count) {
         const shortest = known.reduce((min,row)=>Math.min(min,row.duration),Infinity);

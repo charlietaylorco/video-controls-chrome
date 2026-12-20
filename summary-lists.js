@@ -135,13 +135,14 @@
     // Review keeps its own queue. A video can leave the grid while its
     // picker is still open, for example when filed in a hidden list.
     let refreshReview;
-    function reviewPicker(parent,row,dialog) {
+    function reviewPicker(parent,row,dialog,onRefresh) {
       const update = addPicker(parent,row);
       // Only descendants of the modal dialog can receive focus.
       dialog.append(picker);
       refreshReview = ()=>{
         const current = rows.find(item=>item.id===row.id && item.job===row.job);
         update(current);
+        onRefresh(current);
         if (video && !current) picker.hidePopover();
         else if (video) showChoices(current);
       };
@@ -194,7 +195,7 @@
     }
     function edit(list) {
       editing = list;
-      const preset = !!list && ['archive','shortlist'].includes(list.id);
+      const preset = list?.id === 'shortlist';
       $('#editor-heading').textContent = list ? 'Edit list' : 'New list';
       $('#list-name').value = list?.name || '';
       $('#list-name').readOnly = preset;

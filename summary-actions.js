@@ -1,6 +1,6 @@
 // One shortcut and one menu order across all Summaries cards in this profile.
 (() => {
-  const defaults = ['reader','raindrop','downie','regenerate','delete'];
+  const defaults = ['reader','raindrop','downie','regenerate','archive','delete'];
   const template = document.querySelector('#action-choice');
   function reorder(list,move,{horizontal=false}={}) {
     const menu = horizontal ? list : list.closest('[popover]');
@@ -133,12 +133,16 @@
         pin.ariaLabel = pin.title;
       }
       const footer = card.querySelector('.summary-actions');
-      const first = footer.querySelector(order.indexOf('delete') < order.indexOf('regenerate') ? '.trash' : '.retry');
-      if (first !== footer.firstElementChild) footer.prepend(first);
+      const commands = [...footer.children].sort((a,b)=>order.indexOf(a.dataset.command)-order.indexOf(b.dataset.command));
+      commands.forEach((button,i)=>{
+        if (footer.children[i] !== button) footer.insertBefore(button,footer.children[i]);
+      });
     }
     function restore(value) {
       pinned = value?.pinned === null || defaults.includes(value?.pinned) ? value.pinned : 'reader';
-      order = Array.isArray(value?.order) ? [...new Set([...value.order.filter(key=>defaults.includes(key)),...defaults])] : defaults;
+      const saved = Array.isArray(value?.order) ? value.order.filter(key=>defaults.includes(key)) : [];
+      if (saved.includes('delete') && !saved.includes('archive')) saved.splice(saved.indexOf('delete'),0,'archive');
+      order = [...new Set([...saved,...defaults])];
       document.querySelectorAll('.videos .video').forEach(apply);
     }
     chrome.storage.local.get('summariesActions').then(data=>restore(data.summariesActions));
@@ -173,6 +177,7 @@
         list.append(row);
         const run = row.querySelector('.run-action'), label = run.querySelector('span');
         run.prepend(button.querySelector('svg').cloneNode(true));
+        run.classList.toggle('restore',button.classList.contains('restore'));
         sync.push(()=>{
           label.textContent = key === 'delete' ? 'Delete' : button.title;
           run.disabled = button.disabled;

@@ -110,9 +110,9 @@ Category, Lists and the suggested collection sit below the channel. Scroll sidew
 
 Hover over **•••** to preview the menu or click to keep it open. Reader, Raindrop and Downie keep the menu open so you can use several in a row. Press Escape or click outside to dismiss it.
 
-Use the pin beside Reader, Raindrop, Downie, Regenerate or Delete to choose a single shortcut for all cards. Reader starts pinned. Click its pin again to unpin. Drag the handles or focus a handle and use ↑ or ↓ to reorder the five actions. This browser remembers your choices. The two footer actions follow their order in the menu.
+Use the pin beside Reader, Raindrop, Downie, Regenerate, Archive or Delete to choose a single shortcut for all cards. Reader starts pinned. Click its pin again to unpin. Drag the handles or focus a handle and use ↑ or ↓ to reorder the actions. This browser remembers your choices. The footer actions follow their order in the menu.
 
-At the bottom of each card, **Regenerate** runs the summary again. In the sidebar, use the circular arrow beside the bin. Failed saves show **Retry**. Both actions fetch fresh captions and request a new summary even when the video already has a transcript. Your notes, chat history, list memberships and manual category stay in place. For missing captions, Retry sits beside the error on the card and in the sidebar. **Delete** asks for confirmation wherever you use it. **Cmd-click** Delete or the sidebar bin to immediately delete the summary, scratchpad, captions and conversation. Review still confirms batch deletions.
+At the bottom of each card, **Regenerate** runs the summary again. In the sidebar, use the circular arrow. Failed saves show **Retry**. Both actions fetch fresh captions and request a new summary even when the video already has a transcript. Your notes, chat history, list memberships and manual category stay in place. For missing captions, Retry sits beside the error on the card and in the sidebar. **Delete** asks for confirmation wherever you use it. **Cmd-click** Delete or the sidebar bin to immediately delete the summary, scratchpad, captions and conversation. Review still confirms batch deletions.
 
 ### Finding and reviewing videos
 
@@ -128,9 +128,13 @@ In **Edit lists**, click a list to edit it or drag its pill to reorder it. Use �
 
 Summaries opens in **To watch**, which includes **Unwatched** and **In progress**. When a video finishes in **To watch** or **In progress**, it counts as watched immediately. Its card and chat stay available until you close the player or change filters, so you can still file or delete it. Remove the **To watch** pill to include completed videos, or choose **Status → Watched** to see just those videos.
 
+**Archive** beside **Delete** on a card, in **•••** or in the sidebar puts the video away. Finishing a video alone never archives it. Archived videos leave the regular library, list results and watch suggestions. Their summaries, captions, notes, chats, playback progress and list memberships stay intact. An expanded video and its chat stay open until you close them. Choose **Status → Archive** to see them, including completed videos, then **Restore** to return a video to its previous lists and playback filters.
+
+The first time the updated extension opens your library, it moves every video in the old Archive list into Archive. The upgrade removes that list and its automatic filing rules. Other lists and their rules stay in place.
+
 Click the **Summaries** title to clear the search and filters and return to **To watch**, even from **Search all**. Your sort and layout preferences stay saved. **Clear filters** and **Add video** stay within **Search all** when it’s active.
 
-Search starts within your current filters. **Search all** includes watched videos and hidden lists until you choose **Back to filters**. Switching between these views keeps your search text. Ask and What to watch keep their own rules for hidden lists.
+Search starts within your current filters. **Search all** includes watched videos, archived videos and hidden lists until you choose **Back to filters**. Switching between these views keeps your search text. Ask and What to watch keep their own rules for hidden lists.
 
 For unfinished videos, **Watch here** in Summaries and Review loads the player at the last position recorded in this browser. Press Play to continue. The thin bar under each thumbnail and player shows your progress. It stays full for watched videos, even during replays. Playback in a YouTube watch tab can update your position too. A timestamp or a position sent from the sidebar takes priority. Finishing a video or manually changing its watched status clears the saved position.
 
@@ -149,7 +153,7 @@ On a card, open the category or list menu and type the first letters of a name t
 Click a collection name to see related videos. Open **•••** to keep an idea, mark a summary as read instead of watched, rate it or change its relevance window. Older summaries can also get insights here.
 
 - Hover a channel for its handle, click to filter or Cmd-click to open YouTube. Hover or activate **+N** for more collaborators. Search includes every captured name and handle. The byline shows publication and the footer shows when you saved it. Hover for local time when available. A date without a time keeps its calendar day. Missing bylines or dates on older cards are looked up one at a time from public YouTube pages as you browse, without cookies or a paid generation.
-- **Lists** are manual groups with optional rules. Shortlist starts visible and Archive starts hidden. A video can belong to several lists. Hidden memberships exclude it from the default library and time filters. Open the list to see those videos. Failed and pending jobs stay accessible. Deleting a list keeps its videos.
+- **Lists** are manual groups with optional rules. Shortlist starts visible. A video can belong to several lists. Hidden memberships exclude it from the default library and time filters. Open the list to see those videos. Failed and pending jobs stay accessible. Deleting a list keeps its videos.
 - Choose **Edit lists** and click a list to select any combination of categories and channels. One match suffices, including a credited collaborator with a matching channel ID. Category changes can add memberships. Removing a rule or changing the category preserves previous memberships. Select **Include existing matches too** to apply the rules to current saves.
 - **Collections** group related subjects. **What’s new?** compares a summary with closely related saves when a useful comparison is available. Timestamp links jump to matching caption passages. Watch recommendations use text and may miss visual details.
 - **Unwatched** means no playback recorded here. **In progress** starts when a saved video plays in Summaries, Review or a YouTube watch tab in this browser. Saving with the sparkle while watching counts too. Pausing keeps the video in progress. Reaching the end marks it **Watched**, even if you replay it later. Use **••• → Mark as watched** or **Mark as unwatched** to correct a video’s status. These are local flags. The extension doesn’t import YouTube history.
@@ -166,7 +170,7 @@ The count updates immediately when you change the minutes, speed, extra time or 
 
 Each suggestion is one video or a group of up to four. The time applies to the whole group. With 20 minutes at 2×, Watchlater aims for up to 40 minutes of original footage and flags any overrun in viewing time. Use **Watch here**, **Next video** and **Back to suggestions** to move through a group at your own pace.
 
-Only **Suggest videos** makes a paid request to GPT-6.2 Sol at High. Watchlater considers all pages within your current filters, skipping videos marked **Read instead** and those missing a summary or exact runtime. It sends your request, time budget and up to 24 candidates with their titles, creators, topics, collections, estimated viewing times, dated flags and up to 480 characters of each summary. Transcripts and scratchpad notes stay out of this request. The mood and suggestions stay on the page. Summaries still use GPT-6 Luna.
+Only **Suggest videos** makes a paid request to GPT-6.2 Sol at High. Watchlater considers all pages within your current filters, skipping archived videos, videos marked **Read instead** and those missing a summary or exact runtime. It sends your request, time budget and up to 24 candidates with their titles, creators, topics, collections, estimated viewing times, dated flags and up to 480 characters of each summary. Transcripts and scratchpad notes stay out of this request. The mood and suggestions stay on the page. Summaries still use GPT-6 Luna.
 
 ### Review a batch
 
@@ -174,7 +178,7 @@ Open **Review** and choose a period under **Saved**. Counts use your local save 
 
 The thumbnail and player fill the left pane edge to edge. Drag the divider or focus it and press ← or → to resize. Double-click or press Enter to reset. Review remembers its own split independently of the library. Narrow screens stack the panes.
 
-Use **Lists** below the thumbnail to add or remove a video from lists, or create a new list. Changes save immediately, including during **Review again**. Filing a video leaves your review decision and place in the queue unchanged, even if a hidden list removes it from the grid.
+Use **Lists** below the thumbnail to add or remove a video from lists, or create a new list. Changes save immediately, including during **Review again**. **Archive** and **Restore** also save immediately. Filing a video leaves your review decision and place in the queue unchanged, even if a hidden list removes it from the grid.
 
 Below the scrollable summary, expand **Chat with video** or **Scratchpad** to ask questions and take notes before deciding. A dot on a collapsed tool indicates saved content. Escape in either editor collapses it and keeps you on the current video.
 
@@ -198,7 +202,7 @@ Review uses the same **Watch here** player. The player takes keyboard input whil
 
 ### Asking questions and keeping ideas
 
-- **Ask** searches across pages within your filters. Choose **Search all videos** to include hidden lists. Watchlater suggests sources by subject and channel, including exact @handles. General questions use the most recent saves. If a specific topic has no keyword matches, asking stays disabled until you choose a source or rephrase.
+- **Ask** searches across pages within your filters. Choose **All videos, including Archive and hidden lists** to search the whole library. Watchlater suggests sources by subject and channel, including exact @handles. General questions use the most recent saves. If a specific topic has no keyword matches, asking stays disabled until you choose a source or rephrase.
 - Expand **Choose sources** to search by title or channel and check up to eight videos. Changing a checkbox keeps your selection fixed as you type. **Use suggestions** restores automatic selection. Videos that leave the current scope or are regenerated drop out of manual selections.
 - **Ask Luna** sends the question and selected summaries with titles, authors and publication dates in one paid request. Questions and answers stay on the page. Use **Show supporting point** to check a citation or **Keep idea** to save an edited finding. Timestamps come from saved caption matches when available. A dated warning describes the source’s relevance window.
 - **Keep idea** lets you edit a suggested action, start with a summary point or write your own. Suggestions use the existing analysis request. Keeping an idea uses no API credits. **Takeaways** stores your chosen text with its source title, channel, video link and optional timestamp locally until you delete that takeaway, even if you delete the summary. Search and check off ideas here.

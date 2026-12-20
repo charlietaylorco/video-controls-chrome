@@ -787,7 +787,7 @@ test('moving a list preserves current rules and memberships and rejects stale po
   for (const moveTo of [-1,1.5,3]) assert.equal((await manage({...move,moveTo})).error,'changed');
   assert.equal((await manage(move)).ok,true);
   assert.equal((await manage({...move,moveTo:1})).error,'changed');
-  assert.deepEqual(await f.call('list'),{...before,lists:[before.lists[2],...before.lists.slice(0,2)]});
+  assert.deepEqual(await f.call('list'),{...before,lists:[before.lists[1],before.lists[0]]});
 });
 test('list rules match by collaborator OR category, apply once, and leave retained saves alone unless requested',async()=>{
   const channels = [{id:ownerId,name:'Publisher'},{id:guestId,name:'Guest'}];
@@ -830,10 +830,12 @@ test('read-instead counts once across deletion, rating and lists survive regener
   const row = await f.wait('ready');
   await f.call('read-instead',{job:row.job,value:true});
   await f.call('rating',{job:row.job,rating:'useful'});
-  await f.call('membership',{job:row.job,listId:'archive',add:true});
+  await f.call('membership',{job:row.job,listId:'shortlist',add:true});
+  await f.call('archive',{job:row.job,value:true});
   await f.call('retry',row);
   const updated = await f.wait('ready');
-  assert.deepEqual(updated.lists,['archive']);
+  assert.deepEqual(updated.lists,['shortlist']);
+  assert.equal(updated.archived,true);
   assert.equal(I.stats([updated]).channels[0].useful,1);
   assert.equal(I.stats([updated]).saved,599);
   assert.equal((await f.call('delete-dated',updated)).error,'changed');
@@ -905,8 +907,61 @@ test('v1 library upgrade keeps existing summaries, tags and save times untouched
   const f=fixture({db:MVSLuna.storage(idb)});
   const data=await f.call('list');
   assert.deepEqual(data.items,[old]);
-  assert.deepEqual(data.lists.map(list=>[list.name,list.hidden]),[['Shortlist',false],['Archive',true]]);
+  assert.deepEqual(data.lists.map(list=>[list.name,list.hidden]),[['Shortlist',false]]);
   assert.deepEqual(data.totals,{read:0,saved:0});
+});
+
+test('Archive migrates stored and implicit defaults while preserving other lists and private data',async()=>{
+  for (const version of [2,3]) for (const persisted of [true,false]) {
+    const idb = new IDBFactory();
+    const other = {id:'shortlist',name:'Shortlist',hidden:false,channels:[]};
+    const custom = {id:'music',name:'Music',channels:[],hidden:true,tags:['music'],revision:'keep'};
+    const old = {id:videoId,videoUrl:video,job:'original',savedAt:42,summary:'Original',watched:true,completedAt:58,
+      hasChat:true,hasNotes:true,lists:['shortlist','archive',...(persisted ? ['music'] : [])]};
+    const untouched = {id:'untouched',lists:['shortlist'],job:'untouched'};
+    const legacy = await new Promise((resolve,reject)=>{
+      const req = idb.open('mvs-luna-v1',version);
+      req.onupgradeneeded = ()=>{
+        const videos = req.result.createObjectStore('videos',{keyPath:'id'});
+        videos.put(old);
+        videos.put(untouched);
+        videos.put({id:'another',lists:['archive']});
+        const library = req.result.createObjectStore('library');
+        if (persisted) library.put([custom,{id:'archive',name:'Archive',hidden:false,channels:[]},other],'lists');
+        library.put({text:'Note'},'scratchpad:'+videoId);
+        library.put({turns:[{answer:'Answer'}]},'chat:'+videoId);
+        library.put({content:'Transcript'},'transcript:'+videoId);
+      };
+      req.onsuccess = ()=>resolve(req.result);
+      req.onerror = ()=>reject(req.error);
+    });
+    legacy.close();
+    const db = MVSLuna.storage(idb);
+    assert.deepEqual((await db.library()).lists,persisted ? [custom,other] : [other]);
+    assert.deepEqual(await db(videoId),{...old,archived:true,lists:old.lists.filter(id=>id!=='archive')});
+    assert.deepEqual(await db('another'),{id:'another',lists:[],archived:true});
+    assert.deepEqual(await db('untouched'),untouched);
+    assert.equal((await db.sidebar(videoId)).text,'Note');
+    const {thread,source} = await db.chat(videoId,old.job,{loadSource:true});
+    assert.equal(thread.turns[0].answer,'Answer');
+    assert.equal(source.content,'Transcript');
+  }
+});
+
+test('Archive and restore are independent of playback and require the current save',async()=>{
+  const f = fixture();
+  await f.call('add',{saveOnly:true});
+  const old = await f.db(videoId);
+  const fields = {job:old.job,value:true};
+  assert.deepEqual(await f.call('archive',fields,source),{error:'forbidden'});
+  assert.deepEqual(await f.call('archive',{...fields,job:'stale'}),{error:'changed'});
+  assert.deepEqual(await f.call('archive',{...fields,value:'yes'}),{error:'changed'});
+  assert.deepEqual(await f.call('membership',{job:old.job,listId:'archive',add:true}),{error:'changed'});
+  assert.deepEqual(await f.db(videoId),old);
+  assert.ok((await f.call('archive',fields,panel)).ok);
+  assert.deepEqual(await f.db(videoId),{...old,archived:true});
+  assert.ok((await f.call('archive',{...fields,value:false})).ok);
+  assert.deepEqual(await f.db(videoId),{...old,archived:false});
 });
 
 test('v2 upgrade and later edits expose only presence for saved notes and chat',async()=>{
@@ -1115,10 +1170,13 @@ test('Watch suggestions bind indexes to live, visible saves and reject private, 
     assert.equal((await f.call('picks',{...query,...patch})).error,'invalid');
   for (const patch of [{extra:5},{sources:[{id:row.id,job:'old'}]},{listId:'archive'}])
     assert.equal((await f.call('picks',{...query,...patch})).error,'changed');
-  await f.db(row.id,()=>({...row,lists:['archive']}));
+  const {id} = await f.call('manage-list',{name:'Hidden',hidden:true});
+  await f.db(row.id,()=>({...row,lists:[id],archived:true}));
+  assert.equal((await f.call('picks',{...query,listId:id})).error,'changed');
+  await f.db(row.id,()=>({...row,lists:[id]}));
   assert.equal((await f.call('picks',query)).error,'changed');
   assert.equal(sent,undefined);
-  assert.deepEqual(await f.call('picks',{...query,listId:'archive'}),{picks:[{ids:[row.id],reason:'Good match'}]});
+  assert.deepEqual(await f.call('picks',{...query,listId:id}),{picks:[{ids:[row.id],reason:'Good match'}]});
   assert.deepEqual(sent,{task:'picks',intent:'Outdoors',minutes:20,speed:2,extra:10,sources:[{
     title:'Hiking',author:'Walker',topic:'travel',collection:'Hiking',summary:'x'.repeat(480),duration:3200,dated:false
   }]});
@@ -1126,7 +1184,7 @@ test('Watch suggestions bind indexes to live, visible saves and reject private, 
 });
 
 test('Watch suggestions discard a whole group if a save disappears, changes duration or becomes hidden in flight',async()=>{
-  for (const change of [()=>null,row=>({...row,duration:950}),row=>({...row,lists:['archive']}),row=>({...row,readInstead:true})]) {
+  for (const change of [()=>null,row=>({...row,duration:950}),row=>({...row,archived:true}),row=>({...row,readInstead:true})]) {
     const f = fixture({generate:async()=>{
       await f.db('abcdefghijk',change);
       return {picks:[{sources:[0,1],reason:'Old pair'}]};

@@ -66,6 +66,11 @@
 #review-choices button, #review-finish, #review-skipped, #review-view-kept { font-size: 13px; height: 38px; white-space: nowrap; font-weight: 550 }
 #review-choices button { display: inline-flex; align-items: center; justify-content: center }
 #reviewer kbd { display: inline-grid; place-items: center; font-family: inherit; font-size: 11px; font-weight: 500; line-height: 1; min-width: 18px; height: 18px; padding: 0 3px; border-radius: 4px; margin-left: 9px; border: 1px solid color-mix(in srgb,currentColor 28%,transparent) }
+#review-archive svg { display: none }
+@media (max-width: 900px) {
+  #review-archive span { display: none }
+  #review-archive svg { display: block }
+}
 #reviewer #review-trash kbd { font-size: 12px }
 .review-list { width: min(100%,740px); margin: 0 auto; padding: clamp(20px,5vh,48px) var(--pad); font-size: 14px }
 .review-list h3 { margin: 0; font-size: 20px; letter-spacing: -.02em }
@@ -102,7 +107,7 @@
   .review-list label { grid-template-columns: auto 1fr; row-gap: 3px }
   .review-list time { grid-column: 2 }
 }
-@media (max-width: 590px) {
+@media (max-width: 670px) {
   .review-actions { flex-wrap: wrap; justify-content: space-between }
   #review-choices { width: 100%; gap: 6px }
   #review-choices button { flex: 1; font-size: 12px; height: 35px }
