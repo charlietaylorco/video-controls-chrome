@@ -11,6 +11,7 @@
   const sorts = {...sortDefaults};
   const sortKey = () => statuses.playback === 'watching' ? 'summariesProgressSort' : 'summariesSort';
   const playTimes = new Map();
+  let playTimeScope;
   const searchAll = $('#search-all');
   let previousFilters;
   // Search all stays library-wide until Back to filters restores the prior view.
@@ -76,7 +77,9 @@
     sort.value = sorts[key];
     if (!sort.value || sort.selectedOptions[0].hidden) sort.value = sortDefaults[key];
     sort.toggleAttribute('data-custom',sort.value !== sortDefaults[key]);
-    if (sort.value !== 'recent') playTimes.clear();
+    const scope = sort.value + '/' + (statuses.playback || 'all');
+    if (playTimeScope !== scope) playTimes.clear();
+    playTimeScope = scope;
   }
   const settingsReady = chrome.storage.local.get({summariesColumns:2,...sortDefaults,summariesCloseOtherPlayers:false}).then(settings => {
     layout(settings.summariesColumns);
@@ -474,15 +477,27 @@
     // that order for ties, and missing metadata always comes after known values.
     const mode = sort.value;
     if (mode === 'saved-new') return items;
-    const direction = ['published-new','longest','recent'].includes(mode) ? -1 : 1;
-    function value(row) {
-      // Freeze each video's place for this visit, including across library
-      // refreshes. Re-entering In progress picks up the latest play times.
-      if (mode === 'recent') {
-        if (!playTimes.has(row.id)) playTimes.set(row.id,row.lastPlayedAt);
-        return playTimes.get(row.id);
+    if (mode === 'recent' || mode === 'in-progress') {
+      const started = [], unwatched = [], watched = [];
+      for (const row of items) {
+        const state = I.playback(row);
+        if (state === 'watched') {
+          watched.push(row);
+          continue;
+        }
+        // Keep cards still while playing. Older in-progress saves without a
+        // recorded play time sort after known plays but before unwatched saves.
+        if (state === 'unwatched') playTimes.set(row.id,null);
+        else if (!playTimes.has(row.id)) playTimes.set(row.id,row.lastPlayedAt ?? 0);
+        if (playTimes.get(row.id) === null) unwatched.push(row);
+        else started.push(row);
       }
-      if (mode === 'in-progress') return I.playback(row)==='watching' ? 0 : 1;
+      started.sort((a,b)=>playTimes.get(b.id)-playTimes.get(a.id));
+      watched.sort((a,b)=>(b.completedAt ?? 0)-(a.completedAt ?? 0));
+      return started.concat(unwatched,watched);
+    }
+    const direction = ['published-new','longest'].includes(mode) ? -1 : 1;
+    function value(row) {
       // Keep the same shuffle across pages, filters, Review and library updates.
       if (mode === 'random') {
         if (!randomRanks.has(row.id)) randomRanks.set(row.id,Math.random());
@@ -743,6 +758,17 @@
   }
   const reset = () => { query.value = ''; clearScope(); filter(); };
   const searchHint = searchAll.title;
+  function syncSearchScope() {
+    searchAll.classList.toggle('active',!!previousFilters);
+    searchAll.textContent = previousFilters ? 'Back to filters' : 'Search all';
+    searchAll.title = previousFilters ? 'Restore the previous filters and keep this search' : searchHint;
+  }
+  $('#summaries-home').onclick = () => {
+    previousFilters = null;
+    syncSearchScope();
+    panel(null);
+    reset();
+  };
   searchAll.onclick = () => {
     if (previousFilters) {
       ({creator,collection,listId,session,statuses} = previousFilters);
@@ -754,9 +780,7 @@
       previousFilters = {creator,collection,listId,session,statuses,category:categories.value};
       clearScope();
     }
-    searchAll.classList.toggle('active',!!previousFilters);
-    searchAll.textContent = previousFilters ? 'Back to filters' : 'Search all';
-    searchAll.title = previousFilters ? 'Restore the previous filters and keep this search' : searchHint;
+    syncSearchScope();
     filter();
     query.focus();
   };
@@ -795,7 +819,12 @@
     if (index >= 0) { page = Math.floor(index / size); render(); }
   };
   $('#confirm').onsubmit = event => { if (event.submitter?.value === 'delete') void change('delete', selected); };
-  for (const [id, step] of [['previous', -1], ['next', 1]]) $('#' + id).onclick = () => { page += step; render(); scrollTo(0, 0); };
+  for (const [id, step] of [['previous', -1], ['next', 1]]) $('#' + id).onclick = () => {
+    page += step;
+    if (sort.value === 'in-progress') playTimes.clear();
+    render();
+    scrollTo(0, 0);
+  };
   chrome.runtime.onMessage.addListener(msg => {
     if (msg.type === 'luna-changed') void load();
     if (msg.type === 'summary-playback-changed') {
@@ -804,6 +833,7 @@
       item.resumeSeconds = msg.resumeSeconds;
       item.resumeDuration = msg.resumeDuration;
       item.lastPlayedAt = msg.lastPlayedAt;
+      item.completedAt = msg.completedAt;
       const changed = item.watching !== msg.watching || item.watched !== msg.watched;
       item.watching = msg.watching;
       item.watched = msg.watched;

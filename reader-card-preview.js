@@ -9,10 +9,11 @@
       try { chrome.runtime.sendMessage(message, reply => resolve(chrome.runtime.lastError ? { ok: false, code: 'runtime_error' } : reply || { ok: false, code: 'runtime_error' })); }
       catch { resolve({ ok: false, code: 'runtime_error' }); }
     });
+    const pageKey = () => C.pageKey(location.href) || (local && C.youtubeEmbed(location.href));
     const valid = s => {
       const target = getTarget();
       return session === s && target && target.source === s.source && target.source.isConnected &&
-        C.canonical(target.videoUrl) === s.url && C.pageKey(location.href) === s.page;
+        C.canonical(target.videoUrl) === s.url && pageKey() === s.page;
     };
     const owns = event => Boolean(host && event.composedPath().includes(host));
     const close = (focus = false) => {
@@ -281,7 +282,7 @@
     const begin = (immediate = false) => {
       clearTimeout(leave);
       if (document.hidden || (!immediate && (clickedSparkle || now() < scrollingUntil))) return;
-      const target = getTarget(), url = C.canonical(target?.videoUrl), page = C.pageKey(location.href);
+      const target = getTarget(), url = C.canonical(target?.videoUrl), page = pageKey();
       if (!target?.saved || !target.source?.isConnected || !url || !page) { close(); return; }
       if (session && valid(session) && !immediate) return;
       if (session && valid(session) && host && !host.hidden) { ui.dismiss.focus(); return; }

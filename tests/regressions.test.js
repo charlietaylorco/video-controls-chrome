@@ -96,7 +96,7 @@ test('Broadcast controls use the page URL for Downie and retain the direct downl
     settings: { showDownie: true, showLuna: true }, isYouTubeReaderSaveUrl: () => false,
     getCurrentContextSource: () => new Element() };
   vm.runInNewContext([
-    helper('isXDownloadPage'), helper('isXBroadcastPage'), helper('getDirectVideoUrl'),
+    helper('isXDownloadPage'), helper('isXBroadcastPage'), helper('getDirectVideoUrl'), helper('summaryEmbed'),
     helper('getAssociatedPageUrl'), helper('updateIntegrationVisibility'),
     'globalThis.api = { isXBroadcastPage, getDirectVideoUrl, getAssociatedPageUrl, updateIntegrationVisibility };'
   ].join('\n'), context);

@@ -100,6 +100,29 @@ test('Resuming records a fresh play time without clearing the saved position',as
   assert.equal((await f.db())[0].lastPlayedAt,undefined);
 });
 
+test('Completion time follows manual marks and real endings, including completed replays',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:1000});
+  const f = fixture();
+  await f.call('add',{saveOnly:true});
+  const {savedAt,job} = await f.wait('saved');
+  const completed = async()=>(await f.call('list')).items[0].completedAt;
+  t.mock.timers.tick(1000);
+  await f.call('watched',{job,value:true});
+  assert.equal(await completed(),2000);
+  await f.call('watched',{job,value:false});
+  assert.equal(await completed(),undefined);
+  await f.call('playback',{savedAt,watching:true});
+  t.mock.timers.tick(1000);
+  await f.call('playback',{savedAt,watching:false});
+  assert.equal(await completed(),3000);
+  t.mock.timers.tick(1000);
+  await f.call('playback',{savedAt,watching:true});
+  await f.call('playback',{savedAt,resumeSeconds:25,resumeDuration:100});
+  assert.equal(await completed(),3000);
+  await f.call('playback',{watching:false},{...source,tab:{id:5,url:video}});
+  assert.equal(await completed(),4000);
+});
+
 test('Watched survives replays, can be cleared per save, and recognises prior completion flags', async()=>{
   const f = fixture();
   const {playback} = MVSLunaInsights;
@@ -219,6 +242,31 @@ test('Sparkles away from /watch save without opening or changing a sidebar, even
   }
   assert.equal((await f.wait('ready')).videoUrl,video);
   assert.equal((await f.db()).length,1);
+});
+
+test('Embedded sparkles can only save, preview and organise their own video', async () => {
+  const opened = [], session = {};
+  const f = fixture({browser:{...api,sidePanel:{open:async opts=>opened.push(opts)},
+    storage:{session:{get:async()=>session,set:async fields=>Object.assign(session,fields)}}}});
+  const frame = {...source,frameId:12,url:'https://www.youtube.com/embed/abcdefghijk?start=9',
+    tab:{id:3,windowId:14,url:'https://read.readwise.io/read/item'}};
+  for (const url of ['https://www.youtube.com.example/embed/abcdefghijk','https://www.youtube.com/watch?v=abcdefghijk',
+    'https://www.youtube.com/embed/videoseries','https://www.youtube.com/embed/otherVideo1']) {
+    assert.equal((await f.call('add',{}, {...frame,url})).error,'forbidden');
+  }
+  for (const action of ['list','background','delete','playback','manage-list','sidebar','chat'])
+    assert.equal((await f.call(action,{},frame)).error,'forbidden');
+  const added = f.call('add',{sidebar:true},frame);
+  assert.deepEqual(opened,[{windowId:14}]);
+  await added;
+  assert.equal(session['lunaPanel:14'].videoUrl,video);
+  const row = await f.wait('ready');
+  const privateFrame = {...frame,url:'https://www.youtube-nocookie.com/embed/abcdefghijk'};
+  assert.equal((await f.call('peek',{},privateFrame)).item.summary,row.summary);
+  const fields = {job:row.job,listId:'shortlist',add:true};
+  assert.ok((await f.call('membership',fields,frame)).ok);
+  for (const action of ['peek','membership','add'])
+    assert.equal((await f.call(action,{...fields,pageUrl:video.replace('abcdefghijk','otherVideo1')},frame)).error,'forbidden');
 });
 
 test('Watch page sparkles open before startup awaits, select per window and reuse an existing job', async () => {

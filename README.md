@@ -20,7 +20,7 @@ Control playback speed on HTML5 videos, including embedded players. Hover a vide
 
 ## Local YouTube summaries in Helium
 
-Click the sparkle on a YouTube card or player to save the video. On YouTube `/watch` pages this also opens the Chromium sidebar with progress and the finished summary. On feeds, search results, Shorts and other pages, saving leaves the sidebar alone. Clicking again on a watch page reopens the same save without another Luna request.
+Click the sparkle on a YouTube card or player to save the video. On YouTube watch pages and single-video YouTube embeds on other websites, this also opens the Chromium sidebar with progress and the finished summary. This includes privacy-enhanced embeds on `youtube-nocookie.com`. Clicking again reopens the same save without another Luna request. On feeds, search results and Shorts, saving leaves the sidebar alone.
 
 **Command-click the sparkle** (Ctrl-click also works) to save a video without opening the sidebar, fetching captions or using API credits. Find these videos in **Summaries → Status → Saved only**. Like All videos, this filter respects hidden lists. Select a hidden list to see its videos. Choose **Generate summary** on the card or in the sidebar when you want to use credits. Saving again leaves existing summaries intact.
 
@@ -126,7 +126,7 @@ In **Edit lists**, click a list to edit it or drag its pill to reorder it. Use �
 
 Summaries opens in **To watch**, which includes **Unwatched** and **In progress**. When a video finishes in **To watch** or **In progress**, it counts as watched immediately. Its card and chat stay available until you close the player or change filters, so you can still file or delete it. Remove the **To watch** pill to include completed videos, or choose **Status → Watched** to see just those videos.
 
-**Clear filters** and **Add video** return you to **To watch** unless **Search all** is active.
+Click the **Summaries** title to clear the search and filters and return to **To watch**, even from **Search all**. Your sort and layout preferences stay saved. **Clear filters** and **Add video** stay within **Search all** when it’s active.
 
 Search starts within your current filters. **Search all** includes watched videos and hidden lists until you choose **Back to filters**. Switching between these views keeps your search text. Ask and What to watch keep their own rules for hidden lists.
 
@@ -138,7 +138,9 @@ The **Sort videos** icon beside search stays visible inside lists and collection
 
 **Status → In progress** has its own sort setting and defaults to **Recently played**. Starting or resuming playback in Summaries, Review or a YouTube watch tab updates the play time in this browser. Cards keep their place while you browse. Return to **In progress** to see the latest order. Videos without a recorded play time follow in newest-saved order. Other views default to **Saved · newest first**.
 
-**In progress first** puts unfinished videos you’ve started at the top, with newest saves first in each group. **Random** keeps the same shuffle as you browse, filter and review. Reload Summaries or switch away from Random and back to reshuffle.
+**In progress first** shows unfinished videos by most recent play, then unwatched videos by newest save. Watched videos come last, most recently completed first. Finishing a video, finishing a replay or choosing **Mark as watched** records the completion time. **Mark as unwatched** clears it. Videos without a recorded play or completion time come last in their group, newest saves first.
+
+**Random** keeps the same shuffle as you browse, filter and review. Reload Summaries or switch away from Random and back to reshuffle.
 
 On a card, open the category or list menu and type the first letters of a name to jump to it. Enter selects a category. Space toggles a list and saves the change immediately. **New list** creates a list and adds this video. Click outside or press Escape to close the popover.
 
