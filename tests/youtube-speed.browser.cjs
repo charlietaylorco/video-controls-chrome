@@ -2152,7 +2152,7 @@ test('Summaries keeps secondary tools tucked away and opens each menu beside its
   await chooseStatus(page,'pending');
   await page.locator('#empty').waitFor();
   await page.click('#clear');
-  assert.equal(await page.getAttribute('#status-menu [value=all]','aria-pressed'),'true');
+  assert.equal(await page.getAttribute('#status-menu [value=to-watch]','aria-pressed'),'true');
   assert.ok(await page.locator('#clear').isHidden());
   assert.equal(await page.locator('.video').count(),8);
 });
@@ -3567,6 +3567,21 @@ test('Summaries defaults to unfinished videos and keeps watched saves available 
   assert.equal(await count(),6);
   await chooseStatus(page,'to-watch');
   assert.equal(await count(),2);
+  await chooseStatus(page,'watched');
+  await page.click('#clear');
+  assert.equal(await count(),2);
+  await page.fill('#query','no matches');
+  await page.click('#empty #start');
+  assert.equal(await page.inputValue('#query'),'');
+  assert.equal(await count(),2);
+  // Submit an existing save to exercise the form without starting a generation.
+  await chooseStatus(page,'all');
+  await page.click('#add');
+  await page.fill('#url','https://www.youtube.com/watch?v='+ids[0]);
+  await page.click('#url-form [type=submit]');
+  await page.locator('#new-video').waitFor({state:'hidden'});
+  assert.equal(await page.innerText('#playback-filter'),'To watch');
+  assert.equal(await count(),2);
   await page.click('#playback-filter');
   assert.equal(await count(),8);
   await worker.evaluate(async ids=>{
@@ -3639,7 +3654,7 @@ test('Summaries combines review and playback, restores kept decisions and counts
   assert.equal(await review.innerText(),'Review 6 videos');
   assert.equal((await titles()).length,6);
   await page.click('#clear');
-  assert.equal(await page.locator('#filter-choices > button:visible').count(),0);
+  assert.deepEqual(await page.locator('#filter-choices > button:visible').allInnerTexts(),['To watch']);
   t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesToolbar')));
   await page.click('#view-toggle');
   await page.click('#toolbar-order [data-key=status] .visibility-action');

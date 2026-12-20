@@ -6,10 +6,12 @@
   let rows = [], page = 0, revision = 0, selected, creator;
   const size = 12;
   const statusMenu = $('#status-menu'), categories = $('#category'), query = $('#query'), notice = $('#notice');
-  let statuses = {playback:'to-watch'}, session;
   const sort = $('#sort');
   const searchAll = $('#search-all');
   let previousFilters;
+  // Search all stays library-wide until Back to filters restores the prior view.
+  const defaultStatuses = () => previousFilters ? {} : {playback:'to-watch'};
+  let statuses = defaultStatuses(), session;
   const randomRanks = new Map();
   const feedback = MVSWatchFeedback.create({ routine: $('#toast'), error: $('#error-toast'), live: $('#announcements') });
   const cards = new Map();
@@ -503,7 +505,8 @@
     return {button,group,label,count};
   });
   const allVideos = statusMenu.querySelector('[value=all]');
-  allVideos.onclick = () => { statuses = {}; session = null; filter(); };
+  function showAllVideos() { statuses = {}; session = null; filter(); }
+  allVideos.onclick = showAllVideos;
   statusMenu.onkeydown = event => {
     const buttons = [...statusMenu.querySelectorAll('button')];
     const step = {ArrowDown:1,ArrowUp:-1}[event.key];
@@ -646,7 +649,7 @@
       else if (!previousFilters && !view && !selectedList && !rows.some(inScope)) prompt('All videos are in hidden lists',
         'Open a list to see its videos or change its visibility.','View lists',()=>panel($('[aria-controls="lists"]')));
       else if (!otherFilters && statuses.playback === 'to-watch') prompt('You’re all caught up',
-        'Your watched videos are still in All videos.','Show all videos');
+        'Your watched videos are still in All videos.','Show all videos',showAllVideos);
       else if (empty) prompt(...empty);
       else prompt('No matching videos','Try a different category or search.');
     }
@@ -714,7 +717,7 @@
   function clearScope() {
     categories.value = '*';
     creator = collection = listId = session = null;
-    statuses = {};
+    statuses = defaultStatuses();
   }
   const reset = () => { query.value = ''; clearScope(); filter(); };
   const searchHint = searchAll.title;
