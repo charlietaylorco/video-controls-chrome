@@ -5,8 +5,8 @@
   const playing = new Set(), inPip = new Set();
   const tell = (frame,action,digit) => frame.contentWindow?.postMessage({type:'summary-pip',action,digit},youtube);
   const sources = new WeakMap();
-  // Playback can restart on its own. Only opening or focusing a player
-  // changes which one owns page shortcuts. Keep the prior one for close.
+  // Playback can restart on its own. Opening, expanding or focusing a
+  // player selects it for shortcuts. Keep the prior one for close.
   const recent = new Set();
   function remember(frame) {
     recent.delete(frame);
@@ -161,7 +161,9 @@
           !(action === 'theatre' && node.matches('.theatre-video,.expand-video,.video-height')) && (node.isContentEditable || node.matches(
           'input,textarea,select,button,a,summary,[contenteditable],[role=button],[role=separator],[role=textbox],[role=combobox],[role=searchbox],#video-tools'
         )))) return;
-    const scope = document.querySelector('#reviewer[open]') || document.querySelector('.focus-video') || document;
+    const review = document.querySelector('#reviewer[open]');
+    const expanded = document.querySelector('.focus-video');
+    const scope = review || (document.body.classList.contains('theatre-open') && expanded) || document;
     const frame = [...recent].reverse().find(candidate=>scope.contains(candidate));
     if (action === 'theatre') {
       const button = sources.get(frame)?.theatre;
@@ -171,7 +173,7 @@
       return;
     }
     if (action === 'open') {
-      const card = frame?.closest('.video,#review-body') || scope;
+      const card = frame?.closest('.video,#review-body') || review || expanded || document;
       const links = card.querySelectorAll('.player-heading a');
       if (links.length !== 1 || !MVSReaderCore.canonical(links[0].href)) return;
       event.preventDefault();
@@ -441,5 +443,9 @@
     }
     return {stop,update,watch,seek,cancelTransfer,theatre};
   }
-  globalThis.MVSSummaryPlayer = {attach,syncProgress,syncTheatre};
+  function select(card) {
+    const frame = card.querySelector('.video-media iframe');
+    if (frame) remember(frame);
+  }
+  globalThis.MVSSummaryPlayer = {attach,syncProgress,syncTheatre,select};
 })();
