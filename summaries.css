@@ -39,6 +39,8 @@ time, .channel, .privacy { color: var(--muted); font-size: 12px }
 .page-header, .watch-heading { flex-wrap: wrap }
 .watch-heading { row-gap: 4px }
 .watch-heading h1 { white-space: normal }
+#summaries-home { padding: 0; border: 0; border-radius: 4px; background: none; letter-spacing: inherit }
+#summaries-home:hover { color: var(--accent); filter: none }
 .page-header { gap: 12px; margin-bottom: 18px }
 .page-actions { flex-wrap: nowrap; max-width: 100%; gap: 8px }
 .page-actions > button { flex: 1 1 0; min-width: 0; height: 36px; padding: 0 10px; font-size: 12px; font-weight: 550; white-space: nowrap }

@@ -1962,6 +1962,21 @@ test('Summaries Search all includes hidden and watched videos and restores the p
   assert.equal(await results.count(),8);
   await page.click('#search-all');
   assert.equal(await results.count(),1);
+
+  // The heading always returns home, even when Clear filters would stay library-wide.
+  await page.click('#search-all');
+  await page.fill('#query','no matches');
+  const home = page.getByRole('button',{name:'Summaries',exact:true});
+  await home.click();
+  assert.equal(await page.inputValue('#query'),'');
+  assert.equal(await page.textContent('#search-all'),'Search all');
+  assert.equal(await page.innerText('#playback-filter'),'To watch');
+  assert.ok(await page.locator('#list-filter').isHidden());
+  assert.equal(await results.count(),7);
+  await chooseStatus(page,'all');
+  await home.press('Enter');
+  assert.equal(await page.innerText('#playback-filter'),'To watch');
+  assert.equal(await results.count(),7);
 });
 
 test('Summaries toolbar keeps filters in line, returns to lists and persists visibility and order', async t=>{

@@ -126,7 +126,7 @@ In **Edit lists**, click a list to edit it or drag its pill to reorder it. Use �
 
 Summaries opens in **To watch**, which includes **Unwatched** and **In progress**. When a video finishes in **To watch** or **In progress**, it counts as watched immediately. Its card and chat stay available until you close the player or change filters, so you can still file or delete it. Remove the **To watch** pill to include completed videos, or choose **Status → Watched** to see just those videos.
 
-**Clear filters** and **Add video** return you to **To watch** unless **Search all** is active.
+Click the **Summaries** title to clear the search and filters and return to **To watch**, even from **Search all**. Your sort and layout preferences stay saved. **Clear filters** and **Add video** stay within **Search all** when it’s active.
 
 Search starts within your current filters. **Search all** includes watched videos and hidden lists until you choose **Back to filters**. Switching between these views keeps your search text. Ask and What to watch keep their own rules for hidden lists.
 

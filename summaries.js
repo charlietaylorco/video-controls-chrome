@@ -758,6 +758,17 @@
   }
   const reset = () => { query.value = ''; clearScope(); filter(); };
   const searchHint = searchAll.title;
+  function syncSearchScope() {
+    searchAll.classList.toggle('active',!!previousFilters);
+    searchAll.textContent = previousFilters ? 'Back to filters' : 'Search all';
+    searchAll.title = previousFilters ? 'Restore the previous filters and keep this search' : searchHint;
+  }
+  $('#summaries-home').onclick = () => {
+    previousFilters = null;
+    syncSearchScope();
+    panel(null);
+    reset();
+  };
   searchAll.onclick = () => {
     if (previousFilters) {
       ({creator,collection,listId,session,statuses} = previousFilters);
@@ -769,9 +780,7 @@
       previousFilters = {creator,collection,listId,session,statuses,category:categories.value};
       clearScope();
     }
-    searchAll.classList.toggle('active',!!previousFilters);
-    searchAll.textContent = previousFilters ? 'Back to filters' : 'Search all';
-    searchAll.title = previousFilters ? 'Restore the previous filters and keep this search' : searchHint;
+    syncSearchScope();
     filter();
     query.focus();
   };
