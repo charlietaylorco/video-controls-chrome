@@ -20,6 +20,8 @@ Control playback speed on HTML5 videos, including embedded players. Hover a vide
 
 ## Local YouTube summaries in Helium
 
+Watchlater hides chapter timestamps and ranges in summary bullets, including older saves. When a caption matches a point, its clickable timestamp appears at the end. You don’t need to regenerate saved summaries.
+
 Click the sparkle on a YouTube card or player to save the video. On YouTube watch pages and single-video YouTube embeds on other websites, this also opens the Chromium sidebar with progress and the finished summary. This includes privacy-enhanced embeds on `youtube-nocookie.com`. Clicking again reopens the same save without another Luna request. On feeds, search results and Shorts, saving leaves the sidebar alone.
 
 **Command-click the sparkle** (Ctrl-click also works) to save a video without opening the sidebar, fetching captions or using API credits. Find these videos in **Summaries → Status → Saved only**. Like All videos, this filter respects hidden lists. Select a hidden list to see its videos. Choose **Generate summary** on the card or in the sidebar when you want to use credits. Saving again leaves existing summaries intact.

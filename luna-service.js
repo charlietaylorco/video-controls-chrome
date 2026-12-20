@@ -5,6 +5,8 @@
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
   const clean = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
   const pending = row => ['queued', 'captions', 'translating', 'generating'].includes(row?.status);
+  // Clean older summaries for display without rewriting saved responses.
+  const displayRow = row => row?.summary?.includes(':') ? {...row,summary:I.withoutChapters(row.summary)} : row;
   function playbackPosition({resumeSeconds,resumeDuration}) {
     if (Number.isSafeInteger(resumeSeconds) && resumeSeconds >= 0 &&
         Number.isSafeInteger(resumeDuration) && resumeDuration > resumeSeconds)
@@ -167,7 +169,7 @@
         request.onsuccess = () => {
           const item = video.result, pad = request.result;
           if (!edit) {
-            result = {item:item || null, text:pad?.text || '', revision:pad?.revision || ''};
+            result = {item:displayRow(item) || null, text:pad?.text || '', revision:pad?.revision || ''};
             return;
           }
           if (!item || item.savedAt !== edit.savedAt) return;
@@ -246,7 +248,7 @@
         all.onsuccess = () => {
           const lists = configs.result || defaults(), items = all.result;
           if (!message) {
-            result = {lists, items:items.sort((a,b) => b.savedAt-a.savedAt), takeaways:ideas.result || [], totals:totals.result || {read:0,saved:0}};
+            result = {lists, items:items.sort((a,b) => b.savedAt-a.savedAt).map(displayRow), takeaways:ideas.result || [], totals:totals.result || {read:0,saved:0}};
             return;
           }
           const existing = lists.find(l => l.id === message.id);
@@ -839,7 +841,7 @@
         const {item:row,deleted,lists} = await db.peek(id, msg.withLists === true);
         if (deleted) return {item:null,deleted:true};
         if (!row || row.videoUrl !== videoUrl) return { item: null };
-        const { title, summary, status, topic, insights } = row;
+        const { title, summary, status, topic, insights } = displayRow(row);
         return { item: { videoUrl, title, summary, status, topic,
           ...(lists ? {job:row.job,lists:lists.map(({id,name,hidden}) =>
             ({id,name,hidden,selected:!!row.lists?.includes(id)}))} : {}),
