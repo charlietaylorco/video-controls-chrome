@@ -2475,9 +2475,12 @@ test('Summaries opens actions on hover, remembers a reordered menu and pins Dele
   await key('delete').locator('.pin-action').click();
   await card.locator('[data-command=delete].pinned').waitFor();
   assert.equal(await page.locator('.video-actions [data-command=delete].pinned').count(),8);
+  // Move again immediately after the drop, before storage echoes the first change.
+  await menu.evaluate(el=>el.addEventListener('pointerup',()=>{
+    el.querySelector('[data-key=regenerate] .move-action').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}));
+  },{once:true}));
   await key('delete').locator('.move-action').dragTo(key('reader'));
   await menu.locator('.action-choice:first-child[data-key=delete]').waitFor();
-  await key('regenerate').locator('.move-action').press('ArrowUp');
   await menu.locator('.action-choice:nth-child(4)[data-key=regenerate]').waitFor();
   if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'pinned-delete.png')});
   await page.keyboard.press('Escape');

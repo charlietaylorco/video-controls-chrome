@@ -151,17 +151,13 @@
         feedback.show('Couldn’t save the shortcut settings.',true);
       });
     }
-    function move(key,index) {
-      if (index < 0 || index >= order.length || index === order.indexOf(key)) return;
-      const next = order.filter(item=>item !== key);
-      next.splice(index,0,key);
-      save({pinned,order:next});
-    }
     function attach(card,{regenerate,remove,busy,label}) {
       const toolbar = card.querySelector('.video-actions');
       const more = toolbar.querySelector('.more-tools'), menu = more.popoverTargetElement;
       const list = document.createElement('div');
       list.className = 'action-list';
+      // A drop updates the visible order before the storage notification arrives.
+      const visibleOrder = () => [...list.children].map(row=>row.dataset.key);
       menu.prepend(list);
       const retry = toolbar.querySelector('[data-command=regenerate]');
       retry.disabled = busy;
@@ -190,11 +186,16 @@
           else button.click();
         };
         const pin = row.querySelector('.pin-action');
-        pin.onclick = () => save({order,pinned:key === pinned ? null : key});
+        pin.onclick = () => save({order:visibleOrder(),pinned:key === pinned ? null : key});
         const handle = row.querySelector('.move-action');
         handle.title = handle.ariaLabel = 'Move ' + (key === 'delete' ? 'Delete' : button.title) + ' · Drag or use ↑ ↓';
       }
-      reorder(list,move);
+      reorder(list,(key,index)=>{
+        if (index < 0 || index >= list.children.length) return;
+        const next = visibleOrder().filter(item=>item !== key);
+        next.splice(index,0,key);
+        save({pinned,order:next});
+      });
       const refresh = () => sync.forEach(update=>update());
       refresh();
       apply(card);
