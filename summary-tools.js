@@ -402,7 +402,10 @@
       document.body.style.setProperty('--stage-height',height+'px');
       document.body.style.setProperty('--stage-limit',limit+'px');
     }
-    window.addEventListener('resize',resizeVideo);
+    // A visible vertical divider already calls resizeVideo through split.refresh.
+    window.addEventListener('resize',()=>{
+      if (panel.hidden || innerWidth <= 740) resizeVideo();
+    });
     const tools = create({refresh,watch:(row,link,seconds)=>reviewPlayer ?
       reviewPlayer.seek(link,seconds) : watch(row,link,seconds),beforeOpen:show,collapsed() {
       if (!panel.hidden && !host.querySelector('[aria-expanded=true]')) dismiss();

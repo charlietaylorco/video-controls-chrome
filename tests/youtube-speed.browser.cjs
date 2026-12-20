@@ -2263,6 +2263,33 @@ test('Summaries keyboard shortcut is registered with Chromium', async () => {
   assert.match(command.shortcut,/Y$/i);
 });
 
+test('Summaries fits a saved split before resize observers measure the grid',async t=>{
+  const {page,worker} = await reviewFixture(t,{review:false});
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove(['summariesColumns','summariesSplit'])));
+  await chooseLayout(page,1);
+  const handle = page.locator('.videos .video-splitter').first();
+  await handle.press('End');
+  const preferred = await handle.getAttribute('aria-valuenow');
+  await page.evaluate(()=>{
+    window.resizeErrors = [];
+    window.addEventListener('error',event=>{
+      if (event.message.startsWith('ResizeObserver')) window.resizeErrors.push(event.message);
+    });
+    window.addEventListener('resize',()=>{
+      const divider = document.querySelector('.videos .video-splitter');
+      const width = divider.parentElement.clientWidth;
+      if (width * (100 - Number(divider.ariaValueNow)) / 100 < 280)
+        window.resizeErrors.push('The split still exceeds the available width at ' + innerWidth);
+    });
+  });
+  for (const width of [750,1200]) {
+    await page.setViewportSize({width,height:800});
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  }
+  assert.equal(await handle.getAttribute('aria-valuenow'),preferred);
+  assert.deepEqual(await page.evaluate(()=>window.resizeErrors),[]);
+});
+
 test('Summaries split follows every card, stays anchored during a drag and remembers the chosen width', async t => {
   const {page,worker} = await reviewFixture(t,{review:false});
   t.after(() => worker.evaluate(() => chrome.storage.local.remove(['summariesColumns','summariesSplit'])));
