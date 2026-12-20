@@ -82,6 +82,24 @@ test('Playback only changes an existing save for the current watch page or match
   assert.equal(row.status,'saved');
 });
 
+test('Resuming records a fresh play time without clearing the saved position',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:1000});
+  const f = fixture();
+  const watch = {...source,tab:{id:5,url:video}};
+  await f.call('add',{saveOnly:true,watching:true},watch);
+  const {job,savedAt,lastPlayedAt} = await f.wait('saved');
+  assert.equal(lastPlayedAt,1000);
+  t.mock.timers.tick(1000);
+  await f.call('playback',{savedAt,resumeSeconds:42,resumeDuration:100});
+  assert.equal((await f.db())[0].lastPlayedAt,1000);
+  await f.call('playback',{savedAt,watching:true});
+  const [row] = (await f.call('list')).items;
+  assert.equal(row.lastPlayedAt,2000);
+  assert.equal(row.resumeSeconds,42);
+  await f.call('watched',{job,value:false});
+  assert.equal((await f.db())[0].lastPlayedAt,undefined);
+});
+
 test('Watched survives replays, can be cleared per save, and recognises prior completion flags', async()=>{
   const f = fixture();
   const {playback} = MVSLunaInsights;

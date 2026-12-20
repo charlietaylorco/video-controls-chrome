@@ -22,7 +22,7 @@
     }));
   }
 
-  function create({videoTools, send, load, showDate, label, destinations, feedback, keepIdea, viewKept}) {
+  function create({videoTools, send, load, showDate, label, destinations, feedback, keepIdea, viewKept, reviewPicker}) {
     const {add, link, videoMedia, decision} = MVSSummaryViews;
     const $ = id => document.getElementById('review-' + id);
     const dialog = document.getElementById('reviewer'), body = $('body'), heading = $('heading');
@@ -33,6 +33,7 @@
     const marked = new Set(), kept = new Set(), skipped = new Set();
     let all, items, reviewed, ranges, index, datedOnly, keptOnly, confirming, actions, thumbnail, player;
     let committing = false;
+    let releasePicker;
     const previouslyKept = MVSLunaInsights.kept;
     const saves = new Set();
     const view = $('view-kept');
@@ -56,6 +57,8 @@
     }
 
     function clearVideo() {
+      releasePicker?.();
+      releasePicker = null;
       videoTools.close();
       player?.stop();
       player = null;
@@ -90,6 +93,7 @@
       showDate(find('.saved'), row.savedAt, 'Saved');
       showDate(find('.published'), row.publishedAt, 'Published');
       if (row.topic) add(find('.review-topics'),'span',label(row.topic));
+      releasePicker = reviewPicker(find('.review-topics'),row,dialog);
       const collection = MVSLunaInsights.collection(row);
       if (collection) add(find('.review-topics'),'span',collection);
       decision(find('.decision'), row);
@@ -258,7 +262,7 @@
     };
     dialog.onkeydown = e => {
       if (committing || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
-          e.target.closest('input,textarea,select,[contenteditable],#video-tools')) return;
+          e.target.closest('input,textarea,select,[contenteditable],#video-tools,#membership')) return;
       const key = e.key.toLowerCase();
       if ((key === 'arrowleft' || key === 'arrowright') && body.querySelector('.video-media iframe')) return;
       if (['arrowdown','arrowup','pagedown','pageup'].includes(key)) {

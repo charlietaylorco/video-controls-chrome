@@ -761,11 +761,13 @@
             if (!old.watching || old.resumeSeconds === point.resumeSeconds && old.resumeDuration === point.resumeDuration) return;
             return {...old,...point};
           }
-          if (msg.watching && old.watching) return;
-          return {...old,watching:msg.watching,watched:!msg.watching,resumeSeconds:undefined,resumeDuration:undefined};
+          // Only a real play or resume counts. A late position flush on close
+          // must not promote an older player over a more recently started one.
+          if (msg.watching) return {...old,watching:true,watched:false,lastPlayedAt:Date.now()};
+          return {...old,watching:false,watched:true,resumeSeconds:undefined,resumeDuration:undefined};
         });
         if (item) void api.runtime.sendMessage({type:'summary-playback-changed',id,savedAt:item.savedAt,
-          watching:item.watching,watched:item.watched,...playbackPosition(item)}).catch(()=>{});
+          watching:item.watching,watched:item.watched,lastPlayedAt:item.lastPlayedAt,...playbackPosition(item)}).catch(()=>{});
         return {ok:true};
       }
       if (msg.type === 'luna-transcript') {
@@ -820,13 +822,13 @@
         if (msg.type === 'luna-add') {
           if (old) return;
           return { id, videoUrl, job: crypto.randomUUID(), status: saveOnly ? 'saved' : 'queued', savedAt: Date.now(), sortOnSave:true,
-            ...(watchingPage && msg.watching === true ? {watching:true,...playbackPosition(msg)} : {}),
+            ...(watchingPage && msg.watching === true ? {watching:true,lastPlayedAt:Date.now(),...playbackPosition(msg)} : {}),
             title: clean(msg.title, 500) || 'YouTube · ' + id, author: clean(msg.author, 200),
             duration: MVSReaderCore.durationSeconds(msg.durationSeconds), summary: '', topic: '' };
         }
         if (!old || old.job !== msg.job) return;
         if (msg.type === 'luna-watched' && typeof msg.value === 'boolean')
-          return {...old,watched:msg.value,watching:false,resumeSeconds:undefined,resumeDuration:undefined};
+          return {...old,watched:msg.value,watching:false,lastPlayedAt:undefined,resumeSeconds:undefined,resumeDuration:undefined};
         if (msg.type === 'luna-delete') return null;
         if (msg.type === 'luna-membership' && lists.some(l => l.id === msg.listId)) {
           const ids = new Set(old.lists || []);

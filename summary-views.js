@@ -61,7 +61,7 @@
     line.append(' · ' + info.why);
   }
   const windows = ['Evergreen','1 week','2 weeks','3 weeks','30 days','90 days'];
-  function extras(parent, row, matches, {change, chooseCollection, lists, pick, keep}) {
+  function extras(parent, row, matches, {change, chooseCollection, addPicker, keep}) {
     const busy = !['ready','failed','saved'].includes(row.status);
     if (matches?.length) {
       const section = add(parent.querySelector('.video-copy'),'details','','compare');
@@ -73,16 +73,7 @@
       }
     }
     const group = parent.querySelector('.organize-scroll');
-    const names = lists.filter(list => row.lists?.includes(list.id)).map(list => list.name);
-    const choose = button(group,names.length ? names.join(' · ') : 'Lists',event => {
-      event.preventDefault();
-      pick(row,choose);
-    },'list-picker');
-    choose.popoverTargetElement = document.getElementById('membership');
-    choose.setAttribute('aria-haspopup','dialog');
-    choose.setAttribute('aria-expanded','false');
-    choose.title = names.length ? 'Edit lists · ' + names.join(', ') : 'Save to lists';
-    choose.setAttribute('aria-label','Edit lists for ' + row.title);
+    addPicker(group,row);
     const name = row.summary && I.collection(row);
     if (name) button(group,name,() => chooseCollection(name),'collection').title = name;
     const actions = parent.querySelector('.video-actions');

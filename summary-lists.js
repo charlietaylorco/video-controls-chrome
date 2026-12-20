@@ -111,6 +111,47 @@
       event.preventDefault();
       next?.focus();
     };
+    function addPicker(parent,row) {
+      const button = add(parent,'button','','list-picker');
+      button.popoverTargetElement = picker;
+      button.setAttribute('aria-haspopup','dialog');
+      button.setAttribute('aria-expanded','false');
+      button.setAttribute('aria-label','Edit lists for ' + row.title);
+      function update(current) {
+        row = current;
+        button.disabled = !row;
+        if (!row) return;
+        const names = lists.filter(list=>row.lists?.includes(list.id)).map(list=>list.name);
+        button.textContent = names.length ? names.join(' · ') : 'Lists';
+        button.title = names.length ? 'Edit lists · ' + names.join(', ') : 'Save to lists';
+      }
+      button.onclick = event=>{
+        event.preventDefault();
+        pick(row,button);
+      };
+      update(row);
+      return update;
+    }
+    // Review keeps its own queue. A video can leave the grid while its
+    // picker is still open, for example when filed in a hidden list.
+    let refreshReview;
+    function reviewPicker(parent,row,dialog) {
+      const update = addPicker(parent,row);
+      // Only descendants of the modal dialog can receive focus.
+      dialog.append(picker);
+      refreshReview = ()=>{
+        const current = rows.find(item=>item.id===row.id && item.job===row.job);
+        update(current);
+        if (video && !current) picker.hidePopover();
+        else if (video) showChoices(current);
+      };
+      refreshReview();
+      return ()=>{
+        picker.hidePopover();
+        document.body.append(picker);
+        refreshReview = null;
+      };
+    }
     function pick(row,button) {
       if (trigger === button) return picker.hidePopover();
       if (trigger) picker.hidePopover();
@@ -143,6 +184,7 @@
     // The grid replaces the card's controls on a library update. Re-anchor to
     // that same save, or dismiss if hiding/removing the video took it away.
     function refreshPicker(cards) {
+      if (refreshReview) return refreshReview();
       if (!video) return;
       const row = rows.find(r => r.id === video.id && r.job === video.job);
       const card = row && cards.get(row.id);
@@ -234,7 +276,7 @@
       }
     };
     $('#cancel-list').onclick = () => editor.close();
-    return {render,pick,refreshPicker,leave() { managing = false; },update(items,configs) {
+    return {render,addPicker,reviewPicker,refreshPicker,leave() { managing = false; },update(items,configs) {
       rows = items; lists = configs;
     }};
   }
