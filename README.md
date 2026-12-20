@@ -116,13 +116,19 @@ At the bottom of each card, **Regenerate** runs the summary again. In the sideba
 
 **Lists** and **Collections** appear beside the filters by default. Scroll the pills or use the arrows to browse. **New list** and **Edit lists** stay on the right. Choose a pill to filter the grid. Click × on the selected pill to return to the choices.
 
+In **Edit lists**, click a list to edit it or drag its pill to reorder it. Use ← and → on a focused pill to move it with the keyboard. Escape cancels a drag. The order also applies to the list picker on each video. A crossed-out eye before a name means that list’s videos are hidden from **All videos**.
+
 **Ask**, **What to watch** and **Uploads** open below the filters. **Insights** and **Takeaways** open in dialogs. Press Escape to return to your place. Panels and toolbar changes animate unless you prefer reduced motion.
 
 **Status** and **Category** keep their names when you filter. Your selections appear as pills below the toolbar. Use × to remove just one filter, or choose **All videos** or **All categories** in the corresponding menu. **Clear filters** resets the entire search. To jump to a category, type its first letters and press Enter.
 
+Summaries opens in **To watch**, which includes **Unwatched** and **In progress**. When a video finishes, its open player stays available until you close it or change filters. Remove the **To watch** pill to include completed videos, or choose **Status → Watched** to see just those videos.
+
 **Status** lets you combine one choice each from **Review**, **Playback**, **Relevance** and **Summary**. Choose **Kept** and **Unwatched** to find videos you decided to keep and haven’t started here. The counts reflect your other filters. Select a choice again to remove it. **All videos** clears the Status choices together.
 
 The **Sort videos** icon beside search stays visible inside lists and collections. A dot appears when you change the order from **Saved · newest first**. Sort by saved or published date in either direction, shortest or longest runtime, or earliest best-before date. The order applies across pages and within each Review pass. Missing values come last. Watchlater remembers your choice in this browser, even when you clear filters.
+
+**In progress first** puts unfinished videos you’ve started at the top, with newest saves first in each group. **Random** keeps the same shuffle as you browse, filter and review. Reload Summaries or switch away from Random and back to reshuffle.
 
 On a card, open the category or list menu and type the first letters of a name to jump to it. Enter selects a category. Space toggles a list and saves the change immediately. **New list** creates a list and adds this video. Click outside or press Escape to close the popover.
 

@@ -6,8 +6,9 @@
   let rows = [], page = 0, revision = 0, selected, creator;
   const size = 12;
   const statusMenu = $('#status-menu'), categories = $('#category'), query = $('#query'), notice = $('#notice');
-  let statuses = {}, session;
+  let statuses = {playback:'to-watch'}, session;
   const sort = $('#sort');
+  const randomRanks = new Map();
   const feedback = MVSWatchFeedback.create({ routine: $('#toast'), error: $('#error-toast'), live: $('#announcements') });
   const cards = new Map();
   const shortcuts = MVSSummaryActions.create(feedback);
@@ -41,6 +42,7 @@
     chrome.storage.local.set({summariesColumns}).catch(() => feedback.show('Couldn’t remember this layout.', true));
   };
   sort.onchange = () => {
+    randomRanks.clear();
     filter();
     chrome.storage.local.set({summariesSort:sort.value}).catch(() => feedback.show('Couldn’t remember the sort order.',true));
   };
@@ -60,7 +62,10 @@
     const old = sort.value;
     sort.value = value;
     if (!sort.value) sort.selectedIndex = 0;
-    if (old !== sort.value && rows.length) filter();
+    if (old !== sort.value) {
+      randomRanks.clear();
+      if (rows.length) filter();
+    }
   }
   const settingsReady = chrome.storage.local.get({summariesColumns:2,summariesSort:'saved-new',summariesCloseOtherPlayers:false}).then(settings => {
     layout(settings.summariesColumns);
@@ -144,6 +149,7 @@
       tab.setAttribute('aria-expanded',String(!section.hidden));
     }
     if (name !== 'picks') picks.leave();
+    if (name !== 'lists') manager.leave();
     if (name === 'lists') manager.render();
     else if (name === 'picks') picks.open();
     else if (name === 'collections') showCollections(rows,chooseCollection);
@@ -451,6 +457,12 @@
     if (mode === 'saved-new') return items;
     const direction = ['published-new','longest'].includes(mode) ? -1 : 1;
     function value(row) {
+      if (mode === 'in-progress') return I.playback(row)==='watching' ? 0 : 1;
+      // Keep the same shuffle across pages, filters, Review and library updates.
+      if (mode === 'random') {
+        if (!randomRanks.has(row.id)) randomRanks.set(row.id,Math.random());
+        return randomRanks.get(row.id);
+      }
       if (mode === 'saved-old') return row.savedAt;
       if (mode.startsWith('published')) {
         const date = row.publishedAt;
@@ -477,6 +489,9 @@
   const statusOptions = [...statusMenu.querySelectorAll('fieldset button')].map(button=>{
     const group = button.parentElement.dataset.group;
     const label = button.textContent;
+    // Reserve the default pill's space before data arrives so the grid doesn't
+    // slide down under a user who has already started scrolling.
+    if (statuses[group] === button.value) showFilter(group,label);
     const count = MVSSummaryViews.add(button,'span','');
     button.onclick = () => {
       if (statuses[group] === button.value) delete statuses[group];
@@ -518,6 +533,7 @@
     });
     const matches = {
       undecided:row=>reviewable(row) && !I.kept(row), kept:I.kept,
+      'to-watch':row=>I.playback(row)!=='watched',
       watching:row=>I.playback(row)==='watching', watched:row=>I.playback(row)==='watched',
       unwatched:row=>I.playback(row)==='unwatched',
       dated:row=>ages.get(row.id).dated, soon:row=>ages.get(row.id).soon,
@@ -565,7 +581,9 @@
     showFilter('collection',collection);
     showFilter('list',selectedList?.name);
     $('#total').textContent = found.length === rows.length ? rows.length : found.length + ' of ' + rows.length;
-    $('#clear').hidden = !(query.value || session || Object.keys(statuses).length || categories.value !== '*' || creator || collection || selectedList);
+    const otherFilters = query.value || session || Object.values(statuses).some(key=>key !== 'to-watch') ||
+      categories.value !== '*' || creator || collection || selectedList;
+    $('#clear').hidden = !otherFilters;
     const pages = Math.ceil(found.length / size);
     page = Math.max(0, Math.min(page, pages - 1));
     visible = feedLimit ? batch(0,feedLimit) : found.slice(page * size, (page + 1) * size);
@@ -574,10 +592,10 @@
     const target = sidebarId && rows.find(row=>row.id === sidebarId);
     const displayed = [...visible];
     if (target && !visible.includes(target)) displayed.push(target);
-    // Starting an unwatched video must not detach its own iframe mid-play.
+    // Keep an open player and its notes available when playback changes its status.
     for (const id of retained) {
       const row = rows.find(item=>item.id===id);
-      if (row && I.playback(row)==='watching' && !displayed.includes(row))
+      if (row && !displayed.includes(row))
         displayed.splice([...grid.children].indexOf(cards.get(id)?.node),0,row);
       else retained.delete(id);
     }
@@ -607,12 +625,28 @@
     manager.refreshPicker(cards);
     void fillDetails();
     $('#empty').hidden = displayed.length > 0;
-    const empty = {saved:['No videos saved without a summary','Command-click the sparkle on a YouTube video to save it here.'],dated:['Nothing to review','Videos appear here once their relevance window has passed.'],soon:['Nothing urgent','Videos worth watching appear here as they approach the end of their window.']}[view];
-    const allHidden = !view && !selectedList && rows.length && !rows.some(inScope);
-    $('#empty h2').textContent = allHidden ? 'All videos are in hidden lists' : rows.length ? empty?.[0] || 'No matching videos' : 'What would you like to summarise?';
-    $('#empty p').textContent = allHidden ? 'Open a list to see its videos or change its visibility.' : rows.length ? empty?.[1] || 'Try a different category or search.' : 'Paste a YouTube link here or click the sparkle beside the Reader bookmark on a video. You can keep browsing while the summary arrives.';
-    $('#start').textContent = allHidden ? 'View lists' : rows.length ? 'Clear filters' : 'Paste a link';
-    $('#start').onclick = () => allHidden ? panel($('[aria-controls="lists"]')) : rows.length ? reset() : $('#add').click();
+    if (!displayed.length) {
+      const empty = {
+        saved:['No videos saved without a summary','Command-click the sparkle on a YouTube video to save it here.'],
+        dated:['Nothing to review','Videos appear here once their relevance window has passed.'],
+        soon:['Nothing urgent','Videos worth watching appear here as they approach the end of their window.']
+      }[view];
+      function prompt(title,description,label='Clear filters',action=reset) {
+        $('#empty h2').textContent = title;
+        $('#empty p').textContent = description;
+        $('#start').textContent = label;
+        $('#start').onclick = action;
+      }
+      if (!rows.length) prompt('What would you like to summarise?',
+        'Paste a YouTube link here or click the sparkle beside the Reader bookmark on a video. You can keep browsing while the summary arrives.',
+        'Paste a link',()=>$('#add').click());
+      else if (!view && !selectedList && !rows.some(inScope)) prompt('All videos are in hidden lists',
+        'Open a list to see its videos or change its visibility.','View lists',()=>panel($('[aria-controls="lists"]')));
+      else if (!otherFilters && statuses.playback === 'to-watch') prompt('You’re all caught up',
+        'Your watched videos are still in All videos.','Show all videos');
+      else if (empty) prompt(...empty);
+      else prompt('No matching videos','Try a different category or search.');
+    }
     $('.pagination').hidden = pages <= 1;
     $('#page-label').textContent = 'Page ' + (page + 1) + ' of ' + pages;
     $('#previous').disabled = !page;
@@ -684,7 +718,7 @@
       panel(tab);
       strip.querySelector('.collection, #new-list-action')?.focus({preventScroll:true});
     };
-    strip.onkeydown = event=>{ if (event.key === 'Escape') closePanel(); };
+    strip.onkeydown = event=>{ if (event.key === 'Escape' && !event.defaultPrevented) closePanel(); };
   }
   $('#creator-filter').onclick = () => { creator = null; filter(); };
   $('#category-filter').onclick = () => {
@@ -718,9 +752,11 @@
       if (!item || item.watching === msg.watching && item.watched === msg.watched) return;
       item.watching = msg.watching;
       item.watched = msg.watched;
-      if (statuses.playback === 'unwatched' && item.watching && cards.get(item.id)?.node.querySelector('iframe'))
-        retained.add(item.id);
-      render(!statuses.playback);
+      const reorders = sort.value === 'in-progress' && (!statuses.playback || statuses.playback === 'to-watch');
+      const refilters = statuses.playback && !(statuses.playback === 'to-watch' && item.watching);
+      if ((reorders || statuses.playback === 'unwatched' || statuses.playback === 'to-watch' && item.watched) &&
+          cards.get(item.id)?.node.querySelector('iframe')) retained.add(item.id);
+      render(!reorders && !refilters);
     }
     if (msg.type === 'summary-activity') {
       const item = rows.find(r => r.id === msg.id && r.savedAt === msg.savedAt);

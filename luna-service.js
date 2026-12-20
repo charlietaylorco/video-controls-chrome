@@ -203,9 +203,26 @@
       return new Promise((resolve,reject) => {
         const tx = db.transaction(['library','videos'], message ? 'readwrite' : 'readonly');
         const library = tx.objectStore('library'), videos = tx.objectStore('videos');
-        const configs = library.get('lists'), totals = library.get('removed');
-        const ideas = !message && library.get('takeaways'), all = videos.getAll();
+        const configs = library.get('lists');
         let result = {error:'changed'};
+        tx.oncomplete = () => resolve(result);
+        tx.onabort = () => reject(tx.error);
+        if (message?.moveTo !== undefined) {
+          // Move only the list. Keep any concurrent edits to rules and visibility,
+          // and reject a drop if the order changed since the drag began.
+          configs.onsuccess = () => {
+            const lists = configs.result || defaults(), {id,moveTo,order} = message;
+            const from = lists.findIndex(list => list.id === id);
+            if (from < 0 || !Number.isInteger(moveTo) || moveTo < 0 || moveTo >= lists.length ||
+                !Array.isArray(order) || order.length !== lists.length || lists.some((list,i)=>list.id !== order[i])) return;
+            lists.splice(moveTo,0,...lists.splice(from,1));
+            library.put(lists,'lists');
+            result = {ok:true,id};
+          };
+          return;
+        }
+        const totals = library.get('removed');
+        const ideas = !message && library.get('takeaways'), all = videos.getAll();
         all.onsuccess = () => {
           const lists = configs.result || defaults(), items = all.result;
           if (!message) {
@@ -243,8 +260,6 @@
           library.put(lists,'lists');
           result = {ok:true,id};
         };
-        tx.oncomplete = () => resolve(result);
-        tx.onabort = () => reject(tx.error);
       });
     };
     transact.takeaway = async (message,chatTime) => {

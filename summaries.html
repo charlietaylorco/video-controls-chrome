@@ -42,11 +42,13 @@
         <select id="sort" aria-label="Sort videos" title="Sort videos">
           <option value="saved-new">Saved · newest first</option>
           <option value="saved-old">Saved · oldest first</option>
+          <option value="in-progress">In progress first</option>
           <option value="published-new">Published · newest first</option>
           <option value="published-old">Published · oldest first</option>
           <option value="shortest">Shortest first</option>
           <option value="longest">Longest first</option>
           <option value="expiry">Best before · soonest</option>
+          <option value="random">Random</option>
         </select>
       </div>
     </div>
@@ -75,6 +77,7 @@
         </fieldset>
         <fieldset data-group="playback">
           <legend>Playback</legend>
+          <button value="to-watch" title="Unwatched and in progress">To watch</button>
           <button value="unwatched" title="No playback recorded in this browser">Unwatched</button>
           <button value="watching">In progress</button>
           <button value="watched">Watched</button>
