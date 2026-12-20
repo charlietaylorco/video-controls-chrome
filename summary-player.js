@@ -168,7 +168,7 @@
     };
   }
 
-  function attach(parent, row, feedback, beforeOpen) {
+  function attach(parent, row, feedback, beforeOpen, afterStop) {
     const url = MVSReaderCore.canonical(row.videoUrl);
     if (!url || url !== row.videoUrl) return;
     const id = new URL(url).searchParams.get('v');
@@ -209,6 +209,7 @@
       thumb.hidden = false;
       badge.hidden = !badge.textContent;
       media.removeAttribute('aria-busy');
+      afterStop?.();
     }
     close.onclick = () => { stop(); thumb.focus({preventScroll:true}); };
     async function openPlayer(anchor, seconds, transfer) {

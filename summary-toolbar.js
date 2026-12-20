@@ -33,7 +33,7 @@
     };
     for (const control of strip.children) {
       const filter = control.querySelector('select');
-      const key = filter?.id || control.getAttribute('aria-controls');
+      const key = filter?.id || control.id || control.getAttribute('aria-controls');
       const name = names[key] || control.textContent;
       controls.set(key,control);
       resize.observe(control);
@@ -44,6 +44,7 @@
       handle.title = handle.ariaLabel = 'Move ' + name + ' · Drag or use ↑ ↓';
       eye.onclick = () => save(keys,pinned.includes(key) ? pinned.filter(id=>id!==key) : [...pinned,key]);
       const item = control.cloneNode(true);
+      item.removeAttribute('id');
       item.hidden = false;
       item.classList.add('run-action');
       if (filter) {
@@ -61,7 +62,7 @@
           menu.hidePopover();
           filter.dispatchEvent(new Event('change'));
         };
-      } else {
+      } else if (!control.popoverTargetElement) {
         item.onclick = () => {
           menu.hidePopover();
           control.click();

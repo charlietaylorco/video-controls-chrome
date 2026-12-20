@@ -153,6 +153,29 @@ time, .channel, .privacy { color: var(--muted); font-size: 12px }
 #toolbar-items > button:hover, #toolbar-items > [aria-expanded=true], #view-toggle:hover, #view-toggle:has(+ :popover-open) { background: var(--surface); border-color: var(--line); color: var(--text) }
 #view-toggle { flex: none; padding: 0; width: 34px }
 #view-toggle::after { display: none }
+#status-menu {
+  --width: 232px;
+  position-anchor: auto;
+  max-height: min(75dvh, 530px);
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+#status-menu fieldset { margin: 6px 0 0; padding: 0; border: 0; min-width: 0 }
+#status-menu legend {
+  width: 100%; padding: 8px 10px 3px; border-top: 1px solid var(--line);
+  color: var(--muted); font-size: 11px; font-weight: 600;
+}
+#status-menu button {
+  display: flex; width: 100%; gap: 8px; align-items: center; padding: 6px 10px;
+  font-size: 13px; background: transparent; border: 0; border-radius: 7px;
+}
+#status-menu button:is(:hover,:focus-visible) { background: var(--chip) }
+#status-menu button[aria-pressed=true] { color: var(--accent); font-weight: 600 }
+#status-menu button::after { content: '✓'; visibility: hidden }
+#status-menu button[aria-pressed=true]::after { visibility: visible }
+#status-menu button span { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; font-weight: 400 }
+#status-menu > button::after { margin-left: auto }
+#toolbar-items #status.active { color: var(--accent) }
 #toolbar-prefs { padding-block: 10px; border-bottom: 1px solid var(--line); margin-bottom: 10px }
 #toolbar-prefs header { display: flex; align-items: center; justify-content: space-between; padding: 0 7px 5px }
 #toolbar-prefs .run-action {
@@ -570,7 +593,7 @@ summary { color: var(--accent); font-weight: 550; cursor: pointer }
     animation: library-enter 320ms cubic-bezier(.2,.75,.25,1);
   }
   @keyframes menu-enter { from { opacity: 0 } }
-  #themes:popover-open, #membership:popover-open { animation: menu-enter 180ms ease-out }
+  #themes:popover-open, #status-menu:popover-open, #membership:popover-open { animation: menu-enter 180ms ease-out }
   .toolbar :is(button,a,select), .list-management button, #membership label {
     transition: background-color 180ms, border-color 180ms, color 180ms, opacity 180ms;
   }

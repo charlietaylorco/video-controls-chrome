@@ -68,6 +68,10 @@
   ];
   const collection = row => row.insights?.collection || suggestions.find(([pattern]) => pattern.test(row.title + ' ' + row.summary))?.[1] || '';
   const version = row => row.summaryVersion || row.job;
+  const kept = row => !!row.reviewedVersion && row.reviewedVersion === version(row);
+  // Earlier saves only wrote an explicit false on the ended event.
+  const playback = row => (row.watched ?? row.watching === false) ? 'watched' :
+    row.watching ? 'watching' : 'unwatched';
   // Shared by the picker, worker and native host. Older clients omit the model.
   const chatModels = {
     'gpt-6-luna':'Luna', 'gpt-6.1-terra':'Terra', 'gpt-6.2-sol':'Sol', 'gpt-6.3-astra':'Astra'
@@ -231,7 +235,7 @@
   }
   const customPrompt = value => typeof value === 'string' && value.length <= 6000 ? value.trim() : '';
   const api = { customPrompt, chatModels, defaultChatModel, validChatModel, chatEfforts, defaultChatEffort, validChatEffort, bullet, points, related, rank, askLimit, askable, subject, passages, collection, version, compare,
-    windows, relevance, reading, savings, creators, stats, pickLimit, pickSpeeds, pickBudget, pickable, pickSources, validPicks };
+    kept, playback, windows, relevance, reading, savings, creators, stats, pickLimit, pickSpeeds, pickBudget, pickable, pickSources, validPicks };
   if (typeof module !== 'undefined') module.exports = api;
   else globalThis.MVSLunaInsights = api;
 })();

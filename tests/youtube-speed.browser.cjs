@@ -317,7 +317,7 @@ test('dynamic shadow players, pointer-transparent players and narrow controls re
   assert.equal(await shadow.evaluate(v => v.playbackRate), 2);
 });
 
-test('Summaries shares the timer, pads the selectors and routes actions for the displayed video', async () => {
+test('Summaries shares the timer, pads the selectors and routes actions for the displayed video', async t => {
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
   const id = 'summary0001', videoUrl = 'https://www.youtube.com/watch?v=' + id;
   const library = await worker.evaluate(async ({ id, videoUrl }) => {
@@ -327,6 +327,7 @@ test('Summaries shares the timer, pads the selectors and routes actions for the 
       topic: 'marketing', savedAt: Date.now(), job: id }));
     return chrome.runtime.getURL('summaries.html');
   }, { id, videoUrl });
+  t.after(()=>worker.evaluate(id=>MVSLuna.storage(indexedDB)(id,()=>null),id));
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   const failures = [];
@@ -340,7 +341,8 @@ test('Summaries shares the timer, pads the selectors and routes actions for the 
     return heading.fontSize === count.fontSize && heading.color !== count.color;
   }), true);
   assert.deepEqual(await page.locator('.select-wrap:visible').evaluateAll(wrappers => wrappers.map(wrap =>
-    parseFloat(getComputedStyle(wrap, '::after').right) >= 10 && parseFloat(getComputedStyle(wrap.querySelector('select')).paddingRight) >= 28)), [true, true, true]);
+    parseFloat(getComputedStyle(wrap, '::after').right) >= 10 && parseFloat(getComputedStyle(wrap.querySelector('select')).paddingRight) >= 28)), [true, true]);
+  assert.equal(await page.getAttribute('#status','popovertarget'),'status-menu');
   for (const width of [1160, 760, 360, 320]) {
     await page.setViewportSize({ width, height: 800 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
@@ -383,12 +385,14 @@ test('Summaries shares the timer, pads the selectors and routes actions for the 
   assert.equal(actions[1].openExisting, true);
   assert.ok(actions.filter(m => m.action).every(m => m.pageUrl === videoUrl && !('summary' in m) && !('topic' in m)));
   assert.deepEqual(failures, []);
-  await worker.evaluate(id => MVSLuna.storage(indexedDB)(id, () => null), id);
 });
 
-test('Summaries lists collaborators, filters by identity, searches handles and distinguishes saved and published dates', async () => {
+test('Summaries lists collaborators, filters by identity, searches handles and distinguishes saved and published dates', async t => {
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
   const ids = ['summary0002', 'summary0003'];
+  t.after(async()=>{
+    for (const id of ids) await worker.evaluate(id=>MVSLuna.storage(indexedDB)(id,()=>null),id);
+  });
   const library = await worker.evaluate(async ids => {
     const db = MVSLuna.storage(indexedDB);
     const channels = ['Leonardo Parma', 'Daniel Dalen', 'Studio', 'Fourth creator', 'Studio'].map((name,i) => ({
@@ -444,7 +448,6 @@ test('Summaries lists collaborators, filters by identity, searches handles and d
   });
   assert.deepEqual(modifier, [false, 'https://www.youtube.com/@creator0']);
   assert.deepEqual(failures, []);
-  for (const id of ids) await worker.evaluate(id => MVSLuna.storage(indexedDB)(id, () => null), id);
 });
 
 test('Prompt editors keep independent drafts, persist custom instructions and restore defaults', async t=>{
@@ -503,12 +506,12 @@ test('Command-click saves without a job and the sparkle preview changes lists in
   const sparkle = page.locator('#minimal-video-speed-root [data-action=luna]');
   await sparkle.click({modifiers:['Meta']});
   await page.locator('[data-luna-saved=true]').waitFor();
-  await observer.selectOption('#status','saved');
+  await chooseStatus(observer,'saved');
   const card = observer.locator('.video').filter({has:observer.locator('h2 a[href*="'+id+'"]')});
   await card.locator('.retry',{hasText:'Generate summary'}).waitFor();
   assert.equal(await observer.evaluate(async()=> (await chrome.runtime.getContexts({contextTypes:['SIDE_PANEL']})).length),0);
   assert.equal(await worker.evaluate(async id=>(await MVSLuna.storage(indexedDB)(id)).status,id),'saved');
-  await observer.selectOption('#status','watching');
+  await chooseStatus(observer,'watching');
   await card.waitFor();
   await page.bringToFront();
   await page.locator('#main').hover();
@@ -1273,6 +1276,13 @@ test('Summaries caps manual Ask selections, honours suggestions and drops out-of
   }
 });
 
+async function chooseStatus(page,...values) {
+  await page.click('#status');
+  for (const value of values) await page.click('#status-menu [value='+value+']');
+  await page.keyboard.press('Escape');
+  await page.locator('#status-menu').waitFor({state:'hidden'});
+}
+
 async function reviewFixture(t, {review = true,extra = 0} = {}) {
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
   const days = [0, 0, 1, 2, 3, 9, 10, 31];
@@ -1879,26 +1889,24 @@ test('Summaries toolbar keeps filters in line, returns to lists and persists vis
       clip:{x:0,y:0,width:page.viewportSize().width,height:250}});
   };
   await checkLine(true);
-  assert.deepEqual(await page.locator('#toolbar-items select > button').allTextContents(),['Status','Category']);
+  assert.deepEqual(await page.locator('#toolbar-items :is(#status,select > button)').allTextContents(),['Status','Category']);
   assert.equal(await page.locator('#toolbar-items a[href="watch.html"],#toolbar-order [data-key=recent]').count(),0);
   assert.equal(await page.locator('#themes > :first-child legend').innerText(),'Layout');
-  for (const id of ['status','category']) {
-    const select = page.locator('#'+id);
+  {
+    const select = page.locator('#category');
     await select.click();
-    await page.locator('#'+id+':open').waitFor();
+    await page.locator('#category:open').waitFor();
     assert.ok(await select.evaluate(el=>{
       const style = getComputedStyle(el,'::picker(select)');
       const library = getComputedStyle(document.querySelector('#themes'));
       return style.appearance==='base-select' && style.backgroundColor===library.backgroundColor &&
         style.borderRadius===library.borderRadius;
     }));
-    await shot('toolbar-'+id);
-    if (id==='category') {
-      await page.keyboard.press('c');
-      await page.keyboard.press('Enter');
-      assert.equal(await select.inputValue(),'culture');
-      await page.click('#clear');
-    } else await page.keyboard.press('Escape');
+    await shot('toolbar-category');
+    await page.keyboard.press('c');
+    await page.keyboard.press('Enter');
+    assert.equal(await select.inputValue(),'culture');
+    await page.click('#clear');
   }
   for (const name of ['insights','takeaways']) {
     await libraryPanel(page,name);
@@ -2058,6 +2066,7 @@ test('Summaries keeps secondary tools tucked away and opens each menu beside its
   for (const [width,height] of [[1200,820],[320,380]]) {
     await page.setViewportSize({width,height});
     await check(page.locator('#view-toggle'),'view-menu');
+    await check(page.locator('#status'),'status-menu');
     await check(page.locator('.more-tools').first(),'card-menu');
   }
   await page.setViewportSize({width:1200,height:820});
@@ -2066,10 +2075,10 @@ test('Summaries keeps secondary tools tucked away and opens each menu beside its
   assert.equal(await page.evaluate(()=>document.activeElement.id),'question');
   await page.click('#close-panel');
   assert.equal(await page.evaluate(()=>document.activeElement.id),'view-toggle');
-  await page.selectOption('#status','pending');
+  await chooseStatus(page,'pending');
   await page.locator('#empty').waitFor();
   await page.click('#clear');
-  assert.equal(await page.inputValue('#status'),'all');
+  assert.equal(await page.getAttribute('#status-menu [value=all]','aria-pressed'),'true');
   assert.ok(await page.locator('#clear').isHidden());
   assert.equal(await page.locator('.video').count(),8);
 });
@@ -2819,7 +2828,7 @@ test('Summaries In progress tracks actual playback in the library and YouTube, i
   const {page,ids} = await reviewFixture(t,{review:false});
   const serve = route=>route.fulfill({contentType:'text/html',body:seekable});
   await page.route('https://www.youtube.com/embed/**',serve);
-  const count = n=>page.waitForFunction(n=>document.querySelector('#status option[value=watching]').label==='In progress · '+n,n);
+  const count = n=>page.waitForFunction(n=>document.querySelector('#status-menu [value=watching] span').textContent===String(n),n);
   await page.locator('.thumbnail-link').first().click();
   const video = page.frameLocator('iframe').locator('video[data-ready]');
   await video.waitFor();
@@ -2829,7 +2838,7 @@ test('Summaries In progress tracks actual playback in the library and YouTube, i
   await video.evaluate(v=>v.pause());
   await page.reload();
   await count(1);
-  await page.selectOption('#status','watching');
+  await chooseStatus(page,'watching');
   assert.equal(await page.locator('.video').count(),1);
   const watch = await context.newPage();
   const url = 'https://www.youtube.com/watch?v='+ids[1];
@@ -3268,6 +3277,105 @@ test('Summaries Review preserves decisions across save periods and revisits only
   assert.deepEqual(await stored(),ids);
 });
 
+test('Summaries combines review and playback, restores kept decisions and counts only undecided videos',async t=>{
+  const {page,worker,ids} = await reviewFixture(t,{review:false});
+  await worker.evaluate(async ids=>{
+    const db = MVSLuna.storage(indexedDB);
+    await db(ids[2],row=>({...row,reviewedVersion:row.job,watching:false}));
+    await db(ids[3],row=>({...row,reviewedVersion:row.job,watching:true}));
+    await db(ids[4],row=>({...row,reviewedVersion:'previous'}));
+  },ids);
+  await page.reload();
+  await page.fill('#query','Studio');
+  const review = page.locator('#review');
+  assert.equal(await review.innerText(),'Review 6 videos');
+  await review.click();
+  await page.selectOption('#review-range','today');
+  await page.click('#review-keep');
+  await page.click('#review-skip');
+  if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'review-kept.png')});
+  await page.click('#review-view-kept');
+  const titles = ()=>page.locator('.video h2 a').allTextContents();
+  assert.deepEqual(await titles(),['Photography lesson 1']);
+  assert.equal(await review.innerText(),'Review again');
+  await review.click();
+  await page.locator('.review-title').waitFor();
+  await page.click('#review-close');
+  await page.click('#decision-filter');
+  assert.equal((await titles()).length,2);
+  assert.equal(await review.innerText(),'Review 1 video');
+  await chooseStatus(page,'kept');
+  await page.click('#session-filter');
+  assert.equal((await titles()).length,3);
+  await page.click('#status');
+  await page.click('#status-menu [value=unwatched]');
+  if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'review-status.png'),animations:'disabled'});
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await titles(),['Photography lesson 1']);
+  assert.deepEqual(await page.locator('#filter-choices > button:visible').allTextContents(),['Kept','Unwatched']);
+  assert.deepEqual(await page.locator('#status-menu [data-group=playback] span').allTextContents(),['1','1','1']);
+  assert.deepEqual(await page.locator('#status-menu [data-group=decision] span').allTextContents(),['5','1']);
+  await page.click('.more-tools');
+  await page.getByRole('button',{name:'Mark as watched',exact:true}).click();
+  await page.locator('#empty').waitFor();
+  await chooseStatus(page,'watched');
+  assert.equal((await titles()).length,2);
+  const first = page.locator('.video').first();
+  await first.locator('.more-tools').click();
+  await first.getByText('Return to review').click();
+  await page.waitForFunction(()=>document.querySelectorAll('.video').length===1);
+  await page.click('#decision-filter');
+  assert.equal(await page.innerText('#playback-filter'),'Watched');
+  assert.equal(await review.innerText(),'Review 1 video');
+  await chooseStatus(page,'undecided');
+  assert.deepEqual(await titles(),['Photography lesson 1']);
+  await page.click('.more-tools');
+  await page.getByText('Mark as unwatched').click();
+  await page.locator('#empty').waitFor();
+  await page.reload();
+  await page.fill('#query','Studio');
+  await chooseStatus(page,'undecided','unwatched');
+  assert.equal(await review.innerText(),'Review 6 videos');
+  assert.equal((await titles()).length,6);
+  await page.click('#clear');
+  assert.equal(await page.locator('#filter-choices > button:visible').count(),0);
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesToolbar')));
+  await page.click('#view-toggle');
+  await page.click('#toolbar-order [data-key=status] .visibility-action');
+  await page.locator('#status').waitFor({state:'hidden'});
+  await page.click('#toolbar-order [data-key=status] .run-action');
+  await page.click('#status-menu [value=kept]');
+  await page.click('#status-menu [value=watching]');
+  assert.deepEqual(await titles(),['Photography lesson 4']);
+});
+
+test('Summaries offers kept videos after confirmed deletions and keeps the deleted items out',async t=>{
+  const {page} = await reviewFixture(t);
+  await page.selectOption('#review-range','today');
+  await page.click('#review-keep');
+  await page.click('#review-trash');
+  assert.ok(await page.locator('#review-view-kept').isHidden());
+  await page.click('#review-finish');
+  await page.locator('#toast .view-kept').click();
+  assert.deepEqual(await page.locator('.video h2 a').allTextContents(),['Photography lesson 1']);
+});
+
+test('Summaries keeps an unwatched player attached until closed and counts its progress',async t=>{
+  const {page} = await reviewFixture(t,{review:false});
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:seekable}));
+  await page.fill('#query','longer look at composition');
+  await chooseStatus(page,'unwatched');
+  await page.click('.thumbnail-link');
+  const video = page.frameLocator('iframe').locator('video[data-ready]');
+  await video.evaluate(v=>v.play());
+  await page.waitForFunction(()=>document.querySelector('#status-menu [value=watching] span').textContent==='1');
+  assert.ok(await video.evaluate(v=>!v.paused));
+  await page.click('.player-close');
+  await page.locator('#empty').waitFor();
+  await chooseStatus(page,'watching');
+  assert.equal(await page.locator('.video').count(),1);
+});
+
 test('Summaries Review pauses before previously kept videos and preserves skips, ranges and deletion confirmation', async t => {
   const {page,worker,ids} = await reviewFixture(t);
   const range = page.locator('#review-range'), gate = page.locator('.review-break');
@@ -3483,17 +3591,17 @@ test('Summaries organises videos by list rules, shows insights and stages dated 
   };
   const card = page.locator('.video').first();
   await card.waitFor();
-  const statusCounts = () => page.locator('#status option:is([value=soon],[value=dated])').evaluateAll(options=>options.map(o=>o.label));
+  const statusCounts = () => page.locator('#status-menu button:is([value=soon],[value=dated])').evaluateAll(options=>options.map(o=>o.firstChild.textContent+' · '+o.lastChild.textContent));
   assert.deepEqual(await statusCounts(),['Watch soon · 1','May be dated · 2']);
-  await page.selectOption('#status','soon');
+  await chooseStatus(page,'soon');
   await page.selectOption('#category','mindset');
-  assert.equal(await page.innerText('#status-filter'),'Watch soon');
+  assert.equal(await page.innerText('#relevance-filter'),'Watch soon');
   assert.equal(await page.innerText('#category-filter'),'Mindset');
-  assert.deepEqual(await page.locator('#toolbar-items select > button').allTextContents(),['Status','Category']);
+  assert.deepEqual(await page.locator('#toolbar-items :is(#status,select > button)').allTextContents(),['Status','Category']);
   if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'filter-pills.png'),
     animations:'disabled',clip:{x:0,y:0,width:page.viewportSize().width,height:240}});
-  await page.click('#status-filter');
-  assert.equal(await page.inputValue('#status'),'all');
+  await page.click('#relevance-filter');
+  assert.equal(await page.getAttribute('#status-menu [value=all]','aria-pressed'),'true');
   assert.equal(await page.inputValue('#category'),'mindset');
   await page.fill('#query','habit');
   await page.click('#category-filter');
@@ -3501,7 +3609,7 @@ test('Summaries organises videos by list rules, shows insights and stages dated 
   assert.equal(await page.inputValue('#query'),'habit');
   await page.fill('#query','debate');
   assert.deepEqual(await statusCounts(),['Watch soon · 0','May be dated · 1']);
-  await page.selectOption('#status','dated');
+  await chooseStatus(page,'dated');
   assert.equal(await page.locator('#review').innerText(),'Review 1 video');
   await page.click('#clear');
   await page.selectOption('#category','mindset');
@@ -3555,7 +3663,7 @@ test('Summaries organises videos by list rules, shows insights and stages dated 
   await page.waitForSelector('#membership input[value=shortlist]:enabled:checked');
   await page.keyboard.press('Escape');
   await page.locator('#membership').waitFor({state:'hidden'});
-  await page.selectOption('#status','dated');
+  await chooseStatus(page,'dated');
   await page.click('#review');
   await page.click('#review-trash');
   await page.click('#review-back');
@@ -3571,7 +3679,7 @@ test('Summaries organises videos by list rules, shows insights and stages dated 
   await page.click('#review-skip');
   await page.click('#review-finish');
   await page.waitForFunction(()=>document.querySelectorAll('.video').length===1);
-  assert.equal(await page.inputValue('#status'),'dated');
+  assert.equal(await page.getAttribute('#status-menu [value=dated]','aria-pressed'),'true');
   assert.equal(await card.locator('h2').textContent(),'The election debate in context');
   await card.locator('.more-tools').click();
   await card.locator('.lifetime select').selectOption('0');

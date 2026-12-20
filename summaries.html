@@ -54,15 +54,7 @@
       <div class="toolbar-scroll">
         <button class="scroll-back" aria-label="Scroll left" hidden><svg viewBox="0 0 20 20" width="16" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg></button>
         <div id="toolbar-items">
-          <div class="select-wrap"><select id="status" aria-label="Filter by status">
-            <option value="all">All videos</option>
-            <option value="watching" title="Started playing and not yet finished">In progress</option>
-            <option value="saved">Saved only</option>
-            <option value="soon" title="Worth watching and nearing the end of its window">Watch soon</option>
-            <option value="dated" title="Past the estimated relevance window">May be dated</option>
-            <option value="pending">Generating summaries</option>
-            <option value="failed">Needs attention</option>
-          </select></div>
+          <button id="status" class="menu-trigger" popovertarget="status-menu">Status</button>
           <div class="select-wrap"><select id="category" aria-label="Filter by category"></select></div>
           <button aria-controls="lists" aria-expanded="false">Lists</button>
           <button aria-controls="collections" aria-expanded="false">Collections</button>
@@ -73,6 +65,31 @@
           <button aria-controls="uploads" aria-expanded="false" hidden>Uploads</button>
         </div>
         <button class="scroll-forward" aria-label="Scroll right" hidden><svg viewBox="0 0 20 20" width="16" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button>
+      </div>
+      <div id="status-menu" class="flyout" popover aria-label="Filter by status">
+        <button value="all" autofocus>All videos</button>
+        <fieldset data-group="decision">
+          <legend>Review</legend>
+          <button value="undecided">Needs review</button>
+          <button value="kept">Kept</button>
+        </fieldset>
+        <fieldset data-group="playback">
+          <legend>Playback</legend>
+          <button value="unwatched" title="No playback recorded in this browser">Unwatched</button>
+          <button value="watching">In progress</button>
+          <button value="watched">Watched</button>
+        </fieldset>
+        <fieldset data-group="relevance">
+          <legend>Relevance</legend>
+          <button value="soon" title="Worth watching and nearing the end of its window">Watch soon</button>
+          <button value="dated" title="Past the estimated relevance window">May be dated</button>
+        </fieldset>
+        <fieldset data-group="generation">
+          <legend>Summary</legend>
+          <button value="saved">Saved only</button>
+          <button value="pending">Generating summaries</button>
+          <button value="failed">Needs attention</button>
+        </fieldset>
       </div>
       <button class="menu-trigger" id="view-toggle" popovertarget="themes" title="View settings" aria-label="View settings">
         <svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>
@@ -129,7 +146,11 @@
         <section id="collections" class="browse-strip" hidden aria-label="Collections">
           <div class="toolbar-scroll"><div class="groups"></div></div>
         </section>
-        <button id="status-filter" hidden></button>
+        <button id="decision-filter" hidden></button>
+        <button id="playback-filter" hidden></button>
+        <button id="relevance-filter" hidden></button>
+        <button id="generation-filter" hidden></button>
+        <button id="session-filter" hidden></button>
         <button id="category-filter" hidden></button>
         <button id="creator-filter" hidden></button>
         <button id="collection-filter" hidden></button>
@@ -344,6 +365,7 @@
       <button id="review-trash" aria-keyshortcuts="Delete Backspace" title="Mark for deletion. You’ll confirm before anything is deleted.">Mark for deletion <kbd aria-hidden="true">⌫</kbd></button>
     </div>
     <button id="review-finish" class="primary" hidden>Done</button>
+    <button id="review-view-kept" hidden></button>
     <button id="review-skipped" hidden></button>
   </div>
   <span id="review-status" role="status" class="sr-only"></span>

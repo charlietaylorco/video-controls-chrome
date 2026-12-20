@@ -22,7 +22,7 @@
     }));
   }
 
-  function create({videoTools, send, load, showDate, label, destinations, feedback, keepIdea}) {
+  function create({videoTools, send, load, showDate, label, destinations, feedback, keepIdea, viewKept}) {
     const {add, link, videoMedia, decision} = MVSSummaryViews;
     const $ = id => document.getElementById('review-' + id);
     const dialog = document.getElementById('reviewer'), body = $('body'), heading = $('heading');
@@ -31,23 +31,28 @@
     const range = $('range'), revisit = $('skipped'), tools = $('destinations');
     const notifications = document.querySelector('.feedback'), live = document.getElementById('announcements');
     const marked = new Set(), kept = new Set(), skipped = new Set();
-    let all, items, reviewed, ranges, index, datedOnly, confirming, actions, thumbnail, player;
+    let all, items, reviewed, ranges, index, datedOnly, keptOnly, confirming, actions, thumbnail, player;
     let committing = false;
-    const previouslyKept = row => row.reviewedVersion && row.reviewedVersion === MVSLunaInsights.version(row);
+    const previouslyKept = MVSLunaInsights.kept;
+    const saves = new Set();
+    const view = $('view-kept');
     const atBreak = () => reviewed.length > 0 && index === items.length;
 
     // Record only explicit decisions. A saved summary keeps its place through
     // an insights refresh, but a newly generated summary gets a fresh review.
-    async function remember(row, value) {
-      if (Boolean(previouslyKept(row)) === value) return;
+    function remember(row, value) {
+      if (previouslyKept(row) === value) return;
       const version = value ? MVSLunaInsights.version(row) : null;
       const prior = row.reviewedVersion;
       row.reviewedVersion = version;
-      const result = await send('reviewed',{pageUrl:row.videoUrl, job:row.job, value});
-      if (!result.ok && row.reviewedVersion === version) {
-        row.reviewedVersion = prior;
-        feedback.show('Couldn’t remember the review for “' + row.title + '”.',true);
-      }
+      const save = send('reviewed',{pageUrl:row.videoUrl, job:row.job, value}).then(result=>{
+        saves.delete(save);
+        if (!result.ok && row.reviewedVersion === version) {
+          row.reviewedVersion = prior;
+          feedback.show('Couldn’t remember the review for “' + row.title + '”.',true);
+        }
+      });
+      saves.add(save);
     }
 
     function clearVideo() {
@@ -64,6 +69,8 @@
     function updateCount() {
       const n = marked.size;
       check.hidden = !n || confirming;
+      view.hidden = n > 0 || !kept.size || !(confirming || atBreak());
+      view.textContent = 'View kept (' + kept.size + ')';
       check.textContent = 'Review marked (' + n + ')';
       finish.textContent = n ? 'Delete ' + n + (n === 1 ? ' summary' : ' summaries') : 'Done';
       finish.classList.toggle('destructive', Boolean(n));
@@ -138,7 +145,7 @@
       const list = add(body,'div','','review-list');
       const remaining = offerSkipped();
       if (!marked.size) {
-        add(list,'h3','No videos marked for deletion');
+        add(list,'h3',kept.size ? kept.size + (kept.size === 1 ? ' video kept' : ' videos kept') : 'No videos marked for deletion');
         add(list,'p',remaining ? 'Revisit the skipped videos or finish here. All videos stay in Summaries.' : 'All videos will stay in Summaries.');
       } else {
         add(list,'h3','Delete the checked summaries?');
@@ -195,7 +202,7 @@
     }
     function choosePeriod() {
       const selection = all.filter(ranges.find(period => period.id === range.value).matches);
-      const seen = row => kept.has(row) || marked.has(row) || previouslyKept(row);
+      const seen = row => kept.has(row) || marked.has(row) || (!keptOnly && previouslyKept(row));
       reviewed = selection.filter(seen);
       start(selection.filter(row => !seen(row)));
     }
@@ -205,7 +212,7 @@
       if (choice) {
         for (const group of [marked,kept,skipped]) group.delete(row);
         choice.add(row);
-        if (choice === kept || choice === skipped) void remember(row,choice === kept);
+        if (choice === kept || choice === skipped) remember(row,choice === kept);
       }
       index++;
       confirming = index === items.length && !atBreak();
@@ -247,6 +254,7 @@
       if (dialog.open) return;
       clearSession();
       document.body.append(notifications, live);
+      void Promise.all(saves).then(load);
     };
     dialog.onkeydown = e => {
       if (committing || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
@@ -268,11 +276,16 @@
         if (!e.repeat && !$(shortcut).hidden) $(shortcut).click();
       }
     };
-    finish.onclick = async event => {
-      if (committing || !confirming || event.detail > 1) return;
+    async function complete(showKept) {
+      if (committing || (!confirming && !atBreak()) || (showKept && marked.size)) return;
       committing = true;
-      finish.disabled = back.disabled = revisit.disabled = $('close').disabled = true;
+      view.disabled = finish.disabled = back.disabled = revisit.disabled = $('close').disabled = true;
       for (const box of body.querySelectorAll('input')) box.disabled = true;
+      // Unchecking a deletion becomes a Keep only on confirmation.
+      for (const row of kept) if (!previouslyKept(row)) remember(row,true);
+      await Promise.all(saves);
+      const choices = [...kept].filter(previouslyKept);
+      const decisions = [...choices,...skipped];
       const count = marked.size;
       let removed = 0;
       for (const row of marked) {
@@ -280,18 +293,25 @@
         if (result.ok) removed++;
       }
       committing = false;
-      finish.disabled = revisit.disabled = $('close').disabled = false;
+      view.disabled = finish.disabled = revisit.disabled = $('close').disabled = false;
       dialog.close();
+      if (showKept && choices.length) viewKept(decisions);
       if (count) {
-        await load();
         feedback.show(removed === count ? 'Deleted ' + removed + (removed === 1 ? ' summary.' : ' summaries.') :
           'Deleted ' + removed + ' of ' + count + '. Some entries changed or were unavailable.', removed !== count);
+        if (choices.length) {
+          const message = document.querySelector(removed === count ? '#toast p' : '#error-toast p');
+          const link = add(message,'button','View kept','view-kept');
+          link.onclick = ()=>{ viewKept(decisions); link.remove(); };
+        }
       }
-    };
-    return (rows,dated) => {
+    }
+    finish.onclick = event => { if (confirming && event.detail <= 1) void complete(false); };
+    view.onclick = () => complete(true);
+    return (rows,dated,keptFilter) => {
       if (!rows.length || dialog.open) return;
       if (all) clearSession();
-      all = rows; datedOnly = dated;
+      all = rows; datedOnly = dated; keptOnly = keptFilter;
       ranges = periods();
       range.replaceChildren();
       for (const period of ranges) {

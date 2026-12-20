@@ -733,10 +733,13 @@
         if (typeof msg.watching !== 'boolean' || (local ? !Number.isFinite(msg.savedAt) : !watchingPage))
           return {error:'invalid'};
         const item = await db(id,old=>{
-          if (!old || (local && old.savedAt !== msg.savedAt) || !!old.watching === msg.watching) return;
-          return {...old,watching:msg.watching};
+          if (!old || (local && old.savedAt !== msg.savedAt)) return;
+          // Replaying a completed video doesn't put it back on the unfinished list.
+          if (I.playback(old) === 'watched' || (msg.watching && old.watching)) return;
+          return {...old,watching:msg.watching,watched:!msg.watching};
         });
-        if (item) void api.runtime.sendMessage({type:'summary-playback-changed',id,savedAt:item.savedAt,watching:item.watching}).catch(()=>{});
+        if (item) void api.runtime.sendMessage({type:'summary-playback-changed',id,savedAt:item.savedAt,
+          watching:item.watching,watched:item.watched}).catch(()=>{});
         return {ok:true};
       }
       if (msg.type === 'luna-transcript') {
@@ -796,6 +799,8 @@
             duration: MVSReaderCore.durationSeconds(msg.durationSeconds), summary: '', topic: '' };
         }
         if (!old || old.job !== msg.job) return;
+        if (msg.type === 'luna-watched' && typeof msg.value === 'boolean')
+          return {...old,watched:msg.value,watching:false};
         if (msg.type === 'luna-delete') return null;
         if (msg.type === 'luna-membership' && lists.some(l => l.id === msg.listId)) {
           const ids = new Set(old.lists || []);
@@ -820,14 +825,13 @@
         return selectVideo({ok:true, exists:true});
       }
       if (msg.type === 'luna-reviewed') {
-        // Keeping a video affects only the next review. Leave the active grid,
-        // sidebar selection and YouTube hover previews undisturbed.
+        // Only the library needs the decision. Leave the sidebar and previews alone.
         void api.runtime.sendMessage({type:'summary-review-changed',id,job:next.job,reviewedVersion:next.reviewedVersion}).catch(()=>{});
         return {ok:true};
       }
       notify();
       if (msg.type !== 'luna-add' && next?.job !== msg.job) chat.cancel(id,msg.job);
-      if (next?.status === 'queued' && msg.type !== 'luna-membership') { queue.push(next); void drain(); }
+      if (next?.status === 'queued' && !['luna-membership','luna-watched'].includes(msg.type)) { queue.push(next); void drain(); }
       return selectVideo({ok:true});
     }
     return { handle };

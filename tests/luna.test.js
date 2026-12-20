@@ -66,7 +66,34 @@ test('Playback only changes an existing save for the current watch page or match
   await f.call('playback',{savedAt,watching:false});
   const [row] = await f.db();
   assert.equal(row.watching,false);
+  assert.equal(row.watched,true);
   assert.equal(row.status,'saved');
+});
+
+test('Watched survives replays, can be cleared per save, and recognises prior completion flags', async()=>{
+  const f = fixture();
+  const {playback} = MVSLunaInsights;
+  assert.equal(playback({watching:false}),'watched');
+  assert.equal(playback({watching:true}),'watching');
+  assert.equal(playback({}),'unwatched');
+  await f.call('add',{saveOnly:true});
+  const {savedAt,job} = await f.wait('saved');
+  const state = async()=>playback((await f.db())[0]);
+  for (const from of [source,panel])
+    assert.equal((await f.call('watched',{job,value:true},from)).error,'forbidden');
+  assert.equal((await f.call('watched',{job:'stale',value:true})).error,'changed');
+  assert.equal(await state(),'unwatched');
+  await f.call('watched',{job,value:true});
+  await f.call('playback',{savedAt,watching:true});
+  assert.equal(await state(),'watched');
+  await f.call('watched',{job,value:false});
+  assert.equal(await state(),'unwatched');
+  await f.call('playback',{savedAt,watching:true});
+  assert.equal(await state(),'watching');
+  await f.call('playback',{savedAt,watching:false});
+  assert.equal(await state(),'watched');
+  await f.call('retry',{job});
+  assert.equal(playback(await f.wait('ready')),'watched');
 });
 
 test('Save only stays local through restart, list changes and repeated saves until explicit generation', async()=>{
