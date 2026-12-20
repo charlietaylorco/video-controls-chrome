@@ -682,6 +682,7 @@
         videoTools.close();
         return render();
       }
+      videoTools.removeCard(entry.node);
       entry.player?.stop();
       entry.thumbnail.destroy();
       entry.actions.destroy();

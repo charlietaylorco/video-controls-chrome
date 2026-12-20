@@ -1414,9 +1414,9 @@ async function reviewFixture(t, {review = true,extra = 0} = {}) {
   return {page,worker,ids};
 }
 
-test('Summaries theatre fills the tab, scrolls with the feed and restores the same player',async t=>{
-  const {page,worker} = await reviewFixture(t,{review:false});
-  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesColumns')));
+test('Summaries theatre shrinks and pins the same player through the whole feed',async t=>{
+  const {page,worker} = await reviewFixture(t,{review:false,extra:5});
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove(['summariesColumns','summariesTheatreHeight'])));
   // Helium can reload the first extension page while a new profile starts.
   await page.waitForLoadState('networkidle');
   let loads = 0;
@@ -1447,13 +1447,47 @@ test('Summaries theatre fills the tab, scrolls with the feed and restores the sa
   assert.equal(await grid.evaluate(el=>getComputedStyle(el).colorScheme),'dark');
   assert.ok(await grip.isHidden());
   await page.mouse.move(600,420);
-  await page.mouse.wheel(0,670);
+  await page.mouse.wheel(0,200);
+  await page.waitForFunction(()=>document.querySelector('.videos').scrollTop>=200);
+  const shrinking = await frame.boundingBox();
+  assert.equal(shrinking.y,0);
+  assert.ok(Math.abs(shrinking.height-620)<=1);
+  await page.mouse.wheel(0,470);
   await page.waitForFunction(()=>document.querySelector('.videos').scrollTop>600);
-  assert.ok((await frame.boundingBox()).y < -600);
-  assert.ok((await card.locator('.player-heading').boundingBox()).y < 300);
+  const pinned = await frame.boundingBox();
+  assert.equal(pinned.y,0);
+  assert.equal(pinned.height,Math.round(820*.38));
+  assert.ok(await grid.locator('.summary-text').evaluateAll(nodes=>nodes.every(el=>getComputedStyle(el).fontSize==='14px')));
+  await grid.evaluate(el=>el.scrollTop=el.scrollHeight);
+  const last = grid.locator('.video').filter({hasText:'Photography lesson 13'});
+  await last.waitFor();
+  await grid.evaluate(el=>el.scrollTop=el.scrollHeight);
+  assert.ok((await card.locator('.summary-text').boundingBox()).y<0);
+  assert.ok((await last.locator('h2').boundingBox()).y>=pinned.height);
+  assert.deepEqual(await frame.boundingBox(),pinned);
+  assert.ok(await frame.evaluate(el=>document.elementFromPoint(600,100)===el));
+  const handle = await grip.boundingBox();
+  await page.mouse.move(600,handle.y+handle.height/2);
+  await page.mouse.down();
+  await page.mouse.move(600,handle.y+handle.height/2-70,{steps:4});
+  await page.mouse.up();
+  const resized = {...pinned,height:pinned.height-70};
+  assert.deepEqual(await frame.boundingBox(),resized);
+  await grid.evaluate(el=>el.scrollTop=0);
+  await page.waitForFunction(()=>document.querySelector('.focus-video iframe').offsetHeight===innerHeight);
+  assert.deepEqual(await frame.boundingBox(),{x:0,y:0,width:1200,height:820});
   await page.keyboard.press('Escape');
   assert.deepEqual(await frame.boundingBox(),wide);
   assert.equal(await grid.evaluate(el=>el.scrollTop),0);
+  assert.equal(await worker.evaluate(async()=> (await chrome.storage.local.get('summariesTheatreHeight')).summariesTheatreHeight),resized.height);
+  await page.keyboard.press('t');
+  await grid.evaluate(el=>el.scrollTop=650);
+  await grip.waitFor();
+  assert.deepEqual(await frame.boundingBox(),resized);
+  await grip.dblclick();
+  assert.deepEqual(await frame.boundingBox(),pinned);
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await frame.boundingBox(),wide);
   await grip.dblclick();
   assert.deepEqual(await frame.boundingBox(),initial);
   await grip.press('End');
@@ -1488,6 +1522,67 @@ test('Summaries theatre fills the tab, scrolls with the feed and restores the sa
   await card.locator('.player-close').click();
   assert.equal(await page.locator('body.focus-open,body.theatre-open').count(),0);
   assert.equal(loads,1);
+});
+
+test('Summaries theatre can pin and seek even with just one short summary',async t=>{
+  const {page} = await reviewFixture(t,{review:false});
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:seekableMedia(90)}));
+  await page.fill('#query','Photography lesson 3');
+  const card = page.locator('.videos .video:only-child');
+  await card.locator('.expand-video').click();
+  await card.frameLocator('iframe').locator('video[data-ready]').waitFor();
+  await card.locator('.theatre-video').click();
+  await page.locator('.videos').evaluate(el=>el.scrollTop=el.scrollHeight);
+  await page.locator('.video-height').waitFor();
+  await checkExistingSeek(card.locator('iframe'),card.locator('.verdict a'),62);
+  assert.equal((await card.locator('iframe').boundingBox()).height,Math.round(820*.38));
+});
+
+test('Summaries theatre keeps the tools below the pinned player for card clicks and full height for edge peeks',async t=>{
+  const {page,worker} = await reviewFixture(t,{review:false});
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesTheatreHeight')));
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:'<button>Play</button>'}));
+  const grid = page.locator('.videos'), panel = page.locator('#video-panel');
+  const playing = grid.locator('.video').first(), other = grid.locator('.video').nth(2);
+  await playing.locator('.expand-video').click();
+  const frame = playing.locator('iframe');
+  await frame.waitFor();
+  await page.keyboard.press('t');
+  await page.mouse.move(1199,400);
+  await panel.waitFor();
+  assert.equal((await panel.boundingBox()).height,820);
+  await page.mouse.move(600,400);
+  await panel.waitFor({state:'hidden'});
+  await other.locator('.open-chat').click();
+  const check = async ()=>{
+    const tools = await panel.boundingBox(), video = await frame.boundingBox();
+    assert.equal(tools.y,video.y+video.height);
+    assert.equal(tools.y+tools.height,820);
+    assert.equal(video.width,1200);
+    assert.ok(await frame.evaluate(el=>document.elementFromPoint(1120,100)===el));
+  };
+  await check();
+  await panel.locator('.chat-entry textarea').fill('Keep this draft');
+  // Keep the pointer over the panel when the keyboard moves to the grip.
+  // Otherwise leaving the editor starts the intentional auto-hide timer.
+  await panel.locator('.chat-entry textarea').hover();
+  await page.locator('.video-height').press('ArrowDown');
+  await check();
+  await panel.locator('.chat-close').click();
+  await page.mouse.move(1199,100);
+  await panel.waitFor();
+  assert.equal((await panel.boundingBox()).height,820);
+  assert.equal(await panel.locator('.jump-summary strong').textContent(),await playing.locator('h2 a').textContent());
+  await page.mouse.move(600,700);
+  await panel.waitFor({state:'hidden'});
+  await other.locator('.open-scratchpad').click();
+  await check();
+  await panel.locator('#chat-toggle').click();
+  await check();
+  assert.equal(await panel.locator('.chat-entry textarea').inputValue(),'Keep this draft');
+  await grid.evaluate(el=>el.scrollTop=0);
+  await page.waitForFunction(()=>document.querySelector('#video-panel').clientHeight===innerHeight);
 });
 
 test('Summaries theatre peeks at the right edge and keeps typing inside the tools',async t=>{
@@ -1525,13 +1620,16 @@ test('Summaries theatre peeks at the right edge and keeps typing inside the tool
   await page.mouse.move(600,400);
   await peek();
   await chat.click();
-  await page.mouse.move(500,400);
   await page.keyboard.type('t omjl 12');
   await page.keyboard.press('Shift+>');
   assert.equal(await chat.inputValue(),'t omjl 12>');
+  await page.mouse.move(500,400);
+  await panel.waitFor({state:'hidden'});
+  await peek();
+  assert.equal(await chat.inputValue(),'t omjl 12>');
   // Clicking the reply area moves focus to the scrollable conversation.
   const replies = panel.getByRole('log',{name:'Conversation'});
-  await replies.click({position:{x:8,y:12}});
+  await replies.click({position:{x:32,y:12}});
   assert.ok(await replies.evaluate(el=>el === document.activeElement));
   await page.mouse.move(500,400);
   await panel.waitFor({state:'hidden'});
@@ -1545,7 +1643,7 @@ test('Summaries theatre peeks at the right edge and keeps typing inside the tool
   await panel.getByText('Saved',{exact:true}).waitFor();
   assert.equal(await pad.inputValue(),'m 0 t<');
   assert.deepEqual(await play.evaluate(()=>window.commands),[]);
-  await page.keyboard.press('Escape');
+  await page.mouse.move(500,400);
   await panel.waitFor({state:'hidden'});
   assert.deepEqual(await card.locator('iframe').boundingBox(),full);
   await peek();
@@ -1557,12 +1655,85 @@ test('Summaries theatre peeks at the right edge and keeps typing inside the tool
   await peek();
   await panel.locator('.jump-summary').click();
   await panel.waitFor({state:'hidden'});
-  await page.waitForFunction(()=>document.querySelector('.videos').scrollTop>=innerHeight-1);
+  await page.waitForFunction(()=>{
+    const frame = document.querySelector('.focus-video iframe').getBoundingClientRect();
+    const details = document.querySelector('.focus-video .card-details').getBoundingClientRect();
+    return frame.height <= innerHeight/2 && Math.abs(frame.bottom-details.top)<1;
+  });
   await page.keyboard.press('t');
   await page.locator('body.focus-open:not(.theatre-open)').waitFor();
   assert.ok(await panel.isHidden());
   await card.locator('.open-chat').click();
   assert.equal(await chat.inputValue(),'t omjl 12>');
+});
+
+test('Summaries theatre slides the tools both ways and remembers their independent width',async t=>{
+  const {page,worker} = await reviewFixture(t,{review:false});
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesTheatreWidth')));
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:'<button>Play video</button>'}));
+  await page.locator('.video .expand-video').first().click();
+  const frame = page.locator('.focus-video iframe');
+  await frame.waitFor();
+  await page.keyboard.press('t');
+  const panel = page.locator('#video-panel');
+  const resize = panel.getByRole('separator',{name:'Resize theatre panel'});
+  await panel.evaluate(el=>{
+    window.slides = [];
+    el.addEventListener('transitionrun',event=>{
+      if (event.target!==el || event.propertyName!=='transform') return;
+      const slide = {closing:el.hidden,offsets:[]};
+      window.slides.push(slide);
+      function sample() {
+        const style = getComputedStyle(el);
+        if (style.transform==='none' || style.display==='none') return;
+        slide.offsets.push(new DOMMatrix(style.transform).m41);
+        requestAnimationFrame(sample);
+      }
+      sample();
+    });
+  });
+  await page.mouse.move(1199,310);
+  await panel.waitFor();
+  await panel.evaluate(el=>Promise.all(el.getAnimations().map(animation=>animation.finished)));
+  const original = await panel.boundingBox(), grip = await resize.boundingBox();
+  const x = grip.x+grip.width/2;
+  await page.mouse.move(x,310);
+  await page.mouse.down();
+  await page.mouse.move(x-120,310,{steps:8});
+  await page.mouse.up();
+  const wider = await panel.boundingBox();
+  assert.equal(wider.width,original.width+120);
+  assert.equal(wider.x,original.x-120);
+  assert.deepEqual(await frame.boundingBox(),{x:0,y:0,width:1200,height:820});
+  await page.mouse.move(300,300);
+  await panel.waitFor({state:'hidden'});
+  const slides = await page.evaluate(()=>window.slides);
+  assert.deepEqual(slides.map(s=>s.closing),[false,true]);
+  assert.ok(slides[0].offsets[0]>slides[0].offsets.at(-1));
+  assert.ok(slides[1].offsets[0]<slides[1].offsets.at(-1));
+  assert.equal(await worker.evaluate(async()=> (await chrome.storage.local.get('summariesTheatreWidth')).summariesTheatreWidth),wider.width);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.setViewportSize({width:420,height:820});
+  await page.mouse.move(419,310);
+  await panel.waitFor();
+  assert.ok((await panel.boundingBox()).width<=420);
+  await page.mouse.move(15,310);
+  await panel.waitFor({state:'hidden'});
+  await page.setViewportSize({width:1200,height:820});
+  await page.mouse.move(1199,310);
+  await panel.waitFor();
+  assert.deepEqual(await panel.boundingBox(),wider);
+  await resize.press('ArrowRight');
+  assert.equal((await panel.boundingBox()).width,wider.width-20);
+  await resize.press('Enter');
+  assert.deepEqual(await panel.boundingBox(),original);
+  await resize.press('ArrowLeft');
+  assert.equal((await panel.boundingBox()).width,original.width+20);
+  await resize.dblclick();
+  assert.deepEqual(await panel.boundingBox(),original);
+  await page.keyboard.press('Escape');
+  await panel.waitFor({state:'hidden'});
+  assert.equal(await page.evaluate(()=>window.slides.length),2);
 });
 
 test('Summaries focuses one video with or without tools and keeps the same player and library position',async t=>{
@@ -1654,6 +1825,53 @@ test('Summaries focuses one video with or without tools and keeps the same playe
   assert.ok(await page.locator('#query').isVisible());
   assert.deepEqual(await page.evaluate(()=>window.resizeErrors),[]);
   assert.equal(loads,1);
+});
+
+test('Summaries opens another card’s tools without replacing the pinned player or losing the reading position',async t=>{
+  const {page} = await reviewFixture(t,{review:false});
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:'<button id="play">Play</button>'}));
+  const grid = page.locator('.videos'), panel = page.locator('#video-panel');
+  const playing = grid.locator('.video').first(), other = grid.locator('.video').nth(5);
+  await playing.locator('.expand-video').click();
+  const play = playing.frameLocator('iframe').locator('#play');
+  await play.evaluate(el=>el.textContent='Still playing');
+  const chat = other.locator('.open-chat'), notes = other.locator('.open-scratchpad');
+  await chat.evaluate(el=>el.scrollIntoView({block:'center'}));
+  await chat.click();
+  const check = async ()=>{
+    assert.ok(await playing.evaluate(el=>el.classList.contains('focus-video')));
+    assert.equal((await playing.locator('iframe').boundingBox()).y,0);
+    assert.equal(await play.innerText(),'Still playing');
+    assert.equal(await panel.locator('strong').first().textContent(),await other.locator('h2 a').textContent());
+    const button = await chat.boundingBox(), feed = await grid.boundingBox();
+    assert.ok(button.y>=feed.y && button.y+button.height<=feed.y+feed.height);
+  };
+  await check();
+  await panel.locator('.chat-entry textarea').fill('Question about lesson six');
+  await notes.click();
+  await panel.locator('#notes:not([readonly])').fill('Notes on lesson six');
+  await panel.getByText('Saved',{exact:true}).waitFor();
+  await check();
+  await notes.click();
+  assert.ok(await panel.isHidden());
+  await notes.click();
+  await check();
+  await grid.evaluate(el=>el.scrollTop=0);
+  await playing.locator('.open-scratchpad').click();
+  assert.equal(await panel.locator('#notes:not([readonly])').inputValue(),'');
+  await chat.click();
+  await check();
+  assert.equal(await panel.locator('.chat-entry textarea').inputValue(),'Question about lesson six');
+  await notes.click();
+  assert.equal(await panel.locator('#notes:not([readonly])').inputValue(),'Notes on lesson six');
+  await grid.evaluate(el=>el.scrollTop=0);
+  await panel.locator('.jump-summary').click();
+  await page.waitForFunction(()=>Math.abs(document.querySelector('.video:nth-child(6)').getBoundingClientRect().top -
+    document.querySelector('.videos').getBoundingClientRect().top)<1);
+  await other.locator('.archive').click();
+  await panel.waitFor({state:'hidden'});
+  assert.equal(await play.innerText(),'Still playing');
+  assert.equal((await playing.locator('iframe').boundingBox()).y,0);
 });
 
 test('Summaries keeps the player and notes pinned while browsing and deleting across pages',async t=>{
@@ -2818,6 +3036,7 @@ test('Summaries grid remembers one, two and three columns, including a split rea
     await page.setViewportSize({width:1360,height:890});
     await chooseLayout(page,n);
     assert.deepEqual(await layout(),{choice:n,columns:n,split:n===1,mediaInsets:[0,0,0],fits:true});
+    assert.equal(await page.locator('.videos .summary-text').first().evaluate(el=>getComputedStyle(el).fontSize),'14px');
     assert.equal(await page.locator('.card-details .context-row').count(),8);
     if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'grid-'+n+'.png')});
     for (const width of [1160,1020,976,760,740,430,360,320]) {
@@ -3730,6 +3949,78 @@ test('Summaries In progress tracks actual playback in the library and YouTube, i
   assert.equal(await page.locator('.video').count(),0);
 });
 
+test('Summaries theatre handles every shortcut inside the focused embed exactly once',async t=>{
+  const {page,ids} = await reviewFixture(t,{review:false});
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:seekableMedia(100)+`
+    <input id="search">
+    <script>
+      window.keys = [];
+      for (const type of ['keydown','keypress','keyup']) window.addEventListener(type,event=>{
+        if (event.target === video && event.key !== 'Shift') keys.push(type+':'+event.key);
+      },true);
+      video.tabIndex = 0;
+    </script>`}));
+  const card = page.locator('.video').first();
+  await card.locator('.expand-video').click();
+  const embed = card.frameLocator('iframe'), video = embed.locator('video[data-ready]');
+  const theatre = page.locator('body.theatre-open');
+  await video.click();
+  await page.keyboard.press('t');
+  await theatre.waitFor();
+  const child = page.frames().find(frame=>frame.url().includes('/embed/'));
+  const seek = async (key,time)=>{
+    await page.keyboard.press(key);
+    await child.waitForFunction(t=>Math.abs(document.querySelector('video').currentTime-t)<.1,time,{timeout:2000});
+  };
+  for (const digit of '1234567890') await seek(digit,Number(digit)*10);
+  await page.locator('.videos').evaluate(el=>el.scrollTop=650);
+  await page.locator('.video-height').waitFor();
+  await seek('4',40);
+  await seek('ArrowRight',45);
+  await seek('l',55);
+  await seek('j',45);
+  await seek('ArrowLeft',40);
+  await page.keyboard.down('m');
+  await page.keyboard.down('m');
+  await page.keyboard.up('m');
+  assert.equal(await video.evaluate(v=>v.muted),false);
+  await page.keyboard.press('m');
+  assert.equal(await video.evaluate(v=>v.muted),true);
+  await page.keyboard.press('Shift+>');
+  assert.equal(await video.evaluate(v=>v.playbackRate),1.25);
+  await page.keyboard.press('Shift+<');
+  assert.equal(await video.evaluate(v=>v.playbackRate),1);
+  await page.keyboard.press('Space');
+  await child.waitForFunction(()=>!document.querySelector('video').paused);
+  await page.keyboard.press('Space');
+  await child.waitForFunction(()=>document.querySelector('video').paused);
+  assert.ok(await video.evaluate(v=>document.activeElement===v));
+  assert.deepEqual(await video.evaluate(()=>window.keys),[]);
+  const input = embed.locator('#search');
+  await input.pressSequentially('1234567890 jlmto');
+  assert.equal(await input.inputValue(),'1234567890 jlmto');
+  await card.locator('.video-media').focus();
+  await seek('3',30);
+  await video.focus();
+  await seek('6',60);
+  await page.keyboard.press('Shift+ArrowRight');
+  assert.equal(await video.evaluate(v=>v.currentTime),60);
+  await page.keyboard.press('Escape');
+  await theatre.waitFor({state:'hidden'});
+  await video.focus();
+  await page.keyboard.press('2');
+  assert.equal(await video.evaluate(v=>v.currentTime),60);
+  await page.keyboard.press('t');
+  await theatre.waitFor();
+  const url = 'https://www.youtube.com/watch?v='+ids[0]+'&t=60s';
+  const serve = route=>route.fulfill({contentType:'text/html',body:'Watch'});
+  await context.route(url,serve);
+  t.after(()=>context.unroute(url,serve));
+  const [opened] = await Promise.all([context.waitForEvent('page',{timeout:5000}),page.keyboard.press('o')]);
+  await opened.waitForURL(url,{timeout:5000});
+  await opened.close();
+});
+
 test('Summaries speed keys step once inside the focused player in wide and theatre views',async t=>{
   const {page} = await reviewFixture(t,{review:false});
   await page.waitForLoadState('networkidle');
@@ -3835,13 +4126,17 @@ test('Summaries automatic PiP follows tab switches and respects manual PiP and o
     video.onplaying = ()=>video.dataset.playing='yes';
     let opened = 0;
     video.onenterpictureinpicture = ()=>{
+      console.log('PiP entered');
       video.dataset.pip='yes';
       video.dataset.opened=++opened;
     };
     video.onleavepictureinpicture = ()=>video.dataset.pip='no';
     let returns = 0;
     window.addEventListener('message',({data})=>{
-      if (data.type==='summary-pip' && data.action==='return') video.dataset.returns=++returns;
+      if (data.type==='summary-pip' && data.action==='return') {
+        video.dataset.returns=++returns;
+        console.log('PiP return '+returns);
+      }
     });
     </script>`}));
   const card = page.locator('.video').first();
@@ -3849,20 +4144,52 @@ test('Summaries automatic PiP follows tab switches and respects manual PiP and o
   const player = card.frameLocator('iframe');
   await player.getByText('Play video').click();
   await player.locator('video[data-playing=yes]').waitFor();
+  // Observe these switches without evaluating anything inside the player.
+  // Playwright evaluations can grant a new user activation.
+  const signal = text=>page.waitForEvent('console',{predicate:msg=>msg.text()===text});
+  const firstEnter = signal('PiP entered');
   const other = await context.newPage();
   t.after(()=>other.close());
-  await player.locator('video[data-pip=yes]').waitFor();
-  await page.bringToFront();
-  await player.locator('video[data-pip=no]').waitFor();
+  await firstEnter;
+  await Promise.all([signal('PiP return 1'),page.bringToFront()]);
+  await other.bringToFront();
+  await Promise.all([signal('PiP return 2'),page.bringToFront()]);
   const state = () => player.locator('video').evaluate(v=>[!v.paused,document.pictureInPictureElement===v]);
+  assert.deepEqual(await state(),[true,true]);
+  assert.equal(await player.locator('video').getAttribute('data-opened'),'1');
+  await page.keyboard.press('x');
+  await player.locator('video[data-pip=no]').waitFor();
   assert.deepEqual(await state(),[true,false]);
+
+  // The first PiP request used the click inside YouTube. Interact only with
+  // the extension this time, keeping keyboard focus in the chat editor.
+  await card.locator('.open-chat').click();
+  const input = page.locator('.chat-entry textarea');
+  // Poll inside the embed. Repeated Playwright calls would renew its activation.
+  await player.locator('video').evaluate(()=>new Promise(resolve=>{
+    const timer = setInterval(()=>{
+      if (navigator.userActivation.isActive) return;
+      clearInterval(timer);
+      resolve();
+    },100);
+  }),undefined,{timeout:9000});
+  await input.pressSequentially('draft');
+  assert.ok(await input.evaluate(el=>el === document.activeElement));
+  await other.bringToFront();
+  await player.locator('video[data-pip=yes]').waitFor();
+  await Promise.all([signal('PiP return 3'),page.bringToFront()]);
+  await page.keyboard.press('!');
+  await player.locator('video[data-pip=no]').waitFor();
+  assert.equal(await input.inputValue(),'draft!');
+  await page.click('.chat-close');
+  await page.keyboard.press('Escape');
 
   await worker.evaluate(()=>chrome.storage.local.set({summariesAutoPip:false}));
   await player.locator('video').click();
   await other.bringToFront();
   await page.bringToFront();
-  await player.locator('video[data-returns="2"]').waitFor();
-  assert.equal(await player.locator('video').getAttribute('data-opened'),'1');
+  await player.locator('video[data-returns="4"]').waitFor();
+  assert.equal(await player.locator('video').getAttribute('data-opened'),'2');
   assert.deepEqual(await state(),[true,false]);
 
   await worker.evaluate(()=>chrome.storage.local.set({summariesAutoPip:true}));
@@ -3870,7 +4197,8 @@ test('Summaries automatic PiP follows tab switches and respects manual PiP and o
   await player.locator('video[data-pip=yes]').waitFor();
   await other.bringToFront();
   await page.bringToFront();
-  await player.locator('video[data-returns="3"]').waitFor();
+  await player.locator('video[data-returns="5"]').waitFor();
+  await card.locator('.summary-text').click();
   assert.deepEqual(await state(),[true,true]);
 
   await player.locator('video').evaluate(async v=>{
@@ -3879,8 +4207,8 @@ test('Summaries automatic PiP follows tab switches and respects manual PiP and o
   });
   await other.bringToFront();
   await page.bringToFront();
-  await player.locator('video[data-returns="4"]').waitFor();
-  assert.equal(await player.locator('video').getAttribute('data-opened'),'2');
+  await player.locator('video[data-returns="6"]').waitFor();
+  assert.equal(await player.locator('video').getAttribute('data-opened'),'3');
   assert.deepEqual(await state(),[false,false]);
 
   await card.locator('.player-close').click();
@@ -3893,6 +4221,7 @@ test('Summaries automatic PiP follows tab switches and respects manual PiP and o
   await other.bringToFront();
   await embed.locator('video[data-pip=yes]').waitFor();
   await page.bringToFront();
+  await page.locator('#reviewer .summary-text').click();
   await embed.locator('video[data-pip=no]').waitFor();
 });
 
@@ -4032,6 +4361,8 @@ test('Summaries Review keeps controls still between short and long summaries', a
       return [button.id || button.dataset.action, x,y,width,height];
     }));
   const first = await layout();
+  const fontSize = ()=>page.locator('#reviewer .summary-text').evaluate(el=>getComputedStyle(el).fontSize);
+  assert.equal(await fontSize(),'14px');
   assert.equal(await page.locator('#reviewer .duration-badge').innerText(),'9:53+');
   assert.match(await page.locator('#reviewer .published').getAttribute('title'),/^Published .*:04/);
   assert.match(await page.locator('#reviewer .saved').innerText(),/^Saved /);
@@ -4065,6 +4396,7 @@ test('Summaries Review keeps controls still between short and long summaries', a
     await page.keyboard.press('ArrowLeft');
     const compact = await layout();
     await page.keyboard.press('ArrowRight');
+    assert.equal(await fontSize(),'14px');
     assert.deepEqual(await layout(), compact, 'Controls moved at ' + width);
     if ([761,591,390,320].includes(width)) await snap(width);
     assert.ok(await fits(),'Review overflows at ' + width);

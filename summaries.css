@@ -347,7 +347,7 @@ body.focus-open:not(.chat-open) .focus-video .expand-video path:last-child { dis
   .videos[data-columns="1"] h2 { font-size: 20px }
   .videos[data-columns="1"] .video-copy { padding: var(--pad); border-left: 1px solid var(--line) }
   .videos[data-columns="1"] .summary-heading { display: block }
-  .videos[data-columns="1"] .summary-text { font-size: 16px; line-height: 1.7; min-height: 0 }
+  .videos[data-columns="1"] .summary-text { min-height: 0 }
   .videos[data-columns="1"] .context-row:has(+ .decision:empty) { border: 0; padding-bottom: 0 }
 }
 @media (min-width: 1020px) {

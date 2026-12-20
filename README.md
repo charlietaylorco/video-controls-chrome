@@ -84,7 +84,7 @@ If you pick a timestamp while the player loads, the latest choice takes priority
 
 Choose **Expand video** beside **Watch here** to load the player at full width with the same saved position. Press **Play** to start. If the player is already open, the arrow beside its close button expands it without reloading. The video stays at the top while you scroll through its summary and the other videos in your filtered library. More cards load as you scroll, starting on the current page and continuing through earlier pages after you reach the end. You can organise or delete other cards without interrupting playback.
 
-When the page has focus, these shortcuts control the player you most recently opened, clicked or focused in the grid. Closing it returns control to the previous player. Hovering leaves the choice unchanged. Expanded view and Review take priority while open. Inputs, editors and menus keep their normal keys.
+When the page has focus, these shortcuts control the player you most recently opened, clicked or focused in the grid. Closing it returns control to the previous player. Hovering leaves the choice unchanged. Expanded view and Review take priority while open. In theatre mode the shortcuts also work with focus inside the video, including when it is pinned. Inputs, editors and menus keep their normal keys.
 
 | Key | Action |
 | --- | --- |
@@ -99,17 +99,25 @@ When the page has focus, these shortcuts control the player you most recently op
 
 Drag the bottom edge of the expanded player down for a taller video or up for more reading space. Double-click the handle or press Enter to restore the original height. Each expanded session starts at the default height. Below the player, each card keeps its details under the thumbnail with the viewing recommendation and summary alongside them. The two sides stack when space is tight. This leaves your usual library layout unchanged.
 
-Press **T** or click **Theatre mode** beside the video title to fill the browser tab. The browser controls stay visible. Scroll down past the video to read the dimmed summary and browse other videos. Press **T** again or **Escape** to return to your previous layout, including the player height and any open tools.
+Press **T** or click **Theatre mode** beside the video title to fill the browser tab. Scroll down to shrink the video and keep it pinned above the summaries. Scroll back to the top to fill the tab again. Press **T** again or **Escape** to return to your previous layout.
 
-In theatre mode, rest the pointer on the far right edge of the video to reveal Chat and Scratchpad over the picture. The panel hides when you move away unless you’re typing in an editor. Click the conversation to resume automatic hiding, or press **Escape** to hide the panel immediately.
+Once pinned, the player uses about 38% of the tab height by default. Drag the handle beneath it or use **↑** and **↓** to resize it. Theatre mode remembers this height separately from expanded view. Double-click the handle or press **Enter** to restore the default.
+
+In theatre mode, rest the pointer on the far right edge of the video to reveal its full-height tools, even when the player is pinned. Opening Chat or Scratchpad from a summary below the pinned video keeps the panel below the picture. Move the pointer away or press **Escape** to slide the panel out. Your text stays in both editors when the panel hides.
+
+Drag the panel’s left edge to resize it, or focus the handle and press **←** or **→**. Double-click the handle or press **Enter** to reset it. Theatre mode remembers its own width separately from the side panel in expanded view.
 
 Turn on **Settings → Reader & saves → Show transcript** to add **Transcript** below Scratchpad in Summaries, Review and the sidebar. Open it to read the full caption text stored in this browser. Timestamps jump to the video when available. Older saves and videos saved without a summary may have no stored captions. Opening the viewer never fetches captions or uses API credits. Turning it off hides the viewer and leaves the saved captions available for chat.
 
-Opening Chat or Scratchpad puts the tools alongside the video. Click the thumbnail or title at the top of the panel to scroll back to the current summary. Drag the vertical divider to set the panel width, or double-click to reset it. Narrow windows stack the tools below the video. Click **×** or the same open tool’s icon to hide the panel and keep the full-width video. Click the other icon to open that section alongside the first. With the panel closed, use **Back to summaries** or Escape to return to the grid. Switching views keeps the same player and leaves playback up to you.
+In expanded view, you can open Chat or Scratchpad for another video while the pinned video keeps playing. The panel shows the selected video’s thumbnail and title. Click either to scroll to its summary. Unsent questions stay with their videos in the current tab.
+
+Drag the vertical divider to set the panel width, or double-click to reset it. Narrow windows stack the tools below the video. Click **×** or the same open tool’s icon to hide the panel and keep the full-width video. Click the other icon to open that section alongside the first. With the panel closed, use **Back to summaries** or Escape to return to the grid. Switching views keeps the same player and leaves playback up to you.
 
 Several cards can play independently. Changing layout or receiving a summary keeps visible players open. The **×** beside the title closes the player. Paging or filtering a video out of the grid also closes it. To close the other players in the grid whenever you open one, enable **Settings → Reader & Recent saves → Close other players**.
 
-When you switch tabs in the same window, Summaries and Review try to pop out the playing video. If several are playing, the last one you started takes priority. Returning to the tab closes only a pop-out the extension opened automatically. Helium can require a recent click in the embedded player even with automatic PiP enabled. If the video stays inline, use the PiP button on the video. You can turn off **Settings → Reader & Recent saves → Automatic picture-in-picture**.
+When you switch tabs in the same window, Summaries and Review try to pop out the playing video, even when focus is in Chat or Scratchpad. If several are playing, the last one you started takes priority. Automatic PiP stays open across repeated tab switches. When you return, click or press a key in the tab to bring the video back inline. A paused video returns immediately. PiP windows you opened manually stay under your control.
+
+Helium can require a recent click or keystroke in the tab to open a new PiP window. If the video stays inline, use the PiP button on the video. You can turn off **Settings → Reader & Recent saves → Automatic picture-in-picture**.
 
 Beside the channel and publication date, a filled notepad means the video has saved notes. A filled speech bubble means it has a saved conversation. Clearing the notes or chat restores the outline.
 
