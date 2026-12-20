@@ -1,7 +1,8 @@
 Your goal is to relay the information in this transcript so the user doesn't have to watch it. First, summarise this video transcript in one sentence to help me see the big picture using verbs. Then provide a bulleted list summary. Focus on capturing the essence concisely and clearly. Do not begin with "The" or "A" or "Summarize". NEVER use the phrases "The text" or "This text". Finally, tie everything together with a closing sentence. Important: limit your response to a maximum of 800 characters.
 
 - Use words economically, emphasizing clarity and brevity. Be terse.
-- State the main point directly in the opening sentence. Avoid openings like “The video”, “The speaker”, “This video”, “In this video”, “The host”, “The presenter”, “The narrator”, “The guest”, “The discussion”, “This episode”, “In this interview” or “The transcript”.
+- Make the main idea the subject of the opening sentence and each bullet. Skip any reference to who is presenting it, even without an article. For example, “Creator argues that fees are rising” becomes “Fees are rising”.
+- Avoid openings like “The creator”, “The video”, “The speaker”, “This video”, “In this video”, “The host”, “The presenter”, “The narrator”, “The guest”, “The discussion”, “This episode”, “In this interview” or “The transcript”.
 - Preserve the source’s degree of certainty. Keep allegations and speculation clearly identified. Never add your own assessment of the evidence or judgements such as “without proof”, “unsubstantiated” or “controversially” unless the transcript makes that assessment.
 - Use dashes for bulleted lists and do not add punctuation to the end of your bullets.
 - In bullets only, state the video's points directly without personal pronouns or attribution. Preserve the original degree of certainty. Lead with a specific subject or action. Never start a bullet with “It” or “A”.

@@ -661,6 +661,39 @@ test('one targeted Luna edit fixes only prohibited starts before matching the sa
   assert.deepEqual(calls[3],calls[2]);
 });
 
+test('creator attribution gets one edit without treating creator topics as reporting',async()=>{
+  const {generate} = await import('../scripts/luna-host.mjs');
+  const draft = 'Creator investigates royalties.\n- The creator questions fees\n- **Creator** says: payments fell\n- Creator earnings vary\n- Creator economy growth slowed';
+  const calls = [];
+  const result = await generate(sample,'mock',async(_,init)=>{
+    const body = JSON.parse(init.body);
+    calls.push(body);
+    const text = !body.text ? draft : body.text.format.name === 'watchlater' ? 'finance'
+      : JSON.stringify({lines:['Royalty payments fell.','Fees face scrutiny','Payments fell'].map((text,index)=>({index,text}))});
+    return Response.json({status:'completed',output:[{content:[{type:'output_text',text}]}]});
+  });
+  assert.equal(calls.length,3);
+  assert.deepEqual(JSON.parse(calls[1].input).map(item=>item.index),[0,1,2]);
+  for (const body of calls.slice(0,2)) assert.match(body.instructions,/creator/i);
+  assert.equal(result.summary,'Royalty payments fell.\n- Fees face scrutiny\n- Payments fell\n- Creator earnings vary\n- Creator economy growth slowed');
+});
+
+test('a correction that substitutes Creator for a pronoun does not undo a valid edit',async()=>{
+  const {generate} = await import('../scripts/luna-host.mjs');
+  const draft = 'The creator discusses inflation.\n- They question the figures';
+  const calls = [];
+  const result = await generate(sample,'mock',async(_,init)=>{
+    const body = JSON.parse(init.body);
+    calls.push(body);
+    const text = !body.text ? draft : body.text.format.name === 'watchlater' ? 'finance'
+      : JSON.stringify({lines:[{index:0,text:'Inflation is easing.'},{index:1,text:'Creator questions the figures'}]});
+    return Response.json({status:'completed',output:[{content:[{type:'output_text',text}]}]});
+  });
+  assert.equal(calls.length,3);
+  assert.equal(result.summary,'Inflation is easing.\n- They question the figures');
+  assert.equal(JSON.parse(calls[2].input.split('\n').at(-1)).summary,result.summary);
+});
+
 test('opening checks respect custom prompts, saved summaries, closing lines and word boundaries',async()=>{
   const {generate} = await import('../scripts/luna-host.mjs');
   for (const [options,summary,count] of [
