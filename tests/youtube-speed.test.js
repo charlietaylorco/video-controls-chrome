@@ -5,6 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const root = path.resolve(__dirname, '..');
 const positions = fs.readFileSync(path.join(root, 'summary-position.js'), 'utf8');
+const speedInput = fs.readFileSync(path.join(root, 'youtube-speed-input.js'), 'utf8');
 const source = fs.readFileSync(path.join(root, 'content.js'), 'utf8');
 const { createController } = require('../playback-core.js');
 function fixture() {
@@ -29,6 +30,7 @@ function fixture() {
   const context = { chrome, window, document, Element, HTMLVideoElement, URL, Set, DOMException, crypto,
     playback: createController(), activeVideo: video, updateUi() {}, panel: { dataset: {} } };
   vm.runInNewContext(positions, context);
+  vm.runInNewContext(speedInput, context);
   vm.runInNewContext(fs.readFileSync(path.join(root, 'youtube-speed-keys.js'), 'utf8'), context);
   const controller = source.slice(source.indexOf('  const applyRate ='), source.indexOf('  const isPointInsideRect'));
   vm.runInNewContext('const getBaseRate = playback.base;\n' + controller, context);
@@ -132,10 +134,17 @@ test('route checks and player lookup are fresh and fail closed during navigation
   f.document.fullscreenElement = f.player; assert.equal(f.fire().stopped, true);
 });
 
-test('early registration is limited to top-level YouTube and overlay settings/handlers are preserved', () => {
+test('watch and embed scripts load speed input early and keep separate entry points', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
   const script = manifest.content_scripts.find(s => s.js.includes('youtube-speed-keys.js'));
-  assert.equal(script.run_at, 'document_start'); assert.ok(!script.all_frames);
+  const embed = manifest.content_scripts.find(s => s.js.includes('summary-pip.js'));
+  for (const [entry,consumer] of [[script,'youtube-speed-keys.js'],[embed,'summary-pip.js']]) {
+    assert.equal(entry.run_at, 'document_start');
+    assert.ok(entry.js.slice(0,entry.js.indexOf(consumer)).includes('youtube-speed-input.js'));
+  }
+  assert.ok(embed.all_frames);
+  assert.deepEqual(embed.matches, ['https://www.youtube.com/embed/*']);
+  assert.ok(!script.all_frames);
   assert.deepEqual(script.matches, ['https://www.youtube.com/*','https://youtube.com/*','https://m.youtube.com/*']);
   assert.match(source, /applyRate\(activeVideo, getBaseRate\(activeVideo\) - settings.adjustmentStep\)/);
   assert.match(source, /applyRate\(activeVideo, getBaseRate\(activeVideo\) \+ settings.adjustmentStep\)/);
@@ -144,6 +153,7 @@ test('early registration is limited to top-level YouTube and overlay settings/ha
   const window = { addEventListener() { registered++; } }; window.top = window;
   const context = {window, document:{addEventListener() {}},chrome:{runtime:{onMessage:{addListener(){}}}}};
   vm.runInNewContext(positions, context);
+  vm.runInNewContext(speedInput, context);
   vm.runInNewContext(bootstrap, context); const first = registered;
   vm.runInNewContext(bootstrap, context); assert.equal(registered, first);
   const iframe = {top:window, addEventListener() { assert.fail('iframe must not register'); }};

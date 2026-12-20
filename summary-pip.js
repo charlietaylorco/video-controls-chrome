@@ -3,14 +3,13 @@
   if (window === window.top || window.parent !== window.top) return;
   const origin = chrome.runtime.getURL('').slice(0,-1);
   if (location.ancestorOrigins[0] !== origin) return;
-  // The overlay supplies the same rate controller it uses on watch pages.
-  let stepRate;
-  window.MVSYouTubeSpeedKeys = {setStepHandler(handler) { stepRate = handler; }};
   const playerVideo = () => document.querySelector('#movie_player video.html5-main-video') || document.querySelector('video');
-  window.MVSSummaryPosition(()=>{
+  function contentVideo() {
     const video = playerVideo();
     if (video && !video.closest('.ad-showing, .ad-interrupting')) return video;
-  },(point,flush)=>window.parent.postMessage({type:'summary-position',...point,flush},origin),true);
+  }
+  window.MVSYouTubeSpeedKeys = window.MVSBindSpeedKeys(contentVideo);
+  window.MVSSummaryPosition(contentVideo,(point,flush)=>window.parent.postMessage({type:'summary-position',...point,flush},origin),true);
   const jumps = {rewind:-5, forward:5, 'rewind-ten':-10, 'forward-ten':10};
   let away = false, automatic, pending;
   function playing() {
@@ -65,6 +64,15 @@
   }
   window.addEventListener('focus',focusPlayer);
   window.addEventListener('pointerdown',focusPlayer,true);
+  window.addEventListener('keydown',event=>{
+    const key = event.key === 'Escape' ? event.key : event.key.toLowerCase();
+    if (!['t','Escape'].includes(key) || !event.isTrusted || event.defaultPrevented || event.repeat ||
+        event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        document.fullscreenElement || document.querySelector('dialog[open],:popover-open') ||
+        event.composedPath().some(node=>node instanceof Element && (node.isContentEditable ||
+          node.matches('input,textarea,select,[role=textbox],[role=searchbox],[role=combobox],[role=menu]')))) return;
+    window.parent.postMessage({type:'summary-theatre',key},origin);
+  });
 
   let cancelSeek;
   function jump(video,seconds) {
@@ -159,7 +167,7 @@
       cancelSeek?.();
       jump(video,Math.max(0,Math.min(video.duration,time)));
     } else if (action === 'faster' || action === 'slower') {
-      if (video && !video.closest('.ad-showing, .ad-interrupting')) stepRate?.(video,action === 'faster' ? .25 : -.25);
+      if (video && !ad) window.MVSYouTubeSpeedKeys.step(video,action === 'faster' ? .25 : -.25);
     } else if (action === 'toggle-playback') {
       const play = document.querySelector('.ytp-large-play-button');
       if (video && !video.paused) return video.pause();

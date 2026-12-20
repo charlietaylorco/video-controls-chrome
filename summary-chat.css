@@ -31,6 +31,16 @@ body.focus-open .focus-video .video-media {
   position: fixed; inset: 0 auto auto 0; width: var(--stage-width); height: var(--stage-height);
   z-index: 1; background: #000;
 }
+/* Theatre scrolls the same player with the feed. Keep the dim palette local. */
+body.theatre-open .videos {
+  inset: 0; color-scheme: dark; background: var(--bg); color: var(--text);
+  --bg: #0b0b0c; --surface: #151517; --text: #d3d3d6; --muted: #a0a0a5;
+  --line: #343438; --chip: #29292d; --accent: #c0cadc; --accent-text: #17181a;
+  --focus: #9fbbff; --error: #ffb4ab;
+}
+body.theatre-open .focus-video .video-media {
+  position: relative; height: 100dvh; min-height: 0; aspect-ratio: auto;
+}
 body.focus-open .videos :is(.video-splitter,.summary-heading) { display: none }
 body.focus-open .focus-video :is(.card-details,.pick-navigation,.video-copy) {
   max-width: 880px; margin-inline: auto; padding-inline: clamp(16px,3vw,32px); border: 0;

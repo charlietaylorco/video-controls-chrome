@@ -423,8 +423,10 @@
           if (other.node !== node) other.player?.stop();
         }
       },()=>{
+        videoTools.exitTheatre(node);
         if (retained.delete(row.id)) queueMicrotask(render);
       });
+      if (player) player.theatre.onclick = () => videoTools.theatre(player.theatre);
       const expand = find('.expand-video');
       if (expand) expand.onclick = () => {
         videoTools.expand(expand);
