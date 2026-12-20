@@ -106,7 +106,9 @@ Beside the channel and publication date, a filled notepad means the video has sa
 
 Category, Lists and the suggested collection sit below the channel. Scroll sideways or use the arrows to see longer labels. A pinned shortcut and **•••** sit on the right. Both stay on that line while the pills scroll. A fade and arrow show where more labels are available.
 
-Hover over **•••** to preview the menu or click to keep it open. Use the pin beside Reader, Raindrop, Downie, Regenerate or Delete to choose a single shortcut for all cards. Reader starts pinned. Click its pin again to unpin. Drag the handles or focus a handle and use ↑ or ↓ to reorder the five actions. This browser remembers your choices. The two footer actions follow their order in the menu.
+Hover over **•••** to preview the menu or click to keep it open. Reader, Raindrop and Downie keep the menu open so you can use several in a row. Press Escape or click outside to dismiss it.
+
+Use the pin beside Reader, Raindrop, Downie, Regenerate or Delete to choose a single shortcut for all cards. Reader starts pinned. Click its pin again to unpin. Drag the handles or focus a handle and use ↑ or ↓ to reorder the five actions. This browser remembers your choices. The two footer actions follow their order in the menu.
 
 At the bottom of each card, **Regenerate** runs the summary again. In the sidebar, use the circular arrow beside the bin. Failed saves show **Retry**. Both actions fetch fresh captions and request a new summary even when the video already has a transcript. Your notes, chat history, list memberships and manual category stay in place. For missing captions, Retry sits beside the error on the card and in the sidebar. **Delete** asks for confirmation wherever you use it. **Cmd-click** Delete or the sidebar bin to immediately delete the summary, scratchpad, captions and conversation. Review still confirms batch deletions.
 

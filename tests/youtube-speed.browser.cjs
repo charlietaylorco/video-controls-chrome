@@ -2527,6 +2527,36 @@ test('Summaries keeps unused pins plain and mirrors Reader documents, deletion a
   }
 });
 
+test('Summaries keeps the menu open for consecutive destination actions',async t=>{
+  const {page,ids} = await reviewFixture(t,{review:false});
+  await page.evaluate(()=>{
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    window.actions = [];
+    chrome.runtime.sendMessage = (message,...args)=>{
+      if (message.type !== 'watch-card-action') return send(message,...args);
+      window.actions.push([message.action,message.pageUrl]);
+      if (message.action === 'reader') return new Promise(resolve=>{window.finishReader = ()=>resolve({ok:true});});
+      return Promise.resolve({ok:true});
+    };
+  });
+  const card = page.locator('.video').first(), menu = card.locator('.card-tools');
+  const action = key=>menu.locator('[data-key='+key+'] .run-action');
+  await card.locator('.more-tools').hover();
+  await action('reader').click();
+  assert.ok(await menu.isVisible(),'keep the menu open while Reader saves');
+  assert.ok(await action('reader').isDisabled());
+  for (const key of ['raindrop','downie']) {
+    await action(key).click();
+    await menu.locator('[data-key='+key+'] .run-action[data-saved=true]').waitFor();
+  }
+  await page.evaluate(()=>window.finishReader());
+  await menu.locator('[data-key=reader] .run-action[data-saved=true]').waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.actions),
+    ['reader','raindrop','downie'].map(key=>[key,'https://www.youtube.com/watch?v='+ids[0]]));
+  await page.keyboard.press('Escape');
+  await menu.waitFor({state:'hidden'});
+});
+
 test('Summaries opens actions on hover, remembers a reordered menu and pins Delete with its original safeguards',async t=>{
   const {page,worker} = await reviewFixture(t,{review:false});
   t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesActions')));
