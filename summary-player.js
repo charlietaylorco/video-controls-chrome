@@ -22,9 +22,10 @@
     const frame = [...document.querySelectorAll('.video-media iframe')].find(f=>f.contentWindow === event.source);
     if (!frame) return;
     if (event.data.type === 'summary-player-focus') return remember(frame);
-    const {source,showFallback} = sources.get(frame) || {};
+    const {source,showFallback,attempt} = sources.get(frame) || {};
     if (event.data.type === 'summary-buffering') return showFallback?.(event.data.seconds);
     const {playing:active,pip,watching} = event.data;
+    if (event.data.started && attempt?.transfer) void transferPlayback(attempt);
     if (source && typeof watching === 'boolean')
       void MVSSummaryClient.send('playback',{...source,watching});
     if (active) playing.add(frame);
@@ -32,6 +33,28 @@
     if (pip) inPip.add(frame);
     else inPip.delete(frame);
   });
+  // A pre-roll can make sound, but only playback of the video itself
+  // completes a sidebar handoff. Never close a reused, active or pinned tab.
+  async function transferPlayback(attempt) {
+    const {frame,transfer} = attempt;
+    const {tabId,windowId,url,token} = transfer;
+    const stillHere = ()=>attempt.transfer === transfer && !document.hidden && frame.isConnected && frame.closest('.focus-video');
+    if (!stillHere()) return;
+    try {
+      const here = await chrome.tabs.getCurrent();
+      if (!here?.active || here.windowId !== windowId || here.id === tabId) return;
+      const state = await chrome.tabs.sendMessage(here.id,{type:'summary-playing',url:frame.src});
+      if (!state || !stillHere()) return;
+      const finish = state === 'content';
+      const result = await chrome.tabs.sendMessage(tabId,{type:'summary-transfer',token,finish},{frameId:0});
+      if (!result?.ok || !finish) return;
+      const tab = await chrome.tabs.get(tabId);
+      if (!stillHere()) return;
+      attempt.transfer = null;
+      if (!tab.active && !tab.pinned && !tab.pendingUrl && tab.windowId === windowId && tab.url === url)
+        await chrome.tabs.remove(tabId);
+    } catch { /* The original watch tab may have closed or navigated. */ }
+  }
   async function requestPlayer(frame,action,seconds) {
     const {port1,port2} = new MessageChannel();
     try {
@@ -114,6 +137,10 @@
       if (tabId === tab.id) currentWindow = newWindowId;
     });
     chrome.tabs.onActivated.addListener(({tabId,windowId})=>{
+      for (const frame of document.querySelectorAll('.video-media iframe')) {
+        const attempt = sources.get(frame)?.attempt;
+        if (attempt?.transfer?.tabId === tabId) attempt.transfer = null;
+      }
       if (windowId !== currentWindow || active === (tabId === tab.id)) return;
       active = tabId === tab.id;
       if (active) {
@@ -184,7 +211,9 @@
       media.removeAttribute('aria-busy');
     }
     close.onclick = () => { stop(); thumb.focus({preventScroll:true}); };
-    async function openPlayer(anchor, seconds) {
+    async function openPlayer(anchor, seconds, transfer) {
+      // A sidebar position has no clicked timestamp link.
+      const href = anchor?.href ?? url + '&t=' + seconds + 's';
       if (anchor !== thumb && current?.frame?.isConnected) {
         const {frame} = current;
         fallback.remove();
@@ -193,7 +222,7 @@
         // A message sent to the initial about:blank document would be lost.
         // Keep only the last choice, scoped to this player load.
         if (media.hasAttribute('aria-busy')) {
-          current.onReady = ()=>openPlayer(anchor,seconds);
+          current.onReady = ()=>openPlayer(anchor,seconds,transfer);
           return;
         }
         const request = current.seek = requestPlayer(frame,'seek',seconds);
@@ -201,8 +230,12 @@
         // Closing, switching videos or selecting a later time supersedes this request.
         if (current?.seek !== request || !frame.isConnected || result === 'cancelled') return;
         if (result === 'sought') {
+          if (transfer) {
+            current.transfer = transfer;
+            if (playing.has(frame)) void transferPlayback(current);
+          }
           fallback.remove();
-          current.href = anchor.href;
+          current.href = href;
           syncHeading();
           media.scrollIntoView({block:'nearest'});
           return;
@@ -213,10 +246,12 @@
           feedback.show('Couldn’t jump to that time. Try again or ⌘-click to open on YouTube.');
           return;
         }
+        // A timestamp chosen before Play can replace the untouched poster.
+        transfer ??= current.transfer;
       }
       beforeOpen?.();
       stop();
-      const attempt = {href:anchor.href};
+      const attempt = {href,transfer};
       current = attempt;
       syncHeading();
       media.setAttribute('aria-busy', 'true');
@@ -237,7 +272,7 @@
         attempt.release = release;
         if (current !== attempt) { release(); return; }
         const frame = document.createElement('iframe');
-        sources.set(frame,{source:{pageUrl:url,savedAt:row.savedAt},showFallback});
+        sources.set(frame,{source:{pageUrl:url,savedAt:row.savedAt},showFallback,attempt});
         attempt.frame = frame;
         frame.title = 'YouTube player · ' + row.title;
         frame.referrerPolicy = 'strict-origin-when-cross-origin';
@@ -295,12 +330,15 @@
       if (current && !error.isConnected) close.focus({preventScroll:true});
       else void openPlayer(thumb,0);
     }
-    function seek(link,seconds) {
+    function seek(link,seconds,transfer) {
       if (media.clientWidth < 200) return false;
-      void openPlayer(link,seconds);
+      void openPlayer(link,seconds,transfer);
       return true;
     }
-    return {stop,update,watch,seek};
+    function cancelTransfer() {
+      if (current) current.transfer = null;
+    }
+    return {stop,update,watch,seek,cancelTransfer};
   }
   globalThis.MVSSummaryPlayer = {attach};
 })();

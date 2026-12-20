@@ -3914,9 +3914,57 @@ test('Summaries title opens a tab with the matching sidebar, respects modifier c
   assert.equal(watch.url(),url);
   assert.equal(context.pages().length,count);
   assert.ok(await watch.evaluate(()=>testPlayer===document.querySelector('#main')));
-  await page.evaluate(()=>watchPanel().document.querySelector('#library').click());
-  await page.locator('.focus-video h2 a[href="'+url+'"]').waitFor();
-  assert.equal(await page.locator('iframe').count(),0);
+  let loads = 0;
+  await page.route('https://www.youtube.com/embed/**',route=>{
+    loads++;
+    return route.fulfill({contentType:'text/html',body:seekableMedia(90)});
+  });
+  const expand = ()=>page.evaluate(()=>watchPanel().document.querySelector('#library').click());
+  const before = await watch.evaluate(()=>Math.floor(testPlayer.currentTime));
+  await expand();
+  const frame = page.locator('.focus-video iframe');
+  await frame.waitFor();
+  const embed = new URL(await frame.getAttribute('src'));
+  assert.equal(embed.pathname,'/embed/'+id);
+  const start = Number(embed.searchParams.get('start'));
+  assert.ok(start >= before && start <= await watch.evaluate(()=>Math.floor(testPlayer.currentTime)));
+  assert.notEqual(embed.searchParams.get('autoplay'),'1');
   assert.ok(await watch.evaluate(()=>testPlayer===document.querySelector('#main') && !testPlayer.paused));
   assert.equal(context.pages().length,count);
+
+  const media = page.frameLocator('.focus-video iframe').locator('video[data-ready]');
+  await media.waitFor();
+  assert.ok(await media.evaluate(v=>v.paused));
+  // An ad can pause the original audio but must never close the watch tab.
+  await media.evaluate(async v=>{
+    v.parentElement.classList.add('ad-showing');
+    await v.play();
+  });
+  await watch.waitForFunction(()=>testPlayer.paused,undefined,{polling:100});
+  await media.evaluate(v=>{ v.pause(); v.parentElement.classList.remove('ad-showing'); });
+  // Pinned tabs stay open, even after the actual video starts.
+  const pin = pinned=>page.evaluate(({id,pinned})=>chrome.tabs.update(id,{pinned}),{id:active.id,pinned});
+  await pin(true);
+  await watch.evaluate(()=>testPlayer.play());
+  await media.evaluate(v=>v.play());
+  await watch.waitForFunction(()=>testPlayer.paused,undefined,{polling:100});
+  await media.evaluate(v=>v.pause());
+  assert.ok((await page.evaluate(id=>chrome.tabs.get(id),active.id)).pinned);
+  await pin(false);
+
+  // Another click from a paused watch page should seek the existing embed in place.
+  await watch.bringToFront();
+  await watch.evaluate(()=>{ testPlayer.pause(); testPlayer.currentTime = 17.75; });
+  await watch.waitForFunction(()=>!testPlayer.seeking);
+  await page.waitForFunction(()=>watchPanel()?.document.querySelector('.moment'));
+  await expand();
+  await page.locator('.focus-video h2 a[href="'+url+'&t=17s"]').waitFor();
+  assert.deepEqual(await media.evaluate(v=>[v.currentTime,v.paused]),[17,true]);
+  assert.deepEqual(await watch.evaluate(()=>[testPlayer.currentTime,testPlayer.paused]),[17.75,true]);
+  assert.equal(loads,1);
+  const closed = watch.waitForEvent('close',{timeout:5000});
+  await media.evaluate(v=>v.play());
+  await closed;
+  assert.ok(await media.evaluate(v=>!v.paused));
+  assert.equal(context.pages().length,count-1);
 });

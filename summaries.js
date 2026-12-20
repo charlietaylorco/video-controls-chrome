@@ -257,7 +257,7 @@
   // Only request missing metadata for displayed cards, one at a time per page.
   const attempted = new Set();
   let found = [], visible = [], enriching = false, feedLimit = 0;
-  let sidebarId, requestedId;
+  let sidebarId, requestedVideo;
   // Continue through the current results in batches, wrapping to earlier pages
   // once. Keep the normal page size and the live player when leaving this view.
   function batch(offset,count) {
@@ -283,6 +283,7 @@
   function updateFeed(card,open) {
     for (const {node} of cards.values()) placeDecision(node,open);
     if (sidebarId && (!open || cards.get(sidebarId)?.node !== card)) {
+      cards.get(sidebarId)?.player?.cancelTransfer();
       const extra = !visible.some(item=>item.id === sidebarId);
       sidebarId = null;
       if (extra || !open && feedLimit) {
@@ -578,27 +579,29 @@
     for (const key of [...topics, '']) if (used.has(key)) categories.add(new Option(label(key), key));
     categories.value = used.has(current) ? current : '*';
     render();
-    if (requestedId) expandRequestedVideo();
+    expandRequestedVideo();
   }
   function expandRequestedVideo() {
+    if (!requestedVideo) return;
     // Leave any open review or unsaved editor intact until the user exits it.
     const dialog = document.querySelector('dialog[open]');
     if (dialog) {
       dialog.addEventListener('close',expandRequestedVideo,{once:true});
       return;
     }
-    const id = requestedId;
-    requestedId = null;
+    const {id,seconds,transfer} = requestedVideo;
+    requestedVideo = null;
     const item = rows.find(row=>row.id === id);
     if (!item) return;
     const previous = grid.querySelector('.focus-video');
     if (previous && previous !== cards.get(id)?.node) videoTools.close();
     sidebarId = id;
     if (!cards.has(id)) grid.append(card(item));
-    const node = cards.get(id).node;
+    const {node,player} = cards.get(id);
     const button = node.querySelector('.expand-video');
     if (previous !== node || !$('#video-panel').hidden) videoTools.expand(button);
     grid.scrollTop = 0;
+    if (Number.isSafeInteger(seconds) && seconds >= 0 && player?.seek(null,seconds,transfer)) return;
     button.focus({preventScroll:true});
   }
   const filter = () => {
@@ -689,8 +692,8 @@
     const tab = await chrome.tabs.getCurrent();
     if (!tab) return;
     const key = 'lunaExpand:'+tab.id;
-    function consume(id) {
-      requestedId = id;
+    function consume(video) {
+      requestedVideo = video;
       void chrome.storage.session.remove(key);
     }
     chrome.storage.onChanged.addListener((changes,area)=>{
@@ -699,7 +702,7 @@
       void load();
     });
     const initial = await chrome.storage.session.get(key);
-    if (initial[key] && !requestedId) consume(initial[key]);
+    if (initial[key] && !requestedVideo) consume(initial[key]);
   }
   void listenForSidebar().catch(()=>{}).then(load);
 })();

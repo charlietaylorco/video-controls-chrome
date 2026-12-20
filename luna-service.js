@@ -709,8 +709,10 @@
         const tab = await openPage(library,panel ? msg.windowId : windowId);
         // A new library may not be listening yet. Address only the chosen tab
         // and keep the library URL unchanged for subsequent opens.
-        if (panel && id?.length === 11 && Number.isInteger(tab?.id))
-          await api.storage.session.set({['lunaExpand:'+tab.id]:id});
+        if (panel && id?.length === 11 && Number.isInteger(tab?.id)) {
+          const seconds = Number.isSafeInteger(msg.seconds) && msg.seconds >= 0 ? msg.seconds : null;
+          await api.storage.session.set({['lunaExpand:'+tab.id]:{id,seconds,transfer:msg.transfer}});
+        }
         return { ok: true };
       }
       if (msg.type === 'luna-list') return db.library();

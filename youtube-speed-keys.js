@@ -61,17 +61,35 @@
     void chrome.runtime.sendMessage({type:'luna-playback',pageUrl:location.href,watching:type === 'playing'}).catch(()=>{});
   },true);
 
-  // Reuse the same live player and SPA navigation checks as the speed keys.
+  // Only the watch document that supplied the position can finish the move.
+  // Returning to this tab or navigating within YouTube cancels it.
+  let transfer;
+  document.addEventListener('visibilitychange',()=>{ if (!document.hidden) transfer = null; });
+  window.addEventListener('pagehide',()=>{ transfer = null; });
   chrome.runtime.onMessage.addListener((message,sender,reply) => {
-    if (message?.type !== 'summary-seek' || sender.id !== chrome.runtime.id ||
+    if (message?.type === 'summary-transfer' && sender.id === chrome.runtime.id &&
+        sender.url === chrome.runtime.getURL('summaries.html')) {
+      const video = currentVideo();
+      if (!transfer || transfer.token !== message.token || transfer.video !== video ||
+          transfer.url !== window.location.href) return reply({ok:false});
+      video.pause();
+      if (message.finish) transfer = null;
+      return reply({ok:true});
+    }
+    if (!['summary-seek','summary-position'].includes(message?.type) || sender.id !== chrome.runtime.id ||
         sender.url !== chrome.runtime.getURL('summary-sidebar.html')) return;
     const video = currentVideo(), {seconds,videoId} = message;
     if (!video || document.hidden || new URL(window.location.href).searchParams.get('v') !== videoId ||
-        video.closest('.ad-showing, .ad-interrupting') || !video.readyState ||
-        !Number.isSafeInteger(seconds) || seconds < 0 || seconds >= video.duration) {
-      reply({ok:false});
-      return;
+        video.closest('.ad-showing, .ad-interrupting') || !video.readyState) return reply({ok:false});
+    if (message.type === 'summary-position') {
+      const at = Math.floor(video.currentTime);
+      if (!video.ended && Number.isFinite(video.duration) && at >= 0 && at < video.duration) {
+        transfer = {video,url:window.location.href,token:crypto.randomUUID()};
+        return reply({ok:true,seconds:at,token:transfer.token});
+      }
+      return reply({ok:false});
     }
+    if (!Number.isSafeInteger(seconds) || seconds < 0 || seconds >= video.duration) return reply({ok:false});
     try {
       video.currentTime = seconds;
       reply({ok:true});
@@ -105,6 +123,6 @@
     }, true);
   }
   window.addEventListener('blur', () => held.clear());
-  document.addEventListener('yt-navigate-start', () => { navigating = true; held.clear(); }, true);
+  document.addEventListener('yt-navigate-start', () => { navigating = true; transfer = null; held.clear(); }, true);
   document.addEventListener('yt-navigate-finish', () => { navigating = false; }, true);
 })();

@@ -16,9 +16,11 @@
   function report(event) {
     if (event && !(event.target instanceof HTMLVideoElement)) return;
     const video = event?.target;
-    const watching = video && video === playerVideo() && !video.closest('.ad-showing, .ad-interrupting') &&
+    const main = event?.isTrusted && video === playerVideo();
+    const started = main && event.type === 'playing' && !video.paused;
+    const watching = main && !video.closest('.ad-showing, .ad-interrupting') &&
       ['playing','ended'].includes(event.type) ? event.type === 'playing' : undefined;
-    window.parent.postMessage({type:'summary-playback',playing:!!playing(),pip:!!document.pictureInPictureElement,watching},origin);
+    window.parent.postMessage({type:'summary-playback',playing:!!playing(),pip:!!document.pictureInPictureElement,watching,started},origin);
   }
   function restore() {
     if (automatic && document.pictureInPictureElement === automatic)
@@ -43,6 +45,15 @@
     document.addEventListener(type,report,true);
   document.addEventListener('leavepictureinpicture',()=>{ automatic = null; report(); },true);
   report();
+
+  // Confirm playback from the isolated script before retiring a watch tab.
+  chrome.runtime.onMessage.addListener((message,sender,reply)=>{
+    if (message?.type !== 'summary-playing' || sender.id !== chrome.runtime.id ||
+        sender.url !== chrome.runtime.getURL('summaries.html') || message.url !== location.href) return;
+    const video = playerVideo();
+    if (!video || video.paused || video.ended || video.error || video.readyState < 2) return reply(null);
+    reply(video.closest('.ad-showing, .ad-interrupting') ? 'ad' : 'content');
+  });
 
   // Focus and pointer events inside the YouTube frame don't bubble to Summaries.
   function focusPlayer(event) {

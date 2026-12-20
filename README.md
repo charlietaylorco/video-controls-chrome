@@ -32,7 +32,9 @@ A highlighted sparkle means the video is in your local library. Hover it for 300
 
 A red slashed sparkle means you previously deleted this video from Summaries. Each deletion leaves a local marker keyed by video ID. Markers have no fixed count limit. They contain no title, summary or notes. Clicking the sparkle again clears the marker and requests a new summary. The Reader bookmark tracks its own history separately.
 
-Choose **Summaries ↗** in the sidebar to open the saved video in the expanded view. It reuses the Summaries tab in that window and leaves YouTube playback alone. Press **Escape** to return to your library with the same search, filters and layout. If the video isn’t saved, the link just opens the library.
+Choose **Summaries ↗** in the sidebar to open the saved video in the expanded view. It reuses the Summaries tab in that window. When the watch position is available, the player opens at the second you clicked. Press YouTube’s **Play** button to continue. The original tab stays open until the video plays in Summaries. An ad pauses the original audio, and pinned tabs stay open. Switching back to YouTube or leaving the expanded view cancels the automatic close.
+
+Press **Escape** to return to your library with the same search, filters and layout. If the video isn’t saved, the link just opens the library.
 
 You can also open the library from **Recent saves → Summaries**. **Add video** accepts a link. The notepad icon above the summary opens Scratchpad inside Summaries and places the cursor in the notes. The toolbar still opens Recent saves. Hide or move the sparkle in **Settings → Video overlay**.
 
