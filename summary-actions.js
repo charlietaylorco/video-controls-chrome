@@ -1,6 +1,5 @@
-// One shortcut and one menu order across all Summaries cards in this profile.
+// Summaries card shortcuts and shared drag ordering for toolbar items and pills.
 (() => {
-  const defaults = ['reader','raindrop','downie','regenerate','archive','delete'];
   const template = document.querySelector('#action-choice');
   function reorder(list,move,{horizontal=false}={}) {
     const menu = horizontal ? list : list.closest('[popover]');
@@ -115,23 +114,13 @@
     return () => cancelDrag?.();
   }
   function create(feedback) {
-    let pinned = 'reader', order = defaults;
+    let settings, order = [];
     function apply(card) {
-      const toolbar = card.querySelector('.video-actions');
-      for (const button of toolbar.querySelectorAll('.destination-action,.shortcut'))
-        button.classList.toggle('pinned', (button.dataset.action || button.dataset.command) === pinned);
-      const list = toolbar.querySelector('.action-list');
-      for (const [index,key] of order.entries()) {
-        const row = list.querySelector('[data-key="'+key+'"]');
-        if (row !== list.children[index]) {
-          if (list.moveBefore) list.moveBefore(row,list.children[index]);
-          else list.insertBefore(row,list.children[index]);
-        }
-        const pin = row.querySelector('.pin-action');
-        pin.setAttribute('aria-pressed',String(key === pinned));
-        pin.title = (key === pinned ? 'Unpin ' : 'Pin ') + row.querySelector('.run-action').textContent;
-        pin.ariaLabel = pin.title;
-      }
+      const pinned = settings?.pinned === 'regenerate';
+      const shortcut = card.querySelector('.shortcut'), pin = card.querySelector('.pin-action');
+      shortcut.hidden = !pinned;
+      pin.ariaPressed = String(pinned);
+      pin.title = pin.ariaLabel = (pinned ? 'Unpin ' : 'Pin ') + shortcut.title;
       const footer = card.querySelector('.summary-actions');
       const commands = [...footer.children].sort((a,b)=>order.indexOf(a.dataset.command)-order.indexOf(b.dataset.command));
       commands.forEach((button,i)=>{
@@ -139,82 +128,45 @@
       });
     }
     function restore(value) {
-      pinned = value?.pinned === null || defaults.includes(value?.pinned) ? value.pinned : 'reader';
-      const saved = Array.isArray(value?.order) ? value.order.filter(key=>defaults.includes(key)) : [];
+      settings = value;
+      // Keep custom footer ordering, including preferences saved before Archive existed.
+      const saved = Array.isArray(value?.order) ? [...value.order] : [];
       if (saved.includes('delete') && !saved.includes('archive')) saved.splice(saved.indexOf('delete'),0,'archive');
-      order = [...new Set([...saved,...defaults])];
+      order = [...saved,'regenerate','archive','delete'];
       document.querySelectorAll('.videos .video').forEach(apply);
     }
     chrome.storage.local.get('summariesActions').then(data=>restore(data.summariesActions));
     chrome.storage.onChanged.addListener((changes,area)=>{
       if (area === 'local' && changes.summariesActions) restore(changes.summariesActions.newValue);
     });
-    function save(value) {
-      chrome.storage.local.set({summariesActions:value}).catch(()=>{
-        document.querySelectorAll('.videos .video').forEach(apply);
-        feedback.show('Couldn’t save the shortcut settings.',true);
-      });
-    }
-    function attach(card,{regenerate,remove,busy,label}) {
+    function attach(card,{regenerate,busy,label}) {
       const toolbar = card.querySelector('.video-actions');
       const more = toolbar.querySelector('.more-tools'), menu = more.popoverTargetElement;
-      const list = document.createElement('div');
-      list.className = 'action-list';
-      // A drop updates the visible order before the storage notification arrives.
-      const visibleOrder = () => [...list.children].map(row=>row.dataset.key);
-      menu.prepend(list);
-      const retry = toolbar.querySelector('[data-command=regenerate]');
+      const retry = toolbar.querySelector('.shortcut');
       retry.disabled = busy;
       retry.title = retry.ariaLabel = label;
       retry.onclick = regenerate;
-      toolbar.querySelector('[data-command=delete]').onclick = remove;
-      let timer, hovering;
-      const sync = [];
-      for (const key of defaults) {
-        const button = toolbar.querySelector('[data-action="'+key+'"],[data-command="'+key+'"]');
-        const row = template.content.firstElementChild.cloneNode(true);
-        row.dataset.key = key;
-        list.append(row);
-        const run = row.querySelector('.run-action'), label = run.querySelector('span');
-        run.prepend(button.querySelector('svg').cloneNode(true));
-        run.classList.toggle('restore',button.classList.contains('restore'));
-        sync.push(()=>{
-          label.textContent = key === 'delete' ? 'Delete' : button.title;
-          run.disabled = button.disabled;
-          run.title = button.title;
-          run.dataset.saved = button.dataset.saved || 'false';
+      const row = template.content.firstElementChild.cloneNode(true);
+      menu.prepend(row);
+      const run = row.querySelector('.run-action');
+      run.prepend(retry.querySelector('svg').cloneNode(true));
+      run.querySelector('span').textContent = label;
+      run.disabled = busy;
+      run.onclick = () => { menu.hidePopover(); regenerate(); };
+      row.querySelector('.pin-action').onclick = () => {
+        const pinned = retry.hidden ? 'regenerate' : null;
+        chrome.storage.local.set({summariesActions:{...settings,pinned}}).catch(()=>{
+          feedback.show('Couldn’t save the shortcut settings.',true);
         });
-        run.onclick = event => {
-          if (button.dataset.command) menu.hidePopover();
-          // Forward the original trusted click for Command-click deletion.
-          if (key === 'delete') remove(event);
-          else button.click();
-        };
-        const pin = row.querySelector('.pin-action');
-        pin.onclick = () => save({order:visibleOrder(),pinned:key === pinned ? null : key});
-        const handle = row.querySelector('.move-action');
-        handle.title = handle.ariaLabel = 'Move ' + (key === 'delete' ? 'Delete' : button.title) + ' · Drag or use ↑ ↓';
-      }
-      reorder(list,(key,index)=>{
-        if (index < 0 || index >= list.children.length) return;
-        const next = visibleOrder().filter(item=>item !== key);
-        next.splice(index,0,key);
-        save({pinned,order:next});
-      });
-      const refresh = () => sync.forEach(update=>update());
-      refresh();
+      };
       apply(card);
-      // Only watch the destination state while this menu is visible.
-      const observer = new MutationObserver(refresh);
+      let timer, hovering;
       menu.onbeforetoggle = event => {
         if (event.newState === 'open') {
           // A hover menu must never open under the pointer over its trigger.
           const {top,bottom} = more.getBoundingClientRect();
           menu.style.maxHeight = Math.floor(Math.max(top,innerHeight-bottom)-18) + 'px';
-          refresh();
-          observer.observe(toolbar.querySelector('.destination-actions'),{attributes:true,subtree:true});
         } else {
-          observer.disconnect();
           clearTimeout(timer);
           hovering = false;
         }

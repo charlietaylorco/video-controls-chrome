@@ -382,7 +382,6 @@
     const focusedTool = openMenu && [...openMenu.querySelectorAll('button,select')].indexOf(document.activeElement);
     const focusedTrigger = openMenu && node.querySelector('.more-tools:focus');
     if (existing) {
-      existing.actions.destroy();
       existing.thumbnail.update(row);
       node.querySelector('.card-details').replaceWith(fresh.querySelector('.card-details'));
       node.querySelector('.video-copy').replaceWith(fresh.querySelector('.video-copy'));
@@ -414,11 +413,10 @@
       saved.append(' · Archived');
       saved.ariaLabel = saved.title + ' · Archived';
     }
-    const actions = destinations.attach(find('.destination-actions'), row.videoUrl, row);
-    actions.update(row.title, true);
+    const actions = existing?.actions || destinations.attach(find('.destination-actions'), row.videoUrl);
+    actions.update(row.title, true, row);
     if (existing) {
       existing.player?.update(row);
-      existing.actions = actions;
     } else {
       const player = MVSSummaryPlayer.attach(node,row,feedback,() => {
         if (closeOtherPlayers) for (const other of cards.values()) {
@@ -459,14 +457,14 @@
       $('#name').textContent = row.title;
       $('#confirm').showModal();
     };
-    const archive = find('.video-actions [data-command=archive]');
+    const archive = find('.filing-actions [data-command=archive]');
     const archiveLabel = MVSSummaryClient.archiveControl(archive,row,change);
     const footerArchive = find('.archive');
     footerArchive.textContent = archiveLabel;
     footerArchive.title = archive.title;
     footerArchive.onclick = archive.onclick;
-    find('.trash').onclick = remove;
-    shortcuts.attach(node, {regenerate,remove,busy,label:retry.textContent});
+    find('.filing-actions [data-command=delete]').onclick = find('.trash').onclick = remove;
+    shortcuts.attach(node, {regenerate,busy,label:retry.textContent});
     // A rating or a different video's progress refreshes all visible cards.
     // Keep the menu and keyboard position on this video as its controls update.
     if (openMenu && find('.card-tools') && !busy) {

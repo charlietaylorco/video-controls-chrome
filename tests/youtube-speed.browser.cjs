@@ -404,11 +404,9 @@ test('Summaries shares the timer, pads the selectors and routes actions for the 
   await page.waitForSelector('[title="Open in Reader"]');
   await page.fill('#query', 'Example');
   await reader.click();
-  await page.click('.more-tools');
-  await page.click('[data-key=raindrop] .run-action');
+  await page.click('.video-media [data-action=raindrop]');
   assert.match(await page.locator('#error-toast p').innerText(), /Raindrop token/);
-  assert.ok(await page.locator('.card-tools').isVisible(),'keep the menu open after a failed save');
-  await page.click('[data-key=downie] .run-action');
+  await page.click('.video-media [data-action=downie]');
   const actions = await page.evaluate(() => window.actions);
   assert.deepEqual(actions.map(m => m.action || m.type), ['reader', 'reader', 'open-reader-url', 'raindrop', 'downie']);
   assert.equal(actions[0].durationSeconds, 756);
@@ -2005,7 +2003,7 @@ test('Promotional context precedes the watch verdict on cards and in Review and 
   assert.equal(await warning.count(),0);
 });
 
-test('Archive is reversible from the menu, footer and Review without changing playback or lists',async t=>{
+test('Archive is reversible from the thumbnail, footer and Review without changing playback or lists',async t=>{
   const {page,worker,ids} = await reviewFixture(t,{review:false});
   await worker.evaluate(async id=>{
     const db = MVSLuna.storage(indexedDB);
@@ -2014,8 +2012,7 @@ test('Archive is reversible from the menu, footer and Review without changing pl
   await page.reload();
   await chooseStatus(page,'watched');
   const card = page.locator('.video').filter({hasText:'Photography lesson 1'});
-  await card.locator('.more-tools').click();
-  await card.locator('[data-key=archive] .run-action').click();
+  await card.locator('.video-media [data-command=archive]').click();
   await page.locator('#empty').waitFor();
   await page.reload();
   await page.locator('.video').first().waitFor();
@@ -2074,9 +2071,12 @@ test('Archiving in the sidebar updates the library and Search all can restore th
   }
   await card.waitFor({state:'detached'});
   await page.click('#search-all');
-  await card.locator('.more-tools').click();
-  assert.deepEqual(await icon(card.locator('[data-key=archive] .run-action')),[true,true,true]);
-  await page.keyboard.press('Escape');
+  const restore = card.locator('.video-media [data-command=archive]');
+  assert.deepEqual(await icon(restore),[true,true,true]);
+  assert.ok(await restore.evaluate(button=>getComputedStyle(button).backgroundColor !==
+    getComputedStyle(button.nextElementSibling).backgroundColor));
+  if (process.env.MVS_TEST_OUTPUT) await card.locator('.video-media').screenshot({
+    path:path.join(process.env.MVS_TEST_OUTPUT,'thumbnail-archived.png')});
   await card.locator('.archive',{hasText:'Restore'}).click();
   await panel.getByRole('button',{name:'Archive',exact:true}).waitFor();
   assert.deepEqual(await icon(panel.locator('#archive')),[false,true,false]);
@@ -2751,7 +2751,7 @@ test('Summaries keeps Category and Lists in reach and only scrolls the labels wh
   }
 });
 
-test('Summaries keeps unused pins plain and mirrors Reader documents, deletion and destination flags',async t=>{
+test('Summaries thumbnails mirror Reader documents, deletion and destination flags',async t=>{
   const {page,worker,ids} = await reviewFixture(t,{review:false});
   const keys = ['readerDocuments','readerDeletedVideos','readerSavedUrls','raindropSavedUrls','downieSentUrls','summariesActions'];
   const original = await worker.evaluate(keys=>chrome.storage.local.get(keys),keys);
@@ -2768,13 +2768,16 @@ test('Summaries keeps unused pins plain and mirrors Reader documents, deletion a
       ['color','backgroundColor','borderRadius'].every(k=>getComputedStyle(category)[k]===getComputedStyle(lists)[k]);
   }));
   const set = fields=>worker.evaluate(fields=>chrome.storage.local.set(fields),fields);
-  const plain = button=>button.evaluate(el=>getComputedStyle(el).backgroundColor==='rgba(0, 0, 0, 0)');
+  const color = button=>button.evaluate(el=>getComputedStyle(el).backgroundColor);
+  await page.emulateMedia({reducedMotion:'reduce'});
   await page.mouse.move(0,0);
+  assert.deepEqual(await card.locator('.thumbnail-actions > div').evaluateAll(groups=>
+    groups.map(group=>getComputedStyle(group).opacity)),['1','1'],'both groups are visible without hover or focus');
   for (const [action,flag] of [['reader','readerSavedUrls'],['raindrop','raindropSavedUrls'],['downie','downieSentUrls']]) {
     await set({summariesActions:{pinned:action},[flag]:{}});
-    const current = card.locator('[data-action='+action+'].pinned');
+    const current = card.locator('.video-media [data-action='+action+']');
     await current.waitFor();
-    assert.ok(await plain(current));
+    const initial = await color(current);
     assert.equal(await current.locator('svg').evaluate(svg=>svg.getBoundingClientRect().width),16);
     if (action==='reader') {
       assert.deepEqual(await current.locator('path').evaluate(path=>[path.getBBox().width,path.getBBox().height]),[14,18]);
@@ -2782,92 +2785,109 @@ test('Summaries keeps unused pins plain and mirrors Reader documents, deletion a
       await card.locator('[data-action=reader][data-saved=true]').waitFor();
       await set({readerDeletedVideos:{[url]:{id:'first',at:20}},readerSavedUrls:{[url]:10}});
       await card.locator('[data-action=reader][data-saved=false]').waitFor();
-      assert.ok(await plain(current));
+      assert.equal(await color(current),initial);
       await set({readerDocuments:{[url]:{id:'replacement',at:30}}});
     } else await set({[flag]:{[url]:1}});
     await card.locator('[data-action='+action+'][data-saved=true]').waitFor();
-    assert.equal(await plain(current),false);
+    assert.notEqual(await color(current),initial);
+    assert.equal(await card.locator('.video-actions .destination-action').count(),0);
   }
-  for (const pinned of ['regenerate','archive','delete']) {
-    await set({summariesActions:{pinned}});
-    const current = card.locator('[data-command='+pinned+'].pinned');
-    await current.waitFor();
-    assert.ok(await plain(current));
+  if (process.env.MVS_TEST_OUTPUT) await card.locator('.video-media').screenshot({
+    path:path.join(process.env.MVS_TEST_OUTPUT,'thumbnail-saved.png')});
+  // Compare against the actual video controls, including the translucent saved state.
+  const video = await fixture(url);
+  await video.locator('#main').hover();
+  const panel = video.locator('#minimal-video-speed-root .panel[data-mode=player]');
+  await panel.locator('[data-raindrop-saved=true]').waitFor({state:'attached'});
+  await panel.locator('[data-downie-sent=true]').waitFor({state:'attached'});
+  const styles = (locator,keys)=>locator.evaluate((el,keys)=>{
+    for (const animation of el.getAnimations()) animation.finish();
+    const style = getComputedStyle(el);
+    return Object.fromEntries(keys.map(key=>[key,style[key]]));
+  },keys);
+  const frame = ['padding','border','borderRadius','backgroundColor','boxShadow','backdropFilter','color'];
+  const button = ['width','height','borderRadius','backgroundColor','color'];
+  const icon = ['width','height','strokeWidth','fill','stroke'];
+  for (const group of ['.destination-actions','.filing-actions'])
+    assert.deepEqual(await styles(card.locator(group),frame),await styles(panel,frame));
+  for (const group of ['.card-destination-actions','.filing-actions'])
+    assert.deepEqual(await styles(card.locator(group),['gap']),await styles(panel.locator('.controls'),['gap']));
+  for (const action of ['raindrop','downie']) {
+    const selector = '[data-action='+action+']';
+    assert.deepEqual(await styles(card.locator(selector),button),await styles(panel.locator(selector),button));
+    assert.deepEqual(await styles(card.locator(selector+' svg'),icon),await styles(panel.locator(selector+' svg'),icon));
   }
 });
 
-test('Summaries keeps the menu open for consecutive destination actions',async t=>{
-  const {page,ids} = await reviewFixture(t,{review:false});
+test('Summaries thumbnail actions stay independent of playback and one another',async t=>{
+  const {page,worker,ids} = await reviewFixture(t,{review:false});
   await page.evaluate(()=>{
     const send = chrome.runtime.sendMessage.bind(chrome.runtime);
     window.actions = [];
     chrome.runtime.sendMessage = (message,...args)=>{
       if (message.type !== 'watch-card-action') return send(message,...args);
       window.actions.push([message.action,message.pageUrl]);
-      if (message.action === 'reader') return new Promise(resolve=>{window.finishReader = ()=>resolve({ok:true});});
+      if (message.action === 'reader') {
+        window.readerRequest = message;
+        return new Promise(resolve=>{window.finishReader = ()=>resolve({ok:true});});
+      }
       return Promise.resolve({ok:true});
     };
   });
   const card = page.locator('.video').first(), menu = card.locator('.card-tools');
-  const action = key=>menu.locator('[data-key='+key+'] .run-action');
-  await card.locator('.more-tools').hover();
-  await action('reader').click();
-  assert.ok(await menu.isVisible(),'keep the menu open while Reader saves');
+  const media = card.locator('.video-media');
+  assert.deepEqual(await media.locator('.destination-action').evaluateAll(buttons=>buttons.map(b=>b.dataset.action)),
+    ['reader','raindrop','downie']);
+  const action = key=>media.locator('[data-action='+key+']');
+  await action('reader').focus();
+  await worker.evaluate(async id=>{
+    await MVSLuna.storage(indexedDB)(id,row=>({...row,author:'Studio North',duration:621}));
+    await chrome.runtime.sendMessage({type:'luna-changed'});
+  },ids[0]);
+  await media.getByText('10:21').waitFor();
+  assert.ok(await action('reader').evaluate(button=>button===document.activeElement));
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await page.evaluate(()=>[readerRequest.author,readerRequest.durationSeconds]),['Studio North',621]);
   assert.ok(await action('reader').isDisabled());
   for (const key of ['raindrop','downie']) {
     await action(key).click();
-    await menu.locator('[data-key='+key+'] .run-action[data-saved=true]').waitFor();
+    await media.locator('[data-action='+key+'][data-saved=true]').waitFor();
   }
   await page.evaluate(()=>window.finishReader());
-  await menu.locator('[data-key=reader] .run-action[data-saved=true]').waitFor();
+  await media.locator('[data-action=reader][data-saved=true]').waitFor();
   assert.deepEqual(await page.evaluate(()=>window.actions),
     ['reader','raindrop','downie'].map(key=>[key,'https://www.youtube.com/watch?v='+ids[0]]));
+  assert.equal(await media.locator('iframe').count(),0);
+  await card.locator('.more-tools').hover();
+  await menu.waitFor();
+  assert.deepEqual(await menu.locator('.run-action').allInnerTexts(),['Regenerate']);
   await page.keyboard.press('Escape');
   await menu.waitFor({state:'hidden'});
 });
 
-test('Summaries opens actions on hover, remembers a reordered menu and pins Delete with its original safeguards',async t=>{
+test('Summaries keeps the Regenerate pin and previous footer order without duplicating thumbnail actions',async t=>{
   const {page,worker} = await reviewFixture(t,{review:false});
   t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesActions')));
+  await worker.evaluate(()=>chrome.storage.local.set({summariesActions:{
+    pinned:'delete',order:['delete','reader','downie','regenerate','archive','raindrop']
+  }}));
   const card = page.locator('.video').first(), more = card.locator('.more-tools');
   const menu = card.locator('.card-tools');
-  const key = name=>menu.locator('[data-key='+name+']');
   await more.hover();
   await menu.waitFor();
   await page.mouse.move(1,1);
   await menu.waitFor({state:'hidden'});
+  assert.equal(await card.locator('.video-actions .shortcut:visible').count(),0);
   await more.hover();
-  await key('delete').locator('.pin-action').click();
-  await card.locator('[data-command=delete].pinned').waitFor();
-  assert.equal(await page.locator('.video-actions [data-command=delete].pinned').count(),8);
-  // Move again immediately after the drop, before storage echoes the first change.
-  await menu.evaluate(el=>el.addEventListener('pointerup',()=>{
-    el.querySelector('[data-key=regenerate] .move-action').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}));
-  },{once:true}));
-  await key('delete').locator('.move-action').dragTo(key('reader'));
-  await menu.locator('.action-choice:first-child[data-key=delete]').waitFor();
-  await menu.locator('.action-choice:nth-child(4)[data-key=regenerate]').waitFor();
-  if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'pinned-delete.png')});
-  await page.keyboard.press('Escape');
+  await menu.getByRole('button',{name:'Pin Regenerate'}).click();
+  await card.locator('.shortcut').waitFor();
+  assert.equal(await page.locator('.video-actions .shortcut:visible').count(),8);
   await page.reload();
-  const pin = card.locator('[data-command=delete].pinned');
-  await pin.waitFor();
+  await card.locator('.shortcut').waitFor();
   assert.deepEqual(await card.locator('.summary-footer button').allInnerTexts(),['Delete','Regenerate','Archive']);
-  await pin.click();
-  await page.locator('#confirm[open] [value=cancel]').click();
   await more.click();
-  await key('regenerate').locator('.pin-action').click();
-  await card.locator('[data-command=regenerate].pinned').waitFor();
-  assert.equal(await card.locator('.video-actions .pinned').count(),1);
-  await key('delete').locator('.run-action').click({modifiers:['Meta']});
-  await page.waitForFunction(()=>document.querySelector('#total').textContent==='7');
-  assert.ok(await page.locator('#confirm').isHidden());
-  await page.locator('.video').first().locator('.more-tools').click();
-  await key('delete').locator('.pin-action').click();
-  await page.keyboard.press('Escape');
-  await pin.click({modifiers:['Meta']});
-  await page.waitForFunction(()=>document.querySelector('#total').textContent==='6');
-  assert.ok(await page.locator('#confirm').isHidden());
+  await menu.getByRole('button',{name:'Unpin Regenerate'}).click();
+  await card.locator('.shortcut').waitFor({state:'hidden'});
 });
 
 test('Summaries gives missing captions an inline Retry on the card and in the sidebar',async t=>{
@@ -2936,33 +2956,33 @@ test('Summaries gives missing captions an inline Retry on the card and in the si
   }
 });
 
-test('Summaries groups tools under the video, labels regeneration and only bypasses confirmation on Cmd-click', async t => {
+test('Summaries preserves menu focus and only bypasses thumbnail deletion confirmation on Cmd-click', async t => {
   const {page,worker,ids} = await reviewFixture(t,{review:false});
   t.after(() => worker.evaluate(() => chrome.storage.local.remove('summariesColumns')));
   await chooseLayout(page,1);
   const first = page.locator('.video').first();
-  await first.locator('.destination-action[data-action=reader].pinned').waitFor();
+  await first.locator('.video-media [data-action=reader]').waitFor();
   assert.equal(await first.locator('.open-sidebar').count(),0);
   assert.deepEqual(await first.locator('.identity-row .note-actions button, .destination-action:visible, .more-tools').evaluateAll(items=>items.map(el=>
     el.dataset.action || el.getAttribute('aria-label'))),
-    ['Open Scratchpad','Chat with video','reader','More actions for Photography lesson 1']);
+    ['reader','raindrop','downie','Open Scratchpad','Chat with video','More actions for Photography lesson 1']);
   const more = first.locator('.card-details .more-tools');
   await more.press('Enter');
   await page.keyboard.press('Tab');
-  assert.ok(await first.locator('[data-key=reader] .run-action:focus').count());
+  assert.ok(await first.locator('[data-key=regenerate] .run-action:focus').count());
   // Finishing another summary refreshes the grid while a menu can be in use.
   await worker.evaluate(async id=>{
     await MVSLuna.storage(indexedDB)(id,old=>({...old,summary:'Finished in the background.'}));
     await chrome.runtime.sendMessage({type:'luna-changed'});
   },ids[1]);
   await page.getByText('Finished in the background.').waitFor();
-  assert.ok(await first.locator('[data-key=reader] .run-action:focus').count());
+  assert.ok(await first.locator('[data-key=regenerate] .run-action:focus').count());
   await first.locator('.card-details .rate').getByRole('button',{name:'Useful'}).click();
   await first.locator('.card-details .rate [aria-pressed=true]').waitFor();
   await page.keyboard.press('Escape');
   assert.ok(await more.evaluate(el=>el===document.activeElement));
   assert.deepEqual(await first.locator('.summary-footer button').allInnerTexts(),['Regenerate','Archive','Delete']);
-  const bin = first.getByRole('button',{name:'Delete summary'});
+  const bin = first.locator('.video-media').getByRole('button',{name:'Delete summary'});
   for (const modifiers of [[],['Shift']]) {
     await bin.click({modifiers});
     await page.locator('#confirm[open] [value=cancel]').click();
@@ -2990,9 +3010,38 @@ test('Summaries player keeps the thumbnail and title geometry in each layout and
   });
   async function check(root) {
     await root.locator('.thumbnail-link').waitFor();
+    const library = await root.evaluate(el=>el.matches('.video'));
+    const media = root.locator('.video-media');
+    if (library) {
+      await media.scrollIntoViewIfNeeded();
+      await page.mouse.move(0,0);
+      assert.ok(await media.evaluate(el=>{
+        const rect = selector=>el.querySelector(selector).getBoundingClientRect();
+        const saves = rect('.destination-actions'), filing = rect('.filing-actions'), badge = rect('.duration-badge');
+        const archive = rect('[data-command=archive]'), bin = rect('[data-command=delete]');
+        const bounds = el.getBoundingClientRect();
+        const style = selector=>getComputedStyle(el.querySelector(selector));
+        const match = (a,b)=>['backgroundColor','padding','border','borderRadius'].every(key=>style(a)[key]===style(b)[key]);
+        return match('.destination-actions','.filing-actions') && match('.destination-action','[data-command=archive]') &&
+          saves.left > bounds.left && saves.top > bounds.top && saves.right < filing.left &&
+          archive.right === bin.right && filing.right === badge.right && saves.height === filing.width &&
+          archive.bottom < bin.top && filing.bottom < badge.top && badge.bottom < bounds.bottom &&
+          [...el.querySelectorAll('.thumbnail-actions button')].every(button=>{
+            const {x,y,width,height} = button.getBoundingClientRect();
+            return button.contains(document.elementFromPoint(x+width/2,y+height/2));
+          });
+      }));
+      if (process.env.MVS_TEST_OUTPUT) await media.screenshot({
+        path:path.join(process.env.MVS_TEST_OUTPUT,'thumbnail-'+page.viewportSize().width+'.png')});
+    } else assert.equal(await media.locator('.thumbnail-actions').count(),0);
     const before = await geometry(root);
     await root.locator('.thumbnail-link').click();
     await root.locator('iframe').waitFor();
+    assert.equal(await media.locator('.thumbnail-actions').count(),0);
+    if (library) {
+      assert.equal(await root.locator('.video-actions .thumbnail-actions button:visible').count(),5);
+      assert.ok(await root.evaluate(card=>card.scrollWidth<=card.clientWidth+1));
+    }
     assert.ok(await root.frameLocator('iframe').getByText('Play',{exact:true}).evaluate(el=>el.ownerDocument.fullscreenEnabled));
     assert.deepEqual(warnings,[]);
     assert.deepEqual(await geometry(root),before);
@@ -3000,6 +3049,12 @@ test('Summaries player keeps the thumbnail and title geometry in each layout and
     assert.ok((await root.locator('iframe').boundingBox()).height>=200);
     await root.getByRole('button',{name:'Close player'}).click();
     assert.deepEqual(await geometry(root),before);
+    if (library) {
+      await page.mouse.move(0,0);
+      await page.keyboard.press('Tab');
+      assert.ok(await media.locator('[data-action=reader]:focus').evaluate(button=>
+        getComputedStyle(button.closest('.destination-actions')).opacity==='1'));
+    }
   }
   for (const [width,columns] of [[1200,2],[1020,3],[1200,1],[320,2]]) {
     await page.setViewportSize({width,height:800});
@@ -3452,8 +3507,7 @@ test('Archive keeps the finished player and chat draft open until the user close
   await page.fill('.chat-entry textarea','What did I miss?');
   await page.frameLocator('iframe').locator('video[data-ready]').evaluate(async v=>{await v.play(); v.currentTime=v.duration;});
   await page.waitForFunction(()=>document.querySelector('#status-menu [value=watched] span').textContent==='1');
-  await card.locator('.more-tools').click();
-  await card.locator('[data-key=archive] .run-action').click();
+  await card.locator('.video-actions [data-command=archive]').click();
   await card.locator('.archive',{hasText:'Restore'}).waitFor();
   assert.ok(await card.locator('iframe').isVisible());
   assert.equal(await page.inputValue('.chat-entry textarea'),'What did I miss?');
@@ -4177,6 +4231,8 @@ test('Summaries Review pauses before previously kept videos and preserves skips,
 
 test('Summaries Review sends each destination the displayed video and labels delayed replies', async t => {
   const {page} = await reviewFixture(t);
+  assert.equal(await page.locator('#review-destinations .destination-action:visible').count(),3);
+  assert.equal(await page.locator('#reviewer .video-media button').count(),0);
   await page.evaluate(() => {
     const send = chrome.runtime.sendMessage.bind(chrome.runtime);
     window.actions = [];

@@ -289,19 +289,27 @@
   </div>
 </template>
 <template id="action-choice">
-  <div class="action-choice">
+  <div class="action-choice" data-key="regenerate">
     <button class="run-action"><span></span></button>
     <button class="pin-action">
       <svg width="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v7l3 3v2H6v-2l3-3zM7 4h10M12 16v5"/></svg>
-    </button>
-    <button class="move-action">
-      <svg width="14" viewBox="0 0 16 20" aria-hidden="true"><path stroke-width="3" d="M5 5h0m6 0h0M5 10h0m6 0h0M5 15h0m6 0h0"/></svg>
     </button>
   </div>
 </template>
 <template id="card">
   <article class="video">
     <div class="video-details">
+      <div class="thumbnail-actions">
+        <div class="location-actions destination-actions"></div>
+        <div class="filing-actions">
+          <button data-command="archive">
+            <svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path class="archive-box" d="M2.5 3.5h19V8h-19zM4 8v13h16V8z"/><path class="archive-arrow" d="M12 11v7m-3.5-3.5L12 18l3.5-3.5"/></svg>
+          </button>
+          <button data-command="delete" aria-label="Delete summary" title="Delete summary · ⌘-click to delete immediately">
+            <svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
+          </button>
+        </div>
+      </div>
       <div class="card-details">
         <div class="player-heading"><h2><a target="_blank" rel="noreferrer"></a></h2></div>
         <div class="identity-row">
@@ -316,15 +324,8 @@
             <button class="scroll-forward" aria-label="Scroll right" hidden><svg viewBox="0 0 20 20" width="16" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button>
           </div>
           <div class="video-actions" role="group" aria-label="Video actions">
-            <div class="location-actions destination-actions"></div>
             <button class="shortcut" data-command="regenerate" title="Regenerate" aria-label="Regenerate">
               <svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path d="M20 10a8.1 8.1 0 1 0-1.6 7M20 4v6h-6"/></svg>
-            </button>
-            <button class="shortcut" data-command="archive">
-              <svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path class="archive-box" d="M2.5 3.5h19V8h-19zM4 8v13h16V8z"/><path class="archive-arrow" d="M12 11v7m-3.5-3.5L12 18l3.5-3.5"/></svg>
-            </button>
-            <button class="shortcut" data-command="delete" aria-label="Delete summary" title="Delete summary · ⌘-click to delete immediately">
-              <svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
             </button>
           </div>
         </div>

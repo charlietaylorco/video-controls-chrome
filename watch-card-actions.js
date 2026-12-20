@@ -101,7 +101,11 @@
         button.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); void activate(row, action); });
       }
       render(row);
-      return { update(title, enabled) { row.title = title || 'video'; row.enabled = enabled; render(row); }, destroy() {
+      return { update(title, enabled, {author, duration} = row) {
+        row.title = title || 'video'; row.enabled = enabled;
+        row.author = author; row.duration = duration;
+        render(row);
+      }, destroy() {
         row.enabled = false; rows.delete(row);
         for (const action of Object.keys(specs)) { const key = `${action}:${row.url}`; clearTimeout(statusTimers.get(key)); statusTimers.delete(key); statuses.delete(key); }
       } };
