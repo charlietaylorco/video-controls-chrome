@@ -155,6 +155,34 @@ test('live SPA route/player identity, navigation gap, missing/hidden video and f
   await page.close();
 });
 
+test('the overlay skips SVG and XML frames without errors and still mounts in HTML frames', async () => {
+  const page = await context.newPage();
+  const exceptions = [];
+  page.on('pageerror', error => exceptions.push(error.message));
+  const documents = {
+    '/': ['text/html', '<iframe src="/svg"></iframe><iframe src="/xml"></iframe><iframe src="/player"></iframe>'],
+    '/svg': ['image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg"/>'],
+    '/xml': ['application/xml', '<root/>'],
+    '/player': ['text/html', '<video></video>']
+  };
+  await page.route('https://example.test/**', route => {
+    const response = documents[new URL(route.request().url()).pathname];
+    if (!response) return route.abort();
+    const [contentType, body] = response;
+    return route.fulfill({ contentType, body });
+  });
+  await page.goto('https://example.test/');
+  const root = '#minimal-video-speed-root';
+  await page.locator(root).waitFor({ state: 'attached' });
+  await page.frameLocator('iframe[src="/player"]').locator(root).waitFor({ state: 'attached' });
+  for (const path of ['/svg', '/xml']) {
+    const frame = page.frame({ url: 'https://example.test' + path });
+    assert.equal(await frame.evaluate(() => document.contentType), documents[path][0]);
+    assert.equal(await frame.locator(root).count(), 0);
+  }
+  assert.deepEqual(exceptions, []);
+});
+
 test('other sites keep native handlers and their existing controller', async () => {
   const page = await fixture('https://example.com/watch?v=alpha');
   await page.evaluate(() => { nativeMutate = false; });

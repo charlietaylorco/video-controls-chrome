@@ -3,6 +3,12 @@
     return;
   }
 
+  // In SVG and XML frames, createElement("div") can return a plain Element without HTML styles.
+  const host = document.createElement("div");
+  if (!(host instanceof HTMLElement)) {
+    return;
+  }
+
   window.__minimalVideoSpeedInitialized = true;
 
   const playback = MVSPlayback.createController();
@@ -123,7 +129,6 @@
     }
   };
 
-  const host = document.createElement("div");
   host.id = "minimal-video-speed-root";
   Object.assign(host.style, {
     position: "fixed",
