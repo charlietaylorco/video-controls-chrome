@@ -755,7 +755,9 @@
           return {error:'invalid'};
         const item = await db(id,old=>{
           if (!old || (local && old.savedAt !== msg.savedAt)) return;
-          // Replaying a completed video doesn't put it back on the unfinished list.
+          // A replay only changes the completion date when it reaches the end.
+          if (msg.watching === false)
+            return {...old,watching:false,watched:true,completedAt:Date.now(),resumeSeconds:undefined,resumeDuration:undefined};
           if (I.playback(old) === 'watched') return;
           if (point) {
             if (!old.watching || old.resumeSeconds === point.resumeSeconds && old.resumeDuration === point.resumeDuration) return;
@@ -763,11 +765,11 @@
           }
           // Only a real play or resume counts. A late position flush on close
           // must not promote an older player over a more recently started one.
-          if (msg.watching) return {...old,watching:true,watched:false,lastPlayedAt:Date.now()};
-          return {...old,watching:false,watched:true,resumeSeconds:undefined,resumeDuration:undefined};
+          return {...old,watching:true,watched:false,lastPlayedAt:Date.now()};
         });
         if (item) void api.runtime.sendMessage({type:'summary-playback-changed',id,savedAt:item.savedAt,
-          watching:item.watching,watched:item.watched,lastPlayedAt:item.lastPlayedAt,...playbackPosition(item)}).catch(()=>{});
+          watching:item.watching,watched:item.watched,lastPlayedAt:item.lastPlayedAt,completedAt:item.completedAt,
+          ...playbackPosition(item)}).catch(()=>{});
         return {ok:true};
       }
       if (msg.type === 'luna-transcript') {
@@ -828,7 +830,8 @@
         }
         if (!old || old.job !== msg.job) return;
         if (msg.type === 'luna-watched' && typeof msg.value === 'boolean')
-          return {...old,watched:msg.value,watching:false,lastPlayedAt:undefined,resumeSeconds:undefined,resumeDuration:undefined};
+          return {...old,watched:msg.value,watching:false,completedAt:msg.value ? Date.now() : undefined,
+            lastPlayedAt:undefined,resumeSeconds:undefined,resumeDuration:undefined};
         if (msg.type === 'luna-delete') return null;
         if (msg.type === 'luna-membership' && lists.some(l => l.id === msg.listId)) {
           const ids = new Set(old.lists || []);

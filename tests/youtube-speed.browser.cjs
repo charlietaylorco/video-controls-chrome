@@ -3068,6 +3068,35 @@ test('Summaries updates In progress first on return without moving the active pl
   assert.ok((await page.locator('.video h2 a').last().getAttribute('href')).endsWith(ids.at(-1)));
 });
 
+test('In progress first orders watched videos by completion in All videos and Watched',async t=>{
+  const {page,worker,ids} = await reviewFixture(t,{review:false});
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesSort')));
+  await worker.evaluate(async ids=>{
+    const db = MVSLuna.storage(indexedDB);
+    for (const [i,completedAt] of [[0,undefined],[1,200],[3,200],[4,300],[5,undefined]])
+      await db(ids[i],row=>({...row,watching:false,completedAt}));
+  },ids);
+  await page.reload();
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:seekable}));
+  await page.selectOption('#sort','in-progress');
+  const order = ()=>page.locator('.video h2 a').evaluateAll(links=>links.map(link=>new URL(link.href).searchParams.get('v')));
+  const completed = [ids[4],ids[1],ids[3],ids[0],ids[5]];
+  await chooseStatus(page,'all');
+  assert.deepEqual(await order(),[ids[2],ids[6],ids[7],...completed]);
+  await chooseStatus(page,'watched');
+  assert.deepEqual(await order(),completed);
+  await chooseStatus(page,'to-watch');
+  await page.locator('.thumbnail-link').last().click();
+  await page.frameLocator('iframe').locator('video[data-ready]').evaluate(async v=>{await v.play(); v.currentTime=v.duration;});
+  await page.waitForFunction(()=>document.querySelector('#status-menu [value=watched] span').textContent==='6');
+  await page.click('.player-close');
+  await chooseStatus(page,'watched');
+  assert.deepEqual(await order(),[ids[7],...completed]);
+  await page.reload();
+  await chooseStatus(page,'watched');
+  assert.deepEqual(await order(),[ids[7],...completed]);
+});
+
 test('Summaries resumes unfinished playback after reload while explicit timestamps take precedence',async t=>{
   const {page,ids} = await reviewFixture(t,{review:false});
   const serve = route=>route.fulfill({contentType:'text/html',body:seekableMedia(90)});

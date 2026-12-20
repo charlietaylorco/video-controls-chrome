@@ -100,6 +100,29 @@ test('Resuming records a fresh play time without clearing the saved position',as
   assert.equal((await f.db())[0].lastPlayedAt,undefined);
 });
 
+test('Completion time follows manual marks and real endings, including completed replays',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:1000});
+  const f = fixture();
+  await f.call('add',{saveOnly:true});
+  const {savedAt,job} = await f.wait('saved');
+  const completed = async()=>(await f.call('list')).items[0].completedAt;
+  t.mock.timers.tick(1000);
+  await f.call('watched',{job,value:true});
+  assert.equal(await completed(),2000);
+  await f.call('watched',{job,value:false});
+  assert.equal(await completed(),undefined);
+  await f.call('playback',{savedAt,watching:true});
+  t.mock.timers.tick(1000);
+  await f.call('playback',{savedAt,watching:false});
+  assert.equal(await completed(),3000);
+  t.mock.timers.tick(1000);
+  await f.call('playback',{savedAt,watching:true});
+  await f.call('playback',{savedAt,resumeSeconds:25,resumeDuration:100});
+  assert.equal(await completed(),3000);
+  await f.call('playback',{watching:false},{...source,tab:{id:5,url:video}});
+  assert.equal(await completed(),4000);
+});
+
 test('Watched survives replays, can be cleared per save, and recognises prior completion flags', async()=>{
   const f = fixture();
   const {playback} = MVSLunaInsights;

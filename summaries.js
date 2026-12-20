@@ -493,6 +493,7 @@
         else started.push(row);
       }
       started.sort((a,b)=>playTimes.get(b.id)-playTimes.get(a.id));
+      watched.sort((a,b)=>(b.completedAt ?? 0)-(a.completedAt ?? 0));
       return started.concat(unwatched,watched);
     }
     const direction = ['published-new','longest'].includes(mode) ? -1 : 1;
@@ -823,6 +824,7 @@
       item.resumeSeconds = msg.resumeSeconds;
       item.resumeDuration = msg.resumeDuration;
       item.lastPlayedAt = msg.lastPlayedAt;
+      item.completedAt = msg.completedAt;
       const changed = item.watching !== msg.watching || item.watched !== msg.watched;
       item.watching = msg.watching;
       item.watched = msg.watched;
