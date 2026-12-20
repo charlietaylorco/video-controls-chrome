@@ -121,6 +121,12 @@ test('Sparkle uses the shared hover delay and updates a local preview without Re
   f.setTarget({item:{videoUrl:B, status:'ready', summary:'<b>Saved text</b>', title:'Local video', topic:'design'}});
   assert.equal(f.byClass('summary').textContent,'<b>Saved text</b>');
   assert.equal(f.byClass('title').textContent,'Local video');
+  assert.ok(f.byClass('promotion').hidden);
+  f.setTarget({item:{videoUrl:B,status:'ready',summary:'Text',promotion:{label:'Likely sales pitch',reason:'Offers a course.'}}});
+  assert.equal(f.byClass('promotion').textContent,'Likely sales pitch · Offers a course.');
+  assert.ok(!f.byClass('promotion').hidden);
+  f.setTarget({item:{videoUrl:B,status:'ready',summary:'Text'}});
+  assert.ok(f.byClass('promotion').hidden);
   assert.deepEqual(f.messages,[]);
   f.setTarget({saved:false, item:null});
   assert.equal(f.host.hidden,true);

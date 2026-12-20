@@ -50,6 +50,7 @@
                 .filter(text => text.includes('ytInitialPlayerResponse') || text.includes('ytInitialData')).join('\n');
               const meta = name => document.querySelector('meta[itemprop="' + name + '"]')?.content;
               metadata = MVSLunaMetadata.extract(source, id, {
+                description:page.querySelector('ytd-watch-metadata #description-inline-expander #description-text, ytd-watch-metadata #description-inline-expander #attributed-snippet-text')?.textContent,
                 author, link: page.querySelector('#owner #channel-name a')?.href,
                 channelId: meta('channelId'), publishedAt: meta('datePublished')
               });

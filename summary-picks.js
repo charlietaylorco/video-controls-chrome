@@ -88,7 +88,8 @@
         const item = add(list,'li','');
         const info = add(item,'div','');
         link(info,row.title,row.videoUrl);
-        const byline = [row.author,clock(row.duration) + ' at 1×',I.relevance(row).dated && 'May be dated'].filter(Boolean);
+        const byline = [I.promotionLabel(row.insights?.promotion),row.author,
+          clock(row.duration) + ' at 1×',I.relevance(row).dated && 'May be dated'].filter(Boolean);
         add(info,'small',byline.join(' · '));
         const playHere = button(item,'Watch here',()=>play(index));
         playHere.setAttribute('aria-label','Watch here · ' + row.title);

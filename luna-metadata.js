@@ -41,7 +41,11 @@
     const micro = details && player.microformat?.playerMicroformatRenderer;
     const current = initial?.currentVideoEndpoint?.watchEndpoint?.videoId;
     const rows = current === videoId ? initial.contents?.twoColumnWatchNextResults?.results?.results?.contents : null;
-    const owner = rows?.find(row => row.videoSecondaryInfoRenderer)?.videoSecondaryInfoRenderer.owner?.videoOwnerRenderer;
+    const secondary = rows?.find(row => row.videoSecondaryInfoRenderer)?.videoSecondaryInfoRenderer;
+    const owner = secondary?.owner?.videoOwnerRenderer;
+    // Each source is scoped to this video, including the watch page passed by collect().
+    const description = [details?.shortDescription, secondary?.attributedDescription?.content,
+      dom.description, micro?.description?.simpleText].find(text=>typeof text === 'string' && text.trim());
     const primary = rows?.find(row => row.videoPrimaryInfoRenderer)?.videoPrimaryInfoRenderer;
     const publishedAt = publication(micro?.publishDate) || publication(dom.publishedAt) || publication(primary?.dateText?.simpleText);
     const channels = [];
@@ -82,7 +86,8 @@
     const seconds = Number(details?.lengthSeconds || micro?.lengthSeconds);
     const duration = !details?.isLive && !details?.isUpcoming && !micro?.liveBroadcastDetails?.isLiveNow &&
       Number.isSafeInteger(seconds) && seconds > 0 ? seconds : null;
-    return { channels, publishedAt, ...(duration ? {duration} : {}) };
+    return { channels, publishedAt, ...(duration ? {duration} : {}),
+      ...(description ? {description:description.trim().slice(0,5000)} : {}) };
   }
   globalThis.MVSLunaMetadata = { extract };
 })();

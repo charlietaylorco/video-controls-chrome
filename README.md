@@ -128,7 +128,7 @@ In **Edit lists**, click a list to edit it or drag its pill to reorder it. Use �
 
 Summaries opens in **To watch**, which includes **Unwatched** and **In progress**. When a video finishes in **To watch** or **In progress**, it counts as watched immediately. Its card and chat stay available until you close the player or change filters, so you can still file or delete it. Remove the **To watch** pill to include completed videos, or choose **Status → Watched** to see just those videos.
 
-**Archive** beside **Delete** on a card, in **•••** or in the sidebar puts the video away. Finishing a video alone never archives it. Archived videos leave the regular library, list results and watch suggestions. Their summaries, captions, notes, chats, playback progress and list memberships stay intact. An expanded video and its chat stay open until you close them. Choose **Status → Archive** to see them, including completed videos, then **Restore** to return a video to its previous lists and playback filters.
+**Archive** beside **Delete** on a card, in **•••** or in the sidebar puts the video away. The outlined box with a down arrow changes to a filled box with an up arrow for **Restore**. Finishing a video alone never archives it. Archived videos leave the regular library, list results and watch suggestions. Their summaries, captions, notes, chats, playback progress and list memberships stay intact. An expanded video and its chat stay open until you close them. Choose **Status → Archive** to see them, including completed videos, then **Restore** to return a video to its previous lists and playback filters.
 
 The first time the updated extension opens your library, it moves every video in the old Archive list into Archive. The upgrade removes that list and its automatic filing rules. Other lists and their rules stay in place.
 
@@ -162,6 +162,14 @@ Click a collection name to see related videos. Open **•••** to keep an ide
 - On older cards, **Add insights** rereads captions and uses one paid analysis request while preserving the summary.
 - Mark **Useful** or **Already knew this** for channel insights. **Read instead** counts estimated time saved at normal playback speed less reading time at 220 words per minute. Missing durations contribute zero. After deletion only anonymous read counts and aggregate saved seconds from this feature remain.
 
+### Recognising a sales pitch
+
+When the video centres on selling something, the summary should identify the offer up front and explain what you can learn without buying. **Likely sales pitch** flags a sustained push toward an offer. **Likely sponsor-led** means a disclosed sponsor appears to shape the whole video. Look above the watch recommendation for the reason. Click the timestamps, when available, to check the relevant passages.
+
+The creator’s description provides context. A sponsor break, an affiliate link or an invitation to subscribe alone should leave the recommendation unchanged. A warning requires two supporting caption passages at least 20 percentage points apart in the transcript. The model judges their meaning from text and can miss or misread a promotion. A missing warning gives no assurance of independence.
+
+New summaries and **Regenerate** use this assessment. Existing saves stay unchanged until you request an update. **Add insights** on older cards runs the assessment while keeping the original summary. **What to watch** favours independent options and labels flagged videos it still recommends.
+
 ### Find something to watch
 
 Open **View settings → What to watch** and describe a mood, topic or idea. Try “A quiet escape to the coast, ideally two short videos.” Minutes start from the viewing timer. The default estimate is **2×** with up to **10 extra minutes**. Choose five minutes or no extra time for a tighter limit. Watchlater remembers the speed and allowance. Changing the estimate leaves playback settings alone.
@@ -170,7 +178,7 @@ The count updates immediately when you change the minutes, speed, extra time or 
 
 Each suggestion is one video or a group of up to four. The time applies to the whole group. With 20 minutes at 2×, Watchlater aims for up to 40 minutes of original footage and flags any overrun in viewing time. Use **Watch here**, **Next video** and **Back to suggestions** to move through a group at your own pace.
 
-Only **Suggest videos** makes a paid request to GPT-6.2 Sol at High. Watchlater considers all pages within your current filters, skipping archived videos, videos marked **Read instead** and those missing a summary or exact runtime. It sends your request, time budget and up to 24 candidates with their titles, creators, topics, collections, estimated viewing times, dated flags and up to 480 characters of each summary. Transcripts and scratchpad notes stay out of this request. The mood and suggestions stay on the page. Summaries still use GPT-6 Luna.
+Only **Suggest videos** makes a paid request to GPT-6.2 Sol at High. Watchlater considers all pages within your current filters, skipping archived videos, videos marked **Read instead** and those missing a summary or exact runtime. It sends your request, time budget and up to 24 candidates with their titles, creators, topics, collections, estimated viewing times, dated flags, any promotion labels and up to 480 characters of each summary. Transcripts and scratchpad notes stay out of this request. The mood and suggestions stay on the page. Summaries still use GPT-6 Luna.
 
 ### Review a batch
 
@@ -213,7 +221,7 @@ For setup, use Node 24 and the unpacked extension at this checkout. Keep `OPENAI
 
 The worker opens one muted background tab at a time and uses a temporary declarative request rule to block Google video delivery in that tab. If startup cancels the initial navigation and leaves the extension’s own blank tab untouched, it retries navigation once before reading captions. It reads YouTube's transcript even if hidden by cosmetic filters. Removing the controls or blocking caption requests may prevent extraction. Activating or navigating the temporary tab can interrupt retrieval. Missing captions and interrupted jobs show up under **Needs attention**. Retry manually to avoid repeating a possibly billed request.
 
-The native helper sends the title, channel, domain and caption text to GPT-6 Luna with response storage disabled. Settings and the native helper use the same defaults in `scripts/youtube-summary.txt` and `scripts/youtube-chat.txt`. The analysis request assigns an editable category and analyses the summary, selected caption passages, publication date, up to 30 collection names and up to four related video titles and summaries. List rules, membership and ratings stay local. Analysis failure preserves a successful summary. A manual category choice survives regeneration. These requests use OpenAI API credits. The extension stores captions and completed conversations in separate local records. The API key stays in the native helper’s environment file. Suggested chat questions use the existing analysis request.
+The native helper sends the title, channel, domain, caption text and available creator description to GPT-6 Luna with response storage disabled. The extension reads up to 5,000 description characters from the same watch page, replaces HTTP and www links and email addresses with placeholders and never follows those links. Both existing requests use the description, which adds input tokens. The extension leaves the raw description out of saved records, previews and chat requests. Settings and the native helper use the same defaults in `scripts/youtube-summary.txt` and `scripts/youtube-chat.txt`. The analysis request assigns an editable category and analyses the summary, selected caption passages, publication date, up to 30 collection names and up to four related video titles and summaries. List rules, membership and ratings stay local. Analysis failure preserves a successful summary. A manual category choice survives regeneration. These requests use OpenAI API credits. The extension stores captions and completed conversations in separate local records. The API key stays in the native helper’s environment file. Suggested chat questions use the existing analysis request.
 
 ## X/Twitter downloads
 

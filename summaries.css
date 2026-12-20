@@ -345,7 +345,11 @@ body.focus-open:not(.chat-open) .focus-video .expand-video path:last-child { dis
 .note-actions button:hover { color: var(--accent); background: var(--chip) }
 .summary-footer { margin-top: auto; display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px }
 .summary-actions { margin-left: auto; margin-right: -6px; max-width: 100%; flex-wrap: wrap; justify-content: end }
-.restore .archive-arrow { transform: translateY(27px) scaleY(-1) }
+.restore .archive-box { fill: var(--accent); stroke: var(--accent) }
+.restore .archive-arrow {
+  stroke: var(--accent-text); stroke-width: 2.2;
+  transform-box: fill-box; transform-origin: center; transform: rotate(180deg);
+}
 .summary-actions button { padding: 5px 6px; border: 0; background: transparent; color: var(--muted); font-size: 12px }
 .summary-actions .archive:hover, .summary-actions .retry:hover { color: var(--accent) }
 .summary-actions .trash:hover, .failed, #invalid { color: var(--error) }
@@ -382,8 +386,9 @@ a[href*="&t="], .player-heading a[href*="&t="]:hover { text-decoration: none }
 .decision:empty { display: none }
 .decision { display: grid; gap: 8px; color: var(--muted); line-height: 1.6; margin-top: 14px }
 .decision strong, .decision a { font-weight: 600; color: var(--accent) }
-.dated strong, #review-trash, #remove-list, #list-error { color: var(--dated) }
-.dated, .timely { border-left: 2px solid var(--dated); padding-left: 10px }
+.promotion strong, .dated strong, #review-trash, #remove-list, #list-error { color: var(--dated) }
+.promotion, .dated, .timely { border-left: 2px solid var(--dated); padding-left: 10px }
+.promotion a { font-variant-numeric: tabular-nums; white-space: nowrap; margin-left: 4px }
 .timely { border-color: var(--accent) }
 .groups, .library-panel header { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px }
 .context-row {

@@ -567,6 +567,11 @@
       const related = I.related(rows, { ...row, title }, transcript.content);
       const collections = I.stats(rows).collections.slice(0, 30).map(c => c.name);
       const data = { title, author: fields.author, content: transcript.content };
+      // Creator copy is context for these two requests only. Keep it out of the
+      // caption cache, chat, library rows and timestamp offsets.
+      const description = clean(transcript.description,5000)
+        .replace(/(?:https?:\/\/|www\.)\S+/gi,'[link]').replace(/\S+@\S+\.\S+/g,'[email]');
+      if (description) data.description = description;
       if (transcript.cues?.length) data.cues = transcript.cues;
       if (fields.publishedAt) data.publishedAt = fields.publishedAt;
       if (row.duration || transcript.duration) data.duration = row.duration || transcript.duration;
@@ -672,6 +677,7 @@
               (listId ? !row.lists?.includes(listId) : row.lists?.some(id => hidden.has(id)))) return null;
           sources.push({
             title:clean(row.title,200), author:clean(I.creators(row).map(c => c.name).join(', '),150),
+            ...(row.insights?.promotion ? {promotion:row.insights.promotion.kind} : {}),
             topic:clean(row.topic,60), collection:clean(I.collection(row),60), summary:clean(row.summary,480),
             duration:row.duration, dated:I.relevance(row).dated
           });
@@ -838,6 +844,7 @@
           ...(lists ? {job:row.job,lists:lists.map(({id,name,hidden}) =>
             ({id,name,hidden,selected:!!row.lists?.includes(id)}))} : {}),
           ...(insights ? {
+          ...(insights.promotion ? {promotion:{label:I.promotionLabel(insights.promotion),reason:insights.promotion.reason}} : {}),
           times:insights.times, watch:insights.watch, why:insights.why, dated:I.relevance(row).dated
         } : {}) } };
       }
