@@ -7,6 +7,10 @@
   const size = 12;
   const statusMenu = $('#status-menu'), categories = $('#category'), query = $('#query'), notice = $('#notice');
   const sort = $('#sort');
+  const sortDefaults = {summariesSort:'saved-new',summariesProgressSort:'recent'};
+  const sorts = {...sortDefaults};
+  const sortKey = () => statuses.playback === 'watching' ? 'summariesProgressSort' : 'summariesSort';
+  const playTimes = new Map();
   const searchAll = $('#search-all');
   let previousFilters;
   // Search all stays library-wide until Back to filters restores the prior view.
@@ -46,9 +50,11 @@
     chrome.storage.local.set({summariesColumns}).catch(() => feedback.show('Couldn’t remember this layout.', true));
   };
   sort.onchange = () => {
+    const key = sortKey();
+    sorts[key] = sort.value;
     randomRanks.clear();
     filter();
-    chrome.storage.local.set({summariesSort:sort.value}).catch(() => feedback.show('Couldn’t remember the sort order.',true));
+    chrome.storage.local.set({[key]:sort.value}).catch(() => feedback.show('Couldn’t remember the sort order.',true));
   };
   $('#themes').onchange = event => {
     const {name,value} = event.target;
@@ -62,24 +68,33 @@
     for (const {player} of cards.values()) player?.stop();
   });
   let closeOtherPlayers = false;
-  function restoreSort(value) {
-    const old = sort.value;
-    sort.value = value;
-    if (!sort.value) sort.selectedIndex = 0;
-    if (old !== sort.value) {
-      randomRanks.clear();
-      if (rows.length) filter();
-    }
+  function syncSort() {
+    const key = sortKey();
+    const watching = statuses.playback === 'watching';
+    sort.querySelector('[value=recent]').hidden = !watching;
+    sort.querySelector('[value=in-progress]').hidden = watching;
+    sort.value = sorts[key];
+    if (!sort.value || sort.selectedOptions[0].hidden) sort.value = sortDefaults[key];
+    sort.toggleAttribute('data-custom',sort.value !== sortDefaults[key]);
+    if (sort.value !== 'recent') playTimes.clear();
   }
-  const settingsReady = chrome.storage.local.get({summariesColumns:2,summariesSort:'saved-new',summariesCloseOtherPlayers:false}).then(settings => {
+  const settingsReady = chrome.storage.local.get({summariesColumns:2,...sortDefaults,summariesCloseOtherPlayers:false}).then(settings => {
     layout(settings.summariesColumns);
-    restoreSort(settings.summariesSort);
+    for (const key of Object.keys(sorts)) sorts[key] = settings[key];
+    syncSort();
     closeOtherPlayers = settings.summariesCloseOtherPlayers === true;
   }).catch(()=>{});
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     if (changes.summariesColumns) layout(changes.summariesColumns.newValue);
-    if (changes.summariesSort) restoreSort(changes.summariesSort.newValue);
+    for (const key of Object.keys(sorts)) {
+      if (!changes[key]) continue;
+      sorts[key] = changes[key].newValue ?? sortDefaults[key];
+      if (key === sortKey() && sorts[key] !== sort.value) {
+        randomRanks.clear();
+        filter();
+      }
+    }
     if (changes.summariesCloseOtherPlayers)
       closeOtherPlayers = changes.summariesCloseOtherPlayers.newValue === true;
   });
@@ -122,7 +137,7 @@
   const picks = MVSSummaryPicks.create({send,errors,watch:watchPick});
   const videoTools = MVSSummaryTools.library((row,link,seconds)=>cards.get(row.id)?.player?.seek(link,seconds),feedback,updateFeed);
   const {chat} = videoTools;
-  const review = MVSSummaryReview.create({videoTools,send,load,showDate,label,destinations,feedback,keepIdea:library.keep,
+  const review = MVSSummaryReview.create({videoTools,send,load,showDate,label,destinations,feedback,keepIdea:library.keep,reviewPicker:manager.reviewPicker,
     viewKept(items) {
       statuses = {decision:'kept'};
       session = new Map(items.map(row=>[row.id,row.savedAt]));
@@ -385,7 +400,7 @@
     decision(find('.decision'),row);
     if (document.body.classList.contains('focus-open')) placeDecision(node,true);
     MVSLunaPoints.render(find('.summary-text'),row.videoUrl,row.summary,row.insights?.times);
-    extras(node,row,comparisons.get(row.id),{change,chooseCollection,lists,pick:manager.pick,keep:library.keep});
+    extras(node,row,comparisons.get(row.id),{change,chooseCollection,addPicker:manager.addPicker,keep:library.keep});
     organize(find('.organize-scroll'),offset);
     find('.identity-row').append(noteActions(row));
     showDate(find('.saved'), row.savedAt, 'Saved');
@@ -459,8 +474,14 @@
     // that order for ties, and missing metadata always comes after known values.
     const mode = sort.value;
     if (mode === 'saved-new') return items;
-    const direction = ['published-new','longest'].includes(mode) ? -1 : 1;
+    const direction = ['published-new','longest','recent'].includes(mode) ? -1 : 1;
     function value(row) {
+      // Freeze each video's place for this visit, including across library
+      // refreshes. Re-entering In progress picks up the latest play times.
+      if (mode === 'recent') {
+        if (!playTimes.has(row.id)) playTimes.set(row.id,row.lastPlayedAt);
+        return playTimes.get(row.id);
+      }
       if (mode === 'in-progress') return I.playback(row)==='watching' ? 0 : 1;
       // Keep the same shuffle across pages, filters, Review and library updates.
       if (mode === 'random') {
@@ -709,6 +730,7 @@
     button.focus({preventScroll:true});
   }
   const filter = () => {
+    syncSort();
     retained.clear();
     if (document.body.classList.contains('focus-open')) videoTools.close();
     page = 0;
@@ -781,6 +803,7 @@
       if (!item) return;
       item.resumeSeconds = msg.resumeSeconds;
       item.resumeDuration = msg.resumeDuration;
+      item.lastPlayedAt = msg.lastPlayedAt;
       const changed = item.watching !== msg.watching || item.watched !== msg.watched;
       item.watching = msg.watching;
       item.watched = msg.watched;

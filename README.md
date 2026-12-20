@@ -134,7 +134,9 @@ For unfinished videos, **Watch here** in Summaries and Review loads the player a
 
 **Status** lets you combine one choice each from **Review**, **Playback**, **Relevance** and **Summary**. Choose **Kept** and **Unwatched** to find videos you decided to keep and haven’t started here. The counts reflect your other filters. Select a choice again to remove it. **All videos** clears the Status choices together.
 
-The **Sort videos** icon beside search stays visible inside lists and collections. A dot appears when you change the order from **Saved · newest first**. Sort by saved or published date in either direction, shortest or longest runtime, or earliest best-before date. The order applies across pages and within each Review pass. Missing values come last. Watchlater remembers your choice in this browser, even when you clear filters.
+The **Sort videos** icon beside search stays visible inside lists and collections. A dot appears when you change the default order. Sort by saved or published date in either direction, shortest or longest runtime, or earliest best-before date. The order applies across pages and within each Review pass. Missing values come last. Watchlater remembers your choice in this browser, even when you clear filters.
+
+**Status → In progress** has its own sort setting and defaults to **Recently played**. Starting or resuming playback in Summaries, Review or a YouTube watch tab updates the play time in this browser. Cards keep their place while you browse. Return to **In progress** to see the latest order. Videos without a recorded play time follow in newest-saved order. Other views default to **Saved · newest first**.
 
 **In progress first** puts unfinished videos you’ve started at the top, with newest saves first in each group. **Random** keeps the same shuffle as you browse, filter and review. Reload Summaries or switch away from Random and back to reshuffle.
 
@@ -167,6 +169,8 @@ Only **Suggest videos** makes a paid request to GPT-6.2 Sol at High. Watchlater 
 Open **Review** and choose a period under **Saved**. Counts use your local save dates when you open Review. Weeks start on Monday. The last 7 and 30 days include today. The video details and summary scroll separately on wide screens. The controls stay in place as you move through the batch.
 
 The thumbnail and player fill the left pane edge to edge. Drag the divider or focus it and press ← or → to resize. Double-click or press Enter to reset. Review remembers its own split independently of the library. Narrow screens stack the panes.
+
+Use **Lists** below the thumbnail to add or remove a video from lists, or create a new list. Changes save immediately, including during **Review again**. Filing a video leaves your review decision and place in the queue unchanged, even if a hidden list removes it from the grid.
 
 Below the scrollable summary, expand **Chat with video** or **Scratchpad** to ask questions and take notes before deciding. A dot on a collapsed tool indicates saved content. Escape in either editor collapses it and keeps you on the current video.
 

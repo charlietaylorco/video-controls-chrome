@@ -13,6 +13,8 @@ before(async () => {
   profile = fs.mkdtempSync(path.join(os.tmpdir(), 'mvs-youtube-speed-'));
   context = await chromium.launchPersistentContext(profile, {
     headless: true,
+    // Headless Chromium otherwise hides the scrollbar that can resize a panel.
+    ignoreDefaultArgs: ['--hide-scrollbars'],
     // The unpacked extension needs full Chromium, including its service worker.
     ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
       ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE }
@@ -377,7 +379,7 @@ test('Summaries shares the timer, pads the selectors and routes actions for the 
   await page.click('.more-tools');
   await page.click('[data-key=raindrop] .run-action');
   assert.match(await page.locator('#error-toast p').innerText(), /Raindrop token/);
-  await page.click('.more-tools');
+  assert.ok(await page.locator('.card-tools').isVisible(),'keep the menu open after a failed save');
   await page.click('[data-key=downie] .run-action');
   const actions = await page.evaluate(() => window.actions);
   assert.deepEqual(actions.map(m => m.action || m.type), ['reader', 'reader', 'open-reader-url', 'raindrop', 'downie']);
@@ -2263,6 +2265,33 @@ test('Summaries keyboard shortcut is registered with Chromium', async () => {
   assert.match(command.shortcut,/Y$/i);
 });
 
+test('Summaries fits wrapped video titles without a resize loop when the scrollbar disappears',async t=>{
+  const {page,worker} = await reviewFixture(t,{review:false});
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesToolsSplit')));
+  await page.setViewportSize({width:1000,height:720});
+  await page.addStyleTag({content:'#video-panel::-webkit-scrollbar, #video-tools::-webkit-scrollbar { width:16px }'});
+  await page.locator('.open-chat').nth(1).click();
+  const errors = await page.evaluate(async()=>{
+    const warnings = [];
+    window.addEventListener('error',event=>{
+      if (event.message.startsWith('ResizeObserver')) warnings.push(event.message);
+    });
+    const bar = document.querySelector('.panel-splitter');
+    const settle = ()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
+    for (const key of ['Home','End','Home','End']) {
+      bar.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,key}));
+      await settle();
+    }
+    const title = document.querySelector('#video-panel strong');
+    for (const text of ['Short',title.textContent]) {
+      title.textContent = text;
+      await settle();
+    }
+    return warnings;
+  });
+  assert.deepEqual(errors,[]);
+});
+
 test('Summaries fits a saved split before resize observers measure the grid',async t=>{
   const {page,worker} = await reviewFixture(t,{review:false});
   t.after(()=>worker.evaluate(()=>chrome.storage.local.remove(['summariesColumns','summariesSplit'])));
@@ -3079,6 +3108,42 @@ test('Summaries resumes unfinished playback after reload while explicit timestam
   assert.equal(await reviewBar.evaluate(el=>el.value),1);
 });
 
+test('Summaries In progress shows recent plays on return without moving cards during playback',async t=>{
+  const {page,worker,ids} = await reviewFixture(t,{review:false});
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove(['summariesSort','summariesProgressSort'])));
+  await worker.evaluate(async ids=>{
+    const db = MVSLuna.storage(indexedDB);
+    for (const [i,id] of ids.entries()) await db(id,old=>({...old,watching:true,lastPlayedAt:i>=2 ? i : undefined}));
+  },ids.slice(0,4));
+  await page.reload();
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:seekableMedia(90)}));
+  const order = ()=>page.locator('.video h2 a').evaluateAll(links=>links.map(link=>new URL(link.href).searchParams.get('v')));
+  const initial = [ids[3],ids[2],ids[0],ids[1]];
+  await chooseStatus(page,'watching');
+  assert.deepEqual(await order(),initial);
+  assert.equal(await page.locator('#sort option:checked').textContent(),'Recently played');
+  await page.locator('.thumbnail-link').last().click();
+  const video = page.frameLocator('iframe').locator('video[data-ready]');
+  await video.waitFor();
+  await chooseStatus(page,'to-watch');
+  await chooseStatus(page,'watching');
+  assert.deepEqual(await order(),initial,'opening the embed alone is not a play');
+  await video.evaluate(async v=>{await v.play(); v.currentTime=12; v.pause();});
+  await page.waitForFunction(()=>document.querySelectorAll('.video-media progress')[3].value>0);
+  await page.click('.player-close');
+  await page.fill('#query','Studio');
+  assert.deepEqual(await order(),initial);
+  await chooseStatus(page,'to-watch');
+  assert.equal(await page.inputValue('#sort'),'saved-new');
+  await chooseStatus(page,'watching');
+  assert.deepEqual(await order(),[ids[1],ids[3],ids[2],ids[0]]);
+  await page.selectOption('#sort','saved-new');
+  assert.deepEqual(await order(),ids.slice(0,4));
+  await page.reload();
+  await chooseStatus(page,'watching');
+  assert.deepEqual(await order(),ids.slice(0,4));
+});
+
 test('Summaries In progress tracks actual playback in the library and YouTube, independently of generation',async t=>{
   const {page,ids} = await reviewFixture(t,{review:false});
   const serve = route=>route.fulfill({contentType:'text/html',body:seekable});
@@ -3448,6 +3513,45 @@ test('Summaries Review keeps controls still between short and long summaries', a
   await page.click('#review-check');
   assert.ok(await fits());
   await snap('check-320');
+});
+
+test('Review can file new and previously reviewed videos even when a hidden list removes the card',async t=>{
+  const {page,worker,ids} = await reviewFixture(t);
+  t.after(()=>worker.evaluate(async()=>{
+    const db = MVSLuna.storage(indexedDB);
+    const list = (await db.library()).lists.find(l=>l.name==='Studio picks');
+    if (list) await db.library({id:list.id,revision:list.revision,remove:true});
+  }));
+  const button = page.locator('#review-body .list-picker'), picker = page.locator('#membership');
+  await button.click();
+  await page.keyboard.type('sh');
+  await page.keyboard.press('Space');
+  await button.filter({hasText:'Shortlist'}).waitFor();
+  await page.keyboard.press('Escape');
+  assert.ok(await button.evaluate(el=>el===document.activeElement));
+  await page.click('#review-keep');
+  await page.click('#review-close');
+  await chooseStatus(page,'kept');
+  await page.click('#review');
+  await page.locator('.review-state').filter({hasText:'Previously reviewed'}).waitFor();
+  await button.click();
+  assert.ok(await picker.locator('[value=shortlist]').isChecked());
+  await picker.locator('[value=archive]').check();
+  await button.filter({hasText:'Archive'}).waitFor();
+  assert.equal(await page.locator('.videos .video').count(),0);
+  await page.click('#create-list');
+  await page.fill('#quick-name','Studio picks');
+  await page.keyboard.press('Enter');
+  await button.filter({hasText:'Studio picks'}).waitFor();
+  await picker.locator('[value=archive]').uncheck();
+  await button.filter({hasNotText:'Archive'}).waitFor();
+  await page.keyboard.press('Escape');
+  assert.ok((await page.getAttribute('.review-title','href')).endsWith(ids[0]));
+  await page.click('#review-close');
+  await page.locator('.video .list-picker').filter({hasText:'Studio picks'}).click();
+  assert.equal(await picker.locator('input:checked').count(),2);
+  await picker.locator('[value=shortlist]').uncheck();
+  await page.locator('.video .list-picker').filter({hasNotText:'Shortlist'}).waitFor();
 });
 
 test('Summaries Review preserves decisions across save periods and revisits only skipped videos', async t => {

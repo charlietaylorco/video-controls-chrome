@@ -220,7 +220,7 @@ time, .channel, .privacy { color: var(--muted); font-size: 12px }
 .search-tools { display: flex; align-items: center; gap: 8px; flex: 1 1 394px; min-width: 224px; max-width: 394px }
 .sort-control { position: relative; color: var(--muted) }
 .sort-control svg { position: absolute; inset: 0; margin: auto; pointer-events: none }
-.sort-control:has(option:checked:not([value="saved-new"]))::after {
+.sort-control:has(select[data-custom])::after {
   content: ""; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px;
   border-radius: 50%; background: var(--accent); pointer-events: none;
 }
