@@ -223,10 +223,12 @@ For setup, use Node 24 and the unpacked extension at this checkout. Keep `OPENAI
 
 The worker opens one muted background tab at a time and uses a temporary declarative request rule to block Google video delivery in that tab. If startup cancels the initial navigation and leaves the extension’s own blank tab untouched, it retries navigation once before reading captions. It reads YouTube's transcript even if hidden by cosmetic filters. Removing the controls or blocking caption requests may prevent extraction. Activating or navigating the temporary tab can interrupt retrieval. Missing captions and interrupted jobs show up under **Needs attention**. Retry manually to avoid repeating a possibly billed request.
 
-The native helper makes two requests to GPT-6 Luna with response storage disabled. Both use OpenAI API credits.
+The native helper normally makes two requests to GPT-6 Luna with response storage disabled. Each request uses OpenAI API credits.
 
-1. **Summary** uses the title, channel, domain and transcript. The default prompt places the writing goal before the transcript and the style notes after it. A custom prompt replaces both parts.
+1. **Summary** sends the writing instructions separately from the title, channel, domain and transcript. The default prompt asks Luna to preserve uncertainty without adding its own judgements about the evidence.
 2. **Analysis** checks for promotions, assigns an editable category and suggests chat questions. It uses the summary, video title and channel, selected caption passages, available creator description, publication date, up to 30 collection names and up to four related video titles and summaries. Analysis failure preserves a successful summary. A manual category choice survives regeneration.
+
+Before analysis, the helper checks the first line and each bullet for openings the default prompt rules out, such as “The presenter” or “They”. If it finds any, it sends only the flagged lines to Luna in **one extra paid request**. If the edit fails validation, the original draft goes to analysis. Custom prompts and **Add insights** skip this check.
 
 The extension reads up to 5,000 description characters from the same watch page, replaces HTTP and www links and email addresses with placeholders and never follows those links. The raw description stays out of saved records, previews and chat requests. List rules, membership and ratings stay local. The extension stores captions and completed conversations in separate local records. The API key stays in the native helper’s environment file. Settings and the native helper use the same defaults in `scripts/youtube-summary.txt` and `scripts/youtube-chat.txt`.
 
