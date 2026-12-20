@@ -785,9 +785,9 @@
       if (!changed) return;
       const reorders = sort.value === 'in-progress' && (!statuses.playback || statuses.playback === 'to-watch');
       const refilters = statuses.playback && !(statuses.playback === 'to-watch' && item.watching);
-      if ((reorders || statuses.playback === 'unwatched' || statuses.playback === 'to-watch' && item.watched) &&
-          cards.get(item.id)?.node.querySelector('iframe')) retained.add(item.id);
-      render(!reorders && !refilters);
+      const refreshCards = reorders || refilters;
+      if (refreshCards && cards.get(item.id)?.node.querySelector('iframe')) retained.add(item.id);
+      render(!refreshCards);
     }
     if (msg.type === 'summary-activity') {
       const item = rows.find(r => r.id === msg.id && r.savedAt === msg.savedAt);

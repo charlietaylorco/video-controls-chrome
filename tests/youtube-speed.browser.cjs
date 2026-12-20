@@ -2263,6 +2263,33 @@ test('Summaries keyboard shortcut is registered with Chromium', async () => {
   assert.match(command.shortcut,/Y$/i);
 });
 
+test('Summaries fits a saved split before resize observers measure the grid',async t=>{
+  const {page,worker} = await reviewFixture(t,{review:false});
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove(['summariesColumns','summariesSplit'])));
+  await chooseLayout(page,1);
+  const handle = page.locator('.videos .video-splitter').first();
+  await handle.press('End');
+  const preferred = await handle.getAttribute('aria-valuenow');
+  await page.evaluate(()=>{
+    window.resizeErrors = [];
+    window.addEventListener('error',event=>{
+      if (event.message.startsWith('ResizeObserver')) window.resizeErrors.push(event.message);
+    });
+    window.addEventListener('resize',()=>{
+      const divider = document.querySelector('.videos .video-splitter');
+      const width = divider.parentElement.clientWidth;
+      if (width * (100 - Number(divider.ariaValueNow)) / 100 < 280)
+        window.resizeErrors.push('The split still exceeds the available width at ' + innerWidth);
+    });
+  });
+  for (const width of [750,1200]) {
+    await page.setViewportSize({width,height:800});
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  }
+  assert.equal(await handle.getAttribute('aria-valuenow'),preferred);
+  assert.deepEqual(await page.evaluate(()=>window.resizeErrors),[]);
+});
+
 test('Summaries split follows every card, stays anchored during a drag and remembers the chosen width', async t => {
   const {page,worker} = await reviewFixture(t,{review:false});
   t.after(() => worker.evaluate(() => chrome.storage.local.remove(['summariesColumns','summariesSplit'])));
@@ -2498,6 +2525,36 @@ test('Summaries keeps unused pins plain and mirrors Reader documents, deletion a
     await current.waitFor();
     assert.ok(await plain(current));
   }
+});
+
+test('Summaries keeps the menu open for consecutive destination actions',async t=>{
+  const {page,ids} = await reviewFixture(t,{review:false});
+  await page.evaluate(()=>{
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    window.actions = [];
+    chrome.runtime.sendMessage = (message,...args)=>{
+      if (message.type !== 'watch-card-action') return send(message,...args);
+      window.actions.push([message.action,message.pageUrl]);
+      if (message.action === 'reader') return new Promise(resolve=>{window.finishReader = ()=>resolve({ok:true});});
+      return Promise.resolve({ok:true});
+    };
+  });
+  const card = page.locator('.video').first(), menu = card.locator('.card-tools');
+  const action = key=>menu.locator('[data-key='+key+'] .run-action');
+  await card.locator('.more-tools').hover();
+  await action('reader').click();
+  assert.ok(await menu.isVisible(),'keep the menu open while Reader saves');
+  assert.ok(await action('reader').isDisabled());
+  for (const key of ['raindrop','downie']) {
+    await action(key).click();
+    await menu.locator('[data-key='+key+'] .run-action[data-saved=true]').waitFor();
+  }
+  await page.evaluate(()=>window.finishReader());
+  await menu.locator('[data-key=reader] .run-action[data-saved=true]').waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.actions),
+    ['reader','raindrop','downie'].map(key=>[key,'https://www.youtube.com/watch?v='+ids[0]]));
+  await page.keyboard.press('Escape');
+  await menu.waitFor({state:'hidden'});
 });
 
 test('Summaries opens actions on hover, remembers a reordered menu and pins Delete with its original safeguards',async t=>{
@@ -3049,10 +3106,27 @@ test('Summaries In progress tracks actual playback in the library and YouTube, i
   await other.evaluate(v=>v.currentTime=v.duration);
   await count(1);
   await watch.close();
+  assert.equal(await page.locator('.video').count(),1,'a finished video in another tab leaves the results');
   await page.locator('.thumbnail-link').click();
+  await page.click('.open-chat');
+  await page.fill('.chat-entry textarea','What did I miss?');
   await video.evaluate(async v=>{ await v.play(); v.currentTime=v.duration; });
   await count(0);
+  assert.equal(await page.locator('.focus-video iframe').count(),1,'keep the open player after completion');
+  assert.equal(await page.locator('.video-media progress').evaluate(bar=>bar.value),1);
+  assert.equal(await page.inputValue('.chat-entry textarea'),'What did I miss?');
+  await page.click('.list-picker');
+  await page.check('#membership input[value=shortlist]');
+  await page.waitForSelector('#membership input[value=shortlist]:enabled:checked');
+  await page.keyboard.press('Escape');
+  await page.locator('#membership').waitFor({state:'hidden'});
+  assert.ok(await page.locator('.chat-entry textarea').isVisible());
+  assert.equal(await page.inputValue('.chat-entry textarea'),'What did I miss?');
+  await page.click('.trash');
+  await page.click('#confirm [value=cancel]');
+  await page.click('.player-close');
   await page.locator('#empty').waitFor();
+  assert.equal(await page.locator('.video').count(),0);
 });
 
 test('Summaries Space controls the expanded embed without scrolling or stealing keys from editors',async t=>{

@@ -106,7 +106,9 @@ Beside the channel and publication date, a filled notepad means the video has sa
 
 Category, Lists and the suggested collection sit below the channel. Scroll sideways or use the arrows to see longer labels. A pinned shortcut and **•••** sit on the right. Both stay on that line while the pills scroll. A fade and arrow show where more labels are available.
 
-Hover over **•••** to preview the menu or click to keep it open. Use the pin beside Reader, Raindrop, Downie, Regenerate or Delete to choose a single shortcut for all cards. Reader starts pinned. Click its pin again to unpin. Drag the handles or focus a handle and use ↑ or ↓ to reorder the five actions. This browser remembers your choices. The two footer actions follow their order in the menu.
+Hover over **•••** to preview the menu or click to keep it open. Reader, Raindrop and Downie keep the menu open so you can use several in a row. Press Escape or click outside to dismiss it.
+
+Use the pin beside Reader, Raindrop, Downie, Regenerate or Delete to choose a single shortcut for all cards. Reader starts pinned. Click its pin again to unpin. Drag the handles or focus a handle and use ↑ or ↓ to reorder the five actions. This browser remembers your choices. The two footer actions follow their order in the menu.
 
 At the bottom of each card, **Regenerate** runs the summary again. In the sidebar, use the circular arrow beside the bin. Failed saves show **Retry**. Both actions fetch fresh captions and request a new summary even when the video already has a transcript. Your notes, chat history, list memberships and manual category stay in place. For missing captions, Retry sits beside the error on the card and in the sidebar. **Delete** asks for confirmation wherever you use it. **Cmd-click** Delete or the sidebar bin to immediately delete the summary, scratchpad, captions and conversation. Review still confirms batch deletions.
 
@@ -122,7 +124,7 @@ In **Edit lists**, click a list to edit it or drag its pill to reorder it. Use �
 
 **Status** and **Category** keep their names when you filter. Your selections appear as pills below the toolbar. Use × to remove just one filter, or choose **All videos** or **All categories** in the corresponding menu. **Clear filters** resets the entire search. To jump to a category, type its first letters and press Enter.
 
-Summaries opens in **To watch**, which includes **Unwatched** and **In progress**. When a video finishes, its open player stays available until you close it or change filters. Remove the **To watch** pill to include completed videos, or choose **Status → Watched** to see just those videos.
+Summaries opens in **To watch**, which includes **Unwatched** and **In progress**. When a video finishes in **To watch** or **In progress**, it counts as watched immediately. Its card and chat stay available until you close the player or change filters, so you can still file or delete it. Remove the **To watch** pill to include completed videos, or choose **Status → Watched** to see just those videos.
 
 Search starts within your current filters. **Search all** in the search field keeps your words and includes the entire library, even watched videos and hidden lists. You can narrow those results with filters. **Back to filters** restores your previous selection and keeps the current search text. Ask and What to watch keep their own rules for hidden lists.
 

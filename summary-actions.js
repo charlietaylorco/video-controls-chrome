@@ -180,7 +180,7 @@
           run.dataset.saved = button.dataset.saved || 'false';
         });
         run.onclick = event => {
-          menu.hidePopover();
+          if (button.dataset.command) menu.hidePopover();
           // Forward the original trusted click for Command-click deletion.
           if (key === 'delete') remove(event);
           else button.click();

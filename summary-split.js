@@ -51,12 +51,9 @@
       minimum = Math.max(panel ? 20 : 28,Math.ceil((panel ? 320 : 280) / width * 100));
       paint(drag ? value : preferred);
     }
-    let observed;
-    new ResizeObserver(([entry]) => {
-      if (entry.contentRect.width === observed) return;
-      observed = entry.contentRect.width;
-      refresh();
-    }).observe(grid);
+    // Each view refreshes when it opens or changes layout. Fit viewport
+    // changes before observers run: painting the split also changes grid height.
+    window.addEventListener('resize',refresh);
 
     function duringDrag(event) {
       if (event.key !== 'Escape') return;
