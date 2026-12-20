@@ -64,6 +64,9 @@
   }
   window.addEventListener('focus',focusPlayer);
   window.addEventListener('pointerdown',focusPlayer,true);
+  function pointerBack() {
+    window.parent.postMessage({type:'summary-player-enter'},origin);
+  }
   window.addEventListener('keydown',event=>{
     const key = event.key === 'Escape' ? event.key : event.key.toLowerCase();
     if (!['t','Escape'].includes(key) || !event.isTrusted || event.defaultPrevented || event.repeat ||
@@ -143,7 +146,12 @@
   for (const type of ['seeking','seeked','playing']) document.addEventListener(type,buffering,true);
 
   window.addEventListener('message',event=>{
-    if (!event.isTrusted || event.source !== window.parent || event.origin !== origin || event.data?.type !== 'summary-pip') return;
+    if (!event.isTrusted || event.source !== window.parent || event.origin !== origin) return;
+    if (event.data?.type === 'summary-panel-enter') {
+      window.addEventListener('pointermove',pointerBack,{capture:true,once:true});
+      return;
+    }
+    if (event.data?.type !== 'summary-pip') return;
     const action = event.data.action;
     const video = playerVideo();
     const ad = video?.closest('.ad-showing, .ad-interrupting');

@@ -1490,6 +1490,81 @@ test('Summaries theatre fills the tab, scrolls with the feed and restores the sa
   assert.equal(loads,1);
 });
 
+test('Summaries theatre peeks at the right edge and keeps typing inside the tools',async t=>{
+  const {page} = await reviewFixture(t,{review:false});
+  await page.waitForLoadState('networkidle');
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:`
+    <button>Play video</button><video></video>
+    <script>
+      window.commands = [];
+      window.addEventListener('message',event=>{
+        if (event.data?.type === 'summary-pip') commands.push(event.data.action);
+      });
+    </script>`}));
+  const card = page.locator('.video').first();
+  const frame = card.frameLocator('iframe'), play = frame.getByText('Play video');
+  const panel = page.locator('#video-panel'), chat = panel.locator('.chat-entry textarea'), pad = panel.locator('#notes');
+  await card.locator('.expand-video').click();
+  await play.click();
+  await page.keyboard.press('t');
+  await page.locator('body.theatre-open').waitFor();
+  const full = {x:0,y:0,width:1200,height:820};
+  const peek = async ()=>{
+    await page.mouse.move(1199,400);
+    await panel.waitFor();
+    assert.deepEqual(await card.locator('iframe').boundingBox(),full);
+    assert.ok(await panel.evaluate(el=>getComputedStyle(el).backdropFilter !== 'none'));
+  };
+  await peek();
+  await page.mouse.move(600,400);
+  await panel.waitFor({state:'hidden'});
+  await peek();
+  await page.keyboard.press('Escape');
+  await panel.waitFor({state:'hidden'});
+  assert.deepEqual(await card.locator('iframe').boundingBox(),full);
+  await page.mouse.move(600,400);
+  await peek();
+  await chat.click();
+  await page.mouse.move(500,400);
+  await page.keyboard.type('t omjl 12');
+  await page.keyboard.press('Shift+>');
+  assert.equal(await chat.inputValue(),'t omjl 12>');
+  // Clicking the reply area moves focus to the scrollable conversation.
+  const replies = panel.getByRole('log',{name:'Conversation'});
+  await replies.click({position:{x:8,y:12}});
+  assert.ok(await replies.evaluate(el=>el === document.activeElement));
+  await page.mouse.move(500,400);
+  await panel.waitFor({state:'hidden'});
+  await peek();
+  assert.equal(await chat.inputValue(),'t omjl 12>');
+  await panel.locator('#notes:not([readonly])').waitFor();
+  if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'theatre-tools.png'),animations:'disabled'});
+  await pad.click();
+  await page.keyboard.type('m 0 t');
+  await page.keyboard.press('Shift+<');
+  await panel.getByText('Saved',{exact:true}).waitFor();
+  assert.equal(await pad.inputValue(),'m 0 t<');
+  assert.deepEqual(await play.evaluate(()=>window.commands),[]);
+  await page.keyboard.press('Escape');
+  await panel.waitFor({state:'hidden'});
+  assert.deepEqual(await card.locator('iframe').boundingBox(),full);
+  await peek();
+  assert.equal(await chat.inputValue(),'t omjl 12>');
+  assert.equal(await pad.inputValue(),'m 0 t<');
+  await chat.click();
+  await play.click();
+  await panel.waitFor({state:'hidden'});
+  await peek();
+  await panel.locator('.jump-summary').click();
+  await panel.waitFor({state:'hidden'});
+  await page.waitForFunction(()=>document.querySelector('.videos').scrollTop>=innerHeight-1);
+  await page.keyboard.press('t');
+  await page.locator('body.focus-open:not(.theatre-open)').waitFor();
+  assert.ok(await panel.isHidden());
+  await card.locator('.open-chat').click();
+  assert.equal(await chat.inputValue(),'t omjl 12>');
+});
+
 test('Summaries focuses one video with or without tools and keeps the same player and library position',async t=>{
   const {page,worker} = await reviewFixture(t,{review:false});
   await page.evaluate(()=>{

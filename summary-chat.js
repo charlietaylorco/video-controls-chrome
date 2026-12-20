@@ -115,7 +115,7 @@
       }
       row = next;
     }
-    function open(item,button,selection) {
+    function open(item,button,selection,focus = true) {
       beforeOpen?.(item,button);
       bind(item);
       if (!row) return;
@@ -126,7 +126,7 @@
         quote = selection;
         draftChanged();
       } else controls();
-      input.focus({preventScroll:true});
+      if (focus) input.focus({preventScroll:true});
       void read();
     }
     toggle.onclick = () => pane.hidden ? open(row,toggle) : dismiss();

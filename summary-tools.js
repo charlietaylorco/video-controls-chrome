@@ -120,11 +120,11 @@
       const seconds = parseInt(new URL(link.href).searchParams.get('t'),10);
       if (watch?.(row,link,seconds)) event.preventDefault();
     };
-    function expand(open) {
+    function expand(open,focus = true) {
       toggle.setAttribute('aria-expanded', String(open));
       $('#drawer').inert = $('#drawer').hidden = !open;
       layout();
-      if (open) notes.focus({preventScroll:true});
+      if (open && focus) notes.focus({preventScroll:true});
     }
     function collapse() {
       expand(false);
@@ -441,15 +441,78 @@
       return expand;
     }
     function setPanel(open) {
-      if (open) clearTheatre();
       panel.hidden = !open;
+      if (focused.theatre) {
+        edge.ariaExpanded = String(open);
+        if (open) return;
+      }
       document.body.classList.toggle('chat-open',open);
       if (open && innerWidth > 740) split.refresh();
       else resizeVideo();
       labelExpand(open ? 'Expand video' : 'Back to summaries');
     }
+    // The edge sits above the iframe, where pointer events can reach the page.
+    const edge = document.createElement('button');
+    edge.className = 'theatre-edge';
+    edge.ariaLabel = 'Show video tools';
+    edge.setAttribute('aria-controls',panel.id);
+    let peekTimer, hideTimer, overPanel = false;
+    function peek() {
+      const item = focused?.theatre?.getItem();
+      if (!item || document.fullscreenElement || document.querySelector('dialog[open],:popover-open')) return;
+      show(item,edge);
+      // A hover should never move keyboard focus or interrupt playback.
+      if (!host.querySelector('[aria-expanded=true]')) {
+        if (!host.querySelector('#chat-toggle').hidden) tools.chat.open(item,edge,undefined,false);
+        tools.expand(true,false);
+      }
+    }
+    function hidePeek() {
+      if (!focused?.theatre || panel.hidden) return;
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(()=>{
+        // The reply log can take focus for scrolling. Only an editor pins the peek.
+        if (!focused?.theatre || panel.hidden || overPanel || panel.querySelector('textarea:focus') ||
+            document.querySelector('dialog[open],:popover-open')) return;
+        setPanel(false);
+      },180);
+    }
+    edge.onpointermove = event=>{
+      if (!peekTimer && event.pointerType === 'mouse' && !event.buttons) peekTimer = setTimeout(peek,180);
+    };
+    edge.onpointerleave = ()=>{
+      clearTimeout(peekTimer);
+      peekTimer = null;
+      hidePeek();
+    };
+    edge.onclick = ()=>{
+      peek();
+      if (!panel.hidden) panel.querySelector('.chat-close').focus({preventScroll:true});
+    };
+    function leavePanel() {
+      overPanel = false;
+      hidePeek();
+    }
+    panel.addEventListener('pointerenter',()=>{
+      overPanel = true;
+      // Moving straight into the embedded player can skip the panel's pointerleave.
+      if (focused?.theatre) focused.card.querySelector('iframe')?.contentWindow.postMessage(
+        {type:'summary-panel-enter'},'https://www.youtube.com');
+    });
+    panel.addEventListener('pointerleave',leavePanel);
+    panel.addEventListener('focusout',hidePeek);
+    window.addEventListener('message',event=>{
+      if (!focused?.theatre || panel.hidden || event.origin !== 'https://www.youtube.com' ||
+          event.data?.type !== 'summary-player-enter') return;
+      if (focused.card.querySelector('iframe')?.contentWindow === event.source) leavePanel();
+    });
     function clearTheatre() {
       if (!focused.theatre) return;
+      clearTimeout(peekTimer);
+      peekTimer = null;
+      clearTimeout(hideTimer);
+      overPanel = false;
+      edge.remove();
       const {button} = focused.theatre;
       button.ariaPressed = 'false';
       button.title = 'Theatre mode (T)';
@@ -464,22 +527,23 @@
       setPanel(toolsOpen);
       grid.scrollTop = scroll;
     }
-    function theatre(button) {
+    function theatre(button,getItem) {
       const card = button.closest('.video');
       if (focused?.theatre && focused.card === card) return exitTheatre(card);
       const fromGrid = !focused || focused.card !== card;
       if (fromGrid) expand(card.querySelector('.expand-video'));
-      focused.theatre = {button,fromGrid,toolsOpen:!panel.hidden,scroll:grid.scrollTop};
+      focused.theatre = {button,getItem,fromGrid,toolsOpen:!panel.hidden,scroll:grid.scrollTop};
       button.ariaPressed = 'true';
       button.title = 'Exit theatre mode (T)';
       document.body.classList.add('theatre-open');
       setPanel(false);
       grid.scrollTop = 0;
       const media = card.querySelector('.video-media');
+      media.append(edge);
       if (!media.contains(document.activeElement)) media.focus({preventScroll:true});
     }
     function expand(button) {
-      if (focused?.card.contains(button) && panel.hidden) return close();
+      if (focused?.card.contains(button) && (panel.hidden || focused.theatre)) return close();
       if (focused && !focused.card.contains(button)) resetTools();
       focus(button);
       setPanel(false);
@@ -513,7 +577,7 @@
       if (current?.id === item.id && current.savedAt === item.savedAt && !review) {
         if (focused && panel.hidden) {
           setPanel(true);
-          grid.scrollTop = 0;
+          if (!focused.theatre) grid.scrollTop = 0;
         }
         return;
       }
@@ -523,7 +587,7 @@
       else {
         if (!focused?.card.contains(button)) focus(button);
         setPanel(true);
-        grid.scrollTop = 0;
+        if (!focused.theatre) grid.scrollTop = 0;
         panel.querySelector('strong').textContent = item.title;
         const image = panel.querySelector('img');
         image.hidden = false;
@@ -533,7 +597,7 @@
       void refresh();
     }
     function dismiss() {
-      if (focused?.theatre) return exitTheatre(focused.card);
+      if (focused?.theatre && panel.hidden) return exitTheatre(focused.card);
       if (!focused || panel.hidden) return close();
       setPanel(false);
       const media = focused.card.querySelector('.video-media');
@@ -541,9 +605,18 @@
       media.focus({preventScroll:true});
     }
     panel.querySelector('.chat-close').onclick = dismiss;
+    panel.addEventListener('keydown',event=>{
+      if (!focused?.theatre || event.key !== 'Escape' || event.isComposing || event.defaultPrevented ||
+          document.querySelector('dialog[open],:popover-open')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      dismiss();
+    },true);
     panel.querySelector('.jump-summary').onclick = ()=>{
       const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      grid.scrollTo({top:0,behavior:reduced ? 'instant' : 'smooth'});
+      const top = focused.theatre ? focused.card.querySelector('.video-media').offsetHeight : 0;
+      if (focused.theatre) dismiss();
+      grid.scrollTo({top,behavior:reduced ? 'instant' : 'smooth'});
     };
     document.addEventListener('keydown',event=>{
       if (!focused || event.key!=='Escape' || event.isComposing || event.defaultPrevented ||
