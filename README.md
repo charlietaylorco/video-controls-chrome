@@ -50,6 +50,8 @@ Summaries and Recent saves share one viewing timer. Use the bookmark, cloud or d
 
 Choose the speech bubble on a Summaries card or expand **Chat with video** above **Scratchpad**. You can keep both open in Summaries, Review and the sidebar. Drag the divider above Scratchpad to change the split. In Review and the sidebar, drag above Chat to make more room for the summary. Focus a divider and use ↑ or ↓ to resize, or double-click to reset. Select text in a summary in either view or in Review and choose **Ask about this** to attach the passage. You can remove the quote or edit your question before sending. Suggested questions fill the composer. Press Enter to send, Shift+Enter for a new line or Escape to close chat.
 
+You can draft a follow-up while Chat is thinking or streaming an answer. **Send** returns when the answer finishes or stops. Press Enter then to send your draft. If the answer stops or fails, Chat restores your original question only if you haven’t started a new draft.
+
 The picker beside **Send** shows the model generation and reasoning effort. Choose GPT-6 Luna, GPT-6.1 Terra, GPT-6.2 Sol or GPT-6.3 Astra and set Low, Medium, High, X-high or Max. Chat starts with GPT-6 Luna at Low for speed. Higher reasoning levels allow more time and tokens and can cost more. Model availability depends on your API project.
 
 Changes apply to your next question across Summaries, Review and the sidebar in this browser. They leave summary generation and earlier answers alone. Each answer shows the model and effort used for that turn. Use Tab to move between the model and effort controls, arrow keys to change a selection, and Enter to return to your question.
