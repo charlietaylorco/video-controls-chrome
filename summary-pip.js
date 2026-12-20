@@ -7,6 +7,10 @@
   let stepRate;
   window.MVSYouTubeSpeedKeys = {setStepHandler(handler) { stepRate = handler; }};
   const playerVideo = () => document.querySelector('#movie_player video.html5-main-video') || document.querySelector('video');
+  window.MVSSummaryPosition(()=>{
+    const video = playerVideo();
+    if (video && !video.closest('.ad-showing, .ad-interrupting')) return video;
+  },(point,flush)=>window.parent.postMessage({type:'summary-position',...point,flush},origin),true);
   const jumps = {rewind:-5, forward:5, 'rewind-ten':-10, 'forward-ten':10};
   let away = false, automatic, pending;
   function playing() {

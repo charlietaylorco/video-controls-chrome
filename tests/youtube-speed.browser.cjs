@@ -1877,6 +1877,45 @@ test('Summaries drag stays under the handle, opens a gap and cancels without sav
   await list.locator('[data-key=status]:last-child').waitFor();
 });
 
+test('Summaries Search all includes hidden and watched videos and restores the previous filters',async t=>{
+  const {page,worker,ids} = await reviewFixture(t,{review:false});
+  await worker.evaluate(async ids=>{
+    const db = MVSLuna.storage(indexedDB);
+    await db(ids[0],row=>({...row,lists:['archive'],watched:true}));
+    await db(ids[2],row=>({...row,lists:['shortlist']}));
+  },ids);
+  await page.reload();
+  await page.locator('.video').first().waitFor();
+  await libraryPanel(page,'lists');
+  await page.click('#lists .collection[data-key=shortlist]');
+  await page.fill('#query','Studio');
+  const results = page.locator('.video h2 a');
+  assert.equal(await results.count(),1);
+  assert.ok((await results.getAttribute('href')).endsWith(ids[2]));
+  await page.click('#search-all');
+  assert.equal(await results.count(),8);
+  assert.equal(await page.textContent('#search-all'),'Back to filters');
+  await chooseStatus(page,'watched');
+  assert.equal(await results.count(),1);
+  assert.ok((await results.getAttribute('href')).endsWith(ids[0]));
+  await page.fill('#query','lesson');
+  await page.setViewportSize({width:320,height:720});
+  assert.ok(await page.locator('#query').evaluate(input=>input.clientWidth>=70 &&
+    input.parentElement.scrollWidth<=input.parentElement.clientWidth));
+  await page.click('#search-all');
+  assert.equal(await page.inputValue('#query'),'lesson');
+  assert.equal(await page.getAttribute('#status-menu [value=to-watch]','aria-pressed'),'true');
+  assert.ok(await page.locator('#list-filter').isVisible());
+  assert.equal(await results.count(),1);
+  assert.ok((await results.getAttribute('href')).endsWith(ids[2]));
+  await page.click('#search-all');
+  await page.click('#clear');
+  assert.equal(await page.inputValue('#query'),'');
+  assert.equal(await results.count(),8);
+  await page.click('#search-all');
+  assert.equal(await results.count(),1);
+});
+
 test('Summaries toolbar keeps filters in line, returns to lists and persists visibility and order', async t=>{
   const {page,worker,ids} = await reviewFixture(t,{review:false});
   const keys = ['summariesToolbar','summariesPalette','summariesAppearance','summariesColumns','summariesSort'];
@@ -2929,6 +2968,58 @@ test('Summaries keeps a player connected as In progress first moves it across pa
   await page.waitForFunction(()=>document.querySelector('#status-menu [value=watched] span').textContent==='1');
   await page.click('.player-close');
   await page.locator('.video h2 a[href$="'+ids.at(-1)+'"]').waitFor({state:'detached'});
+});
+
+test('Summaries resumes unfinished playback after reload while explicit timestamps take precedence',async t=>{
+  const {page,ids} = await reviewFixture(t,{review:false});
+  const serve = route=>route.fulfill({contentType:'text/html',body:seekableMedia(90)});
+  await page.route('https://www.youtube.com/embed/**',serve);
+  const card = page.locator('.video').first();
+  const video = page.frameLocator('iframe').locator('video[data-ready]');
+  const start = async()=>new URL(await page.locator('iframe').getAttribute('src')).searchParams.get('start');
+  const observe = ()=>page.evaluate(id=>chrome.runtime.onMessage.addListener(message=>{
+    if (message.type==='summary-playback-changed' && message.id===id)
+      window.lastPosition = message.resumeSeconds;
+  }),ids[0]);
+  const saved = seconds=>page.waitForFunction(seconds=>window.lastPosition===seconds,seconds);
+  await observe();
+  const bar = card.locator('.video-media progress');
+  const height = (await bar.boundingBox()).height;
+  assert.equal(height,3);
+  assert.equal(await bar.evaluate(el=>el.value),0);
+  await card.locator('.thumbnail-link').click();
+  await video.evaluate(async v=>{await v.play(); v.currentTime=9; v.pause();});
+  await saved(9);
+  assert.equal(await bar.evaluate(el=>el.value),0.1);
+  assert.equal((await bar.boundingBox()).height,height);
+  await page.reload();
+  await observe();
+  assert.equal(await bar.evaluate(el=>el.value),0.1);
+  await card.locator('.thumbnail-link').click();
+  assert.equal(await start(),'9');
+  assert.ok(await video.evaluate(v=>v.paused));
+  await page.click('.player-close');
+  await card.locator('.decision a').first().click();
+  assert.equal(await start(),'62');
+  await page.click('.player-close');
+  const watch = await context.newPage();
+  try {
+    const url = 'https://www.youtube.com/watch?v='+ids[0];
+    await watch.route(url,serve);
+    await watch.goto(url);
+    await watch.locator('video[data-ready]').evaluate(async v=>{await v.play(); v.currentTime=24; v.pause();});
+    await saved(24);
+  } finally { await watch.close(); }
+  await page.click('#review');
+  const reviewBar = page.locator('#reviewer .video-media progress');
+  assert.equal(await reviewBar.evaluate(el=>el.value),24/90);
+  await page.click('#reviewer .thumbnail-link');
+  assert.equal(await start(),'24');
+  await video.evaluate(async v=>{await v.play(); v.currentTime=v.duration;});
+  await page.waitForFunction(()=>document.querySelector('#reviewer .video-media progress').value===1);
+  await video.evaluate(async v=>{await v.play(); v.currentTime=2; v.pause();});
+  await video.evaluate(v=>v.seeking ? new Promise(resolve=>v.onseeked=()=>resolve()) : null);
+  assert.equal(await reviewBar.evaluate(el=>el.value),1);
 });
 
 test('Summaries In progress tracks actual playback in the library and YouTube, independently of generation',async t=>{

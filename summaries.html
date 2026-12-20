@@ -34,8 +34,9 @@
     <div class="search-tools">
       <div class="search-field">
         <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
-        <input id="query" type="search" aria-label="Search summaries" placeholder="Search titles, channels, summaries…">
-        <button id="clear" hidden>Clear filters</button>
+        <input id="query" type="search" aria-label="Search summaries" placeholder="Search summaries…">
+        <button id="search-all" title="Search the entire library, including watched videos and hidden lists">Search all</button>
+        <button id="clear" aria-label="Clear filters" title="Clear filters" hidden><span>Clear filters</span></button>
       </div>
       <div class="sort-control">
         <svg width="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h10M3 12h7M3 18h4M18 5v14m-4-4 4 4 4-4"/></svg>
@@ -231,7 +232,11 @@
   <div id="insight-data"></div>
 </dialog>
 <template id="video-media">
-  <div class="video-media"><a class="thumbnail-link" tabindex="-1" target="_blank" rel="noreferrer"><img class="thumbnail" alt=""></a><span class="duration-badge" hidden></span></div>
+  <div class="video-media">
+    <a class="thumbnail-link" tabindex="-1" target="_blank" rel="noreferrer"><img class="thumbnail" alt=""></a>
+    <span class="duration-badge" hidden></span>
+    <progress aria-label="Video progress" value="0"></progress>
+  </div>
 </template>
 <template id="player-controls">
   <button class="expand-video" type="button" aria-label="Expand video" title="Expand video">

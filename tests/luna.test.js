@@ -61,10 +61,22 @@ test('Playback only changes an existing save for the current watch page or match
     assert.equal((await f.call('playback',play,{...source,tab:{id:5,url}})).error,'invalid');
   await f.call('playback',{...play,savedAt:savedAt-1});
   assert.equal((await f.db())[0].watching,undefined);
+  const resumeDuration = 100;
+  await f.call('playback',{savedAt,resumeDuration,resumeSeconds:30});
+  assert.equal((await f.db())[0].resumeSeconds,undefined);
   await f.call('playback',play,watch);
   assert.equal((await f.db())[0].watching,true);
+  await f.call('playback',{savedAt,resumeDuration,resumeSeconds:90});
+  await f.call('playback',{savedAt:savedAt-1,resumeDuration,resumeSeconds:10});
+  for (const resumeSeconds of [-1,1.5,Infinity,'10',100,101])
+    assert.equal((await f.call('playback',{savedAt,resumeDuration,resumeSeconds})).error,'invalid');
+  assert.equal((await f.db())[0].resumeSeconds,90);
+  await f.call('playback',{resumeDuration,resumeSeconds:20},watch);
+  assert.equal((await f.db())[0].resumeSeconds,20);
   await f.call('playback',{savedAt,watching:false});
+  await f.call('playback',{savedAt,resumeDuration,resumeSeconds:80});
   const [row] = await f.db();
+  assert.equal(row.resumeSeconds,undefined);
   assert.equal(row.watching,false);
   assert.equal(row.watched,true);
   assert.equal(row.status,'saved');
@@ -90,6 +102,10 @@ test('Watched survives replays, can be cleared per save, and recognises prior co
   assert.equal(await state(),'unwatched');
   await f.call('playback',{savedAt,watching:true});
   assert.equal(await state(),'watching');
+  await f.call('playback',{savedAt,resumeDuration:100,resumeSeconds:12});
+  await f.call('watched',{job,value:false});
+  assert.equal((await f.db())[0].resumeSeconds,undefined);
+  await f.call('playback',{savedAt,watching:true});
   await f.call('playback',{savedAt,watching:false});
   assert.equal(await state(),'watched');
   await f.call('retry',{job});
