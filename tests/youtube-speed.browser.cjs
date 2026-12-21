@@ -3839,6 +3839,48 @@ test('Summaries queue waits five seconds by default with actions for the finishe
   assert.deepEqual(await order(),[ids[2]]);
 });
 
+test('Summaries queue countdown thumbnail follows the next video when the order changes',async t=>{
+  const {page,ids,add,menu,video} = await queueFixture(t,{delay:60});
+  for (const i of [0,1,2]) await add(i);
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  await video(0).evaluate(v=>{v.currentTime=v.duration;});
+  const upcoming = page.locator('#queue-countdown .queue-upcoming');
+  const image = i=>upcoming.locator('img[src*="/'+ids[i]+'/"]');
+  await image(1).waitFor();
+  const box = await image(1).boundingBox();
+  assert.ok(box.width >= 80 && Math.abs(box.width/box.height-16/9)<.01);
+  await page.click('#queue-toggle');
+  await menu.locator('.move-action').last().press('ArrowUp');
+  await image(2).waitFor();
+  assert.equal(await upcoming.locator('img').count(),1);
+  assert.equal(await upcoming.locator('strong').innerText(),'Photography lesson 3');
+  await page.keyboard.press('Escape');
+  await upcoming.locator('.primary').click();
+  await video(2).waitFor();
+  assert.equal(await upcoming.locator('img').count(),0);
+});
+
+test('Summaries queue countdown keeps the next title and controls when no thumbnail is available',async t=>{
+  const {page,ids,add,menu,video} = await queueFixture(t,{delay:60});
+  const path = 'https://i.ytimg.com/vi/'+ids[2]+'/';
+  await page.route(path+'**',route=>route.abort());
+  await page.reload();
+  await add(0);
+  await add(2);
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  await video(0).waitFor();
+  const unavailable = page.waitForEvent('requestfailed',request=>request.url()===path+'mqdefault.jpg');
+  await video(0).evaluate(v=>{v.currentTime=v.duration;});
+  await unavailable;
+  const upcoming = page.locator('#queue-countdown .queue-upcoming');
+  await upcoming.getByText('Photography lesson 3').waitFor();
+  assert.equal(await upcoming.locator('img').count(),0);
+  await upcoming.locator('.primary').click();
+  await video(2).waitFor();
+});
+
 test('Summaries queue pauses over finished video actions and resumes with the remaining time',async t=>{
   const {page,add,menu,video,card} = await queueFixture(t,{delay:3});
   await add(0);
@@ -3892,7 +3934,7 @@ test('Summaries queue skips the countdown on demand and cancels it when opening 
   await menu.locator('.primary').click();
   await video(0).evaluate(v=>{v.currentTime=v.duration;});
   const countdown = page.locator('#queue-countdown');
-  await countdown.waitFor();
+  await countdown.locator('.queue-upcoming img').waitFor();
   assert.ok(await countdown.evaluate(el=>{
     const rect = el.getBoundingClientRect();
     return rect.top >= 0 && rect.bottom <= innerHeight && el.scrollWidth <= el.clientWidth;
