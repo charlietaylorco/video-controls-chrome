@@ -150,7 +150,9 @@ Use the **Autoplay** switch beside **Clear queue** to start queued videos automa
 
 When a video ends with another queued, the finished video’s actions and the next video’s thumbnail and title stay on screen. With autoplay off, there’s no time limit. Choose **Open next** to load the next video, then press YouTube’s **Play** button. **Archive**, **Restore** and **Delete** apply to the finished video and open the next one in the same viewing mode once the action succeeds. **Cancel** dismisses the panel and keeps the queue.
 
-With autoplay on, the next video starts after five seconds. Peek at Chat or Scratchpad from the video’s right edge, hover over the finished video actions or open delete confirmation to pause the countdown. Move away or close the peek or dialog to resume with the time left. Choose **Play next** to skip the wait. Set **Settings → Reader & Recent saves → Queue countdown** to 0–60 whole seconds. Zero skips the panel only when autoplay is on.
+You can also save the finished video to **Reader** or **Raindrop**, or send it to **Downie**. These buttons share their saved state with the video card and leave the panel open so you can use more than one.
+
+With autoplay on, the next video starts after five seconds. The countdown pauses while you hover over the finished video actions, focus them with the keyboard, wait for a save, confirm deletion or peek at Chat or Scratchpad. It resumes with the time left. Choose **Play next** to skip the wait. Set **Settings → Reader & Recent saves → Queue countdown** to 0–60 whole seconds. Zero skips the panel only when autoplay is on.
 
 The expanded or theatre player takes priority. In the grid, the queue follows the player that was last playing when you started queueing. Queued videos open expanded or stay in theatre mode. If the browser blocks autoplay, press **Play** in the video.
 

@@ -1,5 +1,5 @@
 // Share the order across Summaries tabs. Each entry identifies one specific save.
-globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,label,change,requestDelete}) {
+globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,label,change,requestDelete,destinations}) {
   const toggle = document.querySelector('#queue-toggle');
   const menu = document.querySelector('#play-queue');
   const list = menu.querySelector('ol');
@@ -15,6 +15,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   const countdown = document.querySelector('#queue-countdown');
   const finished = countdown.querySelector('.queue-finished');
   const actions = finished.querySelector('.queue-finished-actions');
+  const saves = actions.querySelector('.destination-actions');
   const upcoming = countdown.querySelector('.queue-next-video');
   const next = countdown.querySelector('.primary');
   const seconds = value=>Number.isInteger(value) && value >= 0 && value <= 60 ? value : 5;
@@ -317,6 +318,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     if (!pending) return;
     clearInterval(pending.timer);
     clearThumbnail();
+    clearSaves();
     pending = null;
     actions.inert = false;
     countdown.hidden = true;
@@ -326,17 +328,28 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     pending.thumbnail?.destroy();
     upcoming.querySelector('img')?.remove();
   }
+  function clearSaves() {
+    pending.saves?.destroy();
+    pending.saves = null;
+    saves.replaceChildren();
+  }
   function showCountdown() {
     const row = byId.get(pending.node.dataset.video);
     finished.hidden = !row || row.savedAt !== pending.savedAt;
-    if (!finished.hidden) {
+    if (finished.hidden) clearSaves();
+    else {
       finished.querySelector('strong').textContent = row.title;
+      pending.saves ||= destinations.attach(saves,row.videoUrl);
+      pending.saves.update(row.title,true,row);
       const archive = finished.querySelector('.queue-archive');
-      archive.textContent = MVSSummaryClient.archiveControl(archive,row,change);
+      archive.querySelector('span').textContent = MVSSummaryClient.archiveControl(archive,row,change);
       finished.querySelector('.queue-delete').onclick = event=>requestDelete(event,row);
     }
-    const {title,videoUrl} = items[0];
+    const {title,videoUrl,duration} = items[0];
     upcoming.querySelector('strong').textContent = title;
+    upcoming.querySelector('.queue-next-meta').textContent = [
+      MVSLunaInsights.creators(items[0])[0]?.name,MVSReaderCore.formatVideoDuration(duration)
+    ].filter(Boolean).join(' · ');
     if (pending.nextUrl !== videoUrl) {
       clearThumbnail();
       pending.nextUrl = videoUrl;
@@ -348,7 +361,9 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     countdown.hidden = false;
   }
   function showTimeLeft() {
-    next.textContent = autoplay ? 'Play next · '+pending.remaining+'s' : 'Open next';
+    next.querySelector('span').textContent = autoplay ? 'Play next · '+pending.remaining+'s' : 'Open next';
+    next.querySelector('svg').toggleAttribute('hidden',!autoplay);
+    next.querySelector('circle:last-of-type').style.strokeDasharray = pending.remaining / pending.total + ' 1';
   }
   // Moving directly into an embed can leave :hover stuck without a pointerleave.
   // Reuse the theatre panel's one-shot notification from the player.
@@ -373,11 +388,13 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   function setCountdown() {
     clearInterval(pending.timer);
     pending.remaining = delay;
+    pending.total = delay || 1;
     countdown.ariaLabel = autoplay ? 'Queue countdown' : 'Finished video and up next';
     showTimeLeft();
     if (!autoplay) return;
     function tick() {
-      if (pending.saving || pending.hovering && !finished.hidden) return;
+      if (pending.saving || !finished.hidden &&
+          (pending.hovering || actions.querySelector(':focus-visible,[aria-busy=true]'))) return;
       // Theatre also uses the overlay for tools opened from a summary card.
       if (document.querySelector('#video-panel.overlay:not([hidden],.from-summary)')) return;
       if (!confirm.hidden || document.querySelector('dialog[open],#membership:popover-open,.reordering')) return;

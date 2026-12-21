@@ -254,20 +254,48 @@
     <progress aria-label="Video progress" value="0"></progress>
   </div>
 </template>
-<aside id="queue-countdown" aria-label="Queue countdown" hidden>
-  <div class="queue-finished">
-    <span>Finished</span><strong></strong>
-    <div class="queue-finished-actions" role="group" aria-label="Finished video actions">
-      <button class="queue-archive">Archive</button><button class="queue-delete">Delete</button>
+<div class="queue-stage">
+  <aside id="queue-countdown" aria-label="Queue countdown" hidden>
+    <div class="queue-finished">
+      <div class="queue-caption">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="m8 12 2.75 2.75L16 9.5"/></svg>
+        Finished
+      </div>
+      <strong></strong>
+      <div class="queue-finished-actions" role="group" aria-label="Finished video actions">
+        <div class="location-actions destination-actions"></div>
+        <button class="queue-archive">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="archive-box" d="M2.5 3.5h19V8h-19zM4 8v13h16V8z"/><path class="archive-arrow" d="M12 11v7m-3.5-3.5L12 18l3.5-3.5"/></svg>
+          <span>Archive</span>
+        </button>
+        <button class="queue-delete">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
+          Delete
+        </button>
+      </div>
     </div>
-  </div>
-  <div class="queue-upcoming">
-    <div class="queue-next-video">
-      <div class="queue-next-copy"><span>Up next</span><strong></strong></div>
+    <div class="queue-upcoming">
+      <div class="queue-next-video">
+        <div class="queue-next-copy">
+          <div class="queue-caption">Up next</div>
+          <strong></strong>
+          <div class="queue-next-meta"></div>
+        </div>
+      </div>
+      <div class="queue-next-actions">
+        <button class="cancel">Cancel</button>
+        <button class="primary">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" opacity=".22"/>
+            <circle cx="12" cy="12" r="10" pathLength="1" transform="rotate(-90 12 12)"/>
+            <path fill="currentColor" stroke="none" d="M10 7.5v9l7-4.5z"/>
+          </svg>
+          <span>Open next</span>
+        </button>
+      </div>
     </div>
-    <button class="cancel">Cancel</button><button class="primary">Open next</button>
-  </div>
-</aside>
+  </aside>
+</div>
 <button id="queue-toggle" popovertarget="play-queue" hidden>
   <svg width="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h16M3 11h10M3 17h7M16 12v9l6-4.5z"/></svg>
   <strong>Queue</strong><span></span>

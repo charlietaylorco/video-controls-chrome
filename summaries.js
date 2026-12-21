@@ -156,7 +156,7 @@
   const library = MVSSummaryLibrary.create({send,feedback,errors});
   const videoTools = MVSSummaryTools.library((row,link,seconds)=>cards.get(row.id)?.player?.seek(link,seconds),
     feedback,updateFeed,id=>rows.find(item=>item.id===id));
-  const playQueue = MVSSummaryQueue({cards,play:playQueued,focus:focusPlaying,feedback,label,change,requestDelete});
+  const playQueue = MVSSummaryQueue({cards,play:playQueued,focus:focusPlaying,feedback,label,change,requestDelete,destinations});
   MVSSummaryFloating(feedback);
   const picks = MVSSummaryPicks.create({send,errors,watch:watchPick,closeVideoTools:videoTools.close});
   const {chat} = videoTools;
