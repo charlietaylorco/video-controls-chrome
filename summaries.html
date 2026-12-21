@@ -26,7 +26,7 @@
       </div>
     </div>
     <nav class="page-actions" aria-label="Summaries">
-      <button id="review" aria-haspopup="dialog" hidden>Review<span></span></button>
+      <button id="review" aria-haspopup="dialog" title="Review across all lists except Archive. Watched videos and failed summaries come last." hidden>Review<span></span></button>
       <button id="add" class="primary">＋ Add video</button>
     </nav>
   </header>
@@ -83,7 +83,7 @@
           <button value="to-watch" title="Unwatched and in progress">To watch</button>
           <button value="unwatched" title="No playback recorded in this browser">Unwatched</button>
           <button value="watching">In progress</button>
-          <button value="watched">Watched</button>
+          <button value="watched" title="Playback reached 95% or you marked the video as watched">Watched</button>
         </fieldset>
         <fieldset data-group="relevance">
           <legend>Relevance</legend>
@@ -381,7 +381,7 @@
     <div id="review-choices">
       <button id="review-skip" aria-keyshortcuts="S" title="Set aside to revisit at the end">Skip <kbd aria-hidden="true">S</kbd></button>
       <button id="review-keep" class="primary" aria-keyshortcuts="K" title="Keep in Summaries and remember as reviewed">Keep <kbd aria-hidden="true">K</kbd></button>
-      <button id="review-archive"><svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path class="archive-box" d="M2.5 3.5h19V8h-19zM4 8v13h16V8z"/><path class="archive-arrow" d="M12 11v7m-3.5-3.5L12 18l3.5-3.5"/></svg><span></span></button>
+      <button id="review-archive"><svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path class="archive-box" d="M2.5 3.5h19V8h-19zM4 8v13h16V8z"/><path class="archive-arrow" d="M12 11v7m-3.5-3.5L12 18l3.5-3.5"/></svg><span></span><kbd aria-hidden="true"></kbd></button>
       <button id="review-trash" aria-keyshortcuts="Delete Backspace" title="Mark for deletion. You’ll confirm before anything is deleted.">Mark for deletion <kbd aria-hidden="true">⌫</kbd></button>
     </div>
     <button id="review-finish" class="primary" hidden>Done</button>
@@ -407,6 +407,7 @@
       <h3>Summary</h3><span class="review-state"></span>
       <button id="review-idea" class="minor" aria-haspopup="dialog" aria-keyshortcuts="I">Keep idea <kbd aria-hidden="true">I</kbd></button>
     </div>
+    <p class="failed" hidden></p>
     <p class="summary-text"></p>
   </section>
 </template>

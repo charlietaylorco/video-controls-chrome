@@ -82,6 +82,29 @@ test('Playback only changes an existing save for the current watch page or match
   assert.equal(row.status,'saved');
 });
 
+test('A near-end checkpoint completes active saves only, including a sparkle save during the outro',async t=>{
+  const f = fixture();
+  const watch = {...source,tab:{id:5,url:video}};
+  const point = {resumeSeconds:85,resumeDuration:90,nearEnd:true};
+  await f.call('add',{saveOnly:true,watching:true,...point},watch);
+  const {job,savedAt,watched,resumeSeconds,completedAt} = await f.wait('saved');
+  assert.equal(watched,true);
+  assert.ok(completedAt);
+  assert.equal(resumeSeconds,undefined);
+  await f.call('watched',{job,value:false});
+  await f.call('playback',{savedAt,...point});
+  assert.equal(MVSLunaInsights.playback((await f.db())[0]),'unwatched');
+  await f.call('playback',{savedAt,watching:true});
+  await f.call('playback',{savedAt,...point,nearEnd:false});
+  assert.equal((await f.db())[0].resumeSeconds,85);
+  await f.call('playback',{savedAt,...point});
+  const [row] = await f.db();
+  assert.equal(row.watched,true);
+  assert.equal(row.watching,false);
+  assert.equal(row.resumeSeconds,undefined);
+  assert.equal(row.resumeDuration,undefined);
+});
+
 test('Resuming records a fresh play time without clearing the saved position',async t=>{
   t.mock.timers.enable({apis:['Date'],now:1000});
   const f = fixture();
