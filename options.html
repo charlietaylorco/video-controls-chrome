@@ -271,6 +271,16 @@
           <div class="setting-copy"><label for="watch-timer-default-minutes">Default viewing timer</label><span class="setting-hint">1–180 whole minutes. A one-off timer won’t change this default.</span></div>
           <div class="number-control"><input id="watch-timer-default-minutes" type="number" min="1" max="180" step="1" value="15" inputmode="numeric" aria-label="Default viewing timer minutes"><span aria-hidden="true">min</span></div>
         </div>
+        <div class="setting-row">
+          <div class="setting-copy">
+            <label for="queue-position">Add to queue</label>
+            <span class="setting-hint">Choose where new videos go. Hover over the queue button on a card to choose either position for that video.</span>
+          </div>
+          <select id="queue-position">
+            <option value="top">Top of queue</option>
+            <option value="bottom" selected>Bottom of queue</option>
+          </select>
+        </div>
         <label class="toggle-item" for="queue-autoplay">
           <span class="setting-copy">
             <span class="setting-title">Autoplay queued videos</span>

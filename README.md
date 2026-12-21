@@ -80,13 +80,13 @@ Use **View settings → Colour theme** to pick Graphite (the default), Ocean, Ir
 
 Summaries, Review, the sidebar and sparkle previews use Cornelius Sans when it’s installed locally. They fall back to their usual fonts on other devices. The extension never downloads the font.
 
-Click a video title in the Summaries grid or the screen icon beside **Expand video** on the thumbnail to open **Theatre mode**. Cmd-click or Ctrl-click the title to open YouTube in a new tab with the matching sidebar. The title keeps the selected timestamp while the player is open. In Review, a plain title click opens YouTube with the sidebar.
+Click a video title in the Summaries grid or the screen icon at the right of the title to open **Theatre mode**. Cmd-click or Ctrl-click the title to open YouTube in a new tab with the matching sidebar. The title keeps the selected timestamp while the player is open. In Review, a plain title click opens YouTube with the sidebar.
 
 Choose **Watch here** on a thumbnail or click a timestamp, then press **Play** in YouTube’s own player. Once the video is loaded, timestamps in the summary, highlights, Chat and Transcript jump within that same player, including in Review. Playing videos keep playing and paused videos stay paused. Cmd-click or Ctrl-click a timestamp to open YouTube without the sidebar. A signed-in view can appear in [YouTube History](https://support.google.com/youtube/answer/95725) when history is enabled.
 
 If you pick a timestamp while the player loads, the latest choice takes priority. Moving over YouTube’s timeline leaves playback speed alone. If a jump stalls for eight seconds, **Open at … on YouTube** appears under the title. It opens the requested time in a new tab. You can also keep waiting in the same player. The option disappears when playback recovers.
 
-Choose **Expand video** beside **Watch here** to load the player at full width with the same saved position. Press **Play** to start. If the player is already open, the arrow beside its close button expands it without reloading. The video stays at the top while you scroll through its summary and the other videos in your filtered library. The grid, expanded view and theatre mode load more cards as you scroll. Switching between them keeps the cards you’ve already loaded. You can organise or delete other cards without interrupting playback.
+Choose **Expand video** (four corners) beside the title to load the player at full width with the same saved position. Press **Play** to start. Expanding an open video keeps playback in place. **Close player** appears to the left of **Expand video** and **Theatre mode** so both view controls stay put. The video stays at the top while you scroll through its summary and the other videos in your filtered library. The grid, expanded view and theatre mode load more cards as you scroll. Switching between them keeps the cards you’ve already loaded. You can organise or delete other cards without interrupting playback.
 
 When the page has focus, these shortcuts control the player you most recently opened, expanded, clicked or focused. This includes a second video you play below the expanded player. Closing it returns control to the previous player. Hovering leaves the choice unchanged. Theatre mode and Review take priority while open. The number keys also work inside the video in every layout. In theatre mode all the shortcuts work inside the video. Inputs, editors and menus keep their normal keys.
 
@@ -126,15 +126,19 @@ When you return to the grid from expanded view or theatre mode, a playing video 
 
 Scrolling past a playing video in the grid also makes it float until you scroll back. Only one video floats at a time. Starting another video gives it priority. Pausing a floating video keeps it in place so you can resume.
 
-Choose **Theatre mode** or **Expand video** at the right end of the floating title bar to switch views without restarting playback. Drag the title to move the player or drag the lower-left grip to resize it. You can also focus either control and use the arrow keys. Summaries remembers the size and position on this device. Click the grip to restore the original size and top-right position.
+Choose **Expand video** or **Theatre mode** at the right end of the floating title bar to switch views without restarting playback. Drag the title to move the player or drag the lower-left grip to resize it. You can also focus either control and use the arrow keys. Summaries remembers the size and position on this device. Click the grip to restore the original size and top-right position.
 
 #### Queue videos
 
-Click **Add to queue** beside the expand arrow on a thumbnail. Its number shows where the video will play. Click the number to remove it. Adding videos leaves playback alone.
+Click **Add to queue** to the left of Category. Videos go to the bottom of **Up next** by default. Change this under **Settings → Reader & Recent saves → Add to queue**.
 
-Open the queue with the icon and count at the bottom right. Hover or focus it to see **Queue**. You can add or remove videos from thumbnails while the queue stays open. In theatre mode, scroll down until the video pins to reveal the queue below the picture.
+For a one-off choice, hover over **Add to queue** for 400 ms or focus it and press **↓**. Choose **Add to top** or **Add to bottom**. Your default stays the same.
 
-Each row shows the title, channel, category and any lists, with the time beside the progress bar. Hover anywhere on a **Now playing** or **Up next** row to preview its thumbnail. Long titles scroll to reveal the rest. Drag a handle or focus it and press **↑** or **↓** to reorder.
+The button shows the video’s position in **Up next**, then a play symbol while it’s the active queue item. Click the number or play symbol to remove the video from the queue. Adding a video that’s already playing keeps it for later if you interrupt it. Adding or removing the current video leaves playback running.
+
+Open the queue with the icon and count at the bottom right. Hover or focus it to see **Queue**. You can add or remove videos from cards while the queue stays open. In theatre mode, scroll down until the video pins to reveal the queue below the picture.
+
+Each row shows the title, channel, category and any lists, with the time beside the progress bar. Hover anywhere on a **Now playing** or **Up next** row to preview its thumbnail. Long titles scroll to reveal the rest. Drag a handle or focus it and press **↑** or **↓** to reorder. Hover or focus a row to reveal **Move to top** above the handle and **Move to bottom** below it. With the handle focused, **Home** and **End** do the same.
 
 Click **Now playing** to focus the current video in expanded view. In theatre mode, the video fills the tab again. Playback, pause state and queue order stay unchanged.
 
@@ -158,13 +162,13 @@ Summaries and Review try to pop out the playing video when you switch tabs or an
 
 Helium can require a recent click or keystroke in the tab to open a new PiP window. If the video stays inline, use the PiP button on the video. Under **Settings → Reader & Recent saves**, you can change **Picture-in-picture on tab switch** and **Picture-in-picture on window switch** independently. Both are on by default. If you previously turned off automatic PiP, both start off.
 
-Beside the channel and publication date, a filled notepad means the video has saved notes. A filled speech bubble means it has a saved conversation. Clearing the notes or chat restores the outline.
+Beside the channel and publication date, a dot on Scratchpad or Chat means you have saved notes or a conversation. The button lights up while that tool is open.
 
-Summaries thumbnails always show **Save to Reader**, **Save to Raindrop** and **Open in Downie** at the top left. **Archive** and **Delete** sit above the duration. A subtle green tint shows where you’ve saved or sent the video, just like the video overlay. Archived videos show a filled **Restore** icon with an upward arrow. Opening the player moves both groups below the video until you close it. Review keeps its own controls.
+Summaries thumbnails show **Save to Reader**, **Save to Raindrop** and **Open in Downie** at the top left. A green tint shows where you’ve saved or sent the video. Opening the player moves those buttons to the right of the category and list controls, before any pinned actions, **Archive** and **Delete**. Narrow cards can show actions on a second line. On the smallest cards, use **More** or the footer to delete. Archived videos show a filled **Restore** icon with an upward arrow. Review keeps its own controls.
 
 Category, Lists and the suggested collection sit below the channel. Scroll sideways or use the arrows to see longer labels. A fade and arrow show where more labels are available.
 
-Hover over **•••** to preview the menu or click to keep it open. Click the pin beside **Regenerate** to show or hide its shortcut next to **•••** on all cards. Press Escape or click outside to dismiss the menu.
+Hover over **More** in the footer to preview the menu or click to keep it open. Pin up to two actions across all cards. Choose from **Regenerate**, **Mark as watched** (or **Mark as unwatched**), **Keep idea** and **Read instead**. Click the same pin again to remove a shortcut. Press Escape or click outside to dismiss the menu.
 
 At the bottom of each card, **Regenerate** runs the summary again. In the sidebar, use the circular arrow. Failed summaries show **Retry** beside the error on the card, in the sidebar and in Review. Both actions fetch fresh captions and request a new summary even when the video already has a transcript. Your notes, chat history, list memberships and manual category stay in place. **Delete** asks for confirmation wherever you use it. **Cmd-click** Delete or the sidebar bin to immediately delete the summary, scratchpad, captions and conversation. Review still confirms batch deletions.
 
@@ -208,7 +212,7 @@ The **Sort videos** icon beside search stays visible inside lists and collection
 
 On a card, open the category or list menu and type the first letters of a name to jump to it. Enter selects a category. Space toggles a list and saves the change immediately. **New list** creates a list and adds this video. Click outside or press Escape to close the popover.
 
-Click a collection name to see related videos. Open **•••** to keep an idea, mark a summary as read instead of watched, rate it or change its relevance window. Older summaries can also get insights here.
+Click a collection name to see related videos. Open **More** to keep an idea, mark a summary as read instead of watched, rate it or change its relevance window. Older summaries can also get insights here.
 
 - Hover a channel for its handle, click to filter or Cmd-click to open YouTube. Hover or activate **+N** for more collaborators. Search includes every captured name and handle. The byline shows publication and the footer shows when you saved it. Hover for local time when available. A date without a time keeps its calendar day. Missing bylines or dates on older cards are looked up one at a time from public YouTube pages as you browse, without cookies or a paid generation.
 - **Lists** are manual groups with optional rules. Shortlist starts visible. A video can belong to several lists. Hidden memberships exclude it from the default library and time filters. Open the list to see those videos. Failed and pending jobs stay accessible. Deleting a list keeps its videos.

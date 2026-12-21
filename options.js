@@ -382,6 +382,17 @@ chrome.storage.local.get(["iconOrder", "showRaindrop", "showLuna"], (result) => 
   showLunaInput.checked = result.showLuna !== false;
 });
 showLunaInput.addEventListener("change", () => saveToggle("showLuna", showLunaInput.checked, "Summaries visibility saved"));
+const queuePosition = document.getElementById('queue-position');
+chrome.storage.local.get(['summariesQueuePosition'], ({summariesQueuePosition}) => {
+  queuePosition.value = summariesQueuePosition === 'top' ? 'top' : 'bottom';
+});
+queuePosition.addEventListener('change', () => {
+  const position = queuePosition.value;
+  chrome.storage.local.set({summariesQueuePosition:position}, () => {
+    if (chrome.runtime.lastError) queuePosition.value = position === 'top' ? 'bottom' : 'top';
+    showStatus('Queue position saved');
+  });
+});
 const delayInput = document.getElementById('queue-delay');
 const validDelay = value => Number.isInteger(value) && value >= 0 && value <= 60;
 let queueDelay = 5;

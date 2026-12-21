@@ -250,6 +250,17 @@ test('options retain legacy focus settings and defaults when nothing was saved l
   assert.equal(fresh.input('hide-feed-videos').checked, false);
 });
 
+test('Add to queue defaults to bottom and remembers either insertion position', () => {
+  const app = harness('options.js');
+  const input = app.input('queue-position');
+  assert.equal(input.value,'bottom');
+  for (const position of ['top','bottom']) {
+    input.value = position;
+    input.events.change();
+    assert.equal(harness('options.js',app.data).input('queue-position').value,position);
+  }
+});
+
 test('Summaries queue delay defaults to five seconds and saves whole seconds including zero', () => {
   const app = harness('options.js');
   const input = app.input('queue-delay');

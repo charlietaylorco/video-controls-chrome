@@ -17,14 +17,21 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   const upcoming = countdown.querySelector('.queue-next-video');
   const next = countdown.querySelector('.primary');
   const seconds = value=>Number.isInteger(value) && value >= 0 && value <= 60 ? value : 5;
-  let delay = 5, autoplay = false, pending;
+  let delay = 5, autoplay = false, addFirst = false, pending;
   // Keep playing entries ahead of Up next in storage. An extension reload can
   // invalidate the page before pagehide has a chance to put them back.
   const inFlight = new Map();
+  // Remember which players joined the queue even if another tab removes them.
+  const queuedPlayers = new WeakSet();
+  function track(node,row) {
+    queuedPlayers.add(node);
+    inFlight.set(row.id,{id:row.id,savedAt:row.savedAt,playingIn:documentId});
+  }
   let documentId = crypto.randomUUID();
   const motion = matchMedia('(prefers-reduced-motion: no-preference)');
   let entries = [], items = [], migrate = false, cancelDrag, owner, byId, lists;
-  const ready = chrome.storage.local.get([key,'summariesQueueDelay','summariesQueueAutoplay']).then(async data=>{
+  const ready = chrome.storage.local.get([key,'summariesQueueDelay','summariesQueueAutoplay','summariesQueuePosition']).then(async data=>{
+    addFirst = data.summariesQueuePosition === 'top';
     delay = seconds(data.summariesQueueDelay);
     autoplay = data.summariesQueueAutoplay === true;
     if (Array.isArray(data[key])) entries = data[key];
@@ -53,6 +60,10 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   }).catch(()=>feedback.show('Couldn’t load the saved queue.',true));
   chrome.storage.onChanged.addListener((changes,area)=>{
     if (area !== 'local') return;
+    if (changes.summariesQueuePosition) {
+      addFirst = changes.summariesQueuePosition.newValue === 'top';
+      for (const [id,{node}] of cards) showCard(node,id);
+    }
     if (changes.summariesQueueDelay) delay = seconds(changes.summariesQueueDelay.newValue);
     if (changes.summariesQueueAutoplay) {
       autoplay = changes.summariesQueueAutoplay.newValue === true;
@@ -91,9 +102,25 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     const button = node.querySelector('.queue-video');
     if (!button) return;
     const position = items.findIndex(row=>row.id === id) + 1;
-    button.ariaPressed = String(!!position);
-    button.ariaLabel = button.title = position ? 'Remove from queue' : 'Add to queue';
-    button.querySelector('span').textContent = position || '';
+    const active = inFlight.has(id);
+    button.ariaPressed = String(active || !!position);
+    button.ariaLabel = active || position ? 'Remove from queue' : 'Add to queue';
+    const choices = node.querySelector('.queue-positions');
+    const canChoose = !active && !position && !cards.get(id)?.player?.started;
+    if (!canChoose && choices.matches(':popover-open')) choices.hidePopover();
+    button.ariaHasPopup = canChoose ? 'menu' : null;
+    button.ariaKeyShortcuts = canChoose ? 'ArrowDown' : null;
+    button.ariaDescription = active ? 'Playing from queue' : position ? 'Queue position ' + position :
+      canChoose ? 'Add to ' + (addFirst ? 'top' : 'bottom') + ' · Press ↓ for options' : 'Keep in queue if interrupted';
+    // A native title would cover the choices after a longer hover.
+    if (canChoose) button.removeAttribute('title');
+    else button.title = button.ariaDescription+' · '+button.ariaLabel;
+    for (const choice of choices.children) {
+      const preferred = (choice.value === 'top') === addFirst;
+      choice.toggleAttribute('data-default',preferred);
+      choice.ariaDescription = preferred ? 'Default' : null;
+    }
+    button.querySelector('span').textContent = active ? '▶' : position || '';
   }
   async function save() {
     entries = [...inFlight.values(),...items.map(({id,savedAt})=>({id,savedAt}))];
@@ -126,15 +153,69 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   function attach(node,row) {
     const button = node.querySelector('.queue-video');
     if (!button) return;
+    const choices = node.querySelector('.queue-positions');
+    let timer;
+    const cancel = ()=>clearTimeout(timer);
+    function showChoices(keyboard) {
+      cancel();
+      if (!button.isConnected || button.ariaHasPopup !== 'menu' || cards.get(row.id)?.player?.started) return;
+      // Nest the menu under an open Queue so choosing a position keeps it open.
+      if (!choices.matches(':popover-open')) choices.showPopover({source:menu.matches(':popover-open') ? menu : button});
+      if (keyboard) choices.querySelector('[data-default]').focus({preventScroll:true});
+    }
+    function leave() {
+      cancel();
+      if (choices.matches(':popover-open') && !choices.matches(':focus-within'))
+        timer = setTimeout(()=>choices.hidePopover(),180);
+    }
+    button.onpointerenter = event=>{
+      cancel();
+      if (event.pointerType === 'mouse' && !event.buttons && button.ariaHasPopup === 'menu')
+        timer = setTimeout(()=>showChoices(false),400);
+    };
+    button.onpointerleave = choices.onpointerleave = leave;
+    choices.onpointerenter = button.onpointerdown = cancel;
+    choices.onbeforetoggle = event=>{
+      cancel();
+      button.ariaExpanded = String(event.newState === 'open');
+    };
+    button.onkeydown = event=>{
+      if (event.key !== 'ArrowDown' || button.ariaHasPopup !== 'menu') return;
+      event.preventDefault();
+      showChoices(true);
+    };
+    choices.onkeydown = event=>{
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        choices.hidePopover();
+        button.focus({preventScroll:true});
+      } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        (event.target.nextElementSibling || event.target.previousElementSibling).focus();
+      }
+    };
+    choices.onfocusout = event=>{
+      if (!choices.contains(event.relatedTarget) && choices.matches(':popover-open')) choices.hidePopover();
+    };
+    function add(first) {
+      // A video already underway should resume if interrupted, not play twice.
+      if (cards.get(row.id)?.player?.started) track(node,row);
+      else if (first) items.unshift(row);
+      else items.push(row);
+      update();
+    }
+    for (const choice of choices.children) choice.onclick = ()=>{
+      choices.hidePopover();
+      button.focus({preventScroll:true});
+      if (button.ariaPressed !== 'true') add(choice.value === 'top');
+    };
     // Native popover invokers count as inside for light dismissal. Only
     // the queue toggle should actually open the panel.
     button.onclick = event=>{
       event.preventDefault();
-      if (!take(row.id)) {
-        inFlight.delete(row.id);
-        items.push(row);
-      }
-      update();
+      cancel();
+      if (take(row.id) || inFlight.delete(row.id)) update();
+      else add(addFirst);
     };
     showCard(node,row.id);
   }
@@ -163,10 +244,14 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     return true;
   }
   function stopped(node) {
+    queuedPlayers.delete(node);
     if (waitingOn(node) && byId.has(node.dataset.video)) cancelCountdown();
     if (owner === node) owner = null;
     if (owns(node) && putFirst(node)) update();
-    else if (menu.matches(':popover-open')) draw();
+    else {
+      showCard(node,node.dataset.video);
+      if (menu.matches(':popover-open')) draw();
+    }
   }
   function playback(node,watching) {
     if (watching) {
@@ -177,16 +262,21 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
       const interrupted = owner !== node && owns(owner) &&
         cards.get(owner.dataset.video)?.player?.paused && putFirst(owner);
       if (!owner || queued || interrupted || (!items.length && !owns(owner))) owner = node;
-      if (queued) inFlight.set(queued.id,{id:queued.id,savedAt:queued.savedAt,playingIn:documentId});
+      if (queued) track(node,queued);
       if (queued || interrupted) update();
-      else if (menu.matches(':popover-open')) showCurrent();
+      else {
+        showCard(node,node.dataset.video);
+        if (menu.matches(':popover-open')) showCurrent();
+      }
       return;
     }
     // Starting the next video can synchronously stop this player.
+    queuedPlayers.delete(node);
     if (owns(node)) {
       inFlight.delete(node.dataset.video);
       persist();
     }
+    showCard(node,node.dataset.video);
     if (current() === node && items.length && !document.querySelector('dialog[open]')) {
       if (autoplay && !delay) start();
       else schedule(node);
@@ -294,7 +384,8 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     const id = previous?.dataset.video;
     // A manual switch interrupts a video. Natural endings clear started
     // before calling us, so completed videos never loop back into the queue.
-    if (id && id !== row.id && cards.get(id)?.player?.started && putFirst(previous)) update();
+    const removed = queuedPlayers.has(previous) && !owns(previous);
+    if (id && id !== row.id && !removed && cards.get(id)?.player?.started && putFirst(previous)) update();
     // Keep the item in Up next until YouTube reports actual playback.
     play(row,previous,autoplay);
   }
@@ -377,6 +468,13 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     menu.hidePopover();
     focus(node);
   };
+  function move(id,index) {
+    const from = items.findIndex(row=>row.id === id);
+    if (from < 0 || index === from || index < 0 || index >= items.length) return;
+    items.splice(index,0,...items.splice(from,1));
+    update();
+    list.children[index].querySelector('.move-action').focus();
+  }
   function draw() {
     cancelDrag?.();
     showCurrent();
@@ -385,8 +483,19 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
       const entry = template.content.firstElementChild.cloneNode(true);
       entry.dataset.key = row.id;
       const handle = entry.querySelector('.move-action');
-      handle.title = 'Drag or use ↑ and ↓ to reorder';
+      handle.title = 'Drag or use ↑ and ↓ to reorder · Home for top · End for bottom';
       handle.ariaLabel = 'Move ' + row.title;
+      for (const [side,key,target] of [['top','Home',0],['bottom','End',items.length-1]]) {
+        const button = entry.querySelector('.queue-'+side);
+        button.ariaLabel = button.title+' · '+row.title;
+        button.disabled = index === target;
+        button.onclick = ()=>move(row.id,target);
+        handle.addEventListener('keydown',event=>{
+          if (event.key !== key || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+          event.preventDefault();
+          if (!list.classList.contains('reordering')) move(row.id,target);
+        });
+      }
       const run = entry.querySelector('.run-action');
       run.ariaLabel = (autoplay ? 'Play ' : 'Open ') + row.title;
       describe(run,row);
@@ -401,13 +510,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
       };
       list.append(entry);
     }
-    cancelDrag = MVSSummaryActions.reorder(list,(id,index)=>{
-      if (index < 0 || index >= items.length) return;
-      const from = items.findIndex(row=>row.id === id);
-      items.splice(index,0,...items.splice(from,1));
-      update();
-      list.children[index].querySelector('.move-action').focus();
-    },{scroller:list.parentElement});
+    cancelDrag = MVSSummaryActions.reorder(list,move,{scroller:list.parentElement});
   }
   // Clicking inside a YouTube iframe bypasses native popover light dismissal.
   window.addEventListener('blur',()=>menu.hidePopover());

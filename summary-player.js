@@ -372,12 +372,11 @@
     const fallback = controls.querySelector('.player-fallback');
     const expand = parent.matches('.video') && controls.querySelector('.expand-video');
     const theatre = expand && controls.querySelector('.theatre-video');
-    const queue = expand && controls.querySelector('.queue-video');
     const back = expand && controls.querySelector('.return-video');
     if (back) {
       media.append(back.parentElement);
       // Keep the card controls in place and route both sets through the same handlers.
-      for (const control of [theatre,expand]) {
+      for (const control of [expand,theatre]) {
         const button = control.cloneNode(true);
         button.className = 'floating-view';
         button.removeAttribute('aria-pressed');
@@ -421,11 +420,7 @@
           else host.append(actions);
         }
       }
-      if (expand) {
-        queue.hidden = !!current;
-        if (current) heading.append(theatre,expand);
-        else media.append(expand,theatre,queue);
-      }
+      if (expand) heading.append(expand,theatre);
     }
 
     function stop() {
