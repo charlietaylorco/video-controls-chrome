@@ -3,7 +3,7 @@
   const topics = Object.keys(LunaTopics).sort();
   const label = key => key ? key[0].toUpperCase() + key.slice(1) : 'Uncategorised';
   const {errors, progress, send} = MVSSummaryClient;
-  let rows = [], page = 0, revision = 0, selected, creator;
+  let rows = [], revision = 0, selected, creator;
   const size = 12;
   const statusMenu = $('#status-menu'), categories = $('#category'), query = $('#query'), notice = $('#notice');
   const sort = $('#sort');
@@ -140,6 +140,7 @@
   const manager = MVSSummaryLists.create({send,load,chooseList,feedback,showScrollArrows});
   const library = MVSSummaryLibrary.create({send,feedback,errors});
   const videoTools = MVSSummaryTools.library((row,link,seconds)=>cards.get(row.id)?.player?.seek(link,seconds),feedback,updateFeed);
+  const playQueue = MVSSummaryQueue({cards,play:playQueued,feedback,label});
   const picks = MVSSummaryPicks.create({send,errors,watch:watchPick,closeVideoTools:videoTools.close});
   const {chat} = videoTools;
   const review = MVSSummaryReview.create({videoTools,send,load,showDate,label,destinations,feedback,keepIdea:library.keep,reviewPicker:manager.reviewPicker,
@@ -292,28 +293,29 @@
     element.setAttribute('aria-label', element.title);
     element.hidden = false;
   }
-  // Only request missing metadata for displayed cards, one at a time per page.
+  // Only request missing metadata for displayed cards, one at a time.
   const attempted = new Set();
   const retained = new Set();
-  let found = [], visible = [], enriching = false, feedLimit = 0;
+  let found = [], visible = [], enriching = false, feedLimit = size;
   let extraId, requestedVideo;
-  // Continue through the current results in batches, wrapping to earlier pages
-  // once. Keep the normal page size and the live player when leaving this view.
-  function batch(offset,count) {
-    const start = page * size + offset;
-    return Array.from({length:Math.min(count,found.length-offset)},(_,i)=>found[(start+i)%found.length]);
+  // The window scrolls in the library. Expanded and theatre views scroll the
+  // grid itself. Keep a single loaded range when switching between them.
+  function showThrough(index) {
+    if (index < visible.length) return;
+    feedLimit = Math.ceil((index + 1) / size) * size;
+    renderFeed(true);
   }
   function moreVideos() {
-    if (!document.body.classList.contains('focus-open') || visible.length >= found.length ||
-        grid.scrollHeight-grid.scrollTop-grid.clientHeight > 400) return;
-    const next = batch(visible.length,size);
-    feedLimit = visible.length + next.length;
-    for (const item of next) if (!cards.has(item.id)) grid.append(card(item));
-    visible.push(...next);
-    void fillDetails();
+    if (visible.length >= found.length) return;
+    const remaining = document.body.classList.contains('focus-open')
+      ? grid.scrollHeight-grid.scrollTop-grid.clientHeight
+      : grid.getBoundingClientRect().bottom-innerHeight;
+    if (remaining <= 500) showThrough(visible.length);
   }
+  window.addEventListener('scroll',moreVideos);
+  window.addEventListener('resize',moreVideos);
   grid.addEventListener('scroll',moreVideos);
-  new ResizeObserver(moreVideos).observe(grid);
+  new ResizeObserver(()=>requestAnimationFrame(moreVideos)).observe(grid);
   function placeDecision(node,browsing) {
     const line = node.querySelector('.decision');
     if (browsing) node.querySelector('.video-copy').prepend(line);
@@ -325,21 +327,9 @@
       cards.get(extraId)?.player?.cancelTransfer();
       const extra = !visible.some(item=>item.id === extraId);
       extraId = null;
-      if (extra || !open && feedLimit) {
-        if (!open) feedLimit = 0;
-        render();
-      }
+      if (extra) render();
     }
-    if (open) return;
-    if (feedLimit) {
-      feedLimit = 0;
-      const index = found.findIndex(item=>cards.get(item.id)?.node === card);
-      if (index >= 0) {
-        page = Math.floor(index/size);
-        render();
-      }
-    }
-    split.refresh();
+    if (!open) split.refresh();
   }
   async function fillDetails() {
     if (enriching) return;
@@ -420,13 +410,20 @@
     if (existing) {
       existing.player?.update(row);
     } else {
-      const player = MVSSummaryPlayer.attach(node,row,feedback,() => {
-        if (closeOtherPlayers) for (const other of cards.values()) {
-          if (other.node !== node) other.player?.stop();
-        }
-      },()=>{
-        videoTools.exitTheatre(node);
-        if (retained.delete(row.id)) queueMicrotask(render);
+      node.dataset.video = row.id;
+      const player = MVSSummaryPlayer.attach(node,row,feedback,{
+        beforeOpen() {
+          if (closeOtherPlayers) for (const other of cards.values()) {
+            if (other.node !== node) other.player?.stop();
+          }
+        },
+        afterStop() {
+          playQueue.stopped(node);
+          videoTools.exitTheatre(node);
+          if (retained.delete(row.id)) queueMicrotask(render);
+        },
+        onPlayback:watching=>playQueue.playback(node,watching),
+        onPosition:point=>playQueue.progress(row.id,point)
       });
       if (player) player.theatre.onclick = () => videoTools.theatre(player.theatre,()=>rows.find(item=>item.id===row.id));
       const expand = find('.expand-video');
@@ -437,6 +434,7 @@
       };
       cards.set(row.id,{node,thumbnail,player,actions});
     }
+    playQueue.attach(node,row);
     chat.selection(find('.summary-text'),row);
     const retry = find('.retry');
     const missingCaptions = row.status === 'failed' && row.error === 'no_captions';
@@ -479,13 +477,26 @@
     }
     return node;
   }
+  function playQueued(row,previous) {
+    const focused = grid.querySelector('.focus-video');
+    const theatre = document.body.classList.contains('theatre-open');
+    // Like a sidebar handoff, a queued video may be outside the current
+    // loaded results. Keep the library selection intact underneath it.
+    const oldExtra = extraId;
+    extraId = row.id;
+    if (!cards.has(row.id)) grid.append(card(row));
+    const {node,player} = cards.get(row.id);
+    if (focused !== node) videoTools.expand(node.querySelector('.expand-video'));
+    if (previous && previous !== node) cards.get(previous.dataset.video)?.player?.stop();
+    if (oldExtra && oldExtra !== row.id) render();
+    grid.scrollTop = 0;
+    void player.playQueued();
+    if (theatre && player.theatre.ariaPressed !== 'true') player.theatre.click();
+  }
   function watchPick(row) {
     const index = found.findIndex(item => item.id === row.id && item.job === row.job);
     if (index < 0) return;
-    if (page !== Math.floor(index / size)) {
-      page = Math.floor(index / size);
-      render();
-    }
+    showThrough(index);
     const {node,player} = cards.get(row.id);
     node.scrollIntoView({block:'start'});
     player?.watch();
@@ -517,7 +528,7 @@
     }
     const direction = ['published-new','longest'].includes(mode) ? -1 : 1;
     function value(row) {
-      // Keep the same shuffle across pages, filters, Review and library updates.
+      // Keep the same shuffle across batches, filters, Review and library updates.
       if (mode === 'random') {
         if (!randomRanks.has(row.id)) randomRanks.set(row.id,Math.random());
         return randomRanks.get(row.id);
@@ -661,23 +672,31 @@
     const otherFilters = query.value || session || Object.values(statuses).some(key=>key !== 'to-watch') ||
       categories.value !== '*' || creator || collection || selectedList;
     $('#clear').hidden = !otherFilters;
-    const pages = Math.ceil(found.length / size);
-    page = Math.max(0, Math.min(page, pages - 1));
-    visible = feedLimit ? batch(0,feedLimit) : found.slice(page * size, (page + 1) * size);
+    renderFeed(false);
+    $('#empty').hidden = grid.childElementCount > 0;
+    if (!grid.childElementCount) showEmpty(view,otherFilters,selectedList,inScope);
+  }
+  function renderFeed(appending) {
+    visible = found.slice(0,feedLimit);
     // Sidebar selections and newly archived videos can fall outside the results.
     const target = extraId && rows.find(row=>row.id === extraId);
     const displayed = [...visible];
     if (target && !visible.includes(target)) displayed.push(target);
-    // Keep an open player and its notes available when playback changes its status.
+    // A search, sort or library update can move an open player outside the
+    // loaded range. Keep its frame connected without changing result counts.
+    const ids = new Set(displayed.map(item=>item.id));
+    for (const [id,entry] of cards) {
+      if (!ids.has(id) && entry.player?.open) retained.add(id);
+    }
     for (const id of retained) {
       const row = rows.find(item=>item.id===id);
-      if (row && !displayed.includes(row))
+      if (row && !ids.has(id)) {
         displayed.splice([...grid.children].indexOf(cards.get(id)?.node),0,row);
-      else retained.delete(id);
+        ids.add(id);
+      } else retained.delete(id);
     }
     // Keep each visible player connected across queue, metadata and filter
     // updates. Replacing its parent would restart a playing YouTube video.
-    const ids = new Set(displayed.map(item=>item.id));
     for (const [id, entry] of cards) {
       if (ids.has(id)) continue;
       if (entry.node.classList.contains('focus-video')) {
@@ -693,7 +712,9 @@
       cards.delete(id);
     }
     displayed.forEach((item,index) => {
-      const node = card(item), before = grid.children[index] || null;
+      const node = appending && cards.get(item.id)?.node || card(item);
+      node.querySelector('.outside-filters').hidden = !retained.has(item.id) || found.includes(item);
+      const before = grid.children[index] || null;
       if (node === before) return;
       if (node.isConnected && grid.moveBefore) grid.moveBefore(node,before);
       else grid.insertBefore(node,before);
@@ -701,37 +722,32 @@
     split.refresh();
     manager.refreshPicker(cards);
     void fillDetails();
-    $('#empty').hidden = displayed.length > 0;
-    if (!displayed.length) {
-      const empty = {
-        saved:['No videos saved without a summary','Command-click the sparkle on a YouTube video to save it here.'],
-        dated:['Nothing to review','Videos appear here once their relevance window has passed.'],
-        soon:['Nothing urgent','Videos worth watching appear here as they approach the end of their window.']
-      }[view];
-      function prompt(title,description,label='Clear filters',action=reset) {
-        $('#empty h2').textContent = title;
-        $('#empty p').textContent = description;
-        $('#start').textContent = label;
-        $('#start').onclick = action;
-      }
-      if (!rows.length) prompt('What would you like to summarise?',
-        'Paste a YouTube link here or click the sparkle beside the Reader bookmark on a video. You can keep browsing while the summary arrives.',
-        'Paste a link',()=>$('#add').click());
-      else if (statuses.location && !rows.some(row=>row.archived)) prompt('Archive is empty',
-        'Use Archive beside Delete to put a video here.','Back to library',reset);
-      else if (!previousFilters && !statuses.location && !view && !selectedList && rows.every(row=>row.archived)) prompt('All videos are archived',
-        'View your archived videos or restore them to the library.','View Archive',showArchive);
-      else if (!previousFilters && !statuses.location && !view && !selectedList && !rows.some(inScope)) prompt('No visible videos',
-        'Open a hidden list or choose Archive in Status.','View lists',()=>panel($('[aria-controls="lists"]')));
-      else if (!otherFilters && statuses.playback === 'to-watch') prompt('You’re all caught up',
-        'Your watched videos are still in All videos.','Show all videos',showAllVideos);
-      else if (empty) prompt(...empty);
-      else prompt('No matching videos','Try a different category or search.');
+  }
+  function showEmpty(view,otherFilters,selectedList,inScope) {
+    const empty = {
+      saved:['No videos saved without a summary','Command-click the sparkle on a YouTube video to save it here.'],
+      dated:['Nothing to review','Videos appear here once their relevance window has passed.'],
+      soon:['Nothing urgent','Videos worth watching appear here as they approach the end of their window.']
+    }[view];
+    function prompt(title,description,label='Clear filters',action=reset) {
+      $('#empty h2').textContent = title;
+      $('#empty p').textContent = description;
+      $('#start').textContent = label;
+      $('#start').onclick = action;
     }
-    $('.pagination').hidden = pages <= 1;
-    $('#page-label').textContent = 'Page ' + (page + 1) + ' of ' + pages;
-    $('#previous').disabled = !page;
-    $('#next').disabled = page + 1 >= pages;
+    if (!rows.length) prompt('What would you like to summarise?',
+      'Paste a YouTube link here or click the sparkle beside the Reader bookmark on a video. You can keep browsing while the summary arrives.',
+      'Paste a link',()=>$('#add').click());
+    else if (statuses.location && !rows.some(row=>row.archived)) prompt('Archive is empty',
+      'Use Archive beside Delete to put a video here.','Back to library',reset);
+    else if (!previousFilters && !statuses.location && !view && !selectedList && rows.every(row=>row.archived)) prompt('All videos are archived',
+      'View your archived videos or restore them to the library.','View Archive',showArchive);
+    else if (!previousFilters && !statuses.location && !view && !selectedList && !rows.some(inScope)) prompt('No visible videos',
+      'Open a hidden list or choose Archive in Status.','View lists',()=>panel($('[aria-controls="lists"]')));
+    else if (!otherFilters && statuses.playback === 'to-watch') prompt('You’re all caught up',
+      'Your watched videos are still in All videos.','Show all videos',showAllVideos);
+    else if (empty) prompt(...empty);
+    else prompt('No matching videos','Try a different category or search.');
   }
   async function load() {
     const ticket = ++revision;
@@ -748,6 +764,7 @@
     videoTools.sync(rows);
     library.update(rows,result.takeaways || []);
     lists = result.lists || [];
+    playQueue.sync(rows,lists);
     if (!lists.some(l => l.id === listId)) listId = null;
     manager.update(rows,lists);
     totals = result.totals || {read:0,saved:0};
@@ -792,7 +809,7 @@
     syncSort();
     retained.clear();
     if (document.body.classList.contains('focus-open')) videoTools.close();
-    page = 0;
+    feedLimit = size;
     render();
   };
   function clearScope() {
@@ -860,15 +877,12 @@
     reset();
     await load();
     const index = found.findIndex(row => row.videoUrl === pageUrl);
-    if (index >= 0) { page = Math.floor(index / size); render(); }
+    if (index >= 0) {
+      showThrough(index);
+      cards.get(found[index].id).node.scrollIntoView({block:'nearest'});
+    }
   };
   $('#confirm').onsubmit = event => { if (event.submitter?.value === 'delete') void change('delete', selected); };
-  for (const [id, step] of [['previous', -1], ['next', 1]]) $('#' + id).onclick = () => {
-    page += step;
-    if (sort.value === 'in-progress') playTimes.clear();
-    render();
-    scrollTo(0, 0);
-  };
   chrome.runtime.onMessage.addListener(msg => {
     if (msg.type === 'luna-changed') void load();
     if (msg.type === 'summary-playback-changed') {
@@ -882,6 +896,7 @@
       item.watching = msg.watching;
       item.watched = msg.watched;
       MVSSummaryPlayer.syncProgress(item);
+      playQueue.progress(item.id);
       if (!changed) return;
       const reorders = sort.value === 'in-progress' && (!statuses.playback || statuses.playback === 'to-watch');
       const refilters = statuses.playback && !(statuses.playback === 'to-watch' && item.watching);

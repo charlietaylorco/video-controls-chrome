@@ -252,12 +252,70 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .thumbnail-link:hover span, .thumbnail-link:focus-visible span { background: #090c09 }
 .video .video-media { display: flex; align-items: end; gap: 7px; padding: 10px 12px }
 .video .thumbnail-link { position: static; display: block }
-.video .thumbnail-link span, .video-media .expand-video {
+.video .thumbnail-link span, .video-media :is(.expand-video,.queue-video) {
   position: relative; display: grid; place-items: center; height: 30px; padding: 0 11px;
   font-size: 12px; color: white; background: #090c09cd; border: 1px solid #fff4; border-radius: 24px;
 }
-.video-media .expand-video { width: 30px; padding: 0; transition: background .16s, transform .16s }
-.video-media .expand-video:is(:hover,:focus-visible) { background: #090c09; transform: scale(1.07) }
+.video-media :is(.expand-video,.queue-video) { width: 30px; padding: 0; transition: background .16s, transform .16s }
+.video-media :is(.expand-video,.queue-video):is(:hover,:focus-visible) { background: #090c09; transform: scale(1.07) }
+.queue-video span:empty, .queue-video[aria-pressed=true] svg { display: none }
+.video-media .queue-video[aria-pressed=true] { background: #fff; color: #191b21; font-weight: 650 }
+.outside-filters { color: var(--muted); font-size: 12px; margin-bottom: 8px }
+#queue-toggle {
+  position: fixed; z-index: 5; inset: auto 12px 8px auto; display: flex; align-items: center;
+  font-size: 13px; font-weight: 600; padding: 9px 10px 9px 13px; border-radius: 24px;
+  box-shadow: 0 4px 20px #0002; background: color-mix(in srgb,var(--accent) 84%,transparent);
+  color: var(--accent-text); backdrop-filter: blur(14px);
+}
+#queue-toggle strong { overflow: hidden; max-width: 0; opacity: 0; font-weight: inherit }
+#queue-toggle:is(:hover,:focus-visible) strong, body:has(#play-queue:popover-open) #queue-toggle strong {
+  max-width: 52px; margin-left: 8px; opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #queue-toggle strong { transition: max-width .2s ease, margin-left .2s ease, opacity .16s ease }
+}
+#queue-toggle span {
+  margin-left: 8px; padding: 1px 7px; border-radius: 14px; background: var(--accent-text); color: var(--accent);
+  font-size: 12px; font-variant-numeric: tabular-nums;
+}
+body:has(#queue-toggle:not([hidden])) > .feedback { bottom: 74px }
+body:has(#queue-toggle:not([hidden])) .watch-app { padding-bottom: 78px }
+body.focus-open:has(#queue-toggle:not([hidden])) .videos { padding-bottom: 78px }
+/* Keep the toggle off the chat composer and YouTube's theatre controls. */
+body.chat-open:not(.theatre-open) { --queue-right: calc(100% - var(--stage-width) + 12px) }
+body.chat-open:not(.theatre-open) #queue-toggle { right: var(--queue-right) }
+body.theatre-open:has(> .video-height[hidden]) #queue-toggle { display: none }
+body.theatre-open { --queue-top: var(--stage-height) }
+#play-queue {
+  --width: 390px; padding: 10px; overscroll-behavior: contain; inset: auto min(var(--queue-right,12px),max(12px,100vw - 402px)) 58px auto;
+  background: color-mix(in srgb,var(--surface) 89%,transparent); backdrop-filter: blur(20px);
+  margin: 0; max-height: calc(100dvh - 70px - var(--queue-top,0px)); position-anchor: auto; position-try-fallbacks: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  #queue-toggle { background: var(--accent) }
+  #play-queue { background: var(--surface) }
+}
+#play-queue header { display: flex; align-items: center; justify-content: space-between; padding-left: 8px }
+#play-queue .minor { color: var(--muted); font-size: 12px; padding: 6px; border: 0; background: transparent }
+.queue-confirm { display: flex; align-items: center; gap: 6px; padding-left: 8px }
+.queue-confirm strong { margin-right: auto }
+.queue-confirm button { padding: 5px 10px; font-size: 12px }
+#play-queue ol { margin: 4px 0 10px; padding: 0 }
+#play-queue .action-choice button { height: 72px }
+#play-queue .run-action { min-width: 0; padding: 6px 8px; text-align: left }
+#play-queue .primary { width: 100% }
+.queue-current { margin-bottom: 6px; padding: 8px 10px 12px; background: var(--chip); border-radius: 8px }
+.queue-current strong { display: block; margin-bottom: 5px; color: var(--muted); font-size: 11px }
+.queue-details { display: grid; gap: 2px; min-width: 0; width: 100% }
+.queue-title, .queue-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.queue-title { font-weight: 550 }
+.queue-title.scrolling span { display: inline-block }
+.queue-meta, .queue-progress { font-size: 11px; color: var(--muted) }
+.queue-progress { display: flex; align-items: center; gap: 10px }
+.queue-time { white-space: nowrap; font-variant-numeric: tabular-nums }
+.queue-details progress { appearance: none; flex: 1; min-width: 0; height: 3px; border-radius: 2px; overflow: hidden }
+.queue-details progress::-webkit-progress-bar { background: var(--line) }
+.queue-details progress::-webkit-progress-value { background: var(--focus) }
 .thumbnail-actions, .filing-actions { display: flex; align-items: center; gap: 5px }
 .filing-actions button {
   display: grid; place-items: center; width: 28px; height: 28px; padding: 0;
@@ -302,6 +360,23 @@ body.focus-open:not(.chat-open) .focus-video .expand-video path:first-child { di
 body.focus-open:not(.chat-open) .focus-video .expand-video path:last-child { display: block }
 .video-media:has(iframe) { background: #000 }
 .video-media iframe { position: absolute; inset: 0; border: none; width: 100%; height: 100% }
+.return-video { display: none }
+/* Leave the thumbnail-sized slot in flow so scrolling back restores the same player. */
+body:not(.focus-open) .floating-video {
+  --float-width: min(360px, 100vw - 32px, max(240px, 66dvh));
+  --float-height: max(200px, var(--float-width) * 9 / 16);
+}
+body:not(.focus-open) .video-details:has(.floating-video) { z-index: 4 }
+body:not(.focus-open) .floating-video :is(iframe,.return-video) {
+  position: fixed; z-index: 4; inset: 12px 16px auto auto; width: var(--float-width);
+  height: var(--float-height); background: #000; border-radius: 12px 12px 0 0; box-shadow: 0 6px 24px #0003;
+}
+body:not(.focus-open) .floating-video .return-video {
+  top: calc(12px + var(--float-height)); display: flex; align-items: center; gap: 8px;
+  height: 36px; border-radius: 0 0 12px 12px; background: var(--surface); font-size: 12px;
+}
+.return-video svg { flex: none }
+.return-video span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 .video-media progress {
   appearance: none; position: absolute; inset: auto 0 0; z-index: 1;
   width: 100%; height: 3px; border: 0; pointer-events: none;

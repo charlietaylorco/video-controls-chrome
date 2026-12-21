@@ -221,7 +221,6 @@
     <h2></h2><p></p><button id="start"></button>
   </section>
   <section id="videos" class="videos" data-columns="2" aria-label="Video summaries"></section>
-  <nav class="pagination" hidden><button id="previous">Previous</button><span id="page-label"></span><button id="next">Next</button></nav>
   <footer class="privacy">This browser stores summaries, captions and chats. Luna receives video details including the description, captions and up to four related summaries for comparison. Caption translation may use extra credits. Your chosen chat model receives video context and recent messages.</footer>
 </main>
 <aside class="feedback" aria-label="Notifications"><div id="error-toast" class="toast error-toast" hidden><p></p><button type="button" aria-label="Dismiss error"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m3 3 10 10M13 3 3 13"/></svg></button></div><div id="toast" class="toast" hidden><p></p><button type="button" aria-label="Dismiss notification"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m3 3 10 10M13 3 3 13"/></svg></button></div></aside><p id="announcements" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
@@ -241,7 +240,45 @@
     <progress aria-label="Video progress" value="0"></progress>
   </div>
 </template>
+<button id="queue-toggle" popovertarget="play-queue" hidden>
+  <svg width="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h16M3 11h10M3 17h7M16 12v9l6-4.5z"/></svg>
+  <strong>Queue</strong><span></span>
+</button>
+<section id="play-queue" class="flyout" popover aria-label="Playback queue">
+  <div class="queue-current" hidden><strong>Now playing</strong></div>
+  <header><strong>Up next</strong><button class="minor">Clear queue</button></header>
+  <div class="queue-confirm" role="group" aria-labelledby="clear-queue-question" hidden>
+    <strong id="clear-queue-question">Clear queue?</strong>
+    <button class="destructive">Clear</button><button class="cancel">Cancel</button>
+  </div>
+  <ol></ol>
+  <button class="primary">Play queue</button>
+</section>
+<template id="queue-item">
+  <li class="action-choice">
+    <button class="move-action" aria-description="Drag or use the up and down arrow keys to reorder">
+      <svg width="14" viewBox="0 0 16 20" aria-hidden="true"><path stroke-width="3" d="M5 5h0m6 0h0M5 10h0m6 0h0M5 15h0m6 0h0"/></svg>
+    </button>
+    <button class="run-action"></button>
+    <button class="remove-queued"><svg width="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
+  </li>
+</template>
+<template id="queue-details">
+  <span class="queue-details">
+    <span class="queue-title"><span></span></span>
+    <span class="queue-meta"></span>
+    <span class="queue-progress"><progress max="1" value="0" aria-label="Playback progress"></progress><span class="queue-time"></span></span>
+  </span>
+</template>
 <template id="player-controls">
+  <button class="return-video" type="button" title="Return to this video">
+    <svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path d="M12 20V4m-6 6 6-6 6 6"/></svg>
+    <span></span>
+  </button>
+  <button class="queue-video" type="button" aria-label="Add to queue" title="Add to queue">
+    <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><path d="M3 5h13M3 10h10M3 15h7M17 12v9m-4.5-4.5h9"/></svg>
+    <span></span>
+  </button>
   <button class="theatre-video" type="button" aria-label="Theatre mode" aria-keyshortcuts="t" aria-pressed="false" title="Theatre mode (T)">
     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/></svg>
   </button>
@@ -314,6 +351,7 @@
         </div>
       </div>
       <div class="card-details">
+        <div class="outside-filters" hidden>Outside current filters</div>
         <div class="player-heading"><h2><a target="_blank" rel="noreferrer"></a></h2></div>
         <div class="identity-row">
           <div class="byline"><div class="channels"></div><time class="published" hidden></time></div>
@@ -481,5 +519,5 @@
 <script src="summary-shortcuts.js"></script><script src="summary-player.js"></script><script src="summary-review.js"></script>
 <script src="summary-lists.js"></script><script src="summary-ask.js"></script><script src="summary-channels.js"></script><script src="summary-library.js"></script>
 <script src="summary-picks.js"></script><script src="summary-split.js"></script><script src="summary-chat-picker.js"></script><script src="summary-chat.js"></script><script src="summary-tools.js"></script>
-<script src="summary-actions.js"></script><script src="summary-toolbar.js"></script><script src="summaries.js"></script>
+<script src="summary-actions.js"></script><script src="summary-toolbar.js"></script><script src="summary-queue.js"></script><script src="summaries.js"></script>
 </body></html>

@@ -439,6 +439,7 @@
       if (height === theatre.height) return;
       theatre.height = height;
       heightGrip.hidden = height > theatre.pin;
+      if (heightGrip.hidden) document.querySelector('#play-queue:popover-open')?.hidePopover();
       document.body.style.setProperty('--stage-height',height+'px');
     }
     grid.addEventListener('scroll',scrollTheatre);
