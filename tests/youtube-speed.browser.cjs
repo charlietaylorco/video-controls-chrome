@@ -3832,7 +3832,7 @@ test('Summaries upgrades an old tab queue once and never revives a cleared or re
   assert.deepEqual(await saved(),[]);
 });
 
-test('Summaries queue waits for YouTube Play by default on clicks, countdowns and finished actions',async t=>{
+test('Summaries queue waits for YouTube Play and keeps finished actions until a choice with autoplay off',async t=>{
   const {page,worker,ids,card,add,menu,order,video} = await queueFixture(t,{delay:1,autoplay:false});
   for (const i of [0,1,2,3]) await add(i);
   const check = async i=>{
@@ -3851,9 +3851,14 @@ test('Summaries queue waits for YouTube Play by default on clicks, countdowns an
   await menu.locator('.run-action').first().click();
   await check(0);
   await video(0).evaluate(v=>{v.currentTime=v.duration;});
-  await page.locator('#queue-countdown').waitFor();
+  const next = page.locator('#queue-countdown .primary');
+  await next.waitFor();
+  await page.waitForTimeout(1300);
+  assert.equal(await card(1).locator('iframe').count(),0);
+  assert.equal(await next.innerText(),'Open next');
+  await next.click();
   await check(1);
-  await worker.evaluate(()=>chrome.storage.local.set({summariesQueueDelay:60}));
+  await worker.evaluate(()=>chrome.storage.local.set({summariesQueueDelay:0}));
   await video(1).evaluate(v=>{v.currentTime=v.duration;});
   await page.locator('#queue-countdown .queue-archive').click();
   await check(2);
@@ -3866,6 +3871,25 @@ test('Summaries queue waits for YouTube Play by default on clicks, countdowns an
   await menu.getByText('Play queue',{exact:true}).click();
   await page.locator('#queue-toggle').waitFor({state:'hidden'});
   assert.ok(await video(3).evaluate(v=>!v.paused));
+});
+
+test('Summaries queue stops the countdown when autoplay is switched off and can restart it',async t=>{
+  const {page,worker,card,add,menu,video} = await queueFixture(t,{delay:2});
+  await add(0);
+  await add(1);
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  await video(0).evaluate(v=>{v.currentTime=v.duration;});
+  const next = page.locator('#queue-countdown .primary');
+  await next.getByText('Play next · 1s').waitFor();
+  await worker.evaluate(()=>chrome.storage.local.set({summariesQueueAutoplay:false}));
+  await next.getByText('Open next',{exact:true}).waitFor();
+  await page.waitForTimeout(1200);
+  assert.equal(await card(1).locator('iframe').count(),0);
+  assert.ok(await page.locator('#queue-countdown .queue-delete').isVisible());
+  await worker.evaluate(()=>chrome.storage.local.set({summariesQueueAutoplay:true}));
+  await next.getByText('Play next · 2s').waitFor();
+  await video(1).waitFor();
 });
 
 test('Summaries queue keeps its order across reload and search, and only consumes videos that start',async t=>{
@@ -4214,14 +4238,14 @@ test('Summaries queue pauses during a Chat peek and resumes with the remaining t
 });
 
 test('Summaries queue waits for an existing theatre Scratchpad peek before opening the next video',async t=>{
-  const {page,add,menu,video,card} = await queueFixture(t,{delay:2,autoplay:false});
+  const {page,add,menu,video,card} = await queueFixture(t,{delay:2});
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.setViewportSize({width:420,height:820});
   await add(0);
   await add(1);
   await page.click('#queue-toggle');
   await menu.locator('.primary').click();
-  await video(0).evaluate(v=>v.play());
+  await video(0).waitFor();
   await card(0).locator('.theatre-video').click();
   await page.mouse.move(419,100);
   const panel = page.locator('#video-panel');
@@ -4231,11 +4255,11 @@ test('Summaries queue waits for an existing theatre Scratchpad peek before openi
   await countdown.waitFor();
   assert.ok(await panel.evaluate(el=>el.contains(document.elementFromPoint(innerWidth/2,innerHeight/2))));
   await page.waitForTimeout(1100);
-  assert.equal(await countdown.locator('.primary').innerText(),'Open next · 2s');
+  assert.equal(await countdown.locator('.primary').innerText(),'Play next · 2s');
   await page.mouse.move(10,100);
   await panel.waitFor({state:'hidden'});
   await video(1).waitFor();
-  assert.ok(await video(1).evaluate(v=>v.paused));
+  assert.ok(await video(1).evaluate(v=>!v.paused));
 });
 
 test('Summaries queue continues when Chat was opened from a card in theatre',async t=>{
