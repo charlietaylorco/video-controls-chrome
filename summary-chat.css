@@ -32,7 +32,7 @@ body.focus-open .focus-video .video-media {
   z-index: 1; background: #000;
 }
 /* Let the live player stick to the whole feed, past its own summary. */
-body.theatre-open .videos, body.theatre-open > :is(#video-panel,#play-queue,#queue-countdown) {
+body.theatre-open .videos, body.theatre-open > :is(#play-queue,#queue-countdown), #video-panel.overlay {
   color-scheme: dark; color: var(--text);
   --bg: #0b0b0c; --surface: #151517; --text: #d3d3d6; --muted: #a0a0a5;
   --line: #343438; --chip: #29292d; --accent: #c0cadc; --accent-text: #17181a;
@@ -54,12 +54,12 @@ body.theatre-open .focus-video .card-details {
 /* A single short result still needs enough scroll range to reach the handle. */
 body.theatre-open .focus-video:only-child .video-copy { min-height: calc(100dvh - var(--pinned-height)) }
 body.theatre-open .focus-video:only-child .summary-footer { margin-top: 0 }
-.theatre-edge {
-  position: absolute; inset: 0 0 0 auto; width: 5px; padding: 0; border: 0;
+.tools-edge {
+  position: absolute; z-index: 1; inset: 0 0 0 auto; width: 5px; padding: 0; border: 0;
   background: transparent; border-radius: 0; outline-offset: -3px;
 }
-.theatre-edge:focus-visible { width: 10px; background: var(--chip) }
-body.theatre-open > #video-panel {
+.tools-edge:focus-visible { width: 10px; background: var(--chip) }
+#video-panel.overlay {
   --text: #eeeef1; --muted: #c3c4ca; --line: #ffffff29; --accent: #d4dfef;
   position: fixed; inset: 0 0 0 auto; z-index: 7; width: var(--theatre-width);
   background: rgb(18 18 21 / 77%); backdrop-filter: blur(22px) saturate(120%);
@@ -70,22 +70,22 @@ body.theatre-open > #video-panel {
 body.theatre-open:has(> .video-height:not([hidden])) > #video-panel.from-summary {
   top: var(--stage-height);
 }
-body.theatre-open #video-panel :is(#video-tools,#video-chat,#chat-toggle,#toggle,#transcript-toggle) {
+#video-panel.overlay :is(#video-tools,#video-chat,#chat-toggle,#toggle,#transcript-toggle) {
   background: transparent;
 }
-body.theatre-open #video-panel :is(#notes,.chat-form) { background: #08080a70 }
-body.theatre-open > #video-panel[hidden] { pointer-events: none }
+#video-panel.overlay :is(#notes,.chat-form) { background: #08080a70 }
+#video-panel.overlay[hidden] { pointer-events: none }
 @media (prefers-reduced-motion: no-preference) {
-  body.theatre-open > #video-panel {
+  #video-panel.overlay {
     transition: transform .16s ease-out, opacity .16s ease-out, display .16s allow-discrete;
   }
-  body.theatre-open > #video-panel[hidden] { opacity: 0; transform: translateX(28px) }
+  #video-panel.overlay[hidden] { opacity: 0; transform: translateX(28px) }
   @starting-style {
-    body.theatre-open > #video-panel { opacity: 0; transform: translateX(28px) }
+    #video-panel.overlay { opacity: 0; transform: translateX(28px) }
   }
 }
 @media (prefers-reduced-transparency: reduce) {
-  body.theatre-open > #video-panel { background: var(--surface); backdrop-filter: none }
+  #video-panel.overlay { background: var(--surface); backdrop-filter: none }
 }
 body.focus-open .videos :is(.video-splitter,.summary-heading) { display: none }
 body.focus-open .focus-video :is(.card-details,.pick-navigation,.video-copy) {
@@ -351,12 +351,12 @@ body.resizing-tools iframe { pointer-events: none }
 }
 .video-height::before { width: 44px; box-shadow: 0 0 0 1px var(--surface); background: var(--muted) }
 .tool-resize.theatre-width { display: none }
-body.theatre-open .theatre-width {
+#video-panel.overlay .theatre-width {
   display: grid; position: absolute; inset: 0 auto 0 0; width: 12px; height: auto; margin: 0; cursor: ew-resize;
 }
-body.theatre-open .theatre-width::before { width: 4px; height: 42px; background: var(--muted) }
-body.theatre-open .theatre-width:is(:hover,:active,:focus-visible)::before { height: 52px; background: var(--accent) }
-body.theatre-open.resizing-tools:has(.theatre-width:active) { cursor: ew-resize }
+#video-panel.overlay .theatre-width::before { width: 4px; height: 42px; background: var(--muted) }
+#video-panel.overlay .theatre-width:is(:hover,:active,:focus-visible)::before { height: 52px; background: var(--accent) }
+body.resizing-tools:has(.theatre-width:active) { cursor: ew-resize }
 #drawer { padding-inline: var(--gutter); overflow: auto }
 .drawer-content { display: flex; flex-direction: column; height: 100% }
 .pad-actions { display: flex; align-items: center }

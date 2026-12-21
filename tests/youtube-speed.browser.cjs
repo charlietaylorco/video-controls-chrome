@@ -1587,6 +1587,88 @@ test('Summaries theatre keeps the tools below the pinned player for card clicks 
   await page.waitForFunction(()=>document.querySelector('#video-panel').clientHeight===innerHeight);
 });
 
+test('Summaries expanded view peeks without moving the player or replacing persistent tools',async t=>{
+  const {page} = await reviewFixture(t,{review:false});
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:'<button>Play</button>'}));
+  const grid = page.locator('.videos'), panel = page.locator('#video-panel');
+  const card = grid.locator('.video').first(), other = grid.locator('.video').nth(2);
+  await card.locator('.expand-video').click();
+  const frame = card.locator('iframe'), play = card.frameLocator('iframe').getByText('Play');
+  await play.click();
+  await play.evaluate(el=>el.textContent='Playing');
+  const video = await frame.boundingBox();
+  const scroll = await grid.evaluate(el=>el.scrollTop=320);
+  const peek = async ()=>{
+    await page.mouse.move(1199,200);
+    await panel.waitFor();
+    assert.deepEqual(await frame.boundingBox(),video);
+    assert.equal((await panel.boundingBox()).height,820);
+    assert.equal(await grid.evaluate(el=>el.scrollTop),scroll);
+    assert.equal(await panel.locator('strong').first().textContent(),await card.locator('h2 a').textContent());
+  };
+  await peek();
+  assert.ok(await frame.evaluate(el=>el===document.activeElement));
+  await page.keyboard.press('Escape');
+  await panel.waitFor({state:'hidden'});
+  await page.mouse.move(500,200);
+  await peek();
+  const chat = panel.locator('.chat-entry textarea');
+  await chat.click();
+  await page.keyboard.type('Keep this draft');
+  await page.mouse.move(500,200);
+  await panel.waitFor({state:'hidden'});
+  await peek();
+  assert.equal(await chat.inputValue(),'Keep this draft');
+  await panel.locator('#notes:not([readonly])').click();
+  await page.keyboard.press('Escape');
+  await panel.waitFor({state:'hidden'});
+  await other.locator('.open-chat').click();
+  const split = await frame.boundingBox();
+  assert.ok(split.width < video.width);
+  assert.ok(await page.getByRole('button',{name:'Show video tools'}).isHidden());
+  await page.mouse.move(split.width-1,200);
+  await page.waitForTimeout(400);
+  assert.equal(await panel.locator('strong').first().textContent(),await other.locator('h2 a').textContent());
+  assert.deepEqual(await frame.boundingBox(),split);
+  await panel.locator('.chat-close').click();
+  await card.locator('.open-chat').click();
+  assert.equal(await chat.inputValue(),'Keep this draft');
+  assert.equal(await card.frameLocator('iframe').getByRole('button').textContent(),'Playing');
+});
+
+test('Summaries keeps a narrow peek temporary across theatre and opens a persistent panel on card click',async t=>{
+  const {page,worker} = await reviewFixture(t,{review:false});
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesShowTranscript')));
+  await worker.evaluate(()=>chrome.storage.local.set({summariesShowTranscript:true}));
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.setViewportSize({width:420,height:820});
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:'<button>Play</button>'}));
+  const card = page.locator('.video').first(), panel = page.locator('#video-panel');
+  await card.locator('.expand-video').click();
+  const frame = card.locator('iframe');
+  await frame.waitFor();
+  const video = await frame.boundingBox();
+  await page.mouse.move(419,100);
+  await panel.waitFor();
+  assert.ok((await panel.boundingBox()).width<=420);
+  assert.deepEqual(await frame.boundingBox(),video);
+  await panel.locator('#transcript-toggle').click();
+  assert.ok(await panel.locator('#transcript').isVisible());
+  await card.locator('.video-media').press('t');
+  await page.locator('body.theatre-open').waitFor();
+  await page.keyboard.press('t');
+  await page.locator('body.focus-open:not(.theatre-open)').waitFor();
+  assert.ok(await panel.isHidden());
+  assert.deepEqual(await frame.boundingBox(),video);
+  await page.mouse.move(419,100);
+  await panel.waitFor();
+  await card.locator('.open-chat').press('Enter');
+  assert.ok((await panel.boundingBox()).y >= video.height);
+  await page.mouse.move(30,100);
+  await page.waitForTimeout(400);
+  assert.ok(await panel.locator('.chat-entry textarea').isVisible());
+});
+
 test('Summaries theatre peeks at the right edge and keeps typing inside the tools',async t=>{
   const {page} = await reviewFixture(t,{review:false});
   await page.waitForLoadState('networkidle');
