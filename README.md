@@ -142,7 +142,9 @@ Each row shows the title, channel, category and any lists, with the time beside 
 
 Click **Now playing** to focus the current video in expanded view. In theatre mode, the video fills the tab again. Playback, pause state and queue order stay unchanged.
 
-Choose **Open first video** or click a title. By default, the queue opens each video and waits for you to press YouTube’s **Play** button. This gives YouTube a chance to record the view in your watch history. To start playback automatically on queue clicks and when the queue advances, turn on **Settings → Reader & Recent saves → Autoplay queued videos**.
+Choose **Open first video** or click a title. By default, the queue opens each video and waits for you to press YouTube’s **Play** button. This gives YouTube a chance to record the view in your watch history.
+
+Use the **Autoplay** switch beside **Clear queue** to start queued videos automatically. It stays in sync with **Settings → Reader & Recent saves → Autoplay queued videos**. Switching autoplay off during a countdown leaves the finished video’s actions on screen. Switching it back on restarts the countdown at your chosen delay.
 
 **Up next** shows up to five videos at a time, or fewer in a short window. Scroll the list to reach the rest. **Now playing** sits above the list. If you skip ahead or choose another title in the queue, the interrupted video goes first in line to resume. **Clear queue** asks for confirmation and leaves the current video playing.
 

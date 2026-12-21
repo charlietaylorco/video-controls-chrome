@@ -275,7 +275,13 @@
 <section id="play-queue" class="flyout" popover aria-label="Playback queue">
   <div class="queue-body">
     <button type="button" class="queue-current" aria-description="Focus this video" hidden><strong>Now playing</strong></button>
-    <header><strong>Up next</strong><button class="minor">Clear queue</button></header>
+    <header>
+      <strong>Up next</strong>
+      <button type="button" class="queue-autoplay" role="switch" aria-label="Autoplay queued videos" aria-checked="false">
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4.5v7L12 8z"/></svg>
+      </button>
+      <button class="minor clear-queue">Clear queue</button>
+    </header>
     <div class="queue-confirm" role="group" aria-labelledby="clear-queue-question" hidden>
       <strong id="clear-queue-question">Clear queue?</strong>
       <button class="destructive">Clear</button><button class="cancel">Cancel</button>
