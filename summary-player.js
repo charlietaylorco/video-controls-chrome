@@ -235,7 +235,7 @@
     if (!event.repeat || MVSSummaryShortcut.repeats(action))
       tell(frame,action,action === 'percentage' ? Number(event.key) : undefined);
   });
-  let enabled = true;
+  let tabPip = true, windowPip;
   function resumeInline(event) {
     if (event.isTrusted && !document.hidden) {
       for (const frame of inPip) tell(frame,'restore');
@@ -243,15 +243,65 @@
   }
   window.addEventListener('pointerdown',resumeInline,true);
   window.addEventListener('keydown',resumeInline,true);
-  chrome.storage.local.get('summariesAutoPip').then(data=>{ enabled = data.summariesAutoPip !== false; });
+  chrome.storage.local.get(['summariesAutoPip','summariesWindowPip']).then(data=>{
+    tabPip = data.summariesAutoPip !== false;
+    windowPip = data.summariesWindowPip;
+  });
   chrome.storage.onChanged.addListener((changes,area)=>{
-    if (area === 'local' && changes.summariesAutoPip) enabled = changes.summariesAutoPip.newValue !== false;
+    if (area !== 'local') return;
+    if (changes.summariesAutoPip) tabPip = changes.summariesAutoPip.newValue !== false;
+    if (changes.summariesWindowPip) windowPip = changes.summariesWindowPip.newValue;
   });
   chrome.tabs.getCurrent().then(tab=>{
     if (!tab) return;
     let active = tab.active, currentWindow = tab.windowId;
+    let focused, timer, away = false;
+    function checkWindow() {
+      chrome.windows.get(currentWindow).then(win=>{
+        if (win.id === currentWindow && focused === undefined) focused = win.focused;
+      }).catch(()=>{});
+    }
+    checkWindow();
+    function leave(enabled) {
+      if (away) return;
+      away = true;
+      if (!enabled || inPip.size || document.fullscreenElement) return;
+      const frame = [...playing].at(-1);
+      if (!frame?.isConnected) return;
+      // Extension messaging can carry a recent interaction from Summaries
+      // into the playing embed, even when focus is in the tools.
+      const instance = sources.get(frame)?.instance;
+      void chrome.tabs.sendMessage(tab.id,{type:'summary-auto-pip',instance}).catch(()=>false).then(sent=>{
+        if (!frame.isConnected) return;
+        if (!away && sent) tell(frame,'return');
+        else if (away && !sent) tell(frame,'leave');
+      });
+    }
+    function back() {
+      if (!away) return;
+      away = false;
+      for (const frame of document.querySelectorAll('.video-media iframe')) {
+        tell(frame,'return');
+        if (!tabPip && !(windowPip ?? tabPip)) tell(frame,'restore');
+      }
+    }
+    chrome.windows.onFocusChanged.addListener(windowId=>{
+      const wasFocused = focused;
+      focused = windowId === currentWindow;
+      if (focused) {
+        clearTimeout(timer);
+        if (active) back();
+      } else if (wasFocused && active) {
+        // Ignore brief switches. WINDOW_ID_NONE also covers other apps.
+        timer = setTimeout(()=>leave(windowPip ?? tabPip),350);
+      }
+    });
     chrome.tabs.onAttached.addListener((tabId,{newWindowId})=>{
-      if (tabId === tab.id) currentWindow = newWindowId;
+      if (tabId !== tab.id) return;
+      clearTimeout(timer);
+      currentWindow = newWindowId;
+      focused = undefined;
+      checkWindow();
     });
     chrome.tabs.onActivated.addListener(({tabId,windowId})=>{
       for (const frame of document.querySelectorAll('.video-media iframe')) {
@@ -260,24 +310,10 @@
       }
       if (windowId !== currentWindow || active === (tabId === tab.id)) return;
       active = tabId === tab.id;
-      if (active) {
-        for (const frame of document.querySelectorAll('.video-media iframe')) {
-          tell(frame,'return');
-          if (!enabled) tell(frame,'restore');
-        }
-      } else if (enabled && !inPip.size && !document.fullscreenElement) {
-        const frame = [...playing].at(-1);
-        if (frame?.isConnected) {
-          // Extension messaging can carry a recent interaction from Summaries
-          // into the playing embed, even when focus is in the tools.
-          const instance = sources.get(frame)?.instance;
-          void chrome.tabs.sendMessage(tab.id,{type:'summary-auto-pip',instance}).catch(()=>false).then(sent=>{
-            if (!frame.isConnected) return;
-            if (active && sent) tell(frame,'return');
-            else if (!active && !sent) tell(frame,'leave');
-          });
-        }
-      }
+      // Background tab changes shouldn't override the window preference.
+      if (focused === false) return;
+      if (active) back();
+      else leave(tabPip);
     });
   });
 
@@ -417,7 +453,7 @@
       current = attempt;
       syncHeading();
       media.setAttribute('aria-busy', 'true');
-      // Only an explicit queue requests playback. Ordinary embeds wait for Play.
+      // Only the queue can request autoplay, and only when explicitly enabled.
       const src = 'https://www.youtube.com/embed/' + id + '?playsinline=1&rel=0' +
         (seconds ? '&start=' + seconds : '') + (autoplay ? '&autoplay=1' : '');
       try {
@@ -505,7 +541,7 @@
     function cancelTransfer() {
       if (current) current.transfer = null;
     }
-    return {stop,update,watch,seek,cancelTransfer,theatre,playQueued:()=>openPlayer(thumb,0,null,true),
+    return {stop,update,watch,seek,cancelTransfer,theatre,playQueued:autoplay=>openPlayer(thumb,0,null,autoplay),
       get open() { return !!current && current.started !== false && !error.isConnected; },
       get started() { return current?.started === true; },
       get paused() { return current?.paused === true; },

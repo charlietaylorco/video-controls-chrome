@@ -398,15 +398,28 @@ delayInput.addEventListener('change', () => {
   chrome.storage.local.set({summariesQueueDelay:value}, () => {
     if (!chrome.runtime.lastError) queueDelay = value;
     else delayInput.value = String(queueDelay);
-    showStatus('Queue autoplay delay saved');
+    showStatus('Queue countdown saved');
   });
 });
+const autoplayInput = document.getElementById("queue-autoplay");
 const autoPipInput = document.getElementById("summaries-auto-pip");
-chrome.storage.local.get(["summariesAutoPip"], ({ summariesAutoPip }) => {
+const windowPipInput = document.getElementById("summaries-window-pip");
+chrome.storage.local.get(["summariesQueueAutoplay", "summariesAutoPip", "summariesWindowPip"], data => {
+  const { summariesQueueAutoplay, summariesAutoPip, summariesWindowPip } = data;
+  autoplayInput.checked = summariesQueueAutoplay === true;
   autoPipInput.checked = summariesAutoPip !== false;
+  windowPipInput.checked = summariesWindowPip ?? autoPipInput.checked;
 });
+autoplayInput.addEventListener("change", () =>
+  saveToggle("summariesQueueAutoplay", autoplayInput.checked, "Queue playback preference saved"));
+// Carry forward an existing PiP opt-out until the user chooses each setting.
 autoPipInput.addEventListener("change", () =>
-  saveToggle("summariesAutoPip", autoPipInput.checked, "Summaries playback preference saved"));
+  chrome.storage.local.set({
+    summariesAutoPip: autoPipInput.checked,
+    summariesWindowPip: windowPipInput.checked
+  }, () => showStatus("Summaries playback preference saved")));
+windowPipInput.addEventListener("change", () =>
+  saveToggle("summariesWindowPip", windowPipInput.checked, "Summaries playback preference saved"));
 const closeOtherPlayersInput = document.getElementById("close-other-players");
 chrome.storage.local.get(["summariesCloseOtherPlayers"], ({ summariesCloseOtherPlayers }) => {
   closeOtherPlayersInput.checked = summariesCloseOtherPlayers === true;

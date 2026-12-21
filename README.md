@@ -136,11 +136,13 @@ Each row shows the title, channel, category and any lists, with the time beside 
 
 Click **Now playing** to focus the current video in expanded view. In theatre mode, the video fills the tab again. Playback, pause state and queue order stay unchanged.
 
-Choose **Play queue** to start. **Up next** shows up to five videos at a time, or fewer in a short window. Scroll the list to reach the rest. **Now playing** sits above the list and the play button stays at the bottom. If you choose **Play next** or click another title in the queue, the interrupted video goes first in line to resume. **Clear queue** asks for confirmation and leaves the current video playing.
+Choose **Open first video** or click a title. By default, the queue opens each video and waits for you to press YouTube’s **Play** button. This gives YouTube a chance to record the view in your watch history. To start playback automatically on queue clicks and when the queue advances, turn on **Settings → Reader & Recent saves → Autoplay queued videos**.
 
-When a video ends, a five-second countdown shows the finished video and the next video’s thumbnail and title. Hover over **Archive**, **Restore** or **Delete** to pause the countdown. Move away to resume with the time left. The countdown also pauses during delete confirmation.
+**Up next** shows up to five videos at a time, or fewer in a short window. Scroll the list to reach the rest. **Now playing** sits above the list. If you skip ahead or choose another title in the queue, the interrupted video goes first in line to resume. **Clear queue** asks for confirmation and leaves the current video playing.
 
-Choose **Play next** to skip the wait or **Cancel** to stop autoplay and keep the queue. Set **Settings → Reader & Recent saves → Queue autoplay delay** to 0–60 whole seconds. Zero starts the next video immediately.
+When a video ends, a five-second countdown shows the finished video and the next video’s thumbnail and title. Hover over **Archive**, **Restore** or **Delete** to pause the countdown. Move away to resume with the time left. The countdown also pauses during delete confirmation. Once you archive, restore or delete the finished video, the next video opens immediately in the same viewing mode.
+
+Choose **Open next** (**Play next** with autoplay on) to skip the wait or **Cancel** to stop the countdown and keep the queue. Set **Settings → Reader & Recent saves → Queue countdown** to 0–60 whole seconds. Zero opens the next video immediately and still respects your autoplay setting.
 
 The expanded or theatre player takes priority. In the grid, the queue follows the player that was last playing when you started queueing. Queued videos open expanded or stay in theatre mode. If the browser blocks autoplay, press **Play** in the video.
 
@@ -150,9 +152,9 @@ The queue is saved in this browser profile and shared across Summaries tabs. If 
 
 #### Player and card controls
 
-When you switch tabs in the same window, Summaries and Review try to pop out the playing video, even when focus is in Chat or Scratchpad. If several are playing, the last one you started takes priority. Automatic PiP stays open across repeated tab switches, even if you move the mouse over the player. When you return, click or press a key in the tab to bring the video back inline. A paused video returns immediately. PiP windows you opened manually stay under your control.
+Summaries and Review try to pop out the playing video when you switch tabs or another window or app takes focus. Window switching ignores brief focus changes and works even if the video is still visible. If several videos are playing, the last one you started takes priority. Automatic PiP stays open across repeated switches. When you return, click or press a key in the tab to bring the video back inline. A paused video returns immediately. PiP windows you opened manually stay under your control.
 
-Helium can require a recent click or keystroke in the tab to open a new PiP window. If the video stays inline, use the PiP button on the video. You can turn off **Settings → Reader & Recent saves → Automatic picture-in-picture**.
+Helium can require a recent click or keystroke in the tab to open a new PiP window. If the video stays inline, use the PiP button on the video. Under **Settings → Reader & Recent saves**, you can change **Picture-in-picture on tab switch** and **Picture-in-picture on window switch** independently. Both are on by default. If you previously turned off automatic PiP, both start off.
 
 Beside the channel and publication date, a filled notepad means the video has saved notes. A filled speech bubble means it has a saved conversation. Clearing the notes or chat restores the outline.
 
