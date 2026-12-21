@@ -61,7 +61,7 @@
       const {resumeSeconds,resumeDuration,flush} = event.data;
       if (!Number.isSafeInteger(resumeSeconds) || resumeSeconds < 0 ||
           !Number.isSafeInteger(resumeDuration) || resumeDuration <= resumeSeconds) return;
-      player.point = {resumeSeconds,resumeDuration};
+      player.point = {resumeSeconds,resumeDuration,nearEnd:event.data.nearEnd === true};
       player.draw(player.point);
       if (flush || player.lastWrite === undefined || performance.now()-player.lastWrite >= 10000)
         flushPosition(player);

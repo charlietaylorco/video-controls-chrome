@@ -2383,6 +2383,37 @@ test('Promotional context precedes the watch verdict on cards and in Review and 
   assert.equal(await warning.count(),0);
 });
 
+test('Review ignores grid filters, includes hidden and watched summaries and leaves out Archive',async t=>{
+  const {page,worker,ids} = await reviewFixture(t,{review:false});
+  const music = await hiddenList(t,worker,'Music');
+  await worker.evaluate(async ({ids,music})=>{
+    const db = MVSLuna.storage(indexedDB);
+    await db(ids[0],row=>({...row,watched:true,lists:[music]}));
+    await db(ids[1],row=>({...row,archived:true}));
+    await db(ids[2],row=>({...row,status:'saved',summary:''}));
+    await db(ids[3],row=>({...row,status:'generating'}));
+  },{ids,music});
+  await page.reload();
+  await page.locator('.video').first().waitFor();
+  await chooseStatus(page,'archive');
+  await page.fill('#query','no matches');
+  assert.equal(await page.innerText('#total'),'0 of 8');
+  assert.equal(await page.textContent('#review'),'Review 5 videos');
+  await page.click('#review');
+  assert.equal(await page.innerText('#review-heading'),'Review · 1 of 4');
+  assert.equal(await page.innerText('#review-range option[value=today]'),'Today (1)');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.inputValue('#query'),'no matches');
+  assert.ok(await page.locator('#archive-filter').isVisible());
+  await page.click('#review');
+  await page.selectOption('#review-range','today');
+  await page.getByRole('button',{name:'Review watched'}).click();
+  assert.equal(await page.innerText('.review-title'),'Photography lesson 1');
+  await page.click('#review-keep');
+  await page.click('#review-view-kept');
+  assert.deepEqual(await page.locator('.video h2 a').allTextContents(),['Photography lesson 1']);
+});
+
 test('Archive is reversible from the thumbnail, footer and Review without changing playback or lists',async t=>{
   const {page,worker,ids} = await reviewFixture(t,{review:false});
   await worker.evaluate(async id=>{
@@ -2406,11 +2437,34 @@ test('Archive is reversible from the thumbnail, footer and Review without changi
   await chooseStatus(page,'all','watched');
   await card.waitFor();
   await page.click('#review');
-  await page.click('#review-archive');
+  await page.selectOption('#review-range','today');
+  await page.click('#review-skip');
+  await page.getByRole('button',{name:'Review watched'}).click();
+  const archive = page.locator('#review-archive');
+  assert.equal(await archive.getAttribute('aria-keyshortcuts'),'A');
+  await archive.evaluate(button=>{
+    window.filingClicks = 0;
+    button.addEventListener('click',()=>window.filingClicks++);
+  });
+  await page.keyboard.press('r');
+  await page.keyboard.press('Shift+a');
+  assert.equal(await page.evaluate(()=>window.filingClicks),0);
+  await page.keyboard.press('a');
   await page.locator('#review-archive.restore').waitFor();
+  assert.equal(await archive.locator('kbd').textContent(),'R');
+  assert.equal(await archive.getAttribute('aria-keyshortcuts'),'R');
   assert.equal(await page.locator('.video').count(),0);
-  await page.click('#review-archive');
+  await page.keyboard.press('a');
+  assert.equal(await page.evaluate(()=>window.filingClicks),1);
+  await page.keyboard.press('r');
   await card.waitFor({state:'attached'});
+  assert.equal(await archive.locator('kbd').textContent(),'A');
+  assert.equal(await page.innerText('.review-title'),'Photography lesson 1');
+  await page.keyboard.press('Delete');
+  await page.keyboard.press('ArrowLeft');
+  assert.ok(await archive.isDisabled());
+  await page.keyboard.press('a');
+  assert.equal(await page.evaluate(()=>window.filingClicks),2);
   await page.click('#review-close');
   const row = await worker.evaluate(id=>MVSLuna.storage(indexedDB)(id),ids[0]);
   assert.equal(row.archived,false);
@@ -3478,6 +3532,34 @@ const seekableMedia = seconds=>`<div id="movie_player"><video class="html5-main-
 </script>`;
 const seekable = seekableMedia(20);
 
+test('Watched starts at 95% in embeds and YouTube tabs without ending playback',async t=>{
+  const {page,ids} = await reviewFixture(t,{review:false});
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:seekable}));
+  const card = page.locator('.video').filter({hasText:'Photography lesson 1'});
+  const count = n=>page.waitForFunction(n=>document.querySelector('#status-menu [value=watched] span').textContent===String(n),n);
+  await card.locator('.thumbnail-link').click();
+  const current = card.frameLocator('iframe').locator('video[data-ready]');
+  await current.evaluate(async v=>{await v.play(); v.pause(); v.currentTime=18.9;});
+  await page.waitForFunction(()=>document.querySelector('.video-media progress').value===18/20);
+  await count(0);
+  await current.evaluate(v=>{v.currentTime=19;});
+  await count(1);
+  assert.ok(await current.evaluate(v=>!v.ended));
+  assert.equal(await card.locator('progress').evaluate(el=>el.value),1);
+  const watch = await context.newPage();
+  const url = 'https://www.youtube.com/watch?v='+ids[1];
+  await watch.route(url,route=>route.fulfill({contentType:'text/html',body:seekableMedia(90)}));
+  await watch.goto(url);
+  const other = watch.locator('video[data-ready]');
+  await other.evaluate(async v=>{await v.play(); v.currentTime=85;});
+  await count(2);
+  assert.ok(await other.evaluate(v=>!v.paused && !v.ended));
+  await watch.close();
+  await page.reload();
+  await chooseStatus(page,'watched');
+  assert.equal(await page.locator('.video').count(),2);
+});
+
 async function checkExistingSeek(iframe,link,seconds) {
   const frame = await (await iframe.elementHandle()).contentFrame();
   await frame.locator('video[data-ready]').evaluate(v=>v.currentTime=5);
@@ -4477,6 +4559,9 @@ test('Review can file new and previously reviewed videos even when a hidden list
   await page.click('#review-close');
   await chooseStatus(page,'kept');
   await page.click('#review');
+  await page.selectOption('#review-range','today');
+  await page.click('#review-skip');
+  await page.locator('.review-break').getByText('Review again').click();
   await page.locator('.review-state').filter({hasText:'Previously reviewed'}).waitFor();
   await button.click();
   assert.ok(await picker.locator('[value=shortlist]').isChecked());
@@ -4608,7 +4693,7 @@ test('Summaries defaults to unfinished videos and keeps watched saves available 
   assert.equal(await page.innerText('#playback-filter'),'To watch');
   const count = ()=>page.locator('.video').count();
   assert.equal(await count(),2);
-  assert.equal(await page.innerText('#review'),'Review 2 videos');
+  assert.equal(await page.innerText('#review'),'Review 8 videos');
   await chooseStatus(page,'all');
   assert.equal(await count(),8);
   await chooseStatus(page,'watched');
@@ -4661,13 +4746,13 @@ test('Summaries combines review and playback, restores kept decisions and counts
   await page.click('#review-view-kept');
   const titles = ()=>page.locator('.video h2 a').allTextContents();
   assert.deepEqual(await titles(),['Photography lesson 1']);
-  assert.equal(await review.innerText(),'Review again');
+  assert.equal(await review.innerText(),'Review 5 videos');
   await review.click();
-  await page.locator('.review-title').waitFor();
+  assert.match(await page.innerText('.review-title'),/longer look/);
   await page.click('#review-close');
   await page.click('#decision-filter');
   assert.equal((await titles()).length,2);
-  assert.equal(await review.innerText(),'Review 1 video');
+  assert.equal(await review.innerText(),'Review 5 videos');
   await chooseStatus(page,'kept');
   await page.click('#session-filter');
   assert.equal((await titles()).length,3);
@@ -4690,7 +4775,7 @@ test('Summaries combines review and playback, restores kept decisions and counts
   await page.waitForFunction(()=>document.querySelectorAll('.video').length===1);
   await page.click('#decision-filter');
   assert.equal(await page.innerText('#playback-filter'),'Watched');
-  assert.equal(await review.innerText(),'Review 1 video');
+  assert.equal(await review.innerText(),'Review 6 videos');
   await chooseStatus(page,'undecided');
   assert.deepEqual(await titles(),['Photography lesson 1']);
   await page.click('.more-tools');
@@ -4738,6 +4823,71 @@ test('Summaries keeps an unwatched player attached until closed and counts its p
   await page.locator('#empty').waitFor();
   await chooseStatus(page,'watching');
   assert.equal(await page.locator('.video').count(),1);
+});
+
+test('Review separates unfinished, watched, failed and previously kept videos without duplicating them',async t=>{
+  const {page,worker,ids} = await reviewFixture(t,{review:false});
+  await worker.evaluate(async ids=>{
+    const db = MVSLuna.storage(indexedDB);
+    await db(ids[0],row=>({...row,watched:true}));
+    await db(ids[1],row=>({...row,status:'failed',error:'no_captions',summary:'',watched:true}));
+    await db(ids[2],row=>({...row,watching:true}));
+    await db(ids[3],row=>({...row,status:'failed',error:'api'}));
+    await db(ids[4],row=>({...row,watching:false}));
+    await db(ids[5],row=>({...row,watched:true,reviewedVersion:row.job}));
+    await db(ids[6],row=>({...row,status:'failed',archived:true,summary:''}));
+  },ids);
+  await page.reload();
+  await page.locator('.video').first().waitFor();
+  assert.equal(await page.innerText('#review'),'Review 6 videos');
+  await page.click('#review');
+  const gate = page.locator('.review-break');
+  const current = async i=>assert.ok((await page.getAttribute('.review-title','href')).endsWith(ids[i]));
+  const key = name=>page.keyboard.press(name);
+  await current(2);
+  await key('Delete');
+  await current(7);
+  await key('k');
+  assert.match(await gate.innerText(),/2 watched videos/);
+  await key('Delete');
+  await key('ArrowRight');
+  await gate.getByText('Review marked (1)').click();
+  assert.equal(await page.locator('.review-list input:checked').count(),1);
+  await key('ArrowLeft');
+  await gate.getByText('Review watched').click();
+  await current(0);
+  assert.equal(await page.innerText('#review-heading'),'Watched · 1 of 2');
+  await key('s');
+  await current(4);
+  await key('k');
+  assert.match(await gate.innerText(),/2 summaries failed/);
+  assert.deepEqual(await gate.locator('li strong').allTextContents(),[
+    'A longer look at composition, framing and how to photograph a city at dusk','Photography lesson 4']);
+  assert.match(await gate.innerText(),/Captions unavailable/);
+  await gate.getByText('Review failures').click();
+  await current(1);
+  assert.match(await page.innerText('.review-summary'),/Captions unavailable/);
+  assert.ok(await page.locator('#review-idea').isHidden());
+  await key('s');
+  await current(3);
+  assert.match(await page.innerText('.review-summary'),/didn’t return a summary/);
+  assert.match(await page.innerText('.review-summary'),/Use the changing light/);
+  await key('Delete');
+  assert.match(await gate.innerText(),/1 video already reviewed/);
+  await gate.getByText('Review again').click();
+  await current(5);
+  await key('k');
+  assert.equal(await page.locator('.review-list input:checked').count(),2);
+  assert.equal(await page.innerText('#review-skipped'),'Review skipped (2)');
+  await key('Escape');
+  await page.click('#review');
+  await page.selectOption('#review-range','today');
+  await gate.getByText('Skip to failures').click();
+  assert.match(await gate.innerText(),/1 summary failed/);
+  await gate.getByText('Done').click();
+  const rows = await worker.evaluate(async()=>MVSLuna.storage(indexedDB)());
+  assert.equal(rows.length,8);
+  assert.ok(rows.filter(row=>[ids[0],ids[1]].includes(row.id)).every(row=>!row.reviewedVersion));
 });
 
 test('Summaries Review pauses before previously kept videos and preserves skips, ranges and deletion confirmation', async t => {
@@ -4793,6 +4943,9 @@ test('Summaries Review pauses before previously kept videos and preserves skips,
   assert.equal((await saved(1)).reviewedVersion,ids[1]);
   await page.fill('#query','longer look at composition');
   await page.click('#review');
+  assert.match(await current(),/review00000$/);
+  await range.selectOption('today');
+  await key('s');
   assert.match(await gate.innerText(),/1 video already reviewed/);
   await gate.getByText('Review again').click();
   assert.match(await current(),/review00001$/);
@@ -4926,8 +5079,14 @@ test('Summaries Review cancels late player setup and retains a direct link on fa
   assert.ok(await page.locator('.thumbnail-link:focus').isVisible());
 });
 
-test('Summaries organises videos by list rules, shows insights and stages dated deletions for confirmation',async()=>{
+test('Summaries organises videos by list rules, shows insights and stages dated deletions for confirmation',async t=>{
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+  t.after(()=>worker.evaluate(async()=>{
+    const db = MVSLuna.storage(indexedDB);
+    for (const id of ['insights000','insights001','insights002']) await db(id,()=>null);
+    const list = (await db.library()).lists.find(list=>list.name==='News');
+    if (list) await db.library({id:list.id,revision:list.revision,remove:true});
+  }));
   const library = await worker.evaluate(async () => {
     const db = MVSLuna.storage(indexedDB);
     // Insert the referenced saves first, as they would exist at analysis time.
@@ -4976,11 +5135,13 @@ test('Summaries organises videos by list rules, shows insights and stages dated 
   await page.fill('#query','debate');
   assert.deepEqual(await statusCounts(),['Watch soon · 0','May be dated · 1']);
   await chooseStatus(page,'dated');
-  assert.equal(await page.locator('#review').innerText(),'Review 1 video');
+  assert.equal(await page.locator('#review').innerText(),'Review 3 videos');
   await page.click('#clear');
   await page.selectOption('#category','mindset');
   assert.deepEqual(await statusCounts(),['Watch soon · 1','May be dated · 0']);
   await page.click('#review');
+  await page.click('#review-next');
+  await page.click('#review-next');
   assert.equal(await page.locator('.review-title').textContent(),'Building a better habit');
   await page.keyboard.press('Delete');
   await page.uncheck('#review-body input');
@@ -5038,6 +5199,7 @@ test('Summaries organises videos by list rules, shows insights and stages dated 
   await page.click('#review-back');
   await page.click('#review-skip');
   await page.keyboard.press('Delete');
+  await page.locator('.review-break').getByText('Review marked (1)').click();
   await shot('confirm');
   assert.equal(await page.locator('#review-finish').textContent(),'Delete 1 summary');
   await page.keyboard.press('Escape');
@@ -5046,6 +5208,7 @@ test('Summaries organises videos by list rules, shows insights and stages dated 
   await shot('review');
   await page.click('#review-trash');
   await page.click('#review-skip');
+  await page.locator('.review-break').getByText('Review marked (1)').click();
   await page.click('#review-finish');
   await page.waitForFunction(()=>document.querySelectorAll('.video').length===1);
   assert.equal(await page.getAttribute('#status-menu [value=dated]','aria-pressed'),'true');

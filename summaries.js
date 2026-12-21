@@ -144,7 +144,9 @@
   const {chat} = videoTools;
   const review = MVSSummaryReview.create({videoTools,send,load,showDate,label,destinations,feedback,keepIdea:library.keep,reviewPicker:manager.reviewPicker,
     viewKept(items) {
-      statuses = statuses.location ? {location:'archive',decision:'kept'} : {decision:'kept'};
+      query.value = '';
+      clearScope();
+      statuses = {decision:'kept'};
       session = new Map(items.map(row=>[row.id,row.savedAt]));
       filter();
       $('#session-filter').focus();
@@ -585,7 +587,7 @@
     };
   }
   $('#session-filter').onclick = ()=>{ session = null; filter(); };
-  const reviewable = row => !progress[row.status] && (statuses.relevance === 'dated' || !!row.summary);
+  const reviewable = row => !progress[row.status] && (row.status === 'failed' || !!row.summary);
   function results(ages,inScope) {
     const words = query.value.toLowerCase().trim().split(/\s+/);
     const matching = rows.filter(row => {
@@ -611,8 +613,8 @@
       const tests = Object.values(selection).map(key=>matches[key]);
       if (session) tests.push(row=>session.get(row.id)===row.savedAt);
       if (!selection.location) {
-        // Jobs in hidden lists still need a way to be found and retried.
-        if (listId || (!previousFilters && !['pending','failed'].includes(selection.generation))) tests.push(inScope);
+        // A review can include hidden lists, as can jobs that need a retry.
+        if (listId || (!previousFilters && !session && !['pending','failed'].includes(selection.generation))) tests.push(inScope);
         else if (!previousFilters) tests.push(row=>!row.archived);
       }
       return matching.filter(row=>tests.every(test=>test(row)));
@@ -646,11 +648,11 @@
     const available = statuses.location ? found : found.filter(inScope);
     library.scope(available);
     picks.scope(available,listId);
-    const queue = found.filter(reviewable);
+    const queue = rows.filter(row=>!row.archived && reviewable(row));
     const undecided = queue.filter(row=>!I.kept(row)).length;
     $('#review').hidden = !queue.length;
     $('#review span').textContent = undecided ? ' ' + undecided + (undecided === 1 ? ' video' : ' videos') : ' again';
-    $('#review').onclick = () => review(queue,view === 'dated',statuses.decision === 'kept');
+    $('#review').onclick = () => review(order(queue,ages));
     showFilter('category',categories.selectedIndex>0 && categories.selectedOptions[0].text);
     showFilter('creator',creator?.name);
     showFilter('collection',collection);

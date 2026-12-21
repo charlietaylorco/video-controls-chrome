@@ -79,9 +79,15 @@
 .review-list label { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 12px; align-items: baseline; cursor: pointer; padding: 14px 0; border-top: 1px solid var(--line) }
 #review-body.review-interstitial { display: grid; place-items: center; padding: var(--pad) }
 #review-body:has(.review-list):not(:has(input)) { display: grid; place-items: center; text-align: center }
-.review-break { text-align: center }
+.review-break { width: min(100%,540px); min-width: 0; text-align: center }
 .review-break h3 { margin: 0; font-size: 22px; letter-spacing: -.025em }
 .review-break p { margin: 8px 0 22px; color: var(--muted) }
+.review-failures { list-style: none; margin: 0 0 22px; padding: 0; max-height: 34dvh; overflow: auto; text-align: left; border-block: 1px solid var(--line) }
+.review-failures li { display: grid; gap: 4px; padding: 12px 4px; overflow-wrap: anywhere }
+.review-failures li + li { border-top: 1px solid var(--line) }
+.review-failures strong { font-weight: 550 }
+.review-failures span { color: var(--muted); font-size: 13px }
+.review-summary .failed { margin: 0 0 14px; line-height: 1.5 }
 .review-break-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px }
 .review-break-actions button { min-width: 115px; font-size: 13px }
 #reviewer .review-interstitial + .review-actions:has(#review-skipped[hidden]):has(#review-view-kept[hidden]) { padding: 0; border: 0 }

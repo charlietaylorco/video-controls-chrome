@@ -28,8 +28,8 @@
     const video = currentVideo();
     if (video && !location.hash.startsWith('#mvs-luna-') && !video.closest('.ad-showing, .ad-interrupting')) return video;
   }
-  // Send checkpoints only on interaction or leaving the page, so an unsaved
-  // YouTube video doesn't wake the extension worker throughout playback.
+  // Report interactions, the watched threshold and leaving the page without
+  // waking the extension worker every second for unsaved YouTube videos.
   window.MVSYouTubeSpeedKeys.position = window.MVSSummaryPosition(watchVideo,point=>{
     if (chrome.runtime?.id)
       void chrome.runtime.sendMessage({type:'luna-playback',pageUrl:location.href,...point}).catch(()=>{});

@@ -12,6 +12,9 @@
         Number.isSafeInteger(resumeDuration) && resumeDuration > resumeSeconds)
       return {resumeSeconds,resumeDuration};
   }
+  function completedPlayback() {
+    return {watching:false,watched:true,completedAt:Date.now(),resumeSeconds:undefined,resumeDuration:undefined};
+  }
   const defaults = () => [
     {id:'shortlist', name:'Shortlist', hidden:false, channels:[]}
   ];
@@ -785,11 +788,12 @@
         const item = await db(id,old=>{
           if (!old || (local && old.savedAt !== msg.savedAt)) return;
           // A replay only changes the completion date when it reaches the end.
-          if (msg.watching === false)
-            return {...old,watching:false,watched:true,completedAt:Date.now(),resumeSeconds:undefined,resumeDuration:undefined};
+          if (msg.watching === false) return {...old,...completedPlayback()};
           if (I.playback(old) === 'watched') return;
           if (point) {
-            if (!old.watching || old.resumeSeconds === point.resumeSeconds && old.resumeDuration === point.resumeDuration) return;
+            if (!old.watching) return;
+            if (msg.nearEnd === true) return {...old,...completedPlayback()};
+            if (old.resumeSeconds === point.resumeSeconds && old.resumeDuration === point.resumeDuration) return;
             return {...old,...point};
           }
           // Only a real play or resume counts. A late position flush on close
@@ -853,8 +857,13 @@
       const next = await db(id, (old,lists) => {
         if (msg.type === 'luna-add') {
           if (old) return;
+          let playback;
+          if (watchingPage && msg.watching === true) {
+            const point = playbackPosition(msg);
+            playback = point && msg.nearEnd === true ? completedPlayback() : {watching:true,lastPlayedAt:Date.now(),...point};
+          }
           return { id, videoUrl, job: crypto.randomUUID(), status: saveOnly ? 'saved' : 'queued', savedAt: Date.now(), sortOnSave:true,
-            ...(watchingPage && msg.watching === true ? {watching:true,lastPlayedAt:Date.now(),...playbackPosition(msg)} : {}),
+            ...playback,
             title: clean(msg.title, 500) || 'YouTube · ' + id, author: clean(msg.author, 200),
             duration: MVSReaderCore.durationSeconds(msg.durationSeconds), summary: '', topic: '' };
         }

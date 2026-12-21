@@ -1,4 +1,4 @@
-// One local review pass over the filtered library snapshot. Only Finish can delete.
+// One local review pass over a library snapshot. Only Finish can delete.
 (() => {
   // Use calendar boundaries in the browser's zone, including 23- and 25-hour days.
   function periods(now = new Date()) {
@@ -31,13 +31,14 @@
     const range = $('range'), revisit = $('skipped'), tools = $('destinations');
     const notifications = document.querySelector('.feedback'), live = document.getElementById('announcements');
     const marked = new Set(), kept = new Set(), skipped = new Set();
-    let all, items, reviewed, ranges, index, datedOnly, keptOnly, confirming, actions, thumbnail, player;
+    let all, items, upcoming, ranges, index, confirming, actions, thumbnail, player;
     let committing = false;
     let releasePicker;
     const previouslyKept = MVSLunaInsights.kept;
     const saves = new Set();
     const view = $('view-kept');
-    const atBreak = () => reviewed.length > 0 && index === items.length;
+    const atBreak = () => upcoming.length > 0 && index === items.length;
+    const failure = row => MVSSummaryClient.errors[row.error] || MVSSummaryClient.errors.api;
 
     // Record only explicit decisions. A saved summary keeps its place through
     // an insights refresh, but a newly generated summary gets a fresh review.
@@ -97,13 +98,18 @@
       const archive = $('archive');
       releasePicker = reviewPicker(find('.review-topics'),row,dialog,current=>{
         archive.disabled = !current || marked.has(row);
-        const label = MVSSummaryClient.archiveControl(archive,current || row,async (action,target,fields)=>{
+        const item = current || row;
+        const label = MVSSummaryClient.archiveControl(archive,item,async (action,target,fields)=>{
           const result = await send(action,{pageUrl:target.videoUrl,job:target.job,...fields});
           if (!result.ok) feedback.show('Couldn’t change the archive status. Check the latest entry.',true);
           await load();
         });
         archive.querySelector('span').textContent = label;
-        if (marked.has(row)) archive.title = 'Remove the deletion mark before archiving';
+        const key = item.archived ? 'R' : 'A';
+        archive.querySelector('kbd').textContent = key;
+        archive.setAttribute('aria-keyshortcuts',key);
+        archive.title += ' (' + key + ')';
+        if (marked.has(row)) archive.title = 'Remove the deletion mark before changing archive status';
       });
       const collection = MVSLunaInsights.collection(row);
       if (collection) add(find('.review-topics'),'span',collection);
@@ -116,7 +122,13 @@
       idea.hidden = !row.summary;
       idea.onclick = () => keepIdea(row, undefined, () => { idea.textContent = '✓ Idea kept'; });
       const text = find('.summary-text');
+      if (row.status === 'failed') {
+        find('.review-label h3').textContent = row.summary ? 'Previous summary' : 'Summary failed';
+        find('.failed').textContent = failure(row);
+        find('.failed').hidden = false;
+      }
       if (row.summary) MVSLunaPoints.render(text, row.videoUrl, row.summary, row.insights?.times);
+      else if (row.status === 'failed') text.hidden = true;
       else text.textContent = 'No summary available for this video.';
       videoTools.chat.selection(text,row);
       body.append(fragment);
@@ -127,26 +139,37 @@
       $('status').textContent = [heading.textContent, row.title, state.textContent].filter(Boolean).join(' · ');
     }
     function offerSkipped() {
-      const remaining = items.filter(item => !marked.has(item) && !kept.has(item));
+      const remaining = items.map(item=>item.row).filter(row=>!marked.has(row) && !kept.has(row));
       revisit.hidden = index < items.length || !remaining.length;
       revisit.textContent = 'Review skipped (' + remaining.length + ')';
       revisit.onclick = () => start(remaining);
       return remaining.length;
     }
     function showBreak() {
-      const count = reviewed.length;
+      const group = upcoming[0], count = group.rows.length;
       const box = add(body,'div','','review-break');
-      const title = count === 1 ? '1 video already reviewed' : count + ' videos already reviewed';
+      const title = count + ' ' + (count === 1 ? group.singular : group.plural);
       add(box,'h3',title);
-      add(box,'p',items.length ? 'You’ve reached the end of the new videos.' :
-        'Change the save period above or revisit this selection.');
+      add(box,'p',group.description);
+      if (group.id === 'failed') {
+        const list = add(box,'ul','','review-failures');
+        for (const row of group.rows) {
+          const entry = add(list,'li','');
+          add(entry,'strong',row.title);
+          add(entry,'span',failure(row));
+        }
+      }
       const buttons = add(box,'div','','review-break-actions');
-      const again = add(buttons,'button','Review again');
-      again.onclick = () => {
-        items = items.concat(reviewed);
-        reviewed = [];
+      const proceed = add(buttons,'button',group.action);
+      proceed.onclick = () => {
+        upcoming.shift();
+        append(group.rows,group.label);
         show();
       };
+      if (upcoming.length > 1) {
+        const skip = add(buttons,'button',upcoming[1].id === 'failed' ? 'Skip to failures' : 'Skip to reviewed');
+        skip.onclick = () => { upcoming.shift(); show(); };
+      }
       const done = add(buttons,'button',marked.size ? 'Review marked (' + marked.size + ')' : 'Done','primary');
       done.onclick = () => {
         if (marked.size) { confirming = true; show(); }
@@ -154,7 +177,7 @@
       };
       offerSkipped();
       check.hidden = true;
-      $('status').textContent = title + '. Choose Review again to revisit them.';
+      $('status').textContent = title + '. ' + group.description;
     }
     function showChecklist() {
       const list = add(body,'div','','review-list');
@@ -164,7 +187,7 @@
         add(list,'p',remaining ? 'Revisit the skipped videos or finish here. All videos stay in Summaries.' : 'All videos will stay in Summaries.');
       } else {
         add(list,'h3','Delete the checked summaries?');
-        const outside = marked.size - items.filter(item => marked.has(item)).length;
+        const outside = marked.size - items.filter(item => marked.has(item.row)).length;
         if (outside) add(list,'p',outside + (outside === 1 ? ' mark is' : ' marks are') + ' from outside this review selection.','dated');
         add(list,'p','Deleting a summary also deletes its chat, captions and scratchpad. Uncheck a video to keep it. Closing cancels all deletions. Your takeaways, Reader and Raindrop saves stay in place.');
         for (const item of marked) {
@@ -183,22 +206,23 @@
     }
     function show() {
       clearVideo();
-      const row = !confirming && items[index];
+      const item = !confirming && items[index];
+      const row = item?.row;
       const interstitial = !confirming && atBreak();
       const early = index < items.length;
-      heading.textContent = row ? 'Review · ' + (index + 1) + ' of ' + items.length :
+      heading.textContent = row ? item.label + ' · ' + item.number + ' of ' + item.count :
         interstitial ? 'Review' : early ? 'Review marked videos' : 'Review complete';
       back.querySelector('span').hidden = !confirming;
       back.title = confirming ? 'Resume review (←)' : 'Previous video (←)';
       back.setAttribute('aria-label', back.title);
       back.disabled = !confirming && !index;
-      next.title = index + 1 === items.length && !reviewed.length ? 'Finish review (→)' : 'Next video (→)';
+      next.title = index + 1 === items.length && !upcoming.length ? 'Finish review (→)' : 'Next video (→)';
       next.setAttribute('aria-label', next.title);
       next.hidden = tools.hidden = $('choices').hidden = !row;
       $('period').hidden = confirming;
       finish.hidden = !confirming;
       revisit.hidden = true;
-      $('progress').style.width = (row ? (index + 1) / items.length * 100 : 100) + '%';
+      $('progress').style.width = (row ? item.number / item.count * 100 : 100) + '%';
       body.classList.toggle('review-grid', Boolean(row));
       body.classList.toggle('review-interstitial', interstitial);
       updateCount();
@@ -209,21 +233,41 @@
       // Focus never lands on Delete when pressing a key or clicking repeatedly.
       if (dialog.open) heading.focus({preventScroll:true});
     }
+    // Only accepted groups join the history. Back can cross group boundaries
+    // and Review skipped never pulls in a group the user passed over.
+    function append(rows,label) {
+      rows.forEach((row,i)=>items.push({row,label,number:i+1,count:rows.length}));
+    }
     function start(queue) {
-      items = queue;
+      items = [];
+      append(queue,'Review');
       index = 0;
       confirming = false;
       show();
     }
     function choosePeriod() {
-      const selection = all.filter(ranges.find(period => period.id === range.value).matches);
-      const seen = row => kept.has(row) || marked.has(row) || (!keptOnly && previouslyKept(row));
-      reviewed = selection.filter(seen);
-      start(selection.filter(row => !seen(row)));
+      const period = ranges.find(period => period.id === range.value);
+      const fresh = [], watched = [], failed = [], reviewed = [];
+      for (const row of all) {
+        if (!period.matches(row)) continue;
+        if (kept.has(row) || marked.has(row) || previouslyKept(row)) reviewed.push(row);
+        else if (row.status === 'failed') failed.push(row);
+        else if (MVSLunaInsights.playback(row) === 'watched') watched.push(row);
+        else fresh.push(row);
+      }
+      upcoming = [
+        {id:'watched',rows:watched,label:'Watched',singular:'watched video',plural:'watched videos',
+          description:'You’ve already watched these videos. Review them now or leave them for later.',action:'Review watched'},
+        {id:'failed',rows:failed,label:'Failed',singular:'summary failed',plural:'summaries failed',
+          description:'Review these videos here or retry them under Status → Needs attention.',action:'Review failures'},
+        {id:'reviewed',rows:reviewed,label:'Review again',singular:'video already reviewed',plural:'videos already reviewed',
+          description:'Revisit your earlier choices or finish here.',action:'Review again'}
+      ].filter(group=>group.rows.length);
+      start(fresh);
     }
     function advance(choice) {
       if (committing || confirming || atBreak()) return;
-      const row = items[index];
+      const {row} = items[index];
       if (choice) {
         for (const group of [marked,kept,skipped]) group.delete(row);
         choice.add(row);
@@ -260,7 +304,7 @@
     window.addEventListener('pagehide', () => player?.stop());
     function clearSession() {
       clearVideo();
-      all = items = reviewed = null;
+      all = items = upcoming = null;
       marked.clear(); kept.clear(); skipped.clear();
       revisit.onclick = null;
     }
@@ -285,7 +329,8 @@
         pane.scrollTop += key.endsWith('down') ? step : -step;
         return;
       }
-      const shortcut = {arrowleft:'back', arrowright:'next', s:'skip', k:'keep', i:'idea', backspace:'trash', delete:'trash'}[key];
+      const shortcut = $('archive').getAttribute('aria-keyshortcuts') === key.toUpperCase() ? 'archive' :
+        {arrowleft:'back', arrowright:'next', s:'skip', k:'keep', i:'idea', backspace:'trash', delete:'trash'}[key];
       if (shortcut && ((!confirming && !atBreak()) || shortcut === 'back')) {
         e.preventDefault();
         if (!e.repeat && !$(shortcut).hidden) $(shortcut).click();
@@ -304,7 +349,8 @@
       const count = marked.size;
       let removed = 0;
       for (const row of marked) {
-        const result = await send(datedOnly ? 'delete-dated' : 'delete', {pageUrl:row.videoUrl,job:row.job});
+        const action = MVSLunaInsights.relevance(row).dated ? 'delete-dated' : 'delete';
+        const result = await send(action, {pageUrl:row.videoUrl,job:row.job});
         if (result.ok) removed++;
       }
       committing = false;
@@ -323,10 +369,10 @@
     }
     finish.onclick = event => { if (confirming && event.detail <= 1) void complete(false); };
     view.onclick = () => complete(true);
-    return (rows,dated,keptFilter) => {
+    return rows => {
       if (!rows.length || dialog.open) return;
       if (all) clearSession();
-      all = rows; datedOnly = dated; keptOnly = keptFilter;
+      all = rows;
       ranges = periods();
       range.replaceChildren();
       for (const period of ranges) {
