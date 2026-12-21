@@ -250,14 +250,17 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .video-media .thumbnail-link[data-thumbnail-unavailable=true]::after { display: none }
 .thumbnail-link span { position: absolute; color: white; background: #090c09cd; border: 1px solid #fff4; border-radius: 24px; padding: 9px 16px; font-size: 13px; font-weight: 600 }
 .thumbnail-link:hover span, .thumbnail-link:focus-visible span { background: #090c09 }
-.video .video-media { display: flex; align-items: end; gap: 7px; padding: 10px 12px }
+.video .video-media { display: flex; align-items: end; gap: 7px; padding: 10px 12px; container-type: inline-size }
 .video .thumbnail-link { position: static; display: block }
-.video .thumbnail-link span, .video-media :is(.expand-video,.queue-video) {
+.video .thumbnail-link span, .video-media :is(.expand-video,.theatre-video,.queue-video) {
   position: relative; display: grid; place-items: center; height: 30px; padding: 0 11px;
   font-size: 12px; color: white; background: #090c09cd; border: 1px solid #fff4; border-radius: 24px;
 }
-.video-media :is(.expand-video,.queue-video) { width: 30px; padding: 0; transition: background .16s, transform .16s }
-.video-media :is(.expand-video,.queue-video):is(:hover,:focus-visible) { background: #090c09; transform: scale(1.07) }
+.video-media :is(.expand-video,.theatre-video,.queue-video) { width: 30px; padding: 0; transition: background .16s, transform .16s }
+.video-media :is(.expand-video,.theatre-video,.queue-video):is(:hover,:focus-visible) { background: #090c09; transform: scale(1.07) }
+@container (max-width: 285px) {
+  .video .thumbnail-link span { padding-inline: 6px; font-size: 11px }
+}
 .queue-video span:empty, .queue-video[aria-pressed=true] svg { display: none }
 .video-media .queue-video[aria-pressed=true] { background: #fff; color: #191b21; font-weight: 650 }
 .outside-filters { color: var(--muted); font-size: 12px; margin-bottom: 8px }
@@ -286,10 +289,15 @@ body.chat-open:not(.theatre-open) { --queue-right: calc(100% - var(--stage-width
 body.chat-open:not(.theatre-open) #queue-toggle { right: var(--queue-right) }
 body.theatre-open:has(> .video-height[hidden]) #queue-toggle { display: none }
 body.theatre-open { --queue-top: var(--stage-height) }
+body:not(.focus-open):has(.floating-video) {
+  --queue-top: var(--float-queue-top);
+  --queue-bottom: var(--float-queue-bottom);
+}
 #play-queue {
-  --width: 390px; padding: 10px; overscroll-behavior: contain; inset: auto min(var(--queue-right,12px),max(12px,100vw - 402px)) 58px auto;
+  --width: 390px; padding: 10px; overscroll-behavior: contain;
+  inset: auto min(var(--queue-right,12px),max(12px,100vw - 402px)) var(--queue-bottom,58px) auto;
   background: color-mix(in srgb,var(--surface) 89%,transparent); backdrop-filter: blur(20px);
-  margin: 0; max-height: calc(100dvh - 70px - var(--queue-top,0px)); position-anchor: auto; position-try-fallbacks: none;
+  margin: 0; max-height: calc(100dvh - var(--queue-bottom,58px) - 12px - var(--queue-top,0px)); position-anchor: auto; position-try-fallbacks: none;
 }
 @media (prefers-reduced-transparency: reduce) {
   #queue-toggle { background: var(--accent) }
@@ -356,25 +364,30 @@ body.theatre-open { --queue-top: var(--stage-height) }
   .video-actions .thumbnail-actions { margin-right: auto }
 }
 .expand-video path:last-child,
-body.focus-open:not(.chat-open) .focus-video .expand-video path:first-child { display: none }
-body.focus-open:not(.chat-open) .focus-video .expand-video path:last-child { display: block }
+body.focus-open:not(.chat-open,.theatre-open) .focus-video .expand-video path:first-child { display: none }
+body.focus-open:not(.chat-open,.theatre-open) .focus-video .expand-video path:last-child { display: block }
 .video-media:has(iframe) { background: #000 }
 .video-media iframe { position: absolute; inset: 0; border: none; width: 100%; height: 100% }
-.return-video { display: none }
+.floating-controls { display: none }
 /* Leave the thumbnail-sized slot in flow so scrolling back restores the same player. */
-body:not(.focus-open) .floating-video {
-  --float-width: min(360px, 100vw - 32px, max(240px, 66dvh));
-  --float-height: max(200px, var(--float-width) * 9 / 16);
-}
 body:not(.focus-open) .video-details:has(.floating-video) { z-index: 4 }
-body:not(.focus-open) .floating-video :is(iframe,.return-video) {
-  position: fixed; z-index: 4; inset: 12px 16px auto auto; width: var(--float-width);
+body:not(.focus-open) .floating-video :is(iframe,.floating-controls) {
+  position: fixed; z-index: 4; inset: var(--float-top) auto auto var(--float-left); width: var(--float-width);
   height: var(--float-height); background: #000; border-radius: 12px 12px 0 0; box-shadow: 0 6px 24px #0003;
 }
-body:not(.focus-open) .floating-video .return-video {
-  top: calc(12px + var(--float-height)); display: flex; align-items: center; gap: 8px;
+body:not(.focus-open) .floating-video .floating-controls {
+  top: calc(var(--float-top) + var(--float-height)); display: flex;
   height: 36px; border-radius: 0 0 12px 12px; background: var(--surface); font-size: 12px;
 }
+.floating-controls button {
+  display: flex; align-items: center; gap: 8px; border: none; background: transparent;
+  touch-action: none; user-select: none; outline-offset: -3px;
+}
+.resize-video { padding: 10px; cursor: nesw-resize; color: var(--muted) }
+.resize-video:is(:hover,:focus-visible) { color: var(--accent); background: var(--chip) }
+.return-video { flex: 1; min-width: 0; padding-left: 2px; cursor: grab }
+.return-video:active { cursor: grabbing }
+.return-video:hover { color: var(--accent) }
 .return-video svg { flex: none }
 .return-video span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 .video-media progress {

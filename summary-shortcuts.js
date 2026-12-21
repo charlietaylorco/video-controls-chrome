@@ -11,6 +11,7 @@ globalThis.MVSSummaryShortcut = event => {
   if (event.code === 'Space') return 'toggle-playback';
   if (/^[0-9]$/.test(event.key)) return 'percentage';
   switch (event.key.toLowerCase()) {
+    case 'e': return 'expand';
     case 'o': return 'open';
     case 't': return 'theatre';
     case 'm': return 'toggle-mute';

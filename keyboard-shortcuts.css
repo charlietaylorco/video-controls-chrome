@@ -1,0 +1,59 @@
+#keyboard-shortcuts {
+  display: flex; align-items: center; gap: 9px; padding: 8px 12px;
+  font-size: 13px; font-weight: 550; color: var(--text); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 9px;
+}
+#keyboard-shortcuts::before {
+  content: ""; width: 19px; height: 13px; background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='14' viewBox='0 0 20 14' fill='none' stroke='black' stroke-width='1.4'%3E%3Crect x='1' y='1' width='18' height='12' rx='2'/%3E%3Cpath stroke-dasharray='1.5 1.5' d='M3.25 4h14m-14 3h14'/%3E%3Cpath d='M6 10h8'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+#keyboard-shortcuts:hover, #shortcut-guide header button:hover { background: var(--chip) }
+.page-header #keyboard-shortcuts { margin-left: auto }
+#themes #keyboard-shortcuts { width: 100%; margin-bottom: 12px }
+#shortcut-guide {
+  width: min(880px,100vw - 24px); max-width: none; height: min(820px,100dvh - 32px);
+  max-height: none; border: 1px solid var(--line); border-radius: 16px; padding: 0;
+  color: var(--text); background: var(--surface); box-shadow: 0 24px 80px #0003;
+  font-size: 13px; line-height: 1.45; overflow: hidden; --pad: clamp(16px,3vw,28px);
+}
+#shortcut-guide[open] { display: flex; flex-direction: column }
+#shortcut-guide::backdrop { background: #11151e70 }
+#shortcut-guide header {
+  padding: 18px var(--pad); border-bottom: 1px solid var(--line);
+  display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
+}
+#shortcut-guide h2 { margin: 0 auto 0 0; font-size: 20px; letter-spacing: -.035em }
+#shortcut-guide header button {
+  order: 2; padding: 0; font-size: 22px; width: 32px; height: 32px;
+  background: none; border: none; color: var(--muted); border-radius: 8px;
+}
+#shortcut-guide input {
+  width: min(230px,100%); padding: 8px 12px; color: inherit; font: inherit;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--bg);
+}
+#shortcut-guide > div {
+  display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 28px 36px;
+  padding: 20px var(--pad) 28px; overflow: auto; overscroll-behavior: contain;
+}
+#shortcut-guide > div:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px }
+#shortcut-guide h3 { margin: 0; font-size: 15px; color: var(--accent); letter-spacing: -.015em }
+#shortcut-guide p { margin: 6px 0; color: var(--muted) }
+#shortcut-guide dl, #shortcut-guide dd { margin: 0 }
+#shortcut-guide dl { margin-top: 6px }
+#shortcut-guide dl div {
+  display: grid; grid-template-columns: minmax(90px,34%) 1fr; gap: 10px; padding: 8px 0;
+  align-items: baseline; border-bottom: 1px solid var(--line);
+}
+#shortcut-guide dt { display: flex; gap: 4px; flex-wrap: wrap }
+#shortcut-guide kbd {
+  border: 1px solid var(--line); border-bottom-width: 2px; padding: 2px 6px; border-radius: 5px;
+  min-width: 24px; background: var(--bg); color: var(--text); line-height: 16px;
+  font-family: inherit; font-size: 12px; font-weight: 550; text-align: center; overflow-wrap: anywhere;
+}
+@media (max-width: 720px) {
+  #shortcut-guide > div { grid-template-columns: minmax(0,1fr) }
+}
+@media (max-width: 600px) {
+  #shortcut-guide input { order: 3; width: 100% }
+  .page-header #keyboard-shortcuts { margin-left: 0 }
+}
