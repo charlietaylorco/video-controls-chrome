@@ -14,6 +14,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,feedback,label,cha
   const key = 'summariesQueue';
   const countdown = document.querySelector('#queue-countdown');
   const finished = countdown.querySelector('.queue-finished');
+  const actions = finished.querySelector('.queue-finished-actions');
   const next = countdown.querySelector('.primary');
   const seconds = value=>Number.isInteger(value) && value >= 0 && value <= 60 ? value : 5;
   let delay = 5, pending;
@@ -182,13 +183,27 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,feedback,label,cha
   function showTimeLeft() {
     next.textContent = 'Play next · '+pending.remaining+'s';
   }
+  // Moving directly into an embed can leave :hover stuck without a pointerleave.
+  // Reuse the theatre panel's one-shot notification from the player.
+  actions.onpointerenter = actions.onpointermove = event=>{
+    if (!pending || pending.hovering || event.pointerType === 'touch') return;
+    pending.hovering = true;
+    for (const frame of document.querySelectorAll('.videos .video-media iframe'))
+      frame.contentWindow.postMessage({type:'summary-panel-enter'},'https://www.youtube.com');
+  };
+  actions.onpointerleave = ()=>{ if (pending) pending.hovering = false; };
+  window.addEventListener('message',event=>{
+    if (!pending?.hovering || event.origin !== 'https://www.youtube.com' || event.data?.type !== 'summary-player-enter') return;
+    if ([...document.querySelectorAll('.videos .video-media iframe')].some(frame=>frame.contentWindow === event.source))
+      pending.hovering = false;
+  });
   function schedule(node) {
     cancelAutoplay();
     pending = {node,savedAt:byId.get(node.dataset.video)?.savedAt,remaining:delay};
     showCountdown();
     showTimeLeft();
     pending.timer = setInterval(()=>{
-      // Leave time to finish a confirmation or edit the queue.
+      if (pending.hovering && !finished.hidden) return;
       if (!confirm.hidden || document.querySelector('dialog[open],#membership:popover-open,.reordering')) return;
       if (--pending.remaining <= 0) start();
       else showTimeLeft();

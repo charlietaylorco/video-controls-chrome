@@ -3825,6 +3825,8 @@ test('Summaries queue waits five seconds by default with actions for the finishe
   assert.equal(await countdown.locator('.queue-finished strong').innerText(),'Photography lesson 1');
   await countdown.getByText('Archive',{exact:true}).click();
   await countdown.getByText('Restore',{exact:true}).waitFor();
+  // Move directly into the player. The parent page may never see pointerleave.
+  await page.mouse.move(5,5);
   assert.ok(await worker.evaluate(async id=>(await MVSLuna.storage(indexedDB)()).find(row=>row.id===id).archived,ids[0]));
   await video(1).waitFor({timeout:9000});
   assert.ok(Date.now()-before >= 4900);
@@ -3835,6 +3837,31 @@ test('Summaries queue waits five seconds by default with actions for the finishe
   await page.keyboard.press('Escape');
   await page.click('#queue-toggle');
   assert.deepEqual(await order(),[ids[2]]);
+});
+
+test('Summaries queue pauses over finished video actions and resumes with the remaining time',async t=>{
+  const {page,add,menu,video,card} = await queueFixture(t,{delay:3});
+  await add(0);
+  await add(1);
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  await video(0).evaluate(v=>{v.currentTime=v.duration;});
+  const countdown = page.locator('#queue-countdown');
+  const next = countdown.locator('.primary');
+  await countdown.getByText('Play next · 2s').waitFor();
+  for (const action of ['Archive','Restore','Delete']) {
+    const button = countdown.getByText(action,{exact:true});
+    await button.hover();
+    // Hold across a full tick, including after the Archive button changes.
+    await page.waitForTimeout(1100);
+    assert.equal(await next.innerText(),'Play next · 2s');
+    if (action === 'Archive') await button.click();
+  }
+  assert.equal(await card(1).locator('iframe').count(),0);
+  await next.hover();
+  await countdown.getByText('Play next · 1s').waitFor();
+  await video(1).waitFor();
+  assert.ok(await countdown.isHidden());
 });
 
 test('Summaries queue waits for delete confirmation and advances after the finished save is removed',async t=>{
