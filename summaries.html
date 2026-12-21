@@ -290,7 +290,7 @@
   </span>
 </template>
 <template id="player-controls">
-  <div class="floating-controls">
+  <div class="floating-controls" role="group" aria-label="Floating player">
     <button class="resize-video" type="button" aria-label="Reset floating player size and position"
             title="Drag or use ← → to resize · Click to reset size and position">
       <svg viewBox="0 0 16 16" width="16" aria-hidden="true"><path d="M3 7l6 6M3 2l11 11"/></svg>
@@ -314,7 +314,7 @@
   <button class="expand-video" type="button" aria-label="Expand video" aria-keyshortcuts="e" title="Expand video (E)">
     <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
       <path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/>
-      <path d="M20 10h-6V4m0 6 7-7M4 14h6v6m0-6-7 7"/>
+      <path class="collapse-icon" d="M20 10h-6V4m0 6 7-7M4 14h6v6m0-6-7 7"/>
     </svg>
   </button>
   <button class="player-close" type="button" aria-label="Close player" title="Close player">

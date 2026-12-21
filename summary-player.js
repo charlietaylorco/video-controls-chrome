@@ -233,7 +233,7 @@
     const layout = action === 'theatre' || action === 'expand';
     if (!action || action === 'escape' || action === 'help' || document.querySelector('dialog[open]:not(#reviewer),:popover-open') ||
         [...event.composedPath(),document.activeElement].some(node=>node instanceof Element &&
-          !(layout && node.matches('.theatre-video,.expand-video,.video-height')) && (node.isContentEditable || node.matches(
+          !(layout && node.matches('.theatre-video,.expand-video,.floating-view,.video-height')) && (node.isContentEditable || node.matches(
           'input,textarea,select,button,a,summary,[contenteditable],[role=button],[role=separator],[role=textbox],[role=combobox],[role=searchbox],#video-tools'
         )))) return;
     const review = document.querySelector('#reviewer[open]');
@@ -371,10 +371,22 @@
     const close = controls.querySelector('.player-close'), error = controls.querySelector('.player-error');
     const fallback = controls.querySelector('.player-fallback');
     const expand = parent.matches('.video') && controls.querySelector('.expand-video');
+    const theatre = expand && controls.querySelector('.theatre-video');
     const queue = expand && controls.querySelector('.queue-video');
     const back = expand && controls.querySelector('.return-video');
     if (back) {
       media.append(back.parentElement);
+      // Keep the card controls in place and route both sets through the same handlers.
+      for (const control of [theatre,expand]) {
+        const button = control.cloneNode(true);
+        button.className = 'floating-view';
+        button.removeAttribute('aria-pressed');
+        button.onclick = ()=>{
+          control.click();
+          media.focus({preventScroll:true});
+        };
+        back.parentElement.append(button);
+      }
       back.onclick = ()=>{
         if (pinned === current?.frame) unpin();
         const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
@@ -383,7 +395,6 @@
         if (current?.frame) remember(current.frame);
       };
     }
-    const theatre = expand && controls.querySelector('.theatre-video');
     const actions = parent.querySelector('.thumbnail-actions');
     let current;
 

@@ -126,7 +126,7 @@ When you return to the grid from expanded view or theatre mode, a playing video 
 
 Scrolling past a playing video in the grid also makes it float until you scroll back. Only one video floats at a time. Starting another video gives it priority. Pausing a floating video keeps it in place so you can resume.
 
-Drag the title bar to move the player or drag the lower-left grip to resize it. You can also focus either control and use the arrow keys. Summaries remembers the size and position on this device. Click the grip to restore the original size and top-right position.
+Choose **Theatre mode** or **Expand video** at the right end of the floating title bar to switch views without restarting playback. Drag the title to move the player or drag the lower-left grip to resize it. You can also focus either control and use the arrow keys. Summaries remembers the size and position on this device. Click the grip to restore the original size and top-right position.
 
 #### Queue videos
 

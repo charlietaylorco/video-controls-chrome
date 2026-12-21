@@ -61,8 +61,9 @@ globalThis.MVSSummaryFloating = function floatingPlayer(feedback) {
     event.stopPropagation();
     finish(false);
   }
+  const handle = '.floating-controls :is(.return-video,.resize-video)';
   grid.addEventListener('pointerdown',event=>{
-    const button = event.target.closest('.floating-controls button');
+    const button = event.target.closest(handle);
     if (!button || !event.isPrimary || event.button || drag) return;
     event.preventDefault();
     suppress = null;
@@ -83,7 +84,7 @@ globalThis.MVSSummaryFloating = function floatingPlayer(feedback) {
     });
   }
   grid.addEventListener('click',event=>{
-    const button = event.target.closest('.floating-controls button');
+    const button = event.target.closest(handle);
     if (!button) return;
     if (button === suppress && event.detail) {
       event.preventDefault();
@@ -95,7 +96,7 @@ globalThis.MVSSummaryFloating = function floatingPlayer(feedback) {
     suppress = null;
   },true);
   grid.addEventListener('keydown',event=>{
-    if (drag || !event.target.matches('.floating-controls button') || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (drag || !event.target.matches(handle) || event.altKey || event.ctrlKey || event.metaKey) return;
     const step = event.shiftKey ? 5 : 20;
     const delta = {ArrowLeft:[-step,0],ArrowRight:[step,0],ArrowUp:[0,-step],ArrowDown:[0,step]}[event.key];
     if (!delta) return;
