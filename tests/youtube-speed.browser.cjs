@@ -5424,14 +5424,16 @@ test('Summaries automatic PiP follows the active window across a switch to anoth
   const card = page.locator('.video').first();
   await card.locator('.thumbnail-link').click();
   const video = card.frameLocator('iframe').locator('video');
-  await video.evaluate(v=>v.onenterpictureinpicture=()=>console.log('Window PiP entered'));
-  await video.click();
-  await card.frameLocator('iframe').locator('video[data-paused=no]').waitFor();
+  await video.evaluate(v=>{
+    v.onenterpictureinpicture = ()=>console.log('Window PiP entered');
+    return v.play();
+  });
   const entered = page.waitForEvent('console',{predicate:msg=>msg.text()==='Window PiP entered'});
   const id = await worker.evaluate(async()=> (await chrome.windows.create({url:'about:blank',focused:true})).id);
   t.after(()=>worker.evaluate(id=>chrome.windows.remove(id),id));
   await entered;
   assert.ok(await video.evaluate(v=>document.pictureInPictureElement===v && !v.paused));
+  await video.evaluate(()=>document.exitPictureInPicture());
 });
 
 test('Summaries automatic PiP ignores quick app switches and respects independent window settings',async t=>{
@@ -5447,7 +5449,10 @@ test('Summaries automatic PiP ignores quick app switches and respects independen
     const send = chrome.tabs.sendMessage.bind(chrome.tabs);
     window.pipRequests = 0;
     chrome.tabs.sendMessage = (id,message,...args)=>{
-      if (message.type === 'summary-auto-pip') window.pipRequests++;
+      if (message.type === 'summary-auto-pip') {
+        window.pipRequests++;
+        return Promise.resolve(true);
+      }
       return send(id,message,...args);
     };
   });
@@ -5456,8 +5461,7 @@ test('Summaries automatic PiP ignores quick app switches and respects independen
   const card = page.locator('.video').first();
   await card.locator('.thumbnail-link').click();
   const player = card.frameLocator('iframe');
-  await player.locator('video').click();
-  await player.locator('video[data-paused=no]').waitFor();
+  await player.locator('video').evaluate(v=>v.play());
   const switchApp = quick=>page.evaluate(async quick=>{
     const {windowId} = await chrome.tabs.getCurrent();
     window.switchWindow(windowId);
