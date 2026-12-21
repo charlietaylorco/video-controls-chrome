@@ -132,9 +132,11 @@ Click **Add to queue** beside the expand arrow on a thumbnail. Its number shows 
 
 Open the queue with the icon and count at the bottom right. Hover or focus it to see **Queue**. You can add or remove videos from thumbnails while the queue stays open. In theatre mode, scroll down until the video pins to reveal the queue below the picture.
 
-Each row shows the title, channel, category and any lists, with the time beside the progress bar. Hover over a title in **Now playing** or **Up next** to preview its thumbnail. Long titles scroll to reveal the rest. Drag a handle or focus it and press **↑** or **↓** to reorder.
+Each row shows the title, channel, category and any lists, with the time beside the progress bar. Hover anywhere on a **Now playing** or **Up next** row to preview its thumbnail. Long titles scroll to reveal the rest. Drag a handle or focus it and press **↑** or **↓** to reorder.
 
-Choose **Play queue** to start. The play button stays at the bottom as you scroll. If you choose **Play next** or click another title in the queue, the interrupted video goes first in line to resume. **Clear queue** asks for confirmation and leaves the current video playing.
+Click **Now playing** to focus the current video in expanded view. In theatre mode, the video fills the tab again. Playback, pause state and queue order stay unchanged.
+
+Choose **Play queue** to start. **Up next** shows up to five videos at a time, or fewer in a short window. Scroll the list to reach the rest. **Now playing** sits above the list and the play button stays at the bottom. If you choose **Play next** or click another title in the queue, the interrupted video goes first in line to resume. **Clear queue** asks for confirmation and leaves the current video playing.
 
 When a video ends, a five-second countdown shows the finished video and the next video’s thumbnail and title. Hover over **Archive**, **Restore** or **Delete** to pause the countdown. Move away to resume with the time left. The countdown also pauses during delete confirmation.
 
@@ -144,7 +146,7 @@ The expanded or theatre player takes priority. In the grid, the queue follows th
 
 When a queued video starts, it leaves **Up next**. If you close it before it finishes or pause it and play another video, it returns to the front of the queue. Pausing alone keeps your place in the player.
 
-The queue is saved in this browser profile and shared across Summaries tabs. Closing and reopening Summaries restores the remaining videos in order without starting playback. Review is separate. Deleting a save also removes it from the queue.
+The queue is saved in this browser profile and shared across Summaries tabs. If you close Summaries or reload the extension during a queued video, it returns to the front of **Up next** when you reopen Summaries. Playback waits for you to start it. Opening a second tab leaves videos playing in the first tab alone. Review is separate. Deleting a save also removes it from the queue.
 
 #### Player and card controls
 

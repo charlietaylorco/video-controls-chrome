@@ -3783,6 +3783,9 @@ test('Summaries queue keeps its order across reload and search, and only consume
   await menu.getByRole('button',{name:'Clear',exact:true}).click();
   assert.ok(await menu.isHidden());
   assert.equal(await video(2).evaluate(v=>v.paused),false);
+  await page.reload();
+  await page.locator('.video').first().waitFor();
+  assert.ok(await page.isHidden('#queue-toggle'));
 });
 
 test('Summaries queue ignores an unrelated ending, keeps blocked playback and drops deleted saves',async t=>{
@@ -3830,22 +3833,71 @@ test('Summaries keeps the open queue visible while adding or removing videos fro
   await menu.waitFor({state:'hidden'});
 });
 
-test('Summaries queue previews just the hovered title without moving the queue or blocking playback',async t=>{
+test('Summaries queue focuses Now playing without restarting playback or advancing the queue',async t=>{
+  const {page,ids,card,add,menu,video,order} = await queueFixture(t);
+  await add(1);
+  await add(2);
+  await card(0).locator('.thumbnail-link').click();
+  const original = await video(0).elementHandle();
+  await original.evaluate(v=>{v.currentTime=6; return v.play();});
+  await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+  await page.waitForFunction(()=>scrollY>0);
+  const now = menu.locator('.queue-current'), grid = page.locator('.videos');
+  const open = async ()=>{
+    await page.click('#queue-toggle');
+    await now.waitFor();
+    assert.deepEqual(await order(),[ids[1],ids[2]]);
+  };
+  await open();
+  await now.locator('.queue-title').click();
+  await menu.waitFor({state:'hidden'});
+  await card(0).locator('.video-media:focus').waitFor();
+  assert.equal((await card(0).locator('iframe').boundingBox()).width,1200);
+  assert.ok(await original.evaluate(v=>v.isConnected && !v.paused && v.currentTime>=6));
+  await original.evaluate(v=>{v.pause(); v.currentTime=8;});
+  await grid.evaluate(el=>el.scrollTop=400);
+  await open();
+  await menu.getByRole('button',{name:/Now playing/}).press('Enter');
+  await menu.waitFor({state:'hidden'});
+  await page.waitForFunction(()=>document.querySelector('.videos').scrollTop===0);
+  assert.ok(await card(0).evaluate(el=>el.matches('.focus-video')));
+  await page.keyboard.press('t');
+  await page.locator('body.theatre-open').waitFor();
+  await grid.evaluate(el=>el.scrollTop=el.scrollHeight);
+  await open();
+  await now.locator('.queue-progress').click();
+  await menu.waitFor({state:'hidden'});
+  await page.waitForFunction(()=>document.querySelector('.focus-video iframe').offsetHeight===innerHeight);
+  assert.ok(await original.evaluate(v=>v.isConnected && v.paused && v.currentTime===8));
+  await page.keyboard.press('t');
+  await open();
+});
+
+test('Summaries queue previews the whole hovered row without moving the queue or blocking playback',async t=>{
   const {page,ids,add,menu,video} = await queueFixture(t);
   for (const i of [0,2,3,4,1]) await add(i);
   await page.click('#queue-toggle');
   const titles = menu.locator('.queue-title');
   const preview = page.locator('.queue-preview:popover-open');
   const panel = await menu.boundingBox();
-  await titles.first().hover();
+  await menu.locator('.move-action').first().hover();
   await preview.waitFor();
   assert.ok((await preview.getAttribute('src')).includes('/'+ids[0]+'/'));
   const box = await preview.boundingBox();
   assert.ok(box.x >= 0 && box.x + box.width < panel.x);
-  const first = await titles.first().boundingBox();
+  const first = await menu.locator('.action-choice').first().boundingBox();
   assert.ok(Math.abs(box.y+box.height/2-first.y-first.height/2) < 2);
   assert.deepEqual(await menu.boundingBox(),panel);
-  await menu.locator('.queue-meta').first().hover();
+  const image = await preview.elementHandle();
+  for (const selector of ['.queue-meta','.queue-progress','.remove-queued']) {
+    await menu.locator(selector).first().hover();
+    assert.ok(await image.evaluate(el=>el.matches(':popover-open')));
+  }
+  await menu.locator('.move-action').first().hover();
+  await page.mouse.down();
+  await preview.waitFor({state:'hidden'});
+  await page.mouse.up();
+  await menu.locator('header').hover();
   await preview.waitFor({state:'hidden'});
 
   await page.setViewportSize({width:320,height:420});
@@ -3861,10 +3913,10 @@ test('Summaries queue previews just the hovered title without moving the queue o
   await video(1).waitFor();
   await preview.waitFor({state:'hidden'});
   await page.click('#queue-toggle');
-  await menu.locator('.queue-current .queue-title').hover();
+  await menu.locator('.queue-current strong').hover();
   await preview.waitFor();
   assert.ok((await preview.getAttribute('src')).includes('/'+ids[1]+'/'));
-  const current = await menu.locator('.queue-current .queue-title').boundingBox();
+  const current = await menu.locator('.queue-current').boundingBox();
   const below = await preview.boundingBox();
   assert.ok(below.y >= current.y+current.height && below.y+below.height <= 420);
   await page.keyboard.press('Escape');
@@ -4031,6 +4083,32 @@ test('Summaries queue skips the countdown on demand and cancels it when opening 
   assert.deepEqual(await order(),[ids[2]]);
 });
 
+test('Summaries queue caps Up next at five rows and keeps Now playing and the play button in place',async t=>{
+  const {page,ids,add,menu,order} = await queueFixture(t);
+  for (const i of [0,1,2,3,4,5,6]) await add(i);
+  await page.click('#queue-toggle');
+  const scroll = menu.locator('.queue-scroll'), rows = menu.locator('.action-choice');
+  const now = menu.locator('.queue-current'), play = menu.locator('.primary');
+  const height = (await rows.first().boundingBox()).height;
+  assert.equal((await scroll.boundingBox()).height,5*height);
+  await play.click();
+  await page.waitForFunction(()=>document.querySelector('#queue-toggle span').textContent==='6');
+  await page.click('#queue-toggle');
+  await now.waitFor();
+  assert.equal((await scroll.boundingBox()).height,5*height);
+  const current = await now.boundingBox(), bottom = await play.boundingBox();
+  await rows.last().locator('.move-action').focus();
+  assert.ok(await scroll.evaluate(el=>el.scrollTop>0));
+  assert.deepEqual(await now.boundingBox(),current);
+  assert.deepEqual(await play.boundingBox(),bottom);
+  assert.deepEqual(await order(),ids.slice(1,7));
+  await rows.last().locator('.remove-queued').click();
+  assert.equal((await scroll.boundingBox()).height,5*height);
+  await rows.last().locator('.remove-queued').click();
+  assert.equal((await scroll.boundingBox()).height,4*height);
+  assert.deepEqual(await order(),ids.slice(1,5));
+});
+
 test('Summaries queue keeps Play queue and Play next visible while a long list scrolls',async t=>{
   const {page,ids,add,menu,video,order} = await queueFixture(t);
   for (const i of [0,1,2,3,4,5,6]) await add(i);
@@ -4114,6 +4192,47 @@ test('Summaries queue restores a paused last item only when another video starts
   await page.reload();
   await page.click('#queue-toggle');
   assert.deepEqual(await order(),[ids[1]]);
+});
+
+test('Summaries queue recovers an interrupted player without pagehide, only after its tab stops owning it',async t=>{
+  const {page,ids,add,menu,order,video} = await queueFixture(t);
+  // An extension reload can invalidate the page before its cleanup writes run.
+  await page.addInitScript(()=>window.addEventListener('pagehide',event=>event.stopImmediatePropagation(),true));
+  await page.reload();
+  await add(1);
+  await add(2);
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  await video(1).waitFor();
+  await page.waitForFunction(()=>document.querySelector('#queue-toggle span').textContent==='1');
+  const other = await context.newPage();
+  other.setDefaultTimeout(5000);
+  await other.goto(page.url());
+  await other.click('#queue-toggle');
+  assert.deepEqual(await other.locator('#play-queue li').evaluateAll(rows=>rows.map(row=>row.dataset.key)),[ids[2]]);
+  await other.locator('.video[data-video="'+ids[3]+'"] .queue-video').click();
+  await page.waitForFunction(()=>document.querySelector('#queue-toggle span').textContent==='2');
+  await other.locator('#play-queue .remove-queued').last().click();
+  await page.waitForFunction(()=>document.querySelector('#queue-toggle span').textContent==='1');
+  await other.close();
+  await page.reload();
+  await page.click('#queue-toggle');
+  assert.deepEqual(await order(),[ids[1],ids[2]]);
+  assert.equal(await page.locator('iframe').count(),0);
+  await menu.locator('.primary').click();
+  await video(1).evaluate(v=>{v.currentTime=v.duration;});
+  await video(2).waitFor();
+  await page.locator('#queue-toggle').waitFor({state:'hidden'});
+  await page.reload();
+  await page.click('#queue-toggle');
+  assert.deepEqual(await order(),[ids[2]]);
+  await menu.locator('.primary').click();
+  await page.locator('#queue-toggle').waitFor({state:'hidden'});
+  await video(2).evaluate(v=>{v.currentTime=v.duration;});
+  await page.waitForFunction(()=>document.querySelector('.focus-video progress').value===1);
+  await page.reload();
+  await page.locator('.video').first().waitFor();
+  assert.ok(await page.isHidden('#queue-toggle'));
 });
 
 test('Summaries queue restores the active item on reload but never substitutes a newer save',async t=>{
