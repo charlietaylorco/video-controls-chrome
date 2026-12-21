@@ -64,7 +64,10 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,feedback,label}) {
   function attach(node,row) {
     const button = node.querySelector('.queue-video');
     if (!button) return;
-    button.onclick = ()=>{
+    // Native popover invokers count as inside for light dismissal. Only
+    // the queue toggle should actually open the panel.
+    button.onclick = event=>{
+      event.preventDefault();
       if (remove(row.id)) return;
       items.push(row);
       update();

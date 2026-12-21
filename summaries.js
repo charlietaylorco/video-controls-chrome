@@ -108,8 +108,19 @@
   // Open the panel directly in the tab callback while the click is still active.
   document.addEventListener('click',event=>{
     const title = event.target.closest('.player-heading a');
-    if (!title || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey ||
-        event.shiftKey || event.altKey || !MVSReaderCore.canonical(title.href)) return;
+    if (!title || event.defaultPrevented || event.button || event.shiftKey || event.altKey ||
+        !MVSReaderCore.canonical(title.href)) return;
+    const player = cards.get(title.closest('.video')?.dataset.video)?.player;
+    if (event.metaKey || event.ctrlKey) {
+      if (!player) return; // Keep Review's normal modified links.
+    } else if (player) {
+      event.preventDefault();
+      if (player.theatre.ariaPressed === 'true') {
+        const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+        grid.scrollTo({top:0,behavior});
+      } else player.theatre.click();
+      return;
+    }
     event.preventDefault();
     chrome.tabs.create({url:title.href,active:true},tab=>{
       if (chrome.runtime.lastError || !tab) {
@@ -141,6 +152,7 @@
   const library = MVSSummaryLibrary.create({send,feedback,errors});
   const videoTools = MVSSummaryTools.library((row,link,seconds)=>cards.get(row.id)?.player?.seek(link,seconds),feedback,updateFeed);
   const playQueue = MVSSummaryQueue({cards,play:playQueued,feedback,label});
+  MVSSummaryFloating(feedback);
   const picks = MVSSummaryPicks.create({send,errors,watch:watchPick,closeVideoTools:videoTools.close});
   const {chat} = videoTools;
   const review = MVSSummaryReview.create({videoTools,send,load,showDate,label,destinations,feedback,keepIdea:library.keep,reviewPicker:manager.reviewPicker,
@@ -425,7 +437,10 @@
         onPlayback:watching=>playQueue.playback(node,watching),
         onPosition:point=>playQueue.progress(row.id,point)
       });
-      if (player) player.theatre.onclick = () => videoTools.theatre(player.theatre,()=>rows.find(item=>item.id===row.id));
+      if (player) player.theatre.onclick = () => {
+        if (!player.open && player.theatre.ariaPressed !== 'true') player.watch();
+        videoTools.theatre(player.theatre,()=>rows.find(item=>item.id===row.id));
+      };
       const expand = find('.expand-video');
       if (expand) expand.onclick = () => {
         videoTools.expand(expand);

@@ -3430,6 +3430,7 @@ test('Summaries preserves menu focus and only bypasses thumbnail deletion confir
 
 test('Summaries player keeps the thumbnail and title geometry in each layout and Review', async t => {
   const {page, worker} = await reviewFixture(t,{review:false});
+  await page.waitForLoadState('networkidle');
   const warnings = [];
   page.on('console',message=>{
     if (/allowfullscreen/i.test(message.text())) warnings.push(message.text());
@@ -3452,12 +3453,14 @@ test('Summaries player keeps the thumbnail and title geometry in each layout and
       assert.ok(await media.evaluate(el=>{
         const rect = selector=>el.querySelector(selector).getBoundingClientRect();
         const saves = rect('.destination-actions'), filing = rect('.filing-actions'), badge = rect('.duration-badge');
+        const expand = rect('.expand-video'), theatre = rect('.theatre-video'), queue = rect('.queue-video');
         const archive = rect('[data-command=archive]'), bin = rect('[data-command=delete]');
         const bounds = el.getBoundingClientRect();
         const style = selector=>getComputedStyle(el.querySelector(selector));
         const match = (a,b)=>['backgroundColor','padding','border','borderRadius'].every(key=>style(a)[key]===style(b)[key]);
         return match('.destination-actions','.filing-actions') && match('.destination-action','[data-command=archive]') &&
           saves.left > bounds.left && saves.top > bounds.top && saves.right < filing.left &&
+          expand.right < theatre.left && theatre.right < queue.left && queue.right < badge.left &&
           archive.right === bin.right && filing.right === badge.right && saves.height === filing.width &&
           archive.bottom < bin.top && filing.bottom < badge.top && badge.bottom < bounds.bottom &&
           [...el.querySelectorAll('.thumbnail-actions button')].every(button=>{
@@ -3668,6 +3671,22 @@ test('Summaries queue ignores an unrelated ending, keeps blocked playback and dr
   await page.waitForFunction(()=>document.querySelector('#queue-toggle').hidden);
 });
 
+test('Summaries keeps the open queue visible while adding or removing videos from cards',async t=>{
+  const {page,ids,card,add,menu,order} = await queueFixture(t);
+  await add(1);
+  assert.ok(await menu.isHidden());
+  await page.click('#queue-toggle');
+  await menu.evaluate(el=>el.addEventListener('beforetoggle',()=>el.dataset.toggled='yes'));
+  await add(0);
+  assert.ok(await menu.isVisible());
+  assert.deepEqual(await order(),[ids[1],ids[0]]);
+  await card(0).locator('.queue-video').click();
+  assert.deepEqual(await order(),[ids[1]]);
+  assert.equal(await menu.getAttribute('data-toggled'),null);
+  await page.mouse.click(5,5);
+  await menu.waitFor({state:'hidden'});
+});
+
 test('Summaries queue supports dragging and playing a later selection on narrow screens',async t=>{
   const {page,ids,card,add,video,menu,order} = await queueFixture(t);
   await page.setViewportSize({width:320,height:640});
@@ -3737,20 +3756,26 @@ test('Summaries queue puts interrupted playback next with live progress, channel
   assert.deepEqual(await order(),[ids[2]]);
 });
 
+const floatingMedia = `<style>body{margin:0;background:#29383b}video{width:100%;height:100vh}</style>
+      <video muted playsinline data-ready></video><script>
+      const canvas=document.createElement('canvas'), paint=canvas.getContext('2d');
+      canvas.width=640; canvas.height=360;
+      setInterval(()=>{paint.fillStyle='#304953';paint.fillRect(0,0,640,360);
+        paint.fillStyle='#ffe4ad';paint.beginPath();paint.arc(460,110,60,0,7);paint.fill();},100);
+      const video=document.querySelector('video');
+      video.srcObject=canvas.captureStream(10);
+      video.onpause=()=>video.dataset.paused='yes';
+      video.onplaying=()=>video.dataset.paused='no';
+      video.onclick=()=>video.paused ? video.play() : video.pause();
+      </script>`;
+
 test('Summaries pins the most recently playing grid video through scrolling, pause and close',async t=>{
   const {page,ids} = await reviewFixture(t,{review:false,extra:18});
   await page.waitForLoadState('networkidle');
   let loads = 0;
   await page.route('https://www.youtube.com/embed/**',route=>{
     loads++;
-    return route.fulfill({contentType:'text/html',body:`<style>body{margin:0;background:#29383b}video{width:100%;height:100vh}</style>
-      <video muted playsinline></video><script>
-      const canvas=document.createElement('canvas'), paint=canvas.getContext('2d');
-      canvas.width=640; canvas.height=360;
-      setInterval(()=>{paint.fillStyle='#304953';paint.fillRect(0,0,640,360);
-        paint.fillStyle='#ffe4ad';paint.beginPath();paint.arc(460,110,60,0,7);paint.fill();},100);
-      document.querySelector('video').srcObject=canvas.captureStream(10);
-      </script>`});
+    return route.fulfill({contentType:'text/html',body:floatingMedia});
   });
   const card = i=>page.locator('.video[data-video="'+ids[i]+'"]');
   const frame = i=>card(i).locator('iframe');
@@ -3771,12 +3796,22 @@ test('Summaries pins the most recently playing grid video through scrolling, pau
   await scrollForMore(page,24);
   await pinned(1);
   if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'sticky-player.png')});
-  await video(1).evaluate(v=>v.pause());
-  await pinned(0);
-  await video(1).evaluate(v=>v.play());
+  await video(1).click();
+  assert.ok(await video(1).evaluate(v=>v.paused));
   await pinned(1);
+  await video(1).click();
+  assert.ok(await video(1).evaluate(v=>!v.paused));
+  await pinned(1);
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  const start = await page.evaluate(()=>{
+    window.returnScroll = [];
+    addEventListener('scroll',()=>returnScroll.push(scrollY));
+    return scrollY;
+  });
   await card(1).locator('.return-video').click();
-  await page.locator('.return-video:visible').waitFor({state:'hidden'});
+  await page.waitForFunction(()=>!document.querySelector('.floating-video') &&
+    document.activeElement.matches('.video-media') && document.activeElement.getBoundingClientRect().top>=0);
+  assert.ok(await page.evaluate(y=>returnScroll.some(top=>top>scrollY+50 && top<y-50),start));
   assert.ok((await frame(1).boundingBox()).y>=0);
   await card(1).locator('.player-close').click();
   await chooseLayout(page,1);
@@ -3784,9 +3819,83 @@ test('Summaries pins the most recently playing grid video through scrolling, pau
   await pinned(0);
   await page.setViewportSize({width:360,height:630});
   await pinned(0);
-  await video(0).evaluate(v=>v.pause());
+  await page.mouse.click(6,6);
+  await page.keyboard.press('Space');
+  await card(0).frameLocator('iframe').locator('video[data-paused=yes]').waitFor();
+  await pinned(0);
+  await page.keyboard.press('Space');
+  await card(0).frameLocator('iframe').locator('video[data-paused=no]').waitFor();
+  await pinned(0);
+  await video(0).click();
+  await card(0).locator('.return-video').click();
   await page.locator('.return-video:visible').waitFor({state:'hidden'});
   assert.equal(loads,2);
+});
+
+test('Summaries moves, resizes and restores the floating player without losing playback or covering the queue',async t=>{
+  const {page,worker,card,add,video,menu} = await queueFixture(t);
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesFloatingPlayer')));
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:floatingMedia}));
+  const frame = card(0).locator('iframe');
+  const title = card(0).locator('.return-video');
+  const grip = card(0).locator('.resize-video');
+  const pin = async ()=>{
+    await card(0).locator('.thumbnail-link').click();
+    await video(0).evaluate(v=>v.play());
+    await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
+    await title.waitFor();
+  };
+  const drag = async (control,dx,dy,cancel=false)=>{
+    const {x,y,width,height} = await control.boundingBox();
+    await page.mouse.move(x+width/2,y+height/2);
+    await page.mouse.down();
+    await page.mouse.move(x+width/2+dx,y+height/2+dy,{steps:6});
+    if (cancel) await page.keyboard.press('Escape');
+    await page.mouse.up();
+  };
+  for (const i of [1,2,3,4]) await add(i);
+  await pin();
+  const initial = await frame.boundingBox();
+  assert.equal(initial.x+initial.width,1184);
+  assert.equal(initial.y,12);
+  const scroll = await page.evaluate(()=>scrollY);
+  await drag(grip,-120,68);
+  const large = await frame.boundingBox();
+  assert.equal(large.width,initial.width+120);
+  assert.equal(large.x+large.width,1184);
+  await drag(title,-90,410);
+  const moved = await frame.boundingBox();
+  assert.deepEqual(moved,{...large,x:large.x-90,y:large.y+410});
+  assert.equal(await page.evaluate(()=>scrollY),scroll);
+  assert.equal(await video(0).evaluate(v=>v.paused),false);
+  await drag(title,-100,-100,true);
+  assert.deepEqual(await frame.boundingBox(),moved);
+  await page.click('#queue-toggle');
+  const panel = await menu.boundingBox();
+  assert.ok(panel.y+panel.height<=moved.y);
+  if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'floating.png')});
+  await page.reload();
+  await pin();
+  assert.deepEqual(await frame.boundingBox(),moved);
+  await page.setViewportSize({width:360,height:570});
+  await page.waitForFunction(()=>document.querySelector('iframe').offsetWidth<=328);
+  const narrow = await title.boundingBox();
+  assert.ok(narrow.x>=0 && narrow.x+narrow.width<=360 && narrow.y+narrow.height<520);
+  await page.setViewportSize({width:1200,height:820});
+  await page.waitForFunction(w=>document.querySelector('iframe').offsetWidth===w,moved.width);
+  assert.deepEqual(await frame.boundingBox(),moved);
+  await title.press('ArrowUp');
+  assert.equal((await frame.boundingBox()).y,moved.y-20);
+  await grip.press('ArrowRight');
+  assert.equal((await frame.boundingBox()).width,moved.width-20);
+  await grip.click();
+  assert.deepEqual(await frame.boundingBox(),initial);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  assert.ok(await title.evaluate(el=>{
+    const before = scrollY;
+    el.click();
+    return scrollY<before && document.activeElement.matches('.video-media');
+  }));
 });
 
 test('Summaries queue expands on hover and stays below the theatre picture',async t=>{
@@ -5840,7 +5949,35 @@ test('Summaries sidebar expands its saved video in a new or filtered library wit
   assert.equal(await fresh.locator('.focus-video').count(),0);
 });
 
-test('Summaries title opens a tab with the matching sidebar, respects modifier clicks and seeks without navigation',async t=>{
+test('Summaries titles open Theatre, while the expand arrow keeps the feed visible',async t=>{
+  const {page,card,video} = await queueFixture(t);
+  const title = card(1).locator('h2 a');
+  const theatre = card(1).locator('.theatre-video');
+  await page.mouse.move(0,0);
+  assert.equal(await card(1).locator('.video-media .expand-video + .theatre-video').count(),1);
+  assert.equal(await theatre.evaluate(el=>getComputedStyle(el).opacity),'1');
+  await title.click();
+  await video(1).waitFor();
+  assert.deepEqual(await card(1).locator('iframe').boundingBox(),{x:0,y:0,width:1200,height:820});
+  const player = await video(1).elementHandle();
+  await player.evaluate(v=>v.play());
+  await page.keyboard.press('Escape');
+  await page.locator('body:not(.focus-open)').waitFor();
+  assert.ok(await theatre.isVisible());
+  await title.click();
+  await page.locator('body.theatre-open').waitFor();
+  assert.ok(await player.evaluate(v=>v.isConnected && !v.paused));
+  await page.keyboard.press('Escape');
+  await card(0).locator('.expand-video').click();
+  await video(0).waitFor();
+  assert.equal(await page.locator('body.focus-open:not(.theatre-open)').count(),1);
+  await page.keyboard.press('Escape');
+  await card(2).locator('.video-media .theatre-video').click();
+  await video(2).waitFor();
+  assert.equal(await page.locator('body.theatre-open .focus-video iframe').count(),1);
+});
+
+test('Summaries modified title click opens a tab with the matching sidebar and seeks without navigation',async t=>{
   const {page,worker,ids} = await reviewFixture(t,{review:false});
   const id = ids[1], url = 'https://www.youtube.com/watch?v='+id;
   const route = handler=>handler.fulfill({contentType:'text/html',body:html.replace('video-id="alpha"','video-id="'+id+'"')});
@@ -5849,14 +5986,6 @@ test('Summaries title opens a tab with the matching sidebar, respects modifier c
   t.after(async()=>context.unroute(match,route));
   const library = await page.evaluate(()=>chrome.tabs.getCurrent());
   const title = page.locator('.video h2 a[href="'+url+'"]');
-  const [plain] = await Promise.all([
-    context.waitForEvent('page',{timeout:5000}),
-    title.click({modifiers:['ControlOrMeta']})
-  ]);
-  await plain.waitForURL(url,{timeout:5000});
-  assert.equal(await page.evaluate(()=>chrome.extension.getViews().some(win=>
-    win.location.pathname==='/summary-sidebar.html')),false);
-  await plain.close();
   await page.evaluate(()=>{
     window.watchPanel = () => chrome.extension.getViews().find(win=>win.location.pathname==='/summary-sidebar.html' &&
       win.document.querySelector('#title')?.href.includes('review00001'));
@@ -5871,7 +6000,7 @@ test('Summaries title opens a tab with the matching sidebar, respects modifier c
     };
   });
   const created = context.waitForEvent('page',{timeout:5000});
-  await title.click();
+  await title.click({modifiers:['ControlOrMeta']});
   const watch = await created;
   watch.setDefaultTimeout(6000);
   assert.equal(await page.evaluate(()=>requestedUrl),url);

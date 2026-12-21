@@ -25,7 +25,8 @@
     const started = main && event.type === 'playing' && !video.paused;
     const watching = main && !video.closest('.ad-showing, .ad-interrupting') &&
       ['playing','ended'].includes(event.type) ? event.type === 'playing' : undefined;
-    window.parent.postMessage({type:'summary-playback',instance,playing:!!playing(),pip:!!document.pictureInPictureElement,watching,started},origin);
+    const paused = main && event.type === 'pause' && video.paused && !video.ended;
+    window.parent.postMessage({type:'summary-playback',instance,playing:!!playing(),pip:!!document.pictureInPictureElement,watching,started,paused},origin);
   }
   function restore() {
     if (automatic && document.pictureInPictureElement === automatic)

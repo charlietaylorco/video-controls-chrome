@@ -7,15 +7,20 @@
   const sources = new WeakMap();
   // Watch the space reserved by the card, never the floating iframe itself.
   // Moving the frame to a different parent would restart YouTube.
-  let tracked;
+  let tracked, pausedFloat;
   const visibility = new IntersectionObserver(entries=>{
     for (const {target,intersectionRatio,boundingClientRect} of entries) {
-      if (target === tracked)
-        target.classList.toggle('floating-video',intersectionRatio < .5 && boundingClientRect.top < 0);
+      if (target !== tracked) continue;
+      const floating = intersectionRatio < .5 && boundingClientRect.top < 0;
+      target.classList.toggle('floating-video',floating);
+      if (!floating && pausedFloat) {
+        pausedFloat = null;
+        trackPlayback();
+      }
     }
   },{threshold:.5});
   function trackPlayback() {
-    const frame = [...playing].at(-1);
+    const frame = pausedFloat || [...playing].at(-1);
     const media = frame && !inPip.has(frame) ? frame.closest('.videos .video-media') : null;
     if (tracked === media) return;
     visibility.disconnect();
@@ -31,6 +36,7 @@
     recent.add(frame);
   }
   function forget(frame) {
+    if (pausedFloat === frame) pausedFloat = null;
     recent.delete(frame);
     playing.delete(frame);
     inPip.delete(frame);
@@ -98,6 +104,11 @@
       void MVSSummaryClient.send('playback',{...source,watching});
       player.onPlayback?.(watching);
     }
+    // Keep a paused floating player available for Resume. It isn't playing
+    // and must not be eligible for automatic picture-in-picture.
+    if (active || frame === pausedFloat) pausedFloat = null;
+    if (event.data.paused && !active && !pip && tracked?.contains(frame) &&
+        tracked.matches('body:not(.focus-open) .floating-video')) pausedFloat = frame;
     if (active && frame.isConnected) playing.add(frame);
     else playing.delete(frame);
     if (pip && frame.isConnected) inPip.add(frame);
@@ -151,6 +162,7 @@
     }
     // Switching tabs here is a handoff, so don't pop the outgoing player into PiP.
     const wasPlaying = playing.delete(frame);
+    if (pausedFloat === frame) pausedFloat = null;
     trackPlayback();
     try {
       await chrome.tabs.create({url:url.href,active:true});
@@ -290,10 +302,11 @@
     const queue = expand && controls.querySelector('.queue-video');
     const back = expand && controls.querySelector('.return-video');
     if (back) {
-      media.append(back);
+      media.append(back.parentElement);
       back.onclick = ()=>{
-        media.scrollIntoView({block:'center',behavior:'instant'});
+        const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
         media.focus({preventScroll:true});
+        media.scrollIntoView({block:'center',behavior});
         if (current?.frame) remember(current.frame);
       };
     }
@@ -312,7 +325,8 @@
       const heading = parent.querySelector('.player-heading');
       const title = heading.querySelector('a');
       title.href = current?.href || url;
-      title.title = 'Open YouTube in a new tab with the sidebar · ⌘-click or Ctrl-click for just the video';
+      title.title = theatre ? 'Open in Theatre mode · ⌘-click or Ctrl-click for YouTube with the sidebar' :
+        'Open YouTube in a new tab with the sidebar · ⌘-click or Ctrl-click for just the video';
       if (current) heading.append(close);
       else close.remove();
       // Keep the controls available without covering YouTube's player.
@@ -326,10 +340,7 @@
       if (expand) {
         queue.hidden = !!current;
         if (current) heading.append(theatre,expand);
-        else {
-          theatre.remove();
-          media.append(expand,queue);
-        }
+        else media.append(expand,theatre,queue);
       }
     }
 
