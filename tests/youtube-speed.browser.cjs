@@ -3536,6 +3536,7 @@ const seekable = seekableMedia(20);
 
 async function queueFixture(t) {
   const {page,ids,worker} = await reviewFixture(t,{review:false});
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesQueue')));
   await page.waitForLoadState('networkidle');
   await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',
     body:seekable+`<script>
@@ -3599,6 +3600,63 @@ test('Summaries filtering keeps the playing frame and advances its queue outside
   await card(2).locator('.player-close').click();
   await page.locator('#empty').waitFor();
   assert.equal(await page.locator('.video').count(),0);
+});
+
+test('Summaries restores the queue after closing the tab and shares changes across open tabs',async t=>{
+  const {page,ids,add,menu} = await queueFixture(t);
+  const url = page.url();
+  for (const i of [0,1,2]) await add(i);
+  await page.click('#queue-toggle');
+  await menu.locator('.move-action').last().press('ArrowUp');
+  await page.close();
+  async function reopen() {
+    const tab = await context.newPage();
+    tab.setDefaultTimeout(5000);
+    await tab.goto(url);
+    await tab.locator('.videos .video').first().waitFor();
+    return tab;
+  }
+  const next = await reopen();
+  assert.ok(await next.isVisible('#queue-toggle'));
+  await next.click('#queue-toggle');
+  assert.deepEqual(await next.locator('#play-queue .action-choice').evaluateAll(rows=>rows.map(row=>row.dataset.key)),
+    [ids[0],ids[2],ids[1]]);
+  assert.equal(await next.locator('iframe').count(),0);
+  const other = await reopen();
+  await other.click('#queue-toggle');
+  await other.locator('#play-queue .remove-queued').first().click();
+  await next.waitForFunction(()=>document.querySelector('#queue-toggle span').textContent==='2');
+  await other.getByRole('button',{name:'Clear queue'}).click();
+  await other.getByRole('button',{name:'Clear',exact:true}).click();
+  await next.locator('#queue-toggle').waitFor({state:'hidden'});
+  await other.close();
+  await next.close();
+  const empty = await reopen();
+  assert.ok(await empty.isHidden('#queue-toggle'));
+  await empty.close();
+});
+
+test('Summaries upgrades an old tab queue once and never revives a cleared or replaced save',async t=>{
+  const {page,worker,ids,order} = await queueFixture(t);
+  const entries = await worker.evaluate(async ids=>{
+    const rows = await MVSLuna.storage(indexedDB)();
+    return ids.map(id=>({id,savedAt:rows.find(row=>row.id===id).savedAt}));
+  },ids.slice(0,2));
+  const priorQueue = [entries[1],entries[1],{...entries[0],savedAt:entries[0].savedAt-1}];
+  const reloadLegacyTab = async ()=>{
+    await page.evaluate(data=>sessionStorage.setItem('summariesQueue',JSON.stringify(data)),priorQueue);
+    await page.reload();
+    await page.locator('.videos .video').first().waitFor();
+  };
+  await reloadLegacyTab();
+  await page.click('#queue-toggle');
+  assert.deepEqual(await order(),[ids[1]]);
+  const saved = ()=>worker.evaluate(async()=> (await chrome.storage.local.get('summariesQueue')).summariesQueue);
+  assert.deepEqual(await saved(),[entries[1]]);
+  await page.locator('#play-queue .remove-queued').click();
+  await reloadLegacyTab();
+  assert.ok(await page.isHidden('#queue-toggle'));
+  assert.deepEqual(await saved(),[]);
 });
 
 test('Summaries queue keeps its order across reload and search, and only consumes videos that start',async t=>{
@@ -4503,6 +4561,35 @@ test('Summaries In progress tracks actual playback in the library and YouTube, i
   await page.click('.player-close');
   await page.locator('#empty').waitFor();
   assert.equal(await page.locator('.video').count(),0);
+});
+
+test('Question mark opens the shortcut guide on the page and in a focused player, except while typing',async t=>{
+  const {page,worker,card,video} = await queueFixture(t);
+  const guide = page.locator('#shortcut-guide[open]');
+  const help = async ()=>{
+    await page.keyboard.press('Shift+?');
+    await guide.waitFor();
+    assert.equal(await guide.getByRole('searchbox').inputValue(),'');
+    assert.equal(await guide.locator('kbd').getByText('?',{exact:true}).count(),1);
+    await page.keyboard.press('Escape');
+    await guide.waitFor({state:'hidden'});
+  };
+  await help();
+  await card(0).locator('h2 a').click();
+  await video(0).evaluate(v=>{v.tabIndex=0;v.focus();});
+  await help();
+  assert.ok(await page.locator('body.theatre-open').count());
+  await page.keyboard.press('Escape');
+  await page.locator('body:not(.focus-open)').waitFor();
+  await page.locator('#query').press('Shift+?');
+  assert.equal(await page.inputValue('#query'),'?');
+  assert.ok(await guide.isHidden());
+  await page.fill('#query','');
+  await page.click('#review');
+  await help();
+  assert.ok(await page.isVisible('#reviewer'));
+  await page.goto(new URL('options.html',worker.url()).href);
+  await help();
 });
 
 test('Keyboard shortcuts are searchable from Settings and Summaries and leave player keys alone',async t=>{

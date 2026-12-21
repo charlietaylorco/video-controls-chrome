@@ -767,7 +767,7 @@
   async function load() {
     const ticket = ++revision;
     const result = await send('list');
-    await settingsReady;
+    await Promise.all([settingsReady,playQueue.ready]);
     if (ticket !== revision) return;
     if (!result.items) { notice.textContent = errors[result.error] || errors.storage; return; }
     // Filing an expanded video must leave its player and unsent chat draft

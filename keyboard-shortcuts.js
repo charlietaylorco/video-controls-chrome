@@ -1,6 +1,8 @@
 // Both Settings and the Summaries view menu open the same read-only guide.
 (() => {
   const button = document.getElementById('keyboard-shortcuts');
+  button.setAttribute('aria-keyshortcuts','?');
+  button.title = 'Keyboard shortcuts (?)';
   const mac = navigator.platform.startsWith('Mac');
   const mod = mac ? '⌘' : 'Ctrl';
   const dialog = document.createElement('dialog');
@@ -40,6 +42,7 @@
     return list;
   }
   group('Summaries player','Control the last selected video. In the library, E and T also work inside the video. Text fields keep their usual keys.',[
+    ['?','Show keyboard shortcuts in Summaries or Settings'],
     ['Space','Play or pause'],
     ['E','Expand the video or return to the grid'],
     ['T','Enter or leave Theatre mode'],
@@ -112,6 +115,14 @@
     content.scrollTop = 0;
   }
   filter.oninput = search;
+  document.addEventListener('keydown',event=>{
+    if (MVSSummaryShortcut(event) !== 'help' || document.fullscreenElement ||
+        document.querySelector('dialog[open]:not(#reviewer),:popover-open') ||
+        event.composedPath().some(node=>node instanceof Element && (node.isContentEditable ||
+          node.matches('input,textarea,select,[role=textbox],[role=searchbox],[role=combobox]')))) return;
+    event.preventDefault();
+    if (!event.repeat) button.click();
+  });
   button.onclick = ()=>{
     const menu = button.closest(':popover-open');
     if (menu) {

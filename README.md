@@ -70,7 +70,7 @@ For an older save without cached captions, the first question retrieves and, if 
 
 Press **⌘⇧Y** on Mac or **Ctrl+Shift+Y** elsewhere to open Summaries in your browser. The shortcut brings an existing tab forward without reloading it. Change the binding in `chrome://extensions/shortcuts` under **Open Watchlater Summaries**.
 
-Choose **Keyboard shortcuts** in Settings or the Summaries **View settings** menu to look up a key or action. The same read-only guide covers playback, Review, the queue, layout controls, writing and navigation.
+Press **?** in Summaries or Settings to look up a key or action. It also works while the embedded video has focus. Text fields keep the question mark for typing. You can also choose **Keyboard shortcuts** in Settings or the Summaries **View settings** menu.
 
 **View settings** (the sliders icon) remembers one, two or three columns. On wide screens, the one-column layout places a full-width thumbnail above the video details in the left pane, with the summary on the right. Two columns is the default. Narrow windows show fewer columns until there’s room again.
 
@@ -136,7 +136,7 @@ Choose **Play queue** to start. If you choose **Play next** or click another tit
 
 If you’re already watching, the next video starts when the current one ends. The expanded or theatre player takes priority. In the grid, the queue follows the player that was last playing when you started queueing. Queued videos open expanded or stay in theatre mode. If the browser blocks autoplay, press **Play** in the video. Each video leaves the queue when playback starts.
 
-The queue stays in this Summaries tab across searches, filter changes and reloads. Review is separate. Deleting a save also removes it from the queue.
+The queue is saved in this browser profile and shared across Summaries tabs. Closing and reopening Summaries restores the remaining videos in order without starting playback. Review is separate. Deleting a save also removes it from the queue.
 
 #### Player and card controls
 

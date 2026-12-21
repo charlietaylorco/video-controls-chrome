@@ -70,7 +70,9 @@
     if (!frame) return;
     if (event.data.type === 'summary-player-focus') return remember(frame);
     if (event.data.type === 'summary-theatre') {
-      if (frame !== document.activeElement || document.querySelector('dialog[open],:popover-open') || document.fullscreenElement) return;
+      if (frame !== document.activeElement || document.querySelector('dialog[open]:not(#reviewer),:popover-open') || document.fullscreenElement) return;
+      if (event.data.key === '?') return document.getElementById('keyboard-shortcuts').click();
+      if (document.querySelector('#reviewer[open]')) return;
       const player = sources.get(frame);
       if (!player?.theatre) return;
       if (event.data.key === 't') player.theatre.click();
@@ -197,7 +199,7 @@
   document.addEventListener('keydown',event=>{
     const action = MVSSummaryShortcut(event);
     const layout = action === 'theatre' || action === 'expand';
-    if (!action || action === 'escape' || document.querySelector('dialog[open]:not(#reviewer),:popover-open') ||
+    if (!action || action === 'escape' || action === 'help' || document.querySelector('dialog[open]:not(#reviewer),:popover-open') ||
         [...event.composedPath(),document.activeElement].some(node=>node instanceof Element &&
           !(layout && node.matches('.theatre-video,.expand-video,.video-height')) && (node.isContentEditable || node.matches(
           'input,textarea,select,button,a,summary,[contenteditable],[role=button],[role=separator],[role=textbox],[role=combobox],[role=searchbox],#video-tools'
