@@ -294,6 +294,7 @@ body:not(.focus-open):has(.floating-video) {
   --queue-bottom: var(--float-queue-bottom);
 }
 #play-queue {
+  anchor-name: --queue-panel;
   --width: 390px; padding: 10px; overscroll-behavior: contain;
   inset: auto min(var(--queue-right,12px),max(12px,100vw - 402px)) var(--queue-bottom,58px) auto;
   background: color-mix(in srgb,var(--surface) 89%,transparent); backdrop-filter: blur(20px);
@@ -318,6 +319,24 @@ body:not(.focus-open):has(.floating-video) {
 .queue-title, .queue-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .queue-title { font-weight: 550 }
 .queue-title.scrolling span { display: inline-block }
+.queue-title:has(.queue-preview) { anchor-name: --queue-title }
+.queue-preview {
+  position-anchor: --queue-title;
+  --size: min(256px, 100vw - 24px, 75dvh);
+  width: var(--size); height: auto; aspect-ratio: 16/9; object-fit: cover;
+  border: 1px solid var(--line); border-radius: 10px; padding: 0; margin: 0;
+  box-shadow: 0 6px 24px #0003; pointer-events: none;
+  inset: auto;
+  right: calc(anchor(--queue-panel left) + 10px);
+  top: clamp(8px, anchor(center) - var(--size)*9/32, 100dvh - var(--size)*9/16 - 8px);
+  position-try-fallbacks: flip-inline, --queue-above, --queue-below;
+}
+@position-try --queue-above {
+  inset: auto 0 calc(anchor(top) + 8px); margin-inline: auto;
+}
+@position-try --queue-below {
+  inset: calc(anchor(bottom) + 8px) 0 auto; margin-inline: auto;
+}
 .queue-meta, .queue-progress { font-size: 11px; color: var(--muted) }
 .queue-progress { display: flex; align-items: center; gap: 10px }
 .queue-time { white-space: nowrap; font-variant-numeric: tabular-nums }

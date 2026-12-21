@@ -148,12 +148,30 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,feedback,label}) {
     const element = menu.querySelector('.queue-details[data-video="'+id+'"]');
     if (element) showTime(element,byId.get(id),point || cards.get(id)?.player?.position);
   }
+  function previewTitle(title,row) {
+    // Keep the popover inside its title so a redraw or dismissal removes it too.
+    const image = new Image();
+    image.className = 'queue-preview';
+    image.popover = 'manual';
+    title.append(image);
+    const thumbnail = MVSWatchThumbnail.attach(image,row.videoUrl,{
+      loading:'eager',
+      onReady:()=>{ if (image.isConnected) image.showPopover(); }
+    });
+    title.addEventListener('pointerleave',()=>{
+      thumbnail.destroy();
+      image.remove();
+    },{once:true});
+  }
   function describe(parent,row) {
     const element = details.content.firstElementChild.cloneNode(true);
     element.dataset.video = row.id;
     const title = element.querySelector('.queue-title');
     const text = title.firstElementChild;
     text.textContent = row.title;
+    title.onpointerenter = event=>{
+      if (event.pointerType !== 'touch' && !event.buttons) previewTitle(title,row);
+    };
     if (!motion.matches) title.title = row.title;
     let animation;
     element.onpointerenter = ()=>{

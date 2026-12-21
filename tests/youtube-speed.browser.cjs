@@ -3747,6 +3747,48 @@ test('Summaries keeps the open queue visible while adding or removing videos fro
   await menu.waitFor({state:'hidden'});
 });
 
+test('Summaries queue previews just the hovered title without moving the queue or blocking playback',async t=>{
+  const {page,ids,add,menu,video} = await queueFixture(t);
+  for (const i of [0,2,3,4,1]) await add(i);
+  await page.click('#queue-toggle');
+  const titles = menu.locator('.queue-title');
+  const preview = page.locator('.queue-preview:popover-open');
+  const panel = await menu.boundingBox();
+  await titles.first().hover();
+  await preview.waitFor();
+  assert.ok((await preview.getAttribute('src')).includes('/'+ids[0]+'/'));
+  const box = await preview.boundingBox();
+  assert.ok(box.x >= 0 && box.x + box.width < panel.x);
+  const first = await titles.first().boundingBox();
+  assert.ok(Math.abs(box.y+box.height/2-first.y-first.height/2) < 2);
+  assert.deepEqual(await menu.boundingBox(),panel);
+  await menu.locator('.queue-meta').first().hover();
+  await preview.waitFor({state:'hidden'});
+
+  await page.setViewportSize({width:320,height:420});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await titles.last().hover();
+  await preview.waitFor();
+  assert.ok(await menu.evaluate(el=>el.scrollTop > 0));
+  assert.ok((await preview.getAttribute('src')).includes('/'+ids[1]+'/'));
+  const narrow = await preview.boundingBox(), title = await titles.last().boundingBox();
+  assert.ok(narrow.x >= 0 && narrow.x+narrow.width <= 320 && narrow.y >= 0 && narrow.y+narrow.height <= 420);
+  assert.ok(narrow.y+narrow.height <= title.y || narrow.y >= title.y+title.height);
+  await titles.last().click();
+  await video(1).waitFor();
+  await preview.waitFor({state:'hidden'});
+  await page.click('#queue-toggle');
+  await menu.locator('.queue-current .queue-title').hover();
+  await preview.waitFor();
+  assert.ok((await preview.getAttribute('src')).includes('/'+ids[1]+'/'));
+  const current = await menu.locator('.queue-current .queue-title').boundingBox();
+  const below = await preview.boundingBox();
+  assert.ok(below.y >= current.y+current.height && below.y+below.height <= 420);
+  await page.keyboard.press('Escape');
+  await menu.waitFor({state:'hidden'});
+  await preview.waitFor({state:'hidden'});
+});
+
 test('Summaries queue supports dragging and playing a later selection on narrow screens',async t=>{
   const {page,ids,card,add,video,menu,order} = await queueFixture(t);
   await page.setViewportSize({width:320,height:640});
