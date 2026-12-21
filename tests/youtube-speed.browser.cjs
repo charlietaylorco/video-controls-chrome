@@ -4422,6 +4422,94 @@ const floatingMedia = `<style>body{margin:0;background:#29383b}video{width:100%;
       video.onclick=()=>video.paused ? video.play() : video.pause();
       </script>`;
 
+test('Summaries floats the same playing video on collapse even when its card is visible',async t=>{
+  const {page,card,add,menu,video,order,ids} = await queueFixture(t,{autoplay:false});
+  // The floating player requires a video track, unlike the seekable audio fixture.
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:floatingMedia}));
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await add(0);
+  await add(1);
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  const first = card(0), expand = first.locator('.expand-video');
+  const title = first.locator('.return-video');
+  const original = await video(0).elementHandle();
+  await expand.click();
+  assert.ok(await title.isHidden());
+  await expand.click();
+  await original.evaluate(v=>v.play());
+  await page.waitForFunction(()=>document.querySelector('#queue-toggle span').textContent==='1');
+  const floating = async ()=>{
+    await title.waitFor();
+    assert.ok(await first.locator('.video-media').evaluate(el=>{
+      const box = el.getBoundingClientRect();
+      return box.top>=0 && box.bottom<=innerHeight && getComputedStyle(el.querySelector('iframe')).position==='fixed';
+    }));
+    assert.ok(await original.evaluate(v=>v.isConnected && !v.paused && v.currentTime>0));
+  };
+  await expand.click();
+  await floating();
+  await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
+  await page.waitForFunction(()=>scrollY>0);
+  await page.evaluate(()=>scrollTo(0,0));
+  await floating();
+  await title.click();
+  await title.waitFor({state:'hidden'});
+  await expand.click();
+  await page.keyboard.press('Escape');
+  await floating();
+  await page.click('#queue-toggle');
+  assert.deepEqual(await order(),[ids[1]]);
+  await menu.locator('.queue-current').click();
+  await page.locator('body.focus-open').waitFor();
+  await original.evaluate(v=>{v.tabIndex=0;v.focus();});
+  await page.keyboard.press('Escape');
+  await floating();
+  await first.getByText('Return video here',{exact:true}).click();
+  await title.waitFor({state:'hidden'});
+  await expand.click();
+  await page.keyboard.press('e');
+  await floating();
+  await original.evaluate(v=>v.pause());
+  await title.waitFor();
+  await expand.click();
+  await expand.click();
+  assert.ok(await title.isHidden());
+  assert.ok(await original.evaluate(v=>v.isConnected && v.paused));
+});
+
+test('Summaries floats only on return to the grid and releases the player on takeover or close',async t=>{
+  const {page,card,video} = await queueFixture(t);
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:floatingMedia}));
+  const first = card(0), title = first.locator('.return-video');
+  await first.locator('.expand-video').click();
+  await video(0).evaluate(v=>v.play());
+  await first.locator('.theatre-video').click();
+  await page.keyboard.press('Escape');
+  await page.locator('body.focus-open:not(.theatre-open)').waitFor();
+  assert.ok(await title.isHidden());
+  await first.locator('.open-chat').click();
+  await video(0).evaluate(v=>{v.tabIndex=0;v.focus();});
+  await page.keyboard.press('Escape');
+  await page.locator('#video-panel').waitFor({state:'hidden'});
+  assert.ok(await first.evaluate(el=>el.classList.contains('focus-video')));
+  await page.keyboard.press('Escape');
+  await title.waitFor();
+  await card(1).locator('.thumbnail-link').click();
+  await video(1).evaluate(v=>v.play());
+  await title.waitFor({state:'hidden'});
+  assert.ok(await first.locator('.thumbnail-link').isHidden());
+  assert.ok(await video(0).evaluate(v=>!v.paused));
+  await first.locator('.theatre-video').click();
+  await page.keyboard.press('Escape');
+  await title.waitFor();
+  assert.equal(await page.locator('.return-video:visible').count(),1);
+  await first.locator('.player-close').click();
+  assert.ok(await title.isHidden());
+  assert.ok(await first.getByText('Watch here').isVisible());
+  assert.equal(await first.locator('iframe').count(),0);
+});
+
 test('Summaries pins the most recently playing grid video through scrolling, pause and close',async t=>{
   const {page,ids} = await reviewFixture(t,{review:false,extra:18});
   await page.waitForLoadState('networkidle');

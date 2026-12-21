@@ -122,7 +122,9 @@ Drag the vertical divider to set the panel width, or double-click to reset it. N
 
 Several cards can play independently. Searching, filtering, sorting and changing layouts keep playback going. An open player that no longer matches your search or filters is marked **Outside current filters**. It stays out of the results count and suggestions. Use **×** beside its title to close it. To close the other players in the grid whenever you open one, enable **Settings → Reader & Recent saves → Close other players**.
 
-As you scroll past a playing video in the grid, it floats at the top right. If several videos are playing, the most recently started one takes priority. Pausing a floating video keeps it in place so you can resume. Click its title bar to scroll back to the card.
+When you return to the grid from expanded view or theatre mode, a playing video moves into the floating player, even if its card is visible. It keeps playing as you browse. Click **Return video here** on the card to put it back inline, or click the floating title bar to scroll back to the card. Videos that are paused or waiting for Play stay inline.
+
+Scrolling past a playing video in the grid also makes it float until you scroll back. Only one video floats at a time. Starting another video gives it priority. Pausing a floating video keeps it in place so you can resume.
 
 Drag the title bar to move the player or drag the lower-left grip to resize it. You can also focus either control and use the arrow keys. Summaries remembers the size and position on this device. Click the grip to restore the original size and top-right position.
 

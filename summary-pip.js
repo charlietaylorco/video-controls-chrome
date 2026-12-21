@@ -81,7 +81,7 @@
   function pointerBack() {
     window.parent.postMessage({type:'summary-player-enter'},origin);
   }
-  let theatre = false, overlay = false;
+  let theatre = false, expanded = false;
   const held = new Set();
   function consume(event) {
     event.preventDefault();
@@ -91,7 +91,7 @@
     const action = MVSSummaryShortcut(event);
     // Shift+comma/period already have an early capture listener for every embed.
     if (!event.isTrusted || !action || (event.shiftKey && action !== 'help') ||
-        (!theatre && !(overlay && action === 'escape') && !['theatre','expand','percentage','help'].includes(action)) ||
+        (!theatre && !(expanded && action === 'escape') && !['theatre','expand','percentage','help'].includes(action)) ||
         document.fullscreenElement || document.querySelector('dialog[open],:popover-open') ||
         event.composedPath().some(node=>node instanceof Element && (node.isContentEditable ||
           node.matches('input,textarea,select,[role=textbox],[role=searchbox],[role=combobox],[role=menu],[role=menuitem]')))) return;
@@ -183,7 +183,7 @@
     if (!event.isTrusted || event.source !== window.parent || event.origin !== origin) return;
     if (event.data?.type === 'summary-player-mode') {
       theatre = event.data.theatre === true;
-      overlay = event.data.overlay === true;
+      expanded = event.data.expanded === true;
       return;
     }
     if (event.data?.type === 'summary-panel-enter') {
