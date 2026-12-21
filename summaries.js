@@ -903,16 +903,17 @@
     if (msg.type === 'summary-playback-changed') {
       const item = rows.find(row => row.id === msg.id && row.savedAt === msg.savedAt);
       if (!item) return;
+      const previous = I.playback(item);
       item.resumeSeconds = msg.resumeSeconds;
       item.resumeDuration = msg.resumeDuration;
+      item.inProgress = msg.inProgress;
       item.lastPlayedAt = msg.lastPlayedAt;
       item.completedAt = msg.completedAt;
-      const changed = item.watching !== msg.watching || item.watched !== msg.watched;
       item.watching = msg.watching;
       item.watched = msg.watched;
       MVSSummaryPlayer.syncProgress(item);
       playQueue.progress(item.id);
-      if (!changed) return;
+      if (previous === I.playback(item)) return;
       const reorders = sort.value === 'in-progress' && (!statuses.playback || statuses.playback === 'to-watch');
       const refilters = statuses.playback && !(statuses.playback === 'to-watch' && item.watching);
       const refreshCards = reorders || refilters;

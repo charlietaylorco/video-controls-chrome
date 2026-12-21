@@ -95,9 +95,13 @@
   const collection = row => row.insights?.collection || suggestions.find(([pattern]) => pattern.test(row.title + ' ' + row.summary))?.[1] || '';
   const version = row => row.summaryVersion || row.job;
   const kept = row => !!row.reviewedVersion && row.reviewedVersion === version(row);
-  // Earlier saves only wrote an explicit false on the ended event.
-  const playback = row => (row.watched ?? row.watching === false) ? 'watched' :
-    row.watching ? 'watching' : 'unwatched';
+  function playback(row) {
+    // Earlier saves only wrote an explicit false on the ended event.
+    if (row.watched ?? row.watching === false) return 'watched';
+    // Older positions only have whole seconds. A play event alone gives no percentage.
+    const inProgress = row.inProgress ?? (row.resumeDuration > 0 && row.resumeSeconds / row.resumeDuration >= 0.05);
+    return row.watching && inProgress ? 'watching' : 'unwatched';
+  }
   // Shared by the picker, worker and native host. Older clients omit the model.
   const chatModels = {
     'gpt-6-luna':'Luna', 'gpt-6.1-terra':'Terra', 'gpt-6.2-sol':'Sol', 'gpt-6.3-astra':'Astra'

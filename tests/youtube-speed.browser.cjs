@@ -589,7 +589,8 @@ test('Command-click saves without a job and the sparkle preview changes lists in
   await card.locator('.retry',{hasText:'Generate summary'}).waitFor();
   assert.equal(await observer.evaluate(async()=> (await chrome.runtime.getContexts({contextTypes:['SIDE_PANEL']})).length),0);
   assert.equal(await worker.evaluate(async id=>(await MVSLuna.storage(indexedDB)(id)).status,id),'saved');
-  await chooseStatus(observer,'watching');
+  // A live stream has no measurable fraction watched.
+  await chooseStatus(observer,'unwatched');
   await card.waitFor();
   await page.bringToFront();
   await page.locator('#main').hover();
@@ -2116,7 +2117,7 @@ test('Summaries sorts across batches, puts missing dates and runtimes last, and 
     for (const [i,fields] of [[0,{publishedAt:''}],[2,{publishedAt:'2026-12-01',duration:1900,windowDays:30}],
       [4,{watching:true}],[6,{watching:true,lastPlayedAt:100}],[8,{watching:true,lastPlayedAt:100}],
       [12,{publishedAt:'2017-02-11',duration:100,windowDays:7,watching:true}],[13,{watching:true,lastPlayedAt:200}]])
-      await db(ids[i],old=>({...old,...fields}));
+      await db(ids[i],old=>({...old,...fields,...(fields.watching ? {resumeSeconds:10,resumeDuration:100} : {})}));
   },ids);
   await page.reload();
   const top = () => page.locator('.video h2 a').first().getAttribute('href');
@@ -4459,7 +4460,8 @@ test('Summaries In progress shows recent plays on return without moving cards du
   t.after(()=>worker.evaluate(()=>chrome.storage.local.remove(['summariesSort','summariesProgressSort'])));
   await worker.evaluate(async ids=>{
     const db = MVSLuna.storage(indexedDB);
-    for (const [i,id] of ids.entries()) await db(id,old=>({...old,watching:true,lastPlayedAt:i>=2 ? i : undefined}));
+    for (const [i,id] of ids.entries()) await db(id,old=>({...old,watching:true,resumeSeconds:6,resumeDuration:90,
+      lastPlayedAt:i>=2 ? i : undefined}));
   },ids.slice(0,4));
   await page.reload();
   await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:seekableMedia(90)}));
@@ -4477,7 +4479,7 @@ test('Summaries In progress shows recent plays on return without moving cards du
   await chooseStatus(page,'watching');
   assert.deepEqual(await order(),initial,'opening the embed alone is not a play');
   await video.evaluate(async v=>{await v.play(); v.currentTime=12; v.pause();});
-  await page.waitForFunction(()=>document.querySelectorAll('.video-media progress')[3].value>0);
+  await page.waitForFunction(()=>document.querySelectorAll('.video-media progress')[3].value>=12/90);
   await page.click('.player-close');
   await page.fill('#query','Studio');
   assert.deepEqual(await order(),initial);
@@ -4513,18 +4515,29 @@ test('Archive keeps the finished player and chat draft open until the user close
   await card.waitFor();
 });
 
-test('Summaries In progress tracks actual playback in the library and YouTube, independently of generation',async t=>{
+test('Summaries In progress starts at 5% in the library and YouTube, independently of generation',async t=>{
   const {page,ids} = await reviewFixture(t,{review:false});
-  const serve = route=>route.fulfill({contentType:'text/html',body:seekable});
+  const serve = route=>route.fulfill({contentType:'text/html',body:seekableMedia(90)});
   await page.route('https://www.youtube.com/embed/**',serve);
   const count = n=>page.waitForFunction(n=>document.querySelector('#status-menu [value=watching] span').textContent===String(n),n);
   await page.locator('.thumbnail-link').first().click();
   const video = page.frameLocator('iframe').locator('video[data-ready]');
   await video.waitFor();
   await count(0);
-  await video.evaluate(v=>v.play());
+  const checkpoint = (video,seconds)=>video.evaluate(async (v,seconds)=>{
+    await v.play();
+    v.pause();
+    v.currentTime = seconds;
+    await new Promise(resolve=>v.onseeked=resolve);
+  },seconds);
+  await checkpoint(video,4);
+  await page.waitForFunction(()=>document.querySelector('.video-media progress').value===4/90);
+  await page.reload();
+  await count(0);
+  await page.locator('.thumbnail-link').first().click();
+  assert.equal(new URL(await page.locator('iframe').getAttribute('src')).searchParams.get('start'),'4');
+  await checkpoint(video,4.5);
   await count(1);
-  await video.evaluate(v=>v.pause());
   await page.reload();
   await count(1);
   await chooseStatus(page,'watching');
@@ -4534,10 +4547,12 @@ test('Summaries In progress tracks actual playback in the library and YouTube, i
   await watch.route(url,serve);
   await watch.goto(url);
   const other = watch.locator('video[data-ready]');
-  await other.evaluate(v=>v.play());
+  await checkpoint(other,4);
+  await count(1);
+  await checkpoint(other,4.5);
   await count(2);
   assert.equal(await page.locator('.video').count(),2);
-  await other.evaluate(v=>v.currentTime=v.duration);
+  await other.evaluate(async v=>{await v.play(); v.currentTime=v.duration;});
   await count(1);
   await watch.close();
   assert.equal(await page.locator('.video').count(),1,'a finished video in another tab leaves the results');
@@ -5316,7 +5331,7 @@ test('Summaries combines review and playback, restores kept decisions and counts
   await worker.evaluate(async ids=>{
     const db = MVSLuna.storage(indexedDB);
     await db(ids[2],row=>({...row,reviewedVersion:row.job,watching:false}));
-    await db(ids[3],row=>({...row,reviewedVersion:row.job,watching:true}));
+    await db(ids[3],row=>({...row,reviewedVersion:row.job,watching:true,resumeSeconds:5,resumeDuration:100}));
     await db(ids[4],row=>({...row,reviewedVersion:'previous'}));
   },ids);
   await page.reload();

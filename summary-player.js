@@ -43,12 +43,12 @@
     trackPlayback();
   }
   function showProgress(bar,row,point=row) {
-    const watched = MVSLunaInsights.playback(row) === 'watched';
+    const state = MVSLunaInsights.playback(row), watched = state === 'watched';
     const {resumeSeconds,resumeDuration} = point;
     bar.value = watched ? 1 : resumeDuration ? resumeSeconds / resumeDuration : 0;
     const time = MVSLunaPoints.timestamp;
     bar.ariaValueText = watched ? 'Watched' : resumeDuration ? time(resumeSeconds) + ' of ' + time(resumeDuration)
-      : row.watching ? 'In progress' : 'Unwatched';
+      : state === 'watching' ? 'In progress' : 'Unwatched';
   }
   // A watch tab or Review can update the same video in the grid.
   function syncProgress(row) {
@@ -89,7 +89,7 @@
       const {resumeSeconds,resumeDuration,flush} = event.data;
       if (!Number.isSafeInteger(resumeSeconds) || resumeSeconds < 0 ||
           !Number.isSafeInteger(resumeDuration) || resumeDuration <= resumeSeconds) return;
-      player.point = attempt.position = {resumeSeconds,resumeDuration,nearEnd:event.data.nearEnd === true};
+      player.point = attempt.position = {resumeSeconds,resumeDuration,inProgress:event.data.inProgress,nearEnd:event.data.nearEnd === true};
       player.draw(player.point);
       player.onPosition?.(player.point);
       if (flush || player.lastWrite === undefined || performance.now()-player.lastWrite >= 10000)

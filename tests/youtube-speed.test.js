@@ -188,7 +188,27 @@ test('resume tracks only active content and flushes paused and backward seeks',(
   fire('emptied');
   video.duration = 60;
   fire('seeked');
-  assert.deepEqual(reports,[[4,false,60],[4,true,60],[1,true,60]]);
+  assert.deepEqual(reports,[[4,true,60],[4,true,60],[1,true,60]]);
+});
+
+test('watch tabs and embeds flush at 5% before rounding, then wait for the 95% threshold',()=>{
+  for (const sample of [false,true]) {
+    const handlers = {}, listen = (type,fn)=>{handlers[type]=fn;};
+    const window = {addEventListener:listen}, document = {addEventListener:listen};
+    vm.runInNewContext(positions,{window,document});
+    const video = {duration:90,currentTime:0};
+    const fire = type=>handlers[type]({target:video,isTrusted:true});
+    const reports = [];
+    window.MVSSummaryPosition(()=>video,(point,flush)=>{
+      if (flush) reports.push([video.currentTime,point.inProgress,point.nearEnd]);
+    },sample);
+    fire('playing');
+    for (const time of [4.49,4.5,4.8,20,85.49,85.5,86]) {
+      video.currentTime = time;
+      fire('timeupdate');
+    }
+    assert.deepEqual(reports,[[4.5,true,false],[85.5,true,true]]);
+  }
 });
 
 test('sidebar reads the matching watch position without changing the player',()=>{
