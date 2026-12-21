@@ -70,6 +70,8 @@ For an older save without cached captions, the first question retrieves and, if 
 
 Press **⌘⇧Y** on Mac or **Ctrl+Shift+Y** elsewhere to open Summaries in your browser. The shortcut brings an existing tab forward without reloading it. Change the binding in `chrome://extensions/shortcuts` under **Open Watchlater Summaries**.
 
+Choose **Keyboard shortcuts** in Settings or the Summaries **View settings** menu to look up a key or action. The same read-only guide covers playback, Review, the queue, layout controls, writing and navigation.
+
 **View settings** (the sliders icon) remembers one, two or three columns. On wide screens, the one-column layout places a full-width thumbnail above the video details in the left pane, with the summary on the right. Two columns is the default. Narrow windows show fewer columns until there’s room again.
 
 Drag any divider to resize every video and summary together. The split is remembered across sessions. You can also focus the divider and use ← or →. Hold Shift for larger steps. Double-click or press Enter to restore the original width. Escape cancels a drag.
@@ -91,6 +93,7 @@ When the page has focus, these shortcuts control the player you most recently op
 | Key | Action |
 | --- | --- |
 | **Space** | Play or pause |
+| **E** | Expand an open video from the grid or Theatre mode. Press again to return to the grid. |
 | **T** | Toggle theatre mode for an open player in the grid or expanded view |
 | **M** | Mute or unmute |
 | **← / →** | Jump back or forward five seconds |

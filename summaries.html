@@ -5,6 +5,8 @@
   <title>Summaries · Watchlater</title>
   <link rel="stylesheet" href="watch.css"><link rel="stylesheet" href="summaries.css"><link rel="stylesheet" href="summary-review.css">
   <link rel="stylesheet" href="summary-chat.css">
+  <link rel="stylesheet" href="keyboard-shortcuts.css">
+  <script src="keyboard-shortcuts.js" defer></script>
 </head>
 <body>
 <main class="watch-app">
@@ -120,6 +122,7 @@
           <div id="toolbar-order"></div>
           <label><input type="checkbox" id="show-add" checked>Show Add video</label>
         </div>
+        <button id="keyboard-shortcuts" type="button" aria-haspopup="dialog">Keyboard shortcuts</button>
         <div id="view-options">
           <fieldset class="palette">
             <legend>Colour theme</legend>
@@ -292,7 +295,7 @@
       <path d="M5 20q7 2 14 0"/>
     </svg>
   </button>
-  <button class="expand-video" type="button" aria-label="Expand video" title="Expand video">
+  <button class="expand-video" type="button" aria-label="Expand video" aria-keyshortcuts="e" title="Expand video (E)">
     <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
       <path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/>
       <path d="M20 10h-6V4m0 6 7-7M4 14h6v6m0-6-7 7"/>

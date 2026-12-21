@@ -3806,10 +3806,11 @@ test('Summaries pins the most recently playing grid video through scrolling, pau
   const start = await page.evaluate(()=>{
     window.returnScroll = [];
     addEventListener('scroll',()=>returnScroll.push(scrollY));
+    addEventListener('scrollend',()=>window.returnFinished=true,{once:true});
     return scrollY;
   });
   await card(1).locator('.return-video').click();
-  await page.waitForFunction(()=>!document.querySelector('.floating-video') &&
+  await page.waitForFunction(()=>window.returnFinished && !document.querySelector('.floating-video') &&
     document.activeElement.matches('.video-media') && document.activeElement.getBoundingClientRect().top>=0);
   assert.ok(await page.evaluate(y=>returnScroll.some(top=>top>scrollY+50 && top<y-50),start));
   assert.ok((await frame(1).boundingBox()).y>=0);
@@ -4504,6 +4505,65 @@ test('Summaries In progress tracks actual playback in the library and YouTube, i
   assert.equal(await page.locator('.video').count(),0);
 });
 
+test('Keyboard shortcuts are searchable from Settings and Summaries and leave player keys alone',async t=>{
+  const {page,worker,card,video} = await queueFixture(t);
+  await card(0).locator('.thumbnail-link').click();
+  await video(0).waitFor();
+  const guide = page.getByRole('dialog',{name:'Keyboard shortcuts'});
+  const open = page.getByRole('button',{name:'Keyboard shortcuts',exact:true});
+  const search = guide.getByRole('searchbox');
+  await page.click('#view-toggle');
+  await open.click();
+  await guide.waitFor();
+  assert.ok(await search.evaluate(el=>el===document.activeElement));
+  assert.equal(await guide.locator('kbd').getByText('E',{exact:true}).count(),1);
+  if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'shortcuts.png')});
+  await page.keyboard.type('e');
+  assert.equal(await guide.locator('dl div:visible').count(),1);
+  await page.keyboard.type('xpand');
+  assert.equal(await page.locator('.focus-video').count(),0);
+  assert.equal(await guide.locator('dl div:visible').count(),1);
+  await search.fill('backspace');
+  assert.match(await guide.innerText(),/Mark for deletion/);
+  await search.fill('');
+  await page.keyboard.press('Escape');
+  await guide.waitFor({state:'hidden'});
+  assert.ok(await page.locator('#view-toggle').evaluate(el=>document.activeElement===el));
+  await page.goto(new URL('options.html',worker.url()).href);
+  await page.setViewportSize({width:320,height:620});
+  await page.emulateMedia({colorScheme:'dark'});
+  await open.click();
+  await guide.waitFor();
+  assert.ok(await guide.evaluate(el=>[el,...el.querySelectorAll('section,dd')].every(node=>node.scrollWidth<=node.clientWidth+1)));
+  if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'shortcuts-narrow.png')});
+  await search.fill('theatre');
+  assert.match(await guide.innerText(),/Theatre mode/);
+  await guide.getByRole('button',{name:'Close keyboard shortcuts'}).click();
+  assert.ok(await open.evaluate(el=>document.activeElement===el));
+});
+
+test('Summaries E switches between grid, expanded and theatre without reloading or taking editor keys',async t=>{
+  const {page,card,video} = await queueFixture(t);
+  await card(0).locator('h2 a').click();
+  const player = await video(0).elementHandle();
+  await player.evaluate(v=>{v.tabIndex=0;v.focus();return v.play();});
+  const expanded = page.locator('body.focus-open:not(.theatre-open)');
+  await page.keyboard.down('e');
+  await page.keyboard.down('e');
+  await page.keyboard.up('e');
+  await expanded.waitFor();
+  await card(0).locator('.video-media').focus();
+  await page.keyboard.press('e');
+  await page.locator('body:not(.focus-open)').waitFor();
+  await video(0).focus();
+  await page.keyboard.press('e');
+  await expanded.waitFor();
+  await card(0).locator('.open-chat').click();
+  await page.locator('.chat-entry textarea').pressSequentially('test');
+  assert.equal(await page.inputValue('.chat-entry textarea'),'test');
+  assert.ok(await player.evaluate(v=>v.isConnected && !v.paused));
+});
+
 test('Summaries theatre handles every shortcut inside the focused embed exactly once',async t=>{
   const {page,ids} = await reviewFixture(t,{review:false});
   await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:seekableMedia(100)+`
@@ -4552,8 +4612,8 @@ test('Summaries theatre handles every shortcut inside the focused embed exactly 
   assert.ok(await video.evaluate(v=>document.activeElement===v));
   assert.deepEqual(await video.evaluate(()=>window.keys),[]);
   const input = embed.locator('#search');
-  await input.pressSequentially('1234567890 jlmto');
-  assert.equal(await input.inputValue(),'1234567890 jlmto');
+  await input.pressSequentially('1234567890 jlmtoe');
+  assert.equal(await input.inputValue(),'1234567890 jlmtoe');
   await card.locator('.video-media').focus();
   await seek('3',30);
   await video.focus();

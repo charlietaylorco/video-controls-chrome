@@ -91,15 +91,15 @@
     const action = MVSSummaryShortcut(event);
     // Shift+comma/period already have an early capture listener for every embed.
     if (!event.isTrusted || !action || event.shiftKey ||
-        (!theatre && action !== 'theatre' && action !== 'percentage') ||
+        (!theatre && !['theatre','expand','percentage'].includes(action)) ||
         document.fullscreenElement || document.querySelector('dialog[open],:popover-open') ||
         event.composedPath().some(node=>node instanceof Element && (node.isContentEditable ||
           node.matches('input,textarea,select,[role=textbox],[role=searchbox],[role=combobox],[role=menu],[role=menuitem]')))) return;
     held.add(event.code);
     consume(event);
     if (event.repeat && !MVSSummaryShortcut.repeats(action)) return;
-    if (action === 'theatre' || action === 'escape') {
-      window.parent.postMessage({type:'summary-theatre',key:action === 'theatre' ? 't' : 'Escape'},origin);
+    if (['theatre','expand','escape'].includes(action)) {
+      window.parent.postMessage({type:'summary-theatre',key:action === 'escape' ? 'Escape' : event.key.toLowerCase()},origin);
     } else if (action === 'open') {
       void chrome.runtime.sendMessage({type:'summary-open-youtube',instance});
     } else control(action,{digit:Number(event.key)});

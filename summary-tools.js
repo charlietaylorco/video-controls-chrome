@@ -503,7 +503,10 @@
     }
     function labelExpand(label) {
       const expand = focused.card.querySelector('.expand-video');
-      if (expand) expand.title = expand.ariaLabel = label;
+      if (expand) {
+        expand.ariaLabel = label;
+        expand.title = label+' (E)';
+      }
       return expand;
     }
     function setPanel(open) {
@@ -527,7 +530,7 @@
       if (open && innerWidth > 740) split.refresh();
       else resizeVideo();
       if (visible) grid.scrollTop += offset()-Math.min(before,grid.clientHeight-anchor.offsetHeight);
-      labelExpand(open ? 'Expand video' : 'Back to summaries');
+      labelExpand(open || focused.theatre ? 'Expand video' : 'Back to summaries');
     }
     // The edge sits above the iframe, where pointer events can reach the page.
     const edge = document.createElement('button');
@@ -633,7 +636,7 @@
       if (!media.contains(document.activeElement)) media.focus({preventScroll:true});
     }
     function expand(button) {
-      if (focused?.card.contains(button) && (panel.hidden || focused.theatre)) return close();
+      if (focused?.card.contains(button) && panel.hidden && !focused.theatre) return close();
       if (focused && !focused.card.contains(button)) resetTools();
       focus(button);
       setPanel(false);

@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Settings · Minimal Video Speed</title>
     <link rel="stylesheet" href="options.css">
+    <link rel="stylesheet" href="keyboard-shortcuts.css">
+    <script src="keyboard-shortcuts.js" defer></script>
     <script src="playback-core.js" defer></script>
     <script src="options-ui.js" defer></script>
     <script src="recent-saves-cloud.js" defer></script>
@@ -32,7 +34,10 @@
         <p class="sidebar-note">Prompts and API tokens have their own Save buttons.</p>
       </aside>
       <main id="settings" tabindex="-1">
-        <header class="page-header"><div><h1>Settings</h1><p class="page-intro">Set your pace. Keep your focus.</p></div><p class="autosave-note">Controls save automatically</p></header>
+        <header class="page-header"><div><h1>Settings</h1><p class="page-intro">Set your pace. Keep your focus.</p></div>
+          <button id="keyboard-shortcuts" type="button" aria-haspopup="dialog">Keyboard shortcuts</button>
+          <p class="autosave-note">Controls save automatically</p>
+        </header>
         <section class="settings-section" id="playback" aria-labelledby="playback-heading" tabindex="-1">
 <div class="section-heading">
           <h2 id="playback-heading">Playback</h2>

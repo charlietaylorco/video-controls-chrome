@@ -364,8 +364,8 @@ body:not(.focus-open):has(.floating-video) {
   .video-actions .thumbnail-actions { margin-right: auto }
 }
 .expand-video path:last-child,
-body.focus-open:not(.chat-open) .focus-video .expand-video path:first-child { display: none }
-body.focus-open:not(.chat-open) .focus-video .expand-video path:last-child { display: block }
+body.focus-open:not(.chat-open,.theatre-open) .focus-video .expand-video path:first-child { display: none }
+body.focus-open:not(.chat-open,.theatre-open) .focus-video .expand-video path:last-child { display: block }
 .video-media:has(iframe) { background: #000 }
 .video-media iframe { position: absolute; inset: 0; border: none; width: 100%; height: 100% }
 .floating-controls { display: none }
