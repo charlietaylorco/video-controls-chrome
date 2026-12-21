@@ -152,7 +152,7 @@
   const library = MVSSummaryLibrary.create({send,feedback,errors});
   const videoTools = MVSSummaryTools.library((row,link,seconds)=>cards.get(row.id)?.player?.seek(link,seconds),
     feedback,updateFeed,id=>rows.find(item=>item.id===id));
-  const playQueue = MVSSummaryQueue({cards,play:playQueued,feedback,label,change,requestDelete});
+  const playQueue = MVSSummaryQueue({cards,play:playQueued,focus:focusPlaying,feedback,label,change,requestDelete});
   MVSSummaryFloating(feedback);
   const picks = MVSSummaryPicks.create({send,errors,watch:watchPick,closeVideoTools:videoTools.close});
   const {chat} = videoTools;
@@ -492,6 +492,14 @@
       menu.querySelectorAll('button,select')[focusedTool]?.focus({preventScroll:true});
     }
     return node;
+  }
+  function focusPlaying(node) {
+    if (!node.classList.contains('focus-video')) videoTools.expand(node.querySelector('.expand-video'));
+    else {
+      MVSSummaryPlayer.select(node);
+      grid.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
+    }
+    node.querySelector('.video-media').focus({preventScroll:true});
   }
   function playQueued(row,previous) {
     const focused = grid.querySelector('.focus-video');
