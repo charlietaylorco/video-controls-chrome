@@ -77,8 +77,10 @@
       if (!player?.theatre) return;
       if (event.data.key === 't') player.theatre.click();
       if (event.data.key === 'e') player.expand.click();
-      if (event.data.key === 'Escape' && player.theatre.ariaPressed === 'true') {
-        (document.querySelector('#video-panel:not([hidden]) .chat-close') || player.theatre).click();
+      if (event.data.key === 'Escape' && frame.closest('.focus-video')) {
+        const close = document.querySelector('#video-panel.overlay:not([hidden]) .chat-close');
+        if (close) close.click();
+        else if (player.theatre.ariaPressed === 'true') player.theatre.click();
       }
       return;
     }
@@ -180,10 +182,11 @@
       document.querySelector('#notice').textContent = 'Couldn’t open the video.';
     }
   }
-  function syncTheatre(card) {
+  function syncMode(card) {
     const frame = card.querySelector('iframe');
     if (frame) frame.contentWindow?.postMessage({
-      type:'summary-theatre-mode',active:sources.get(frame)?.theatre?.ariaPressed === 'true'
+      type:'summary-player-mode',theatre:sources.get(frame)?.theatre?.ariaPressed === 'true',
+      overlay:!!card.querySelector('.tools-edge[aria-expanded=true]')
     },youtube);
   }
   // Only an isolated extension script can request a new tab from a focused embed.
@@ -440,7 +443,7 @@
           release();
           if (current !== attempt) return;
           media.removeAttribute('aria-busy');
-          if (theatre?.ariaPressed === 'true') syncTheatre(parent);
+          if (parent.classList.contains('focus-video')) syncMode(parent);
           const onReady = attempt.onReady;
           attempt.onReady = null;
           void onReady?.();
@@ -513,5 +516,5 @@
     const frame = card.querySelector('.video-media iframe');
     if (frame) remember(frame);
   }
-  globalThis.MVSSummaryPlayer = {attach,syncProgress,syncTheatre,select};
+  globalThis.MVSSummaryPlayer = {attach,syncProgress,syncMode,select};
 })();

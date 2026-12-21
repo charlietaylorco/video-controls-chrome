@@ -150,7 +150,8 @@
   let lists = [], listId;
   const manager = MVSSummaryLists.create({send,load,chooseList,feedback,showScrollArrows});
   const library = MVSSummaryLibrary.create({send,feedback,errors});
-  const videoTools = MVSSummaryTools.library((row,link,seconds)=>cards.get(row.id)?.player?.seek(link,seconds),feedback,updateFeed);
+  const videoTools = MVSSummaryTools.library((row,link,seconds)=>cards.get(row.id)?.player?.seek(link,seconds),
+    feedback,updateFeed,id=>rows.find(item=>item.id===id));
   const playQueue = MVSSummaryQueue({cards,play:playQueued,feedback,label,change,requestDelete});
   MVSSummaryFloating(feedback);
   const picks = MVSSummaryPicks.create({send,errors,watch:watchPick,closeVideoTools:videoTools.close});
@@ -446,7 +447,7 @@
       });
       if (player) player.theatre.onclick = () => {
         if (!player.open && player.theatre.ariaPressed !== 'true') player.watch();
-        videoTools.theatre(player.theatre,()=>rows.find(item=>item.id===row.id));
+        videoTools.theatre(player.theatre);
       };
       const expand = find('.expand-video');
       if (expand) expand.onclick = () => {
@@ -816,7 +817,7 @@
     if (!cards.has(id)) grid.append(card(item));
     const {node,player} = cards.get(id);
     const button = node.querySelector('.expand-video');
-    if (previous !== node || !$('#video-panel').hidden) videoTools.expand(button);
+    if (previous !== node || !$('#video-panel').hidden) videoTools.expand(button,{toggle:false});
     grid.scrollTop = 0;
     if (Number.isSafeInteger(seconds) && seconds >= 0 && player?.seek(null,seconds,transfer)) return;
     button.focus({preventScroll:true});

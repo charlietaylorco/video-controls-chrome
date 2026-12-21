@@ -108,9 +108,11 @@ Press **T** or click **Theatre mode** beside the video title to fill the browser
 
 Once pinned, the player uses about 38% of the tab height by default. Drag the handle beneath it or use **↑** and **↓** to resize it. Theatre mode remembers this height separately from expanded view. Double-click the handle or press **Enter** to restore the default.
 
-In theatre mode, rest the pointer on the far right edge of the video to reveal its full-height tools, even when the player is pinned. Opening Chat or Scratchpad from a summary below the pinned video keeps the panel below the picture. Move the pointer away or press **Escape** to slide the panel out. Your text stays in both editors when the panel hides.
+In expanded view or theatre mode, rest the pointer on the far right edge of the video to peek at Chat, Scratchpad and Transcript (if enabled). The tools slide over the full height of the window without resizing the video or moving your place in the summaries. Move the pointer away or press **Escape** to hide them. Both editors keep your drafts.
 
-Drag the panel’s left edge to resize it, or focus the handle and press **←** or **→**. Double-click the handle or press **Enter** to reset it. Theatre mode remembers its own width separately from the side panel in expanded view.
+Drag the panel’s left edge to resize it, or focus the handle and press **←** or **→**. Double-click the handle or press **Enter** to reset it. Both views share the same peek width. The persistent panel in expanded view remembers its width separately.
+
+In expanded view, click Chat or Scratchpad on a summary to keep the panel open. Edge peeks stay off until you close it. In theatre mode, opening tools from a summary below the pinned video keeps them below the picture.
 
 Turn on **Settings → Reader & saves → Show transcript** to add **Transcript** below Scratchpad in Summaries, Review and the sidebar. Open it to read the full caption text stored in this browser. Timestamps jump to the video when available. Older saves and videos saved without a summary may have no stored captions. Opening the viewer never fetches captions or uses API credits. Turning it off hides the viewer and leaves the saved captions available for chat.
 
