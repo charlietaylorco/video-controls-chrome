@@ -152,7 +152,7 @@ Category, Lists and the suggested collection sit below the channel. Scroll sidew
 
 Hover over **•••** to preview the menu or click to keep it open. Click the pin beside **Regenerate** to show or hide its shortcut next to **•••** on all cards. Press Escape or click outside to dismiss the menu.
 
-At the bottom of each card, **Regenerate** runs the summary again. In the sidebar, use the circular arrow. Failed saves show **Retry**. Both actions fetch fresh captions and request a new summary even when the video already has a transcript. Your notes, chat history, list memberships and manual category stay in place. For missing captions, Retry sits beside the error on the card and in the sidebar. **Delete** asks for confirmation wherever you use it. **Cmd-click** Delete or the sidebar bin to immediately delete the summary, scratchpad, captions and conversation. Review still confirms batch deletions.
+At the bottom of each card, **Regenerate** runs the summary again. In the sidebar, use the circular arrow. Failed summaries show **Retry** beside the error on the card, in the sidebar and in Review. Both actions fetch fresh captions and request a new summary even when the video already has a transcript. Your notes, chat history, list memberships and manual category stay in place. **Delete** asks for confirmation wherever you use it. **Cmd-click** Delete or the sidebar bin to immediately delete the summary, scratchpad, captions and conversation. Review still confirms batch deletions.
 
 ### Finding and reviewing videos
 
@@ -224,7 +224,7 @@ Only **Suggest videos** makes a paid request to GPT-6.2 Sol at High. Watchlater 
 
 **Review** covers summaries and failed attempts across all lists, including hidden lists. It ignores the grid’s filters and search. Archived videos, saves without a generation attempt and jobs still running stay out of the batch.
 
-Start with unwatched and in-progress videos. Review pauses before watched videos, then shows failed summaries together with the reason for each failure. A watched video with a failed summary appears only in failures. You can enter a group, skip ahead or finish. Each group keeps your sort order. If a previous summary exists, you can still read it. To retry a failure, use **Status → Needs attention** in the library.
+Start with unwatched and in-progress videos. Review pauses before watched videos, then shows failed summaries together with the reason for each failure. A watched video with a failed summary appears only in failures. You can enter a group, skip ahead or finish. Each group keeps your sort order. Choose **Retry** beside a failure in the list or on the individual video to try that summary again. Progress appears in place and you can still read any previous summary. Retrying can use API credits.
 
 Choose a period under **Saved** to narrow the batch. Counts use your local save dates when you open Review. Weeks start on Monday. The last 7 and 30 days include today. The video details and summary scroll separately on wide screens. The controls stay in place as you move through the batch.
 
@@ -234,7 +234,7 @@ Use **Lists** below the thumbnail to add or remove a video from lists, or create
 
 Below the scrollable summary, expand **Chat with video** or **Scratchpad** to ask questions and take notes before deciding. A dot on a collapsed tool indicates saved content. Escape in either editor collapses it and keeps you on the current video.
 
-The **Review** button counts undecided videos across that whole batch, including skipped videos. **Status → Needs review** filters only the grid. Before showing previously kept videos, Review pauses with a count. Choose **Review again** to revisit them, change the date range, or finish. **Keep** persists across sessions for this version of the summary, independently of playback. Regenerating a summary makes it new again. Adding insights alone keeps your review decision.
+The **Review** button counts undecided videos across that whole batch, including skipped videos. **Status → Needs review** filters only the grid. Before showing previously kept videos, Review pauses with a count. Choose **Review again** for the whole group or **Review failures** for just the failed summaries in the selected date range. Reviewing failures does not retry them automatically. **Keep** persists across sessions for this version of the summary, independently of playback. Regenerating a summary makes it new again. Adding insights alone keeps your review decision.
 
 At the end, **View kept** clears the grid’s search and filters to show your choices from this review, including those in hidden lists. Closing Review normally leaves your filters in place. If you also delete videos, the confirmation message offers **View kept**. Remove **This review** to see all kept videos matching your search and library filters. Remove **Kept** instead to include videos you skipped in this review. Use **••• → Return to review** to put a kept video back in the queue.
 

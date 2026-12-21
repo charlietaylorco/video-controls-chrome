@@ -543,8 +543,9 @@ test('Retry refreshes cached foreign captions and summary even after an interrup
       status:analyseOnly?'failed':'ready',summary:'Ancien résumé.',topic:'design',manual:true}));
     await f.db.chat(videoId,'old',{transcript:{content:'Ancienne transcription.',cues:[[0,0]]}});
     await f.call('scratchpad',{savedAt:12,text:'My note',editor:'a',sequence:1,revision:''},panel);
-    await f.call('retry',old,panel);
+    const retry = await f.call('retry',old,panel);
     const fresh = await f.wait('ready');
+    assert.equal(retry.job,fresh.job);
     assert.notEqual(fresh.job,old.job);
     assert.equal(reads,1);
     assert.equal(fresh.summary,'A greeting to everyone.');

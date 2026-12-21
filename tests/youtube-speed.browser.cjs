@@ -5410,6 +5410,120 @@ test('Summaries keeps an unwatched player attached until closed and counts its p
   assert.equal(await page.locator('.video').count(),1);
 });
 
+test('Review matches action sizes and keeps secondary buttons outlined between groups',async t=>{
+  const {page,worker,ids} = await reviewFixture(t,{review:false});
+  await worker.evaluate(async ids=>{
+    const db = MVSLuna.storage(indexedDB);
+    for (const [i,id] of ids.entries()) await db(id,row=>i<2 ?
+      {...row,status:'failed',error:'no_captions',summary:''} : {...row,reviewedVersion:row.job});
+  },ids);
+  await page.reload();
+  await page.click('#review');
+  const actions = page.locator('.review-break-actions');
+  await actions.getByText('Skip to reviewed').waitFor();
+  for (const width of [1200,320]) {
+    await page.setViewportSize({width,height:740});
+    const buttons = await actions.locator('button').evaluateAll(nodes=>nodes.map(node=>{
+      const {width,height,left,right} = node.getBoundingClientRect();
+      const style = getComputedStyle(node);
+      return {width,height,background:style.backgroundColor,border:style.borderColor,
+        fits:left>=0 && right<=innerWidth && node.scrollWidth<=node.clientWidth};
+    }));
+    const [review,skip,done] = buttons;
+    assert.deepEqual(review,skip);
+    assert.equal(review.width,done.width);
+    assert.equal(review.height,done.height);
+    assert.notEqual(review.background,done.background);
+    assert.notEqual(review.border,done.border);
+    assert.ok(buttons.every(button=>button.fits));
+    if (process.env.MVS_TEST_OUTPUT) await page.locator('.review-break').screenshot({
+      path:path.join(process.env.MVS_TEST_OUTPUT,'review-actions-'+width+'.png')});
+  }
+});
+
+test('Review again can revisit only failures in the selected period',async t=>{
+  const {page,worker,ids} = await reviewFixture(t,{review:false});
+  await worker.evaluate(async ids=>{
+    const db = MVSLuna.storage(indexedDB);
+    for (const [i,id] of ids.entries()) await db(id,row=>({...row,reviewedVersion:row.job,
+      ...([0,3,4].includes(i) ? {status:'failed',error:'interrupted',summary:'',archived:i===4} : {})}));
+  },ids);
+  await page.reload();
+  await page.click('#review');
+  const gate = page.locator('.review-break');
+  assert.match(await gate.innerText(),/7 videos already reviewed/);
+  assert.equal(await gate.getByText('Review failures (2)').count(),1);
+  await page.selectOption('#review-range','yesterday');
+  assert.equal(await gate.getByText(/Review failures/).count(),0);
+  await page.selectOption('#review-range','today');
+  await gate.getByText('Review failures (1)').click();
+  assert.equal(await page.innerText('#review-heading'),'Failed · 1 of 1');
+  assert.ok((await page.getAttribute('.review-title','href')).endsWith(ids[0]));
+  await page.click('#review-next');
+  assert.equal(await page.innerText('#review-heading'),'Review complete');
+  await page.click('#review-back');
+  await page.selectOption('#review-range','all');
+  await gate.getByText('Review again').click();
+  assert.equal(await page.innerText('#review-heading'),'Review again · 1 of 7');
+});
+
+test('Review retries interrupted summaries inline and updates the same video through failure and success',async t=>{
+  const {page,worker,ids} = await reviewFixture(t,{review:false});
+  const update = fields=>worker.evaluate(async ({id,fields})=>{
+    await MVSLuna.storage(indexedDB)(id,row=>({...row,...fields}));
+    await chrome.runtime.sendMessage({type:'luna-changed'});
+  },{id:ids[0],fields});
+  await worker.evaluate(async ids=>{
+    const db = MVSLuna.storage(indexedDB);
+    for (const id of ids.slice(1)) await db(id,row=>({...row,reviewedVersion:row.job}));
+  },ids);
+  await update({status:'failed',error:'interrupted',summary:''});
+  await page.evaluate(()=>{
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    window.retries = [];
+    chrome.runtime.sendMessage = (msg,...args)=>{
+      if (msg.type!=='luna-retry') return send(msg,...args);
+      const n = retries.push(msg.job);
+      if (n===1) return Promise.resolve({error:'storage'});
+      // The worker commits the new job before it acknowledges the retry.
+      return new Promise(resolve=>{ window.accept = ()=>resolve({ok:true,job:'retry'+n}); });
+    };
+  });
+  const card = page.locator('.progress.failed');
+  await card.waitFor();
+  assert.equal(await card.locator('.inline-retry').count(),1);
+  await page.click('#review');
+  const failure = page.locator('.review-failures li');
+  assert.match(await failure.innerText(),/Retrieval was interrupted/);
+  await failure.getByText('Retry',{exact:true}).click();
+  await page.locator('#error-toast').getByText(/access the local library/).waitFor();
+  await failure.getByText('Retry',{exact:true}).click();
+  await failure.getByText('Retrying…').waitFor();
+  await update({job:'retry2',status:'captions',error:''});
+  await page.evaluate(()=>accept());
+  await failure.getByText(/Reading YouTube captions/).waitFor();
+  assert.equal(await failure.locator('button').count(),0);
+  await page.getByText('Review failures',{exact:true}).click();
+  assert.ok(await page.isDisabled('#review-keep'));
+  await update({status:'failed',error:'limit'});
+  const section = page.locator('.review-summary');
+  await section.getByText(/rate limit reached/).waitFor();
+  await page.locator('#review-body .thumbnail-link').click();
+  const frame = await page.waitForSelector('#review-body iframe');
+  await section.getByText('Retry',{exact:true}).click();
+  await update({job:'retry3',status:'ready',error:'',summary:'A recovered summary.',summaryVersion:'retry3'});
+  await page.evaluate(()=>accept());
+  await section.getByText('A recovered summary.').waitFor();
+  assert.equal(await section.locator('.inline-retry').count(),0);
+  assert.equal(await page.innerText('#review-heading'),'Failed · 1 of 1');
+  assert.ok(await frame.evaluate(el=>el.isConnected));
+  assert.deepEqual(await page.evaluate(()=>retries),[ids[0],ids[0],'retry2']);
+  await page.click('#review-keep');
+  await page.click('#review-close');
+  await page.waitForFunction(()=>document.querySelector('#review').innerText==='Review again');
+  assert.equal(await worker.evaluate(async id=>(await MVSLuna.storage(indexedDB)()).find(row=>row.id===id).reviewedVersion,ids[0]),'retry3');
+});
+
 test('Review separates unfinished, watched, failed and previously kept videos without duplicating them',async t=>{
   const {page,worker,ids} = await reviewFixture(t,{review:false});
   await worker.evaluate(async ids=>{

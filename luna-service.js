@@ -904,6 +904,7 @@
       notify();
       if (msg.type !== 'luna-add' && next?.job !== msg.job) chat.cancel(id,msg.job);
       if (next?.status === 'queued' && !['luna-membership','luna-watched','luna-archive'].includes(msg.type)) { queue.push(next); void drain(); }
+      if (msg.type === 'luna-retry') return {ok:true,job:next.job};
       return selectVideo({ok:true});
     }
     return { handle };

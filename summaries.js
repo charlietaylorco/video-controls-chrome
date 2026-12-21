@@ -452,8 +452,7 @@
     playQueue.attach(node,row);
     chat.selection(find('.summary-text'),row);
     const retry = find('.retry');
-    const missingCaptions = row.status === 'failed' && row.error === 'no_captions';
-    retry.hidden = busy || missingCaptions;
+    retry.hidden = busy || row.status === 'failed';
     if (row.status === 'saved') {
       status.textContent = 'Saved without a summary';
       retry.title = 'Read captions and generate a summary · Uses API credits';
@@ -462,12 +461,12 @@
     const regenerate = () => {
       if (busy || retry.disabled) return;
       retry.disabled = true;
+      if (inline) inline.disabled = true;
       void change('retry',row);
     };
     retry.onclick = regenerate;
-    if (missingCaptions) {
-      MVSSummaryViews.button(status,'Retry',regenerate,'minor inline-retry');
-    }
+    const inline = row.status === 'failed' && MVSSummaryViews.button(status,'Retry',regenerate,'minor inline-retry');
+    if (inline) inline.title = 'Retry summary · Uses API credits';
     const remove = event => {
       if (MVSSummaryClient.quickDelete(event)) { void change('delete',row); return; }
       selected = row;
@@ -678,7 +677,7 @@
     const undecided = queue.filter(row=>!I.kept(row)).length;
     $('#review').hidden = !queue.length;
     $('#review span').textContent = undecided ? ' ' + undecided + (undecided === 1 ? ' video' : ' videos') : ' again';
-    $('#review').onclick = () => review(order(queue,ages));
+    $('#review').onclick = () => review.open(order(queue,ages));
     showFilter('category',categories.selectedIndex>0 && categories.selectedOptions[0].text);
     showFilter('creator',creator?.name);
     showFilter('collection',collection);
@@ -776,6 +775,7 @@
     if (focused && result.items.some(row=>row.id===focused.id && !!row.archived !== !!focused.archived))
       extraId = focused.id;
     rows = result.items;
+    review.sync(rows);
     videoTools.sync(rows);
     library.update(rows,result.takeaways || []);
     lists = result.lists || [];
