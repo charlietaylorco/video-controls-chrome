@@ -295,30 +295,93 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .outside-filters { color: var(--muted); font-size: 12px; margin-bottom: 8px }
 #queue-countdown {
   position: fixed; z-index: 8; bottom: 58px; left: 50%; transform: translateX(-50%);
-  width: min(520px,100vw - 24px); padding: 10px 12px; border-radius: 12px; container-type: inline-size;
-  background: var(--surface); border: 1px solid var(--line); box-shadow: 0 6px 28px #0003;
+  width: min(612px,100vw - 24px); max-height: calc(100dvh - 70px); overflow-y: auto;
+  padding: clamp(16px,3vw,24px); border-radius: 22px; container-type: inline-size;
+  background: color-mix(in srgb,var(--surface) 84%,transparent);
+  backdrop-filter: blur(28px) saturate(140%);
+  border: 1px solid color-mix(in srgb,var(--text) 15%,transparent);
+  box-shadow: inset 0 1px #ffffff14,0 4px 12px #0002,0 18px 60px #0004;
+}
+.queue-stage { display: contents }
+body.focus-open .queue-stage:has(#queue-countdown:not([hidden])) {
+  position: fixed; z-index: 8; inset: 0 auto auto 0; width: var(--stage-width); height: var(--stage-height);
+  display: grid; place-items: center; container: stage / size; pointer-events: none;
 }
 body.focus-open #queue-countdown {
-  bottom: auto; top: min(50dvh,var(--stage-height) / 2); left: calc(var(--stage-width) / 2);
-  width: min(520px,var(--stage-width) - 24px); transform: translate(-50%,-50%);
+  position: static; transform: none; pointer-events: auto;
+  width: min(612px,100cqw - 24px); max-height: calc(100cqh - 16px);
 }
-#queue-countdown div { display: flex; align-items: center; gap: 6px; font-size: 13px }
-#queue-countdown .queue-finished { padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--line) }
-#queue-countdown span { width: 54px; color: var(--muted); font-size: 12px }
-#queue-countdown strong { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
-#queue-countdown button { padding: 6px 8px; font-size: 12px; font-variant-numeric: tabular-nums }
-#queue-countdown .queue-delete { color: var(--error) }
-#queue-countdown .queue-next-video { flex: 1; min-width: 0; min-height: 54px; gap: 10px }
-#queue-countdown .queue-next-video img { width: 96px; height: 54px; object-fit: cover; border-radius: 6px }
-#queue-countdown .queue-next-copy { display: block; min-width: 0 }
-#queue-countdown .queue-next-copy strong {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
-  white-space: normal; overflow-wrap: anywhere; line-height: 1.3;
+#queue-countdown {
+  & svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+  & .queue-caption {
+    display: flex; align-items: center; gap: 6px; margin-bottom: 6px;
+    color: var(--accent); font-size: 12px; font-weight: 650; letter-spacing: .055em; text-transform: uppercase;
+  }
+  & strong {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    overflow: hidden; overflow-wrap: anywhere; font-size: 18px; line-height: 1.3; letter-spacing: -.015em;
+  }
+  & .queue-finished { padding-bottom: 20px; margin-bottom: 20px; border-bottom: 1px solid color-mix(in srgb,var(--text) 15%,transparent) }
+  & .queue-finished-actions, & .card-destination-actions, & .queue-next-actions {
+    display: flex; align-items: center; gap: 8px;
+  }
+  & .queue-finished-actions { margin-top: 14px; flex-wrap: wrap }
+  & button {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; height: 36px;
+    padding: 0 11px; border: 0; border-radius: 10px; font-size: 13px; font-weight: 550;
+  }
+  & button:not(.primary) {
+    background: color-mix(in srgb,var(--text) 7%,transparent); color: var(--text);
+    &:enabled:hover { background: color-mix(in srgb,var(--text) 13%,transparent); transform: none; filter: none }
+    &:is([data-saved=true],.restore) { color: var(--accent); background: color-mix(in srgb,var(--accent) 18%,transparent) }
+    &:is(.queue-delete:hover,[data-status=error]) { color: var(--error); background: color-mix(in srgb,var(--error) 12%,transparent) }
+  }
+  & .queue-archive { margin-left: auto }
+  & .queue-next-video { display: flex; align-items: center; gap: 18px }
+  & .queue-next-video img { width: 30%; height: auto; flex: none; aspect-ratio: 16/9; object-fit: cover; border-radius: 12px }
+  & .queue-next-copy { min-width: 0 }
+  & .queue-next-meta:not(:empty) { margin-top: 5px; color: var(--muted); font-size: 13px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+  & .queue-next-actions { justify-content: end; margin-top: 20px }
+  & .queue-next-actions button { height: 40px; padding-inline: 18px; border-radius: 20px; font-size: 14px }
+  & .queue-next-actions .cancel { background: transparent }
+  & .primary { gap: 9px; font-weight: 650; font-variant-numeric: tabular-nums }
+  & .primary svg { width: 21px; height: 21px }
 }
-@container (max-width: 420px) {
-  #queue-countdown > div { flex-wrap: wrap; justify-content: end }
-  #queue-countdown .queue-finished strong { flex-basis: calc(100% - 60px) }
-  #queue-countdown .queue-next-video { flex-basis: 100% }
+@container (min-width: 520px) {
+  #queue-countdown [data-action=reader]::after { content: "Reader" }
+  #queue-countdown [data-action=raindrop]::after { content: "Raindrop" }
+  #queue-countdown [data-action=downie]::after { content: "Downie" }
+}
+@container (max-width: 519px) {
+  #queue-countdown .destination-action { width: 36px; padding: 0 }
+  #queue-countdown strong { font-size: 16px }
+  #queue-countdown .queue-next-video { gap: 12px }
+}
+@container (max-width: 345px) {
+  #queue-countdown .queue-finished-actions, #queue-countdown .card-destination-actions { gap: 4px }
+  #queue-countdown .queue-finished-actions button { padding-inline: 7px }
+  #queue-countdown :is(.queue-archive,.queue-delete) svg { display: none }
+  #queue-countdown .queue-next-actions button { padding-inline: 12px }
+}
+@container stage (max-height: 390px) {
+  #queue-countdown { padding-block: 12px }
+  #queue-countdown .queue-finished { padding-bottom: 10px; margin-bottom: 10px }
+  #queue-countdown .queue-finished-actions, #queue-countdown .queue-next-actions { margin-top: 10px }
+  #queue-countdown strong { font-size: 16px; -webkit-line-clamp: 1 }
+  #queue-countdown .queue-next-video img { max-width: 128px }
+}
+@container stage (max-height: 280px) {
+  #queue-countdown {
+    padding: 8px 12px; border-radius: 14px;
+    & .queue-finished { padding-bottom: 7px; margin-bottom: 7px }
+    & .queue-finished .queue-caption { float: left; margin: 1px 8px 0 0 }
+    & .queue-caption { font-size: 11px; margin-bottom: 2px }
+    & strong { font-size: 14px; line-height: 20px }
+    & .queue-finished-actions, & .queue-next-actions { margin-top: 6px }
+    & button, & .queue-next-actions button { height: 32px }
+    & .queue-next-video img { max-width: 88px }
+    & .queue-next-meta { display: none }
+  }
 }
 #queue-toggle {
   position: fixed; z-index: 5; inset: auto 12px 8px auto; display: flex; align-items: center;
@@ -358,7 +421,7 @@ body:not(.focus-open):has(.floating-video) {
 }
 @media (prefers-reduced-transparency: reduce) {
   #queue-toggle { background: var(--accent) }
-  #play-queue { background: var(--surface) }
+  #play-queue, #queue-countdown { background: var(--surface); backdrop-filter: none }
 }
 #play-queue:popover-open { display: grid; grid-template-rows: minmax(0,1fr) auto; gap: 10px }
 .queue-body {

@@ -107,6 +107,8 @@
         render(row);
       }, destroy() {
         row.enabled = false; rows.delete(row);
+        // The card and finished-video panel share a status timer for each destination.
+        if (!statusTimers.size || [...rows].some(other => other.url === row.url)) return;
         for (const action of Object.keys(specs)) { const key = `${action}:${row.url}`; clearTimeout(statusTimers.get(key)); statusTimers.delete(key); statuses.delete(key); }
       } };
     };

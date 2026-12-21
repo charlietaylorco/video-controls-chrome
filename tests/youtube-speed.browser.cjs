@@ -4485,6 +4485,100 @@ test('Summaries queue waits for a successful action and ignores a late reply aft
   assert.equal(await card(1).locator('iframe').count(),0);
 });
 
+test('Summaries queue saves the finished video and waits for the save before resuming',async t=>{
+  const {page,ids,add,menu,video,card} = await queueFixture(t,{delay:5});
+  for (const i of [0,1,2]) await add(i);
+  await page.evaluate(()=>{
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    window.saves = [];
+    chrome.runtime.sendMessage = (message,...args)=>{
+      if (message.type !== 'watch-card-action') return send(message,...args);
+      window.saves.push(message);
+      if (message.action === 'reader') return new Promise(resolve=>{window.finishReader = resolve;});
+      return Promise.resolve({ok:message.action==='raindrop'});
+    };
+  });
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  await video(0).evaluate(v=>{v.currentTime=v.duration;});
+  const panel = page.locator('#queue-countdown'), next = panel.locator('.primary');
+  const action = key=>panel.locator('[data-action='+key+']');
+  await action('reader').focus();
+  await page.keyboard.press('Tab');
+  assert.ok(await action('raindrop').evaluate(el=>el.matches(':focus-visible')));
+  const time = await next.innerText();
+  await page.waitForTimeout(1100);
+  assert.equal(await next.innerText(),time);
+  await action('reader').hover();
+  await action('raindrop').blur();
+  await page.waitForTimeout(1100);
+  assert.equal(await next.innerText(),time);
+  await action('reader').click();
+  await page.mouse.move(5,5);
+  await page.waitForTimeout(1100);
+  assert.equal(await next.innerText(),time);
+  assert.ok(await action('reader').isDisabled());
+  await page.evaluate(()=>window.finishReader({ok:true}));
+  await card(0).locator('[data-action=reader][data-saved=true]').first().waitFor({state:'attached'});
+  await page.waitForFunction(text=>document.querySelector('#queue-countdown .primary').innerText!==text,time);
+  await action('raindrop').click();
+  await panel.locator('[data-action=raindrop][data-saved=true]').waitFor();
+  await action('downie').click();
+  await panel.locator('[data-action=downie][data-status=error]').waitFor();
+  const saves = await page.evaluate(()=>window.saves);
+  assert.deepEqual(saves.map(m=>[m.action,m.pageUrl]),['reader','raindrop','downie'].map(key=>
+    [key,'https://www.youtube.com/watch?v='+ids[0]]));
+  assert.equal(saves[0].title,'Photography lesson 1');
+  assert.equal(saves[0].author,'Studio');
+  await next.click();
+  assert.equal(await panel.locator('.destination-action').count(),0);
+  await video(1).evaluate(v=>{v.currentTime=v.duration;});
+  await action('raindrop').click();
+  assert.equal(await page.evaluate(()=>window.saves.at(-1).pageUrl),'https://www.youtube.com/watch?v='+ids[1]);
+  const saved = card(1).locator('[data-action=raindrop][data-saved=true]').first();
+  assert.equal(await saved.getAttribute('data-status'),'success');
+  await panel.locator('.cancel').click();
+  assert.equal(await panel.locator('.destination-action').count(),0);
+  // Closing the panel must not freeze the card's temporary success highlight.
+  await card(1).locator('[data-action=raindrop][data-saved=true][data-status=""]').first().waitFor({state:'attached'});
+});
+
+test('Summaries queue interstitial fits theatre and narrow players',async t=>{
+  const {page,add,menu,video,card} = await queueFixture(t,{delay:5});
+  await add(0);
+  await add(1);
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  await video(0).waitFor();
+  await card(0).locator('.theatre-video').click();
+  await video(0).evaluate(v=>{v.currentTime=v.duration;});
+  const panel = page.locator('#queue-countdown');
+  await panel.locator('.queue-next-video img').waitFor();
+  await panel.locator('.queue-archive').hover();
+  if (process.env.MVS_TEST_OUTPUT) {
+    const source = await panel.locator('img').getAttribute('src');
+    await video(0).evaluate((v,url)=>{
+      document.body.style.background = 'center / cover no-repeat url("'+url+'") fixed';
+      document.body.style.visibility = 'hidden';
+    },source);
+  }
+  assert.equal(await panel.locator('.queue-next-meta').innerText(),'Studio · 12:36');
+  for (const [width,height] of [[1200,740],[560,740],[390,740],[320,740],[640,320]]) {
+    await page.setViewportSize({width,height});
+    await page.waitForFunction(()=>{
+      const stage = getComputedStyle(document.body);
+      return parseFloat(stage.getPropertyValue('--stage-height'))===innerHeight;
+    });
+    assert.ok(await panel.evaluate(el=>{
+      const rect = el.getBoundingClientRect();
+      return rect.left>=0 && rect.right<=innerWidth && rect.top>=0 && rect.bottom<=innerHeight &&
+        el.scrollWidth===el.clientWidth && el.scrollHeight===el.clientHeight;
+    }));
+    if (process.env.MVS_TEST_OUTPUT)
+      await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'interstitial-'+width+'.png')});
+  }
+});
+
 test('Summaries queue countdown thumbnail follows the next video when the order changes',async t=>{
   const {page,ids,add,menu,video} = await queueFixture(t,{delay:60});
   for (const i of [0,1,2]) await add(i);
@@ -4653,9 +4747,10 @@ test('Summaries queue skips the countdown on demand and cancels it when opening 
   await video(0).evaluate(v=>{v.currentTime=v.duration;});
   const countdown = page.locator('#queue-countdown');
   await countdown.locator('.queue-upcoming img').waitFor();
+  if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'interstitial-compact.png')});
   assert.ok(await countdown.evaluate(el=>{
     const rect = el.getBoundingClientRect();
-    return rect.top >= 0 && rect.bottom <= innerHeight && el.scrollWidth <= el.clientWidth;
+    return rect.top >= 0 && rect.bottom <= innerHeight && el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight;
   }));
   await countdown.locator('.primary').click();
   await video(1).evaluate(v=>{v.currentTime=v.duration;});
