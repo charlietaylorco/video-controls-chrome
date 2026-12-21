@@ -370,7 +370,22 @@ body:not(.focus-open):has(.floating-video) {
   margin-top: 4px; overflow: auto;
   min-height: var(--queue-row-height); max-height: calc(5 * var(--queue-row-height));
 }
-#play-queue header { display: flex; align-items: center; justify-content: space-between; padding-left: 8px }
+#play-queue header { display: flex; align-items: center; gap: 6px; padding-left: 8px }
+#play-queue header strong { margin-right: auto }
+.queue-autoplay {
+  display: grid; align-items: center; padding: 0 5px; height: 30px; border: 0; background: transparent;
+  border-radius: 16px; outline-offset: -2px;
+}
+.queue-autoplay::before, .queue-autoplay svg { grid-area: 1 / 1; border-radius: 20px }
+.queue-autoplay::before {
+  content: ""; width: 36px; height: 22px; background: var(--chip); border: 1px solid var(--line); box-sizing: border-box;
+}
+.queue-autoplay svg { margin-left: 3px; background: var(--muted); fill: var(--surface); stroke: none }
+.queue-autoplay[aria-checked=true]::before { background: var(--accent); border-color: var(--accent) }
+.queue-autoplay[aria-checked=true] svg { transform: translateX(14px); background: var(--accent-text); fill: var(--accent) }
+@media (prefers-reduced-motion: no-preference) {
+  .queue-autoplay svg { transition: transform 120ms ease }
+}
 #play-queue .minor { color: var(--muted); font-size: 12px; padding: 6px; border: 0; background: transparent }
 .queue-confirm { display: flex; align-items: center; gap: 6px; padding-left: 8px }
 .queue-confirm strong { margin-right: auto }

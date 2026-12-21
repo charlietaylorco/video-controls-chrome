@@ -287,6 +287,7 @@ document.querySelectorAll("[data-feed-reveal-delta]").forEach((button) => {
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
+  if (changes.summariesQueueAutoplay) autoplayInput.checked = changes.summariesQueueAutoplay.newValue === true;
   if (changes.hoverPreviewEnabled) setHoverEnabled(changes.hoverPreviewEnabled.newValue !== false);
   let refreshBands = false;
   for (const [name, input] of Object.entries(numericSettings)) {

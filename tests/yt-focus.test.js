@@ -286,6 +286,8 @@ test('Summaries queue autoplay is opt-in and independent of the countdown',()=>{
   input.events.change();
   assert.equal(app.data.summariesQueueAutoplay,true);
   assert.equal(harness('options.js',app.data).input('queue-autoplay').checked,true);
+  app.change({summariesQueueAutoplay:false});
+  assert.equal(input.checked,false);
   assert.equal(app.data.summariesQueueDelay,0);
 });
 

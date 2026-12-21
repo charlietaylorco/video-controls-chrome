@@ -7,7 +7,8 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   const now = menu.querySelector('.queue-current');
   const header = menu.querySelector('header');
   const confirm = menu.querySelector('.queue-confirm');
-  const clear = header.querySelector('button');
+  const autoplaySwitch = header.querySelector('.queue-autoplay');
+  const clear = header.querySelector('.clear-queue');
   const cancel = confirm.querySelector('.cancel');
   const details = document.querySelector('#queue-details');
   const key = 'summariesQueue';
@@ -18,6 +19,18 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   const next = countdown.querySelector('.primary');
   const seconds = value=>Number.isInteger(value) && value >= 0 && value <= 60 ? value : 5;
   let delay = 5, autoplay = false, addFirst = false, pending;
+  function setAutoplay(value) {
+    autoplay = value === true;
+    feedback.clearError('queue-autoplay');
+    autoplaySwitch.ariaChecked = String(autoplay);
+    autoplaySwitch.title = autoplay ? 'Autoplay on' : 'Autoplay off';
+  }
+  // Only a saved change should start a countdown or change what Play does.
+  autoplaySwitch.onclick = ()=>{
+    chrome.storage.local.set({summariesQueueAutoplay:!autoplay}).catch(()=>{
+      feedback.show('Couldn’t save the autoplay setting.',true,'queue-autoplay');
+    });
+  };
   // Keep playing entries ahead of Up next in storage. An extension reload can
   // invalidate the page before pagehide has a chance to put them back.
   const inFlight = new Map();
@@ -33,7 +46,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   const ready = chrome.storage.local.get([key,'summariesQueueDelay','summariesQueueAutoplay','summariesQueuePosition']).then(async data=>{
     addFirst = data.summariesQueuePosition === 'top';
     delay = seconds(data.summariesQueueDelay);
-    autoplay = data.summariesQueueAutoplay === true;
+    setAutoplay(data.summariesQueueAutoplay);
     if (Array.isArray(data[key])) entries = data[key];
     // Upgrade a queue from an existing tab once. An explicitly empty saved
     // queue also takes precedence over an old tab's session.
@@ -66,7 +79,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     }
     if (changes.summariesQueueDelay) delay = seconds(changes.summariesQueueDelay.newValue);
     if (changes.summariesQueueAutoplay) {
-      autoplay = changes.summariesQueueAutoplay.newValue === true;
+      setAutoplay(changes.summariesQueueAutoplay.newValue);
       if (pending) setCountdown();
       if (menu.matches(':popover-open')) draw();
     }

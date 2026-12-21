@@ -3903,21 +3903,90 @@ test('Summaries queue waits for YouTube Play and keeps finished actions until a 
   assert.ok(await video(3).evaluate(v=>!v.paused));
 });
 
+test('Summaries queue autoplay switch syncs both ways with Settings without changing the queue',async t=>{
+  const {page,worker,add,menu,order,ids} = await queueFixture(t,{autoplay:false});
+  const options = await context.newPage();
+  t.after(()=>options.close());
+  options.setDefaultTimeout(5000);
+  await options.goto(new URL('options.html#reader',worker.url()).href);
+  await page.bringToFront();
+  await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'});
+  await add(0);
+  await add(1);
+  await page.click('#queue-toggle');
+  const control = menu.getByRole('switch',{name:'Autoplay queued videos'});
+  const check = async enabled=>{
+    const state = enabled ? 'on' : 'off';
+    await menu.locator('[role=switch][aria-checked='+enabled+']').waitFor();
+    assert.equal(await control.getAttribute('title'),'Autoplay '+state);
+    assert.equal(await menu.locator('.primary').innerText(),enabled ? 'Play queue' : 'Open first video');
+    assert.equal(await menu.locator('.run-action').first().getAttribute('aria-label'),
+      (enabled ? 'Play ' : 'Open ')+'Photography lesson 1');
+    assert.deepEqual(await order(),ids.slice(0,2));
+    assert.equal(await page.locator('iframe').count(),0);
+  };
+  await check(false);
+  if (process.env.MVS_TEST_OUTPUT) await menu.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'autoplay-off.png')});
+  await control.click();
+  await check(true);
+  if (process.env.MVS_TEST_OUTPUT) await menu.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'autoplay-on.png')});
+  await options.locator('#queue-autoplay:checked').waitFor({state:'attached'});
+  await options.bringToFront();
+  await options.uncheck('#queue-autoplay');
+  await page.bringToFront();
+  if (!await menu.isVisible()) await page.click('#queue-toggle');
+  await check(false);
+  await page.setViewportSize({width:320,height:600});
+  const rect = await control.boundingBox();
+  const clear = await menu.getByRole('button',{name:'Clear queue'}).boundingBox();
+  assert.ok(rect.x+rect.width<=clear.x && clear.x+clear.width<=320);
+  await control.press('Space');
+  await check(true);
+  await page.reload();
+  await page.click('#queue-toggle');
+  await check(true);
+});
+
+test('Summaries queue keeps its playback mode when saving autoplay fails and allows retry',async t=>{
+  const {page,add,menu} = await queueFixture(t,{autoplay:false});
+  await add(0);
+  await page.click('#queue-toggle');
+  const control = menu.getByRole('switch',{name:'Autoplay queued videos'});
+  await page.evaluate(()=>{
+    const storage = chrome.storage.local, set = storage.set.bind(storage);
+    storage.set = data=>{
+      if (!('summariesQueueAutoplay' in data)) return set(data);
+      storage.set = set;
+      return Promise.reject(new Error('Storage unavailable'));
+    };
+  });
+  await control.click();
+  const error = page.locator('#error-toast').getByText('Couldn’t save the autoplay setting.');
+  await error.waitFor();
+  assert.equal(await control.getAttribute('aria-checked'),'false');
+  assert.equal(await menu.locator('.primary').innerText(),'Open first video');
+  await control.click();
+  await menu.getByText('Play queue',{exact:true}).waitFor();
+  assert.ok(await error.isHidden());
+});
+
 test('Summaries queue stops the countdown when autoplay is switched off and can restart it',async t=>{
-  const {page,worker,card,add,menu,video} = await queueFixture(t,{delay:2});
+  const {page,card,add,menu,video} = await queueFixture(t,{delay:2});
   await add(0);
   await add(1);
   await page.click('#queue-toggle');
   await menu.locator('.primary').click();
   await video(0).evaluate(v=>{v.currentTime=v.duration;});
   const next = page.locator('#queue-countdown .primary');
+  await page.click('#queue-toggle');
+  const control = menu.getByRole('switch',{name:'Autoplay queued videos'});
   await next.getByText('Play next · 1s').waitFor();
-  await worker.evaluate(()=>chrome.storage.local.set({summariesQueueAutoplay:false}));
+  await control.click();
   await next.getByText('Open next',{exact:true}).waitFor();
   await page.waitForTimeout(1200);
   assert.equal(await card(1).locator('iframe').count(),0);
   assert.ok(await page.locator('#queue-countdown .queue-delete').isVisible());
-  await worker.evaluate(()=>chrome.storage.local.set({summariesQueueAutoplay:true}));
+  await control.click();
   await next.getByText('Play next · 2s').waitFor();
   await video(1).waitFor();
 });
