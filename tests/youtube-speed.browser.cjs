@@ -3825,6 +3825,7 @@ test('Summaries queue waits five seconds by default with actions for the finishe
   assert.equal(await countdown.locator('.queue-finished strong').innerText(),'Photography lesson 1');
   await countdown.getByText('Archive',{exact:true}).click();
   await countdown.getByText('Restore',{exact:true}).waitFor();
+  // Move directly into the player. The parent page may never see pointerleave.
   await page.mouse.move(5,5);
   assert.ok(await worker.evaluate(async id=>(await MVSLuna.storage(indexedDB)()).find(row=>row.id===id).archived,ids[0]));
   await video(1).waitFor({timeout:9000});
