@@ -7,10 +7,10 @@
   const sources = new WeakMap();
   // Watch the space reserved by the card, never the floating iframe itself.
   // Moving the frame to a different parent would restart YouTube.
-  let tracked, pausedFloat;
+  let tracked, pausedFloat, pinned;
   const visibility = new IntersectionObserver(entries=>{
     for (const {target,intersectionRatio,boundingClientRect} of entries) {
-      if (target !== tracked) continue;
+      if (target !== tracked || pinned) continue;
       const floating = intersectionRatio < .5 && boundingClientRect.top < 0;
       target.classList.toggle('floating-video',floating);
       if (!floating && pausedFloat) {
@@ -19,10 +19,34 @@
       }
     }
   },{threshold:.5});
+  // Leaving expanded view is an explicit request to float, even if the
+  // restored scroll position puts the card right back in view.
+  function floatOnReturn(card) {
+    const frame = card.querySelector('.video-media iframe');
+    if (!playing.has(frame) || inPip.has(frame) || !frame.isConnected) return;
+    // Give the video the viewer just collapsed priority over other grid players.
+    pausedFloat = null;
+    playing.delete(frame);
+    playing.add(frame);
+    trackPlayback();
+    visibility.disconnect();
+    pinned = frame;
+    tracked.classList.add('floating-video');
+    sources.get(frame).syncThumbnail();
+  }
+  function unpin() {
+    if (!pinned) return;
+    const player = sources.get(pinned);
+    pinned = null;
+    player.syncThumbnail();
+    tracked.classList.remove('floating-video');
+    visibility.observe(tracked);
+  }
   function trackPlayback() {
     const frame = pausedFloat || [...playing].at(-1);
     const media = frame && !inPip.has(frame) ? frame.closest('.videos .video-media') : null;
     if (tracked === media) return;
+    unpin();
     visibility.disconnect();
     tracked?.classList.remove('floating-video');
     tracked = media;
@@ -78,9 +102,10 @@
       if (event.data.key === 't') player.theatre.click();
       if (event.data.key === 'e') player.expand.click();
       if (event.data.key === 'Escape' && frame.closest('.focus-video')) {
-        const close = document.querySelector('#video-panel.overlay:not([hidden]) .chat-close');
+        const close = document.querySelector('#video-panel:not([hidden]) .chat-close');
         if (close) close.click();
         else if (player.theatre.ariaPressed === 'true') player.theatre.click();
+        else player.expand.click();
       }
       return;
     }
@@ -186,7 +211,7 @@
     const frame = card.querySelector('iframe');
     if (frame) frame.contentWindow?.postMessage({
       type:'summary-player-mode',theatre:sources.get(frame)?.theatre?.ariaPressed === 'true',
-      overlay:!!card.querySelector('.tools-edge[aria-expanded=true]')
+      expanded:card.classList.contains('focus-video')
     },youtube);
   }
   // Only an isolated extension script can request a new tab from a focused embed.
@@ -351,6 +376,7 @@
     if (back) {
       media.append(back.parentElement);
       back.onclick = ()=>{
+        if (pinned === current?.frame) unpin();
         const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
         media.focus({preventScroll:true});
         media.scrollIntoView({block:'center',behavior});
@@ -401,7 +427,7 @@
       syncHeading();
       error.remove();
       fallback.remove();
-      thumb.hidden = false;
+      syncThumbnail();
       badge.hidden = !badge.textContent;
       media.removeAttribute('aria-busy');
       afterStop?.();
@@ -470,7 +496,7 @@
         attempt.release = release;
         if (current !== attempt) { release(); return; }
         const frame = document.createElement('iframe');
-        sources.set(frame,{source:{pageUrl:url,savedAt:row.savedAt},showFallback,attempt,draw,theatre,expand,onPlayback,onPosition});
+        sources.set(frame,{source:{pageUrl:url,savedAt:row.savedAt},showFallback,attempt,draw,theatre,expand,onPlayback,onPosition,syncThumbnail});
         attempt.frame = frame;
         frame.title = 'YouTube player · ' + row.title;
         frame.referrerPolicy = 'strict-origin-when-cross-origin';
@@ -503,8 +529,14 @@
 
     thumb.tabIndex = 0;
     const playLabel = document.createElement('span');
-    playLabel.textContent = '▶  Watch here';
     thumb.append(playLabel);
+    function syncThumbnail() {
+      const floating = pinned && pinned === current?.frame;
+      thumb.hidden = !!current && !floating;
+      playLabel.textContent = floating ? 'Return video here' : '▶  Watch here';
+      thumb.ariaLabel = (floating ? 'Return video here' : 'Watch here')+' · '+row.title;
+      thumb.title = (floating ? 'Return video here' : 'Load YouTube player')+' · ⌘-click to open on YouTube';
+    }
     // The summary can arrive while the user watches. Wire the fresh links
     // without replacing the thumbnail, controls or running iframe.
     function update(item) {
@@ -515,15 +547,20 @@
       }
       draw(sources.get(current?.frame)?.point);
       syncHeading();
-      thumb.setAttribute('aria-label', 'Watch here · ' + row.title);
+      syncThumbnail();
       if (current?.frame) current.frame.title = 'YouTube player · ' + row.title;
       for (const anchor of [thumb, ...parent.querySelectorAll('.moment, .verdict a')]) {
         const seconds = Number(anchor.href.match(/&t=(\d+)s$/)?.[1] || 0);
-        anchor.title = (anchor === thumb ? 'Load YouTube player' : 'Watch from ' + MVSLunaPoints.timestamp(seconds)) + ' · ⌘-click to open on YouTube';
+        if (anchor !== thumb) anchor.title = 'Watch from ' + MVSLunaPoints.timestamp(seconds) + ' · ⌘-click to open on YouTube';
         anchor.onclick = event => {
           if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
               media.clientWidth < 200 || media.clientHeight < 200 && parent.clientHeight < 200) return;
           event.preventDefault();
+          if (anchor === thumb && pinned && pinned === current?.frame) {
+            unpin();
+            remember(current.frame);
+            return media.focus({preventScroll:true});
+          }
           void openPlayer(anchor, seconds);
         };
       }
@@ -550,7 +587,8 @@
   }
   function select(card) {
     const frame = card.querySelector('.video-media iframe');
+    if (frame && frame === pinned) unpin();
     if (frame) remember(frame);
   }
-  globalThis.MVSSummaryPlayer = {attach,syncProgress,syncMode,select};
+  globalThis.MVSSummaryPlayer = {attach,syncProgress,syncMode,select,floatOnReturn};
 })();

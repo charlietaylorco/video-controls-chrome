@@ -617,7 +617,7 @@
     function exitTheatre(card) {
       if (!focused?.theatre || focused.card !== card) return;
       const {fromGrid,toolsOpen,scroll} = focused.theatre;
-      if (fromGrid) return close();
+      if (fromGrid) return returnToGrid();
       clearTheatre();
       setPanel(toolsOpen && toolCard ? 'split' : null);
       grid.scrollTop = scroll;
@@ -637,7 +637,7 @@
       if (!media.contains(document.activeElement)) media.focus({preventScroll:true});
     }
     function expand(button,{toggle=true} = {}) {
-      if (toggle && focused?.card.contains(button) && panelMode() !== 'split' && !focused.theatre) return close();
+      if (toggle && focused?.card.contains(button) && panelMode() !== 'split' && !focused.theatre) return returnToGrid();
       if (focused && !focused.card.contains(button)) resetTools();
       focus(button);
       setPanel(null);
@@ -663,9 +663,14 @@
       clearTimeout(hideTimer);
       overPanel = false;
       edge.remove();
-      MVSSummaryPlayer.syncMode(focused.card);
       focused.card.classList.remove('focus-video');
+      MVSSummaryPlayer.syncMode(focused.card);
       return labelExpand('Expand video');
+    }
+    function returnToGrid() {
+      const card = focused?.card;
+      close();
+      if (card) MVSSummaryPlayer.floatOnReturn(card);
     }
     function close() {
       resetTools();
@@ -707,7 +712,7 @@
     }
     function dismiss() {
       if (focused?.theatre && panel.hidden) return exitTheatre(focused.card);
-      if (!focused || panel.hidden) return close();
+      if (!focused || panel.hidden) return returnToGrid();
       setPanel(null);
       const media = focused.card.querySelector('.video-media');
       media.tabIndex = -1;
