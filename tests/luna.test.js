@@ -1,6 +1,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const { IDBFactory } = require('fake-indexeddb');
+globalThis.IDBKeyRange = require('fake-indexeddb').IDBKeyRange;
 require('../reader-core.js');
 require('../luna-metadata.js');
 globalThis.MVSLunaInsights = require('../luna-insights.js');
@@ -447,6 +448,33 @@ test('Scratchpads are private to the library and panel, independent of generatio
   const replacement = await f.wait('ready');
   assert.equal((await f.call('sidebar',{},panel)).text,'');
   assert.equal((await f.call('scratchpad',{...edit,sequence:3,savedAt:replacement.savedAt-1},panel)).error,'changed');
+});
+
+test('Only Summaries can search stored excerpts and seek from a real preceding cue', async () => {
+  const f = fixture({read:async()=>{throw new Error('Search must not retrieve captions');}});
+  await f.call('add',{saveOnly:true});
+  const {savedAt,id,job} = await f.wait('saved');
+  const query = {words:['tripod','lens'],source:'notes'};
+  await f.call('scratchpad',{savedAt,editor:'a',sequence:1,revision:'',text:'Try the TRIPOD. ' + 'x'.repeat(500)},panel);
+  for (const from of [panel,source]) assert.equal((await f.call('search',query,from)).error,'forbidden');
+  const transcript = {content:'Before. A lens. Next.',cues:[[8,0],[16,25]]};
+  await f.db.chat(id,job,{transcript});
+  const {matches} = await f.call('search',query);
+  assert.deepEqual(matches.map(hit=>hit.id),[id]);
+  assert.deepEqual(matches[0].words,['tripod']);
+  assert.match(matches[0].text,/TRIPOD/);
+  assert.ok(matches[0].text.length < 180);
+  const captions = words=>f.call('search',{words,source:'transcripts'}).then(result=>result.matches);
+  assert.equal((await captions(['before']))[0].seconds,undefined);
+  assert.equal((await captions(['lens']))[0].seconds,0);
+  assert.equal((await captions(['next']))[0].seconds,25);
+  assert.deepEqual(await captions(['tripod']),[]);
+  await f.db.chat(id,job,{transcript:{content:'The intro. The\nlens.',cues:[[0,0],[11,42],[15,45]]}});
+  assert.equal((await captions(['the','lens']))[0].seconds,42);
+  await f.call('delete',{job});
+  assert.deepEqual((await f.call('search',query)).matches,[]);
+  assert.deepEqual(await captions(['lens']),[]);
+  assert.equal((await f.call('search',{...query,source:'chat'})).error,'invalid');
 });
 
 test('Scratchpad edits tolerate rapid keys and reject older edits or a conflicting window', async () => {

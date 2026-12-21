@@ -142,9 +142,9 @@ Choose **Open first video** or click a title. By default, the queue opens each v
 
 **Up next** shows up to five videos at a time, or fewer in a short window. Scroll the list to reach the rest. **Now playing** sits above the list. If you skip ahead or choose another title in the queue, the interrupted video goes first in line to resume. **Clear queue** asks for confirmation and leaves the current video playing.
 
-When a video ends, a five-second countdown shows the finished video and the next video’s thumbnail and title. Hover over **Archive**, **Restore** or **Delete** to pause the countdown. Move away to resume with the time left. The countdown also pauses during delete confirmation. Once you archive, restore or delete the finished video, the next video opens immediately in the same viewing mode.
+When a video ends with another queued, the finished video’s actions and the next video’s thumbnail and title stay on screen. With autoplay off, there’s no time limit. Choose **Open next** to load the next video, then press YouTube’s **Play** button. **Archive**, **Restore** and **Delete** apply to the finished video and open the next one in the same viewing mode once the action succeeds. **Cancel** dismisses the panel and keeps the queue.
 
-Choose **Open next** (**Play next** with autoplay on) to skip the wait or **Cancel** to stop the countdown and keep the queue. Set **Settings → Reader & Recent saves → Queue countdown** to 0–60 whole seconds. Zero opens the next video immediately and still respects your autoplay setting.
+With autoplay on, the next video starts after five seconds. Peek at Chat or Scratchpad from the video’s right edge, hover over the finished video actions or open delete confirmation to pause the countdown. Move away or close the peek or dialog to resume with the time left. Choose **Play next** to skip the wait. Set **Settings → Reader & Recent saves → Queue countdown** to 0–60 whole seconds. Zero skips the panel only when autoplay is on.
 
 The expanded or theatre player takes priority. In the grid, the queue follows the player that was last playing when you started queueing. Queued videos open expanded or stay in theatre mode. If the browser blocks autoplay, press **Play** in the video.
 
@@ -189,6 +189,10 @@ The first time the updated extension opens your library, it moves every video in
 Click the **Summaries** title to clear the search and filters and return to **To watch**, even from **Search all**. Your sort and layout preferences stay saved. **Clear filters** and **Add video** stay within **Search all** when it’s active.
 
 Search starts within your current filters. **Search all** includes watched videos, archived videos and hidden lists until you choose **Back to filters**. Switching between these views keeps your search text. Ask and What to watch keep their own rules for hidden lists.
+
+Use the funnel in the search box to choose **Search in**. By default, search covers titles, channels, categories, collections, summaries and saved Scratchpad notes. Words can match across fields. Select just **Scratchpad** to search your notes alone. Turn on **Transcripts** to include saved captions, or choose **Search transcripts too** when a search finds nothing. A dot on the funnel indicates a custom selection. This browser remembers your choices until you change them or choose **Restore defaults**.
+
+Click a highlighted Scratchpad excerpt to open your notes. A timed transcript excerpt opens the video at the matching caption or seeks in the existing player. Untimed excerpts have no link. Search runs locally, skips Chat and temporary notes, and never fetches missing captions or uses API credits.
 
 For unfinished videos, **Watch here** in Summaries and Review loads the player at the last position recorded in this browser. Press Play to continue. The thin bar under each thumbnail and player shows your progress. It stays full for watched videos, even during replays. Playback in a YouTube watch tab can update your position too. A timestamp or a position sent from the sidebar takes priority. Reaching 95% or manually changing watched status clears the saved position.
 

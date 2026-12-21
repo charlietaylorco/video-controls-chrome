@@ -26,6 +26,35 @@
     return {title:row.title,author:row.author,videoUrl:row.videoUrl,
       seconds:point >= 0 && Number.isInteger(seconds) && seconds >= 0 ? seconds : null};
   }
+  function excerptMatcher(words) {
+    const terms = words.map(word=>({word,pattern:new RegExp(RegExp.escape(word),'iu')}));
+    // Prefer the whole phrase, even across caption lines. For terms split
+    // across fields, anchor the excerpt at the longest matching word.
+    const phrase = words.length > 1 && new RegExp(words.map(RegExp.escape).join('\\s+'),'iu');
+    return (text,cues) => {
+      let offset, longest = 0;
+      const found = [];
+      for (const {word,pattern} of terms) {
+        const index = text.search(pattern);
+        if (index < 0) continue;
+        found.push(word);
+        if (word.length > longest) {
+          offset = index;
+          longest = word.length;
+        }
+      }
+      if (!found.length) return;
+      if (phrase && found.length === words.length) offset = phrase.exec(text)?.index ?? offset;
+      const start = Math.max(0,offset-48), end = offset+108;
+      const hit = {words:found,text:(start ? '…' : '') + text.slice(start,end).trim() + (end < text.length ? '…' : '')};
+      for (const [at,seconds] of cues || []) {
+        if (at > offset) break;
+        if (Number.isSafeInteger(at) && at >= 0 && Number.isSafeInteger(seconds) && seconds >= 0)
+          hit.seconds = seconds;
+      }
+      return hit;
+    };
+  }
   function storage(indexedDB, onActivity) {
     // Store only presence on each video. A note edit that leaves the icon
     // unchanged should neither rewrite the summary nor notify the library.
@@ -190,6 +219,31 @@
         };
         tx.oncomplete = () => resolve(result);
         tx.onabort = () => reject(tx.error);
+      });
+    };
+    // Search only the requested key ranges. Keep full documents out of the
+    // library response and use original text offsets for caption timestamps.
+    transact.search = async ({words,source}) => {
+      if (source !== 'notes' && source !== 'transcripts') return {error:'invalid'};
+      const prefix = source === 'notes' ? 'scratchpad:' : 'transcript:';
+      const field = source === 'notes' ? 'text' : 'content';
+      if (!Array.isArray(words) || !words.length || words.some(word=>typeof word !== 'string' || !word))
+        return {error:'invalid'};
+      const match = excerptMatcher(words);
+      const db = await open();
+      return new Promise((resolve,reject)=>{
+        const tx = db.transaction('library');
+        const store = tx.objectStore('library'), matches = [];
+        const request = store.openCursor(IDBKeyRange.bound(prefix,prefix+'\uffff'));
+        request.onsuccess = ()=>{
+          const cursor = request.result;
+          if (!cursor) return;
+          const hit = match(cursor.value[field] || '',cursor.value.cues);
+          if (hit) matches.push({id:cursor.key.slice(prefix.length),source,...hit});
+          cursor.continue();
+        };
+        tx.oncomplete = ()=>resolve({matches});
+        tx.onabort = ()=>reject(tx.error);
       });
     };
     // Heavy captions and private turns stay out of grid, preview and library reads.
@@ -768,6 +822,7 @@
         return { ok: true };
       }
       if (msg.type === 'luna-list') return db.library();
+      if (msg.type === 'luna-search') return db.search(msg);
       if (msg.type === 'luna-ask') return ask(msg);
       if (msg.type === 'luna-picks') return picks(msg);
       if (msg.type === 'luna-takeaway') {

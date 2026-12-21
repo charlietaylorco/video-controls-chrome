@@ -56,7 +56,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     if (changes.summariesQueueDelay) delay = seconds(changes.summariesQueueDelay.newValue);
     if (changes.summariesQueueAutoplay) {
       autoplay = changes.summariesQueueAutoplay.newValue === true;
-      if (pending) showTimeLeft();
+      if (pending) setCountdown();
       if (menu.matches(':popover-open')) draw();
     }
     if (!changes[key]) return;
@@ -188,7 +188,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
       persist();
     }
     if (current() === node && items.length && !document.querySelector('dialog[open]')) {
-      if (!delay) start();
+      if (autoplay && !delay) start();
       else schedule(node);
     }
     if (owner === node) owner = null;
@@ -245,7 +245,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     countdown.hidden = false;
   }
   function showTimeLeft() {
-    next.textContent = (autoplay ? 'Play next' : 'Open next')+' · '+pending.remaining+'s';
+    next.textContent = autoplay ? 'Play next · '+pending.remaining+'s' : 'Open next';
   }
   // Moving directly into an embed can leave :hover stuck without a pointerleave.
   // Reuse the theatre panel's one-shot notification from the player.
@@ -263,15 +263,26 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   });
   function schedule(node) {
     cancelCountdown();
-    pending = {node,savedAt:byId.get(node.dataset.video)?.savedAt,remaining:delay};
+    pending = {node,savedAt:byId.get(node.dataset.video)?.savedAt};
     showCountdown();
+    setCountdown();
+  }
+  function setCountdown() {
+    clearInterval(pending.timer);
+    pending.remaining = delay;
+    countdown.ariaLabel = autoplay ? 'Queue countdown' : 'Finished video and up next';
     showTimeLeft();
-    pending.timer = setInterval(()=>{
+    if (!autoplay) return;
+    function tick() {
       if (pending.saving || pending.hovering && !finished.hidden) return;
+      // Theatre also uses the overlay for tools opened from a summary card.
+      if (document.querySelector('#video-panel.overlay:not([hidden],.from-summary)')) return;
       if (!confirm.hidden || document.querySelector('dialog[open],#membership:popover-open,.reordering')) return;
       if (--pending.remaining <= 0) start();
       else showTimeLeft();
-    },1000);
+    }
+    pending.timer = setInterval(tick,1000);
+    if (!delay) tick();
   }
   countdown.querySelector('.cancel').onclick = cancelCountdown;
   next.onclick = ()=>start();

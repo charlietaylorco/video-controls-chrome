@@ -2601,6 +2601,93 @@ test('Archiving in the sidebar updates the library and Search all can restore th
   await card.waitFor();
 });
 
+test('Summaries search combines Scratchpad with other fields and keeps edits open when the match disappears',async t=>{
+  const {page,worker,ids} = await reviewFixture(t,{review:false});
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesSearchFields')));
+  await worker.evaluate(async id=>{
+    const db = MVSLuna.storage(indexedDB);
+    const {savedAt} = await db(id);
+    await db.sidebar(id,{savedAt,editor:'a',sequence:1,revision:'',text:'Try the <b>Tripod</b> (f/8).'});
+  },ids[0]);
+  await page.reload();
+  await page.locator('.video').first().waitFor();
+  await page.fill('#query','studio changing tripod (f/8)');
+  const excerpt = page.locator('button.search-excerpt');
+  await excerpt.waitFor();
+  assert.equal(await page.locator('.video').count(),1);
+  assert.deepEqual(await excerpt.locator('mark').allTextContents(),['Tripod','(f/8)']);
+  assert.equal(await excerpt.locator('b').count(),0);
+  await page.setViewportSize({width:320,height:720});
+  await page.click('#search-in');
+  const menu = page.locator('#search-fields');
+  assert.ok(await menu.evaluate(el=>{
+    const rect = el.getBoundingClientRect();
+    return rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
+  }));
+  if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'search-fields.png'),animations:'disabled'});
+  await menu.locator('[value=details]').uncheck();
+  await menu.locator('[value=summaries]').uncheck();
+  assert.ok(await menu.locator('[value=notes]').isDisabled());
+  await page.locator('#search-transcripts').waitFor();
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({width:1200,height:820});
+  await page.reload();
+  await page.locator('#search-in[data-custom]').waitFor();
+  await page.fill('#query','Studio');
+  await page.locator('#search-transcripts').waitFor();
+  await page.fill('#query','tripod');
+  await excerpt.click();
+  await page.locator('#notes:not([readonly])').waitFor();
+  assert.match(await page.inputValue('#notes'),/Tripod/);
+  await page.fill('#notes','');
+  await excerpt.waitFor({state:'detached'});
+  assert.ok(await page.locator('#notes').isVisible());
+  await page.fill('#notes','Bring a lens');
+  await page.locator('.focus-video .open-scratchpad[data-filled=true]').waitFor();
+  await page.click('.chat-close');
+  await page.keyboard.press('Escape');
+  await page.locator('#search-transcripts').waitFor();
+  await page.fill('#query','lens');
+  await excerpt.waitFor();
+  await page.click('#search-in');
+  await page.click('#search-defaults');
+  assert.equal(await page.getAttribute('#search-in','data-custom'),null);
+});
+
+test('Summaries search opts into cached transcripts, seeks to the cue and respects Search all',async t=>{
+  const {page,worker,ids} = await reviewFixture(t,{review:false});
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesSearchFields')));
+  await worker.evaluate(async ids=>{
+    const db = MVSLuna.storage(indexedDB);
+    await db.chat(ids[0],ids[0],{transcript:{content:'Start. Try a polariser today.',cues:[[0,0],[7,31],[23,45]]}});
+    await db.chat(ids[1],ids[1],{transcript:{content:'Polariser without timing.'}});
+    await db(ids[1],row=>({...row,archived:true}));
+  },ids);
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:seekableMedia(90)}));
+  await page.reload();
+  await page.locator('.video').first().waitFor();
+  await page.fill('#query','polariser');
+  await page.click('#search-transcripts');
+  const timed = page.locator('a.search-excerpt');
+  await timed.waitFor();
+  assert.equal(await timed.locator('strong').textContent(),'Transcript · 0:31');
+  assert.equal(await timed.locator('mark').textContent(),'polariser');
+  if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'search-transcript.png'),animations:'disabled'});
+  assert.equal(await page.locator('.video').count(),1);
+  await page.click('#search-all');
+  await page.locator('div.search-excerpt').waitFor();
+  assert.equal(await page.locator('.video').count(),2);
+  await page.click('#search-all');
+  await timed.click();
+  const frame = page.locator('.video iframe[src*="start=31"]');
+  await frame.waitFor();
+  await checkExistingSeek(frame,timed,31);
+  await page.fill('#query','today');
+  await page.fill('#query','');
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('.search-excerpt').count(),0);
+});
+
 test('Summaries Search all includes archived and watched videos and restores the previous filters',async t=>{
   const {page,worker,ids} = await reviewFixture(t,{review:false});
   const music = await hiddenList(t,worker,'Music');
@@ -3745,7 +3832,7 @@ test('Summaries upgrades an old tab queue once and never revives a cleared or re
   assert.deepEqual(await saved(),[]);
 });
 
-test('Summaries queue waits for YouTube Play by default on clicks, countdowns and finished actions',async t=>{
+test('Summaries queue waits for YouTube Play and keeps finished actions until a choice with autoplay off',async t=>{
   const {page,worker,ids,card,add,menu,order,video} = await queueFixture(t,{delay:1,autoplay:false});
   for (const i of [0,1,2,3]) await add(i);
   const check = async i=>{
@@ -3764,9 +3851,14 @@ test('Summaries queue waits for YouTube Play by default on clicks, countdowns an
   await menu.locator('.run-action').first().click();
   await check(0);
   await video(0).evaluate(v=>{v.currentTime=v.duration;});
-  await page.locator('#queue-countdown').waitFor();
+  const next = page.locator('#queue-countdown .primary');
+  await next.waitFor();
+  await page.waitForTimeout(1300);
+  assert.equal(await card(1).locator('iframe').count(),0);
+  assert.equal(await next.innerText(),'Open next');
+  await next.click();
   await check(1);
-  await worker.evaluate(()=>chrome.storage.local.set({summariesQueueDelay:60}));
+  await worker.evaluate(()=>chrome.storage.local.set({summariesQueueDelay:0}));
   await video(1).evaluate(v=>{v.currentTime=v.duration;});
   await page.locator('#queue-countdown .queue-archive').click();
   await check(2);
@@ -3779,6 +3871,25 @@ test('Summaries queue waits for YouTube Play by default on clicks, countdowns an
   await menu.getByText('Play queue',{exact:true}).click();
   await page.locator('#queue-toggle').waitFor({state:'hidden'});
   assert.ok(await video(3).evaluate(v=>!v.paused));
+});
+
+test('Summaries queue stops the countdown when autoplay is switched off and can restart it',async t=>{
+  const {page,worker,card,add,menu,video} = await queueFixture(t,{delay:2});
+  await add(0);
+  await add(1);
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  await video(0).evaluate(v=>{v.currentTime=v.duration;});
+  const next = page.locator('#queue-countdown .primary');
+  await next.getByText('Play next · 1s').waitFor();
+  await worker.evaluate(()=>chrome.storage.local.set({summariesQueueAutoplay:false}));
+  await next.getByText('Open next',{exact:true}).waitFor();
+  await page.waitForTimeout(1200);
+  assert.equal(await card(1).locator('iframe').count(),0);
+  assert.ok(await page.locator('#queue-countdown .queue-delete').isVisible());
+  await worker.evaluate(()=>chrome.storage.local.set({summariesQueueAutoplay:true}));
+  await next.getByText('Play next · 2s').waitFor();
+  await video(1).waitFor();
 });
 
 test('Summaries queue keeps its order across reload and search, and only consumes videos that start',async t=>{
@@ -4103,6 +4214,67 @@ test('Summaries queue countdown keeps the next title and controls when no thumbn
   assert.equal(await upcoming.locator('img').count(),0);
   await upcoming.locator('.primary').click();
   await video(2).waitFor();
+});
+
+test('Summaries queue pauses during a Chat peek and resumes with the remaining time',async t=>{
+  const {page,add,menu,video,card} = await queueFixture(t,{delay:3});
+  await add(0);
+  await add(1);
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  await video(0).evaluate(v=>{v.currentTime=v.duration;});
+  const countdown = page.locator('#queue-countdown .primary');
+  await countdown.getByText('Play next · 2s').waitFor();
+  await page.mouse.move(1199,200);
+  const panel = page.locator('#video-panel');
+  await panel.locator('.chat-entry textarea').click();
+  await page.waitForTimeout(2200);
+  assert.equal(await countdown.innerText(),'Play next · 2s');
+  assert.equal(await card(1).locator('iframe').count(),0);
+  await page.keyboard.press('Escape');
+  await panel.waitFor({state:'hidden'});
+  await countdown.getByText('Play next · 1s').waitFor();
+  await video(1).waitFor();
+});
+
+test('Summaries queue waits for an existing theatre Scratchpad peek before opening the next video',async t=>{
+  const {page,add,menu,video,card} = await queueFixture(t,{delay:2});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.setViewportSize({width:420,height:820});
+  await add(0);
+  await add(1);
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  await video(0).waitFor();
+  await card(0).locator('.theatre-video').click();
+  await page.mouse.move(419,100);
+  const panel = page.locator('#video-panel');
+  await panel.locator('#notes:not([readonly])').click();
+  await video(0).evaluate(v=>{v.currentTime=v.duration;});
+  const countdown = page.locator('#queue-countdown');
+  await countdown.waitFor();
+  assert.ok(await panel.evaluate(el=>el.contains(document.elementFromPoint(innerWidth/2,innerHeight/2))));
+  await page.waitForTimeout(1100);
+  assert.equal(await countdown.locator('.primary').innerText(),'Play next · 2s');
+  await page.mouse.move(10,100);
+  await panel.waitFor({state:'hidden'});
+  await video(1).waitFor();
+  assert.ok(await video(1).evaluate(v=>!v.paused));
+});
+
+test('Summaries queue continues when Chat was opened from a card in theatre',async t=>{
+  const {page,add,menu,video,card} = await queueFixture(t,{delay:1});
+  await add(0);
+  await add(1);
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  await video(0).waitFor();
+  await card(0).locator('.theatre-video').click();
+  await card(0).locator('.open-chat').click();
+  await page.locator('#video-panel .chat-entry textarea').hover();
+  await video(0).evaluate(v=>{v.currentTime=v.duration;});
+  await page.locator('#queue-countdown').waitFor();
+  await video(1).waitFor();
 });
 
 test('Summaries queue pauses over finished video actions and resumes with the remaining time',async t=>{

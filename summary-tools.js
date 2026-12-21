@@ -743,15 +743,18 @@
       if (msg.type==='summary-notes-changed' && current?.id===msg.id && (!msg.editor || msg.editor!==tools.draft?.editor)) void refresh();
     });
     window.addEventListener('focus',()=>{ if (current) void refresh(); });
-    return {chat:tools.chat,close,expand,theatre,exitTheatre,removeCard,
+    function openNotes(item,button) {
+      show(item,button);
+      tools.expand(true);
+    }
+    return {chat:tools.chat,close,expand,theatre,exitTheatre,removeCard,openNotes,
       toggle(item,button) {
         const chat = button.classList.contains('open-chat');
         const section = host.querySelector(chat ? '#video-chat' : '#drawer');
         const peeking = !focused?.theatre && panelMode() === 'overlay';
         if (!panel.hidden && !peeking && toolCard?.contains(button) && !section.hidden) return dismiss();
         if (chat) return tools.chat.open(item,button);
-        show(item,button);
-        tools.expand(true);
+        openNotes(item,button);
       },
       review(item,container,player) { show(item,null,container); reviewPlayer = player; },
       sync(rows) {
