@@ -130,7 +130,7 @@ Click **Add to queue** beside the expand arrow on a thumbnail. Its number shows 
 
 Open the queue with the icon and count at the bottom right. Hover or focus it to see **Queue**. You can add or remove videos from thumbnails while the queue stays open. In theatre mode, scroll down until the video pins to reveal the queue below the picture.
 
-Each row shows the title, channel, category and any lists, with the time beside the progress bar. Hover over a long title to read the rest. Drag a handle or focus it and press **↑** or **↓** to reorder.
+Each row shows the title, channel, category and any lists, with the time beside the progress bar. Hover over a title in **Now playing** or **Up next** to preview its thumbnail. Long titles scroll to reveal the rest. Drag a handle or focus it and press **↑** or **↓** to reorder.
 
 Choose **Play queue** to start. If you choose **Play next** or click another title in the queue, the interrupted video goes first in line to resume. **Clear queue** asks for confirmation and leaves the current video playing.
 

@@ -4,10 +4,10 @@
     ['maxresdefault', 640, 360], ['sddefault', 480, 270],
     ['hqdefault', 320, 180], ['mqdefault', 160, 90]
   ];
-  const attach = (image, videoUrl, { onUnavailable = () => {} } = {}) => {
+  const attach = (image, videoUrl, { loading = 'lazy', onReady, onUnavailable = () => {} } = {}) => {
     const url = globalThis.MVSReaderCore.canonical(videoUrl);
     let index = -1, expected = '', finished = false;
-    image.alt = ''; image.loading = 'lazy'; image.decoding = 'async';
+    image.alt = ''; image.loading = loading; image.decoding = 'async';
     image.width = 1280; image.height = 720; image.referrerPolicy = 'no-referrer';
     const destroy = () => { finished = true; image.removeEventListener('load', loaded); image.removeEventListener('error', failed); };
     const advance = () => {
@@ -23,7 +23,10 @@
       // decoded dimensions; HTTP success by itself is not evidence of quality.
       const [, width, height] = candidates[index];
       if (image.naturalWidth < width || image.naturalHeight < height) advance();
-      else destroy();
+      else {
+        destroy();
+        onReady?.();
+      }
     };
     const failed = () => { if (current()) advance(); };
     image.addEventListener('load', loaded); image.addEventListener('error', failed); advance();
