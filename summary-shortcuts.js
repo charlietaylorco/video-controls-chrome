@@ -3,6 +3,7 @@ globalThis.MVSSummaryShortcut = event => {
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
       event.altKey || event.ctrlKey || event.metaKey || event.getModifierState('AltGraph') ||
       document.designMode === 'on') return;
+  if (event.key === '?') return 'help';
   if (event.shiftKey) {
     if (event.key === '>' || event.key === '.') return 'faster';
     if (event.key === '<' || event.key === ',') return 'slower';

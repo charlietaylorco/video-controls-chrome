@@ -84,7 +84,7 @@
           <legend>Playback</legend>
           <button value="to-watch" title="Unwatched and in progress">To watch</button>
           <button value="unwatched" title="No playback recorded in this browser">Unwatched</button>
-          <button value="watching">In progress</button>
+          <button value="watching" title="At least 5% played and still unfinished">In progress</button>
           <button value="watched" title="Playback reached 95% or you marked the video as watched">Watched</button>
         </fieldset>
         <fieldset data-group="relevance">
@@ -458,7 +458,7 @@
       <h3>Summary</h3><span class="review-state"></span>
       <button id="review-idea" class="minor" aria-haspopup="dialog" aria-keyshortcuts="I">Keep idea <kbd aria-hidden="true">I</kbd></button>
     </div>
-    <p class="failed" hidden></p>
+    <p class="review-message" hidden></p>
     <p class="summary-text"></p>
   </section>
 </template>

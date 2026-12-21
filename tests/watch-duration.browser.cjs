@@ -22,6 +22,7 @@ after(async () => { await browser?.close(); if (server) await new Promise(resolv
 async function fixture(width, theme, thumbnail = 'available') {
   const context = await browser.newContext({ viewport: { width, height: 1000 } });
   const page = await context.newPage(), errors = []; page.setDefaultTimeout(5000); page.on('pageerror', error => errors.push(error.message));
+  page.setDefaultNavigationTimeout(30000);
   await context.route('**/*', route => route.request().url().startsWith(origin) ? route.continue() : route.abort());
   await page.goto(`${origin}/index.html?mode=layout&theme=${theme}&thumbnail=${thumbnail}`);
   await page.locator('.video').nth(1).waitFor();

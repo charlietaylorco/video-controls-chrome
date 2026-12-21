@@ -70,7 +70,7 @@ For an older save without cached captions, the first question retrieves and, if 
 
 Press **⌘⇧Y** on Mac or **Ctrl+Shift+Y** elsewhere to open Summaries in your browser. The shortcut brings an existing tab forward without reloading it. Change the binding in `chrome://extensions/shortcuts` under **Open Watchlater Summaries**.
 
-Choose **Keyboard shortcuts** in Settings or the Summaries **View settings** menu to look up a key or action. The same read-only guide covers playback, Review, the queue, layout controls, writing and navigation.
+Press **?** in Summaries or Settings to look up a key or action. It also works while the embedded video has focus. Text fields keep the question mark for typing. You can also choose **Keyboard shortcuts** in Settings or the Summaries **View settings** menu.
 
 **View settings** (the sliders icon) remembers one, two or three columns. On wide screens, the one-column layout places a full-width thumbnail above the video details in the left pane, with the summary on the right. Two columns is the default. Narrow windows show fewer columns until there’s room again.
 
@@ -136,7 +136,7 @@ Choose **Play queue** to start. If you choose **Play next** or click another tit
 
 If you’re already watching, the next video starts when the current one ends. The expanded or theatre player takes priority. In the grid, the queue follows the player that was last playing when you started queueing. Queued videos open expanded or stay in theatre mode. If the browser blocks autoplay, press **Play** in the video. Each video leaves the queue when playback starts.
 
-The queue stays in this Summaries tab across searches, filter changes and reloads. Review is separate. Deleting a save also removes it from the queue.
+The queue is saved in this browser profile and shared across Summaries tabs. Closing and reopening Summaries restores the remaining videos in order without starting playback. Review is separate. Deleting a save also removes it from the queue.
 
 #### Player and card controls
 
@@ -152,7 +152,7 @@ Category, Lists and the suggested collection sit below the channel. Scroll sidew
 
 Hover over **•••** to preview the menu or click to keep it open. Click the pin beside **Regenerate** to show or hide its shortcut next to **•••** on all cards. Press Escape or click outside to dismiss the menu.
 
-At the bottom of each card, **Regenerate** runs the summary again. In the sidebar, use the circular arrow. Failed saves show **Retry**. Both actions fetch fresh captions and request a new summary even when the video already has a transcript. Your notes, chat history, list memberships and manual category stay in place. For missing captions, Retry sits beside the error on the card and in the sidebar. **Delete** asks for confirmation wherever you use it. **Cmd-click** Delete or the sidebar bin to immediately delete the summary, scratchpad, captions and conversation. Review still confirms batch deletions.
+At the bottom of each card, **Regenerate** runs the summary again. In the sidebar, use the circular arrow. Failed summaries show **Retry** beside the error on the card, in the sidebar and in Review. Both actions fetch fresh captions and request a new summary even when the video already has a transcript. Your notes, chat history, list memberships and manual category stay in place. **Delete** asks for confirmation wherever you use it. **Cmd-click** Delete or the sidebar bin to immediately delete the summary, scratchpad, captions and conversation. Review still confirms batch deletions.
 
 ### Finding and reviewing videos
 
@@ -178,7 +178,7 @@ Search starts within your current filters. **Search all** includes watched video
 
 For unfinished videos, **Watch here** in Summaries and Review loads the player at the last position recorded in this browser. Press Play to continue. The thin bar under each thumbnail and player shows your progress. It stays full for watched videos, even during replays. Playback in a YouTube watch tab can update your position too. A timestamp or a position sent from the sidebar takes priority. Reaching 95% or manually changing watched status clears the saved position.
 
-**Status** lets you combine one choice each from **Review**, **Playback**, **Relevance** and **Summary**. Choose **Kept** and **Unwatched** to find videos you decided to keep and haven’t started here. The counts reflect your other filters. Select a choice again to remove it. **All videos** clears the Status choices together.
+**Status** lets you combine one choice each from **Review**, **Playback**, **Relevance** and **Summary**. Choose **Kept** and **Unwatched** to find videos you kept and haven’t reached 5% on yet. The counts reflect your other filters. Select a choice again to remove it. **All videos** clears the Status choices together.
 
 The **Sort videos** icon beside search stays visible inside lists and collections. A dot appears when you change the default order. Sort by saved or published date in either direction, shortest or longest runtime, or earliest best-before date. The order applies to all results and within each Review group. Missing values come last. Watchlater remembers your choice in this browser, even when you clear filters.
 
@@ -196,7 +196,7 @@ Click a collection name to see related videos. Open **•••** to keep an ide
 - **Lists** are manual groups with optional rules. Shortlist starts visible. A video can belong to several lists. Hidden memberships exclude it from the default library and time filters. Open the list to see those videos. Failed and pending jobs stay accessible. Deleting a list keeps its videos.
 - Choose **Edit lists** and click a list to select any combination of categories and channels. One match suffices, including a credited collaborator with a matching channel ID. Category changes can add memberships. Removing a rule or changing the category preserves previous memberships. Select **Include existing matches too** to apply the rules to current saves.
 - **Collections** group related subjects. **What’s new?** compares a summary with closely related saves when a useful comparison is available. Timestamp links jump to matching caption passages. Watch recommendations use text and may miss visual details.
-- **Unwatched** means no playback recorded here. **In progress** starts when a saved video plays in Summaries, Review or a YouTube watch tab in this browser. Saving with the sparkle while watching counts too. Once playback starts, reaching the last 5% marks it **Watched**, even if you seek there. Playback continues through the end. Replaying a watched video keeps it watched. Use **••• → Mark as watched** or **Mark as unwatched** to correct a video’s status. These are local flags. The extension doesn’t import YouTube history.
+- **Unwatched** includes videos below 5% and videos without a measurable playback position. Summaries still saves early resume points. **In progress** starts at 5% in Summaries, Review or a YouTube watch tab in this browser. Saving with the sparkle while watching counts too. At 95%, the video becomes **Watched**. Both thresholds use the playback position, including seeks after playback starts. Playback continues through the end. Replaying a watched video keeps it watched. Use **••• → Mark as watched** or **Mark as unwatched** to correct a video’s status. These are local flags. The extension doesn’t import YouTube history.
 - **Watch soon** shows suggestions to watch in full or in part during the last third of their relevance window, capped at seven days. **May be dated** collects videos past that window. Select **Best before · soonest** to review the most overdue videos first. The flag estimates when a video might become less relevant. The clock starts at publication or, when unavailable, the saved date. Choose a different window or **Evergreen** under **••• → Relevance**. No video expires automatically.
 - **Watch soon** and **May be dated** respect the current list, category, channel, collection and search, including results you haven’t scrolled to yet.
 - On older cards, **Add insights** rereads captions and uses one paid analysis request while preserving the summary.
@@ -224,7 +224,7 @@ Only **Suggest videos** makes a paid request to GPT-6.2 Sol at High. Watchlater 
 
 **Review** covers summaries and failed attempts across all lists, including hidden lists. It ignores the grid’s filters and search. Archived videos, saves without a generation attempt and jobs still running stay out of the batch.
 
-Start with unwatched and in-progress videos. Review pauses before watched videos, then shows failed summaries together with the reason for each failure. A watched video with a failed summary appears only in failures. You can enter a group, skip ahead or finish. Each group keeps your sort order. If a previous summary exists, you can still read it. To retry a failure, use **Status → Needs attention** in the library.
+Start with unwatched and in-progress videos. Review pauses before watched videos, then shows failed summaries together with the reason for each failure. A watched video with a failed summary appears only in failures. You can enter a group, skip ahead or finish. Each group keeps your sort order. Choose **Retry** beside a failure in the list or on the individual video to try that summary again. Progress appears in place and you can still read any previous summary. Retrying can use API credits.
 
 Choose a period under **Saved** to narrow the batch. Counts use your local save dates when you open Review. Weeks start on Monday. The last 7 and 30 days include today. The video details and summary scroll separately on wide screens. The controls stay in place as you move through the batch.
 
@@ -234,7 +234,7 @@ Use **Lists** below the thumbnail to add or remove a video from lists, or create
 
 Below the scrollable summary, expand **Chat with video** or **Scratchpad** to ask questions and take notes before deciding. A dot on a collapsed tool indicates saved content. Escape in either editor collapses it and keeps you on the current video.
 
-The **Review** button counts undecided videos across that whole batch, including skipped videos. **Status → Needs review** filters only the grid. Before showing previously kept videos, Review pauses with a count. Choose **Review again** to revisit them, change the date range, or finish. **Keep** persists across sessions for this version of the summary, independently of playback. Regenerating a summary makes it new again. Adding insights alone keeps your review decision.
+The **Review** button counts undecided videos across that whole batch, including skipped videos. **Status → Needs review** filters only the grid. Before showing previously kept videos, Review pauses with a count. Choose **Review again** for the whole group or **Review failures** for just the failed summaries in the selected date range. Reviewing failures does not retry them automatically. **Keep** persists across sessions for this version of the summary, independently of playback. Regenerating a summary makes it new again. Adding insights alone keeps your review decision.
 
 At the end, **View kept** clears the grid’s search and filters to show your choices from this review, including those in hidden lists. Closing Review normally leaves your filters in place. If you also delete videos, the confirmation message offers **View kept**. Remove **This review** to see all kept videos matching your search and library filters. Remove **Kept** instead to include videos you skipped in this review. Use **••• → Return to review** to put a kept video back in the queue.
 

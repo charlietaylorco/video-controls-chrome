@@ -55,6 +55,7 @@ for (const type of ['keydown','keypress','keyup']) {
 <script>shadow.attachShadow({mode:'open'}).innerHTML='<input id="inner">';</script>`;
 async function fixture(url = 'https://www.youtube.com/watch?v=alpha', body = html, frameBody = body) {
   const page = await context.newPage(); page.setDefaultTimeout(6000);
+  page.setDefaultNavigationTimeout(30000);
   page.on('pageerror', error => errors.push(error.message));
   let served = false;
   await page.route('**/*', route => {
@@ -589,7 +590,8 @@ test('Command-click saves without a job and the sparkle preview changes lists in
   await card.locator('.retry',{hasText:'Generate summary'}).waitFor();
   assert.equal(await observer.evaluate(async()=> (await chrome.runtime.getContexts({contextTypes:['SIDE_PANEL']})).length),0);
   assert.equal(await worker.evaluate(async id=>(await MVSLuna.storage(indexedDB)(id)).status,id),'saved');
-  await chooseStatus(observer,'watching');
+  // A live stream has no measurable fraction watched.
+  await chooseStatus(observer,'unwatched');
   await card.waitFor();
   await page.bringToFront();
   await page.locator('#main').hover();
@@ -2116,7 +2118,7 @@ test('Summaries sorts across batches, puts missing dates and runtimes last, and 
     for (const [i,fields] of [[0,{publishedAt:''}],[2,{publishedAt:'2026-12-01',duration:1900,windowDays:30}],
       [4,{watching:true}],[6,{watching:true,lastPlayedAt:100}],[8,{watching:true,lastPlayedAt:100}],
       [12,{publishedAt:'2017-02-11',duration:100,windowDays:7,watching:true}],[13,{watching:true,lastPlayedAt:200}]])
-      await db(ids[i],old=>({...old,...fields}));
+      await db(ids[i],old=>({...old,...fields,...(fields.watching ? {resumeSeconds:10,resumeDuration:100} : {})}));
   },ids);
   await page.reload();
   const top = () => page.locator('.video h2 a').first().getAttribute('href');
@@ -3536,6 +3538,7 @@ const seekable = seekableMedia(20);
 
 async function queueFixture(t) {
   const {page,ids,worker} = await reviewFixture(t,{review:false});
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesQueue')));
   await page.waitForLoadState('networkidle');
   await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',
     body:seekable+`<script>
@@ -3599,6 +3602,63 @@ test('Summaries filtering keeps the playing frame and advances its queue outside
   await card(2).locator('.player-close').click();
   await page.locator('#empty').waitFor();
   assert.equal(await page.locator('.video').count(),0);
+});
+
+test('Summaries restores the queue after closing the tab and shares changes across open tabs',async t=>{
+  const {page,ids,add,menu} = await queueFixture(t);
+  const url = page.url();
+  for (const i of [0,1,2]) await add(i);
+  await page.click('#queue-toggle');
+  await menu.locator('.move-action').last().press('ArrowUp');
+  await page.close();
+  async function reopen() {
+    const tab = await context.newPage();
+    tab.setDefaultTimeout(5000);
+    await tab.goto(url);
+    await tab.locator('.videos .video').first().waitFor();
+    return tab;
+  }
+  const next = await reopen();
+  assert.ok(await next.isVisible('#queue-toggle'));
+  await next.click('#queue-toggle');
+  assert.deepEqual(await next.locator('#play-queue .action-choice').evaluateAll(rows=>rows.map(row=>row.dataset.key)),
+    [ids[0],ids[2],ids[1]]);
+  assert.equal(await next.locator('iframe').count(),0);
+  const other = await reopen();
+  await other.click('#queue-toggle');
+  await other.locator('#play-queue .remove-queued').first().click();
+  await next.waitForFunction(()=>document.querySelector('#queue-toggle span').textContent==='2');
+  await other.getByRole('button',{name:'Clear queue'}).click();
+  await other.getByRole('button',{name:'Clear',exact:true}).click();
+  await next.locator('#queue-toggle').waitFor({state:'hidden'});
+  await other.close();
+  await next.close();
+  const empty = await reopen();
+  assert.ok(await empty.isHidden('#queue-toggle'));
+  await empty.close();
+});
+
+test('Summaries upgrades an old tab queue once and never revives a cleared or replaced save',async t=>{
+  const {page,worker,ids,order} = await queueFixture(t);
+  const entries = await worker.evaluate(async ids=>{
+    const rows = await MVSLuna.storage(indexedDB)();
+    return ids.map(id=>({id,savedAt:rows.find(row=>row.id===id).savedAt}));
+  },ids.slice(0,2));
+  const priorQueue = [entries[1],entries[1],{...entries[0],savedAt:entries[0].savedAt-1}];
+  const reloadLegacyTab = async ()=>{
+    await page.evaluate(data=>sessionStorage.setItem('summariesQueue',JSON.stringify(data)),priorQueue);
+    await page.reload();
+    await page.locator('.videos .video').first().waitFor();
+  };
+  await reloadLegacyTab();
+  await page.click('#queue-toggle');
+  assert.deepEqual(await order(),[ids[1]]);
+  const saved = ()=>worker.evaluate(async()=> (await chrome.storage.local.get('summariesQueue')).summariesQueue);
+  assert.deepEqual(await saved(),[entries[1]]);
+  await page.locator('#play-queue .remove-queued').click();
+  await reloadLegacyTab();
+  assert.ok(await page.isHidden('#queue-toggle'));
+  assert.deepEqual(await saved(),[]);
 });
 
 test('Summaries queue keeps its order across reload and search, and only consumes videos that start',async t=>{
@@ -4401,7 +4461,8 @@ test('Summaries In progress shows recent plays on return without moving cards du
   t.after(()=>worker.evaluate(()=>chrome.storage.local.remove(['summariesSort','summariesProgressSort'])));
   await worker.evaluate(async ids=>{
     const db = MVSLuna.storage(indexedDB);
-    for (const [i,id] of ids.entries()) await db(id,old=>({...old,watching:true,lastPlayedAt:i>=2 ? i : undefined}));
+    for (const [i,id] of ids.entries()) await db(id,old=>({...old,watching:true,resumeSeconds:6,resumeDuration:90,
+      lastPlayedAt:i>=2 ? i : undefined}));
   },ids.slice(0,4));
   await page.reload();
   await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:seekableMedia(90)}));
@@ -4419,7 +4480,7 @@ test('Summaries In progress shows recent plays on return without moving cards du
   await chooseStatus(page,'watching');
   assert.deepEqual(await order(),initial,'opening the embed alone is not a play');
   await video.evaluate(async v=>{await v.play(); v.currentTime=12; v.pause();});
-  await page.waitForFunction(()=>document.querySelectorAll('.video-media progress')[3].value>0);
+  await page.waitForFunction(()=>document.querySelectorAll('.video-media progress')[3].value>=12/90);
   await page.click('.player-close');
   await page.fill('#query','Studio');
   assert.deepEqual(await order(),initial);
@@ -4455,18 +4516,29 @@ test('Archive keeps the finished player and chat draft open until the user close
   await card.waitFor();
 });
 
-test('Summaries In progress tracks actual playback in the library and YouTube, independently of generation',async t=>{
+test('Summaries In progress starts at 5% in the library and YouTube, independently of generation',async t=>{
   const {page,ids} = await reviewFixture(t,{review:false});
-  const serve = route=>route.fulfill({contentType:'text/html',body:seekable});
+  const serve = route=>route.fulfill({contentType:'text/html',body:seekableMedia(90)});
   await page.route('https://www.youtube.com/embed/**',serve);
   const count = n=>page.waitForFunction(n=>document.querySelector('#status-menu [value=watching] span').textContent===String(n),n);
   await page.locator('.thumbnail-link').first().click();
   const video = page.frameLocator('iframe').locator('video[data-ready]');
   await video.waitFor();
   await count(0);
-  await video.evaluate(v=>v.play());
+  const checkpoint = (video,seconds)=>video.evaluate(async (v,seconds)=>{
+    await v.play();
+    v.pause();
+    v.currentTime = seconds;
+    await new Promise(resolve=>v.onseeked=resolve);
+  },seconds);
+  await checkpoint(video,4);
+  await page.waitForFunction(()=>document.querySelector('.video-media progress').value===4/90);
+  await page.reload();
+  await count(0);
+  await page.locator('.thumbnail-link').first().click();
+  assert.equal(new URL(await page.locator('iframe').getAttribute('src')).searchParams.get('start'),'4');
+  await checkpoint(video,4.5);
   await count(1);
-  await video.evaluate(v=>v.pause());
   await page.reload();
   await count(1);
   await chooseStatus(page,'watching');
@@ -4476,10 +4548,12 @@ test('Summaries In progress tracks actual playback in the library and YouTube, i
   await watch.route(url,serve);
   await watch.goto(url);
   const other = watch.locator('video[data-ready]');
-  await other.evaluate(v=>v.play());
+  await checkpoint(other,4);
+  await count(1);
+  await checkpoint(other,4.5);
   await count(2);
   assert.equal(await page.locator('.video').count(),2);
-  await other.evaluate(v=>v.currentTime=v.duration);
+  await other.evaluate(async v=>{await v.play(); v.currentTime=v.duration;});
   await count(1);
   await watch.close();
   assert.equal(await page.locator('.video').count(),1,'a finished video in another tab leaves the results');
@@ -4503,6 +4577,35 @@ test('Summaries In progress tracks actual playback in the library and YouTube, i
   await page.click('.player-close');
   await page.locator('#empty').waitFor();
   assert.equal(await page.locator('.video').count(),0);
+});
+
+test('Question mark opens the shortcut guide on the page and in a focused player, except while typing',async t=>{
+  const {page,worker,card,video} = await queueFixture(t);
+  const guide = page.locator('#shortcut-guide[open]');
+  const help = async ()=>{
+    await page.keyboard.press('Shift+?');
+    await guide.waitFor();
+    assert.equal(await guide.getByRole('searchbox').inputValue(),'');
+    assert.equal(await guide.locator('kbd').getByText('?',{exact:true}).count(),1);
+    await page.keyboard.press('Escape');
+    await guide.waitFor({state:'hidden'});
+  };
+  await help();
+  await card(0).locator('h2 a').click();
+  await video(0).evaluate(v=>{v.tabIndex=0;v.focus();});
+  await help();
+  assert.ok(await page.locator('body.theatre-open').count());
+  await page.keyboard.press('Escape');
+  await page.locator('body:not(.focus-open)').waitFor();
+  await page.locator('#query').press('Shift+?');
+  assert.equal(await page.inputValue('#query'),'?');
+  assert.ok(await guide.isHidden());
+  await page.fill('#query','');
+  await page.click('#review');
+  await help();
+  assert.ok(await page.isVisible('#reviewer'));
+  await page.goto(new URL('options.html',worker.url()).href);
+  await help();
 });
 
 test('Keyboard shortcuts are searchable from Settings and Summaries and leave player keys alone',async t=>{
@@ -5229,7 +5332,7 @@ test('Summaries combines review and playback, restores kept decisions and counts
   await worker.evaluate(async ids=>{
     const db = MVSLuna.storage(indexedDB);
     await db(ids[2],row=>({...row,reviewedVersion:row.job,watching:false}));
-    await db(ids[3],row=>({...row,reviewedVersion:row.job,watching:true}));
+    await db(ids[3],row=>({...row,reviewedVersion:row.job,watching:true,resumeSeconds:5,resumeDuration:100}));
     await db(ids[4],row=>({...row,reviewedVersion:'previous'}));
   },ids);
   await page.reload();
@@ -5321,6 +5424,120 @@ test('Summaries keeps an unwatched player attached until closed and counts its p
   await page.locator('#empty').waitFor();
   await chooseStatus(page,'watching');
   assert.equal(await page.locator('.video').count(),1);
+});
+
+test('Review matches action sizes and keeps secondary buttons outlined between groups',async t=>{
+  const {page,worker,ids} = await reviewFixture(t,{review:false});
+  await worker.evaluate(async ids=>{
+    const db = MVSLuna.storage(indexedDB);
+    for (const [i,id] of ids.entries()) await db(id,row=>i<2 ?
+      {...row,status:'failed',error:'no_captions',summary:''} : {...row,reviewedVersion:row.job});
+  },ids);
+  await page.reload();
+  await page.click('#review');
+  const actions = page.locator('.review-break-actions');
+  await actions.getByText('Skip to reviewed').waitFor();
+  for (const width of [1200,320]) {
+    await page.setViewportSize({width,height:740});
+    const buttons = await actions.locator('button').evaluateAll(nodes=>nodes.map(node=>{
+      const {width,height,left,right} = node.getBoundingClientRect();
+      const style = getComputedStyle(node);
+      return {width,height,background:style.backgroundColor,border:style.borderColor,
+        fits:left>=0 && right<=innerWidth && node.scrollWidth<=node.clientWidth};
+    }));
+    const [review,skip,done] = buttons;
+    assert.deepEqual(review,skip);
+    assert.equal(review.width,done.width);
+    assert.equal(review.height,done.height);
+    assert.notEqual(review.background,done.background);
+    assert.notEqual(review.border,done.border);
+    assert.ok(buttons.every(button=>button.fits));
+    if (process.env.MVS_TEST_OUTPUT) await page.locator('.review-break').screenshot({
+      path:path.join(process.env.MVS_TEST_OUTPUT,'review-actions-'+width+'.png')});
+  }
+});
+
+test('Review again can revisit only failures in the selected period',async t=>{
+  const {page,worker,ids} = await reviewFixture(t,{review:false});
+  await worker.evaluate(async ids=>{
+    const db = MVSLuna.storage(indexedDB);
+    for (const [i,id] of ids.entries()) await db(id,row=>({...row,reviewedVersion:row.job,
+      ...([0,3,4].includes(i) ? {status:'failed',error:'interrupted',summary:'',archived:i===4} : {})}));
+  },ids);
+  await page.reload();
+  await page.click('#review');
+  const gate = page.locator('.review-break');
+  assert.match(await gate.innerText(),/7 videos already reviewed/);
+  assert.equal(await gate.getByText('Review failures (2)').count(),1);
+  await page.selectOption('#review-range','yesterday');
+  assert.equal(await gate.getByText(/Review failures/).count(),0);
+  await page.selectOption('#review-range','today');
+  await gate.getByText('Review failures (1)').click();
+  assert.equal(await page.innerText('#review-heading'),'Failed · 1 of 1');
+  assert.ok((await page.getAttribute('.review-title','href')).endsWith(ids[0]));
+  await page.click('#review-next');
+  assert.equal(await page.innerText('#review-heading'),'Review complete');
+  await page.click('#review-back');
+  await page.selectOption('#review-range','all');
+  await gate.getByText('Review again').click();
+  assert.equal(await page.innerText('#review-heading'),'Review again · 1 of 7');
+});
+
+test('Review retries interrupted summaries inline and updates the same video through failure and success',async t=>{
+  const {page,worker,ids} = await reviewFixture(t,{review:false});
+  const update = fields=>worker.evaluate(async ({id,fields})=>{
+    await MVSLuna.storage(indexedDB)(id,row=>({...row,...fields}));
+    await chrome.runtime.sendMessage({type:'luna-changed'});
+  },{id:ids[0],fields});
+  await worker.evaluate(async ids=>{
+    const db = MVSLuna.storage(indexedDB);
+    for (const id of ids.slice(1)) await db(id,row=>({...row,reviewedVersion:row.job}));
+  },ids);
+  await update({status:'failed',error:'interrupted',summary:''});
+  await page.evaluate(()=>{
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    window.retries = [];
+    chrome.runtime.sendMessage = (msg,...args)=>{
+      if (msg.type!=='luna-retry') return send(msg,...args);
+      const n = retries.push(msg.job);
+      if (n===1) return Promise.resolve({error:'storage'});
+      // The worker commits the new job before it acknowledges the retry.
+      return new Promise(resolve=>{ window.accept = ()=>resolve({ok:true,job:'retry'+n}); });
+    };
+  });
+  const card = page.locator('.progress.failed');
+  await card.waitFor();
+  assert.equal(await card.locator('.inline-retry').count(),1);
+  await page.click('#review');
+  const failure = page.locator('.review-failures li');
+  assert.match(await failure.innerText(),/Retrieval was interrupted/);
+  await failure.getByText('Retry',{exact:true}).click();
+  await page.locator('#error-toast').getByText(/access the local library/).waitFor();
+  await failure.getByText('Retry',{exact:true}).click();
+  await failure.getByText('Retrying…').waitFor();
+  await update({job:'retry2',status:'captions',error:''});
+  await page.evaluate(()=>accept());
+  await failure.getByText(/Reading YouTube captions/).waitFor();
+  assert.equal(await failure.locator('button').count(),0);
+  await page.getByText('Review failures',{exact:true}).click();
+  assert.ok(await page.isDisabled('#review-keep'));
+  await update({status:'failed',error:'limit'});
+  const section = page.locator('.review-summary');
+  await section.getByText(/rate limit reached/).waitFor();
+  await page.locator('#review-body .thumbnail-link').click();
+  const frame = await page.waitForSelector('#review-body iframe');
+  await section.getByText('Retry',{exact:true}).click();
+  await update({job:'retry3',status:'ready',error:'',summary:'A recovered summary.',summaryVersion:'retry3'});
+  await page.evaluate(()=>accept());
+  await section.getByText('A recovered summary.').waitFor();
+  assert.equal(await section.locator('.inline-retry').count(),0);
+  assert.equal(await page.innerText('#review-heading'),'Failed · 1 of 1');
+  assert.ok(await frame.evaluate(el=>el.isConnected));
+  assert.deepEqual(await page.evaluate(()=>retries),[ids[0],ids[0],'retry2']);
+  await page.click('#review-keep');
+  await page.click('#review-close');
+  await page.waitForFunction(()=>document.querySelector('#review').innerText==='Review again');
+  assert.equal(await worker.evaluate(async id=>(await MVSLuna.storage(indexedDB)()).find(row=>row.id===id).reviewedVersion,ids[0]),'retry3');
 });
 
 test('Review separates unfinished, watched, failed and previously kept videos without duplicating them',async t=>{

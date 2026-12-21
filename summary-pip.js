@@ -90,15 +90,15 @@
   window.addEventListener('keydown',event=>{
     const action = MVSSummaryShortcut(event);
     // Shift+comma/period already have an early capture listener for every embed.
-    if (!event.isTrusted || !action || event.shiftKey ||
-        (!theatre && !['theatre','expand','percentage'].includes(action)) ||
+    if (!event.isTrusted || !action || (event.shiftKey && action !== 'help') ||
+        (!theatre && !['theatre','expand','percentage','help'].includes(action)) ||
         document.fullscreenElement || document.querySelector('dialog[open],:popover-open') ||
         event.composedPath().some(node=>node instanceof Element && (node.isContentEditable ||
           node.matches('input,textarea,select,[role=textbox],[role=searchbox],[role=combobox],[role=menu],[role=menuitem]')))) return;
     held.add(event.code);
     consume(event);
     if (event.repeat && !MVSSummaryShortcut.repeats(action)) return;
-    if (['theatre','expand','escape'].includes(action)) {
+    if (['theatre','expand','escape','help'].includes(action)) {
       window.parent.postMessage({type:'summary-theatre',key:action === 'escape' ? 'Escape' : event.key.toLowerCase()},origin);
     } else if (action === 'open') {
       void chrome.runtime.sendMessage({type:'summary-open-youtube',instance});

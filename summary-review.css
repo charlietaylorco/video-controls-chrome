@@ -87,8 +87,8 @@
 .review-failures li + li { border-top: 1px solid var(--line) }
 .review-failures strong { font-weight: 550 }
 .review-failures span { color: var(--muted); font-size: 13px }
-.review-summary .failed { margin: 0 0 14px; line-height: 1.5 }
-.review-break-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px }
+.review-message { margin: 0 0 14px; line-height: 1.5 }
+.review-break-actions { display: inline-grid; max-width: 100%; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px }
 .review-break-actions button { min-width: 115px; font-size: 13px }
 #reviewer .review-interstitial + .review-actions:has(#review-skipped[hidden]):has(#review-view-kept[hidden]) { padding: 0; border: 0 }
 .feedback .toast .view-kept { display: inline; width: auto; height: auto; color: inherit; font: inherit; text-decoration: underline; margin-left: 8px; padding: 0 }
@@ -122,6 +122,9 @@
   #reviewer .review-nav { gap: 3px }
   #reviewer .review-nav button { padding: 0 5px }
   #review-skipped, #review-finish { font-size: 12px; padding-inline: 8px }
+}
+@media (max-width: 560px) {
+  .review-break-actions { grid-auto-flow: row; grid-auto-rows: 1fr }
 }
 @media (max-width: 425px) {
   #reviewer { --pad: 12px }

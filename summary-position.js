@@ -2,12 +2,13 @@
 window.MVSSummaryPosition = (currentVideo, report, sample = false) => {
   let active, last;
   // Check the actual playhead before rounding resume points to whole seconds.
-  const nearEnd = video => video.duration > 0 && Number.isFinite(video.duration) &&
-    video.currentTime >= video.duration * 0.95;
+  const reached = (video,fraction) => video.duration > 0 && Number.isFinite(video.duration) &&
+    video.currentTime / video.duration >= fraction;
   function position() {
     if (!active || active !== currentVideo() || active.error || active.ended || active.seeking ||
         !Number.isFinite(active.duration) || active.currentTime >= active.duration) return;
-    return {resumeSeconds:Math.floor(active.currentTime),resumeDuration:Math.ceil(active.duration),nearEnd:nearEnd(active)};
+    return {resumeSeconds:Math.floor(active.currentTime),resumeDuration:Math.ceil(active.duration),
+      inProgress:reached(active,0.05),nearEnd:reached(active,0.95)};
   }
   function save(flush) {
     const point = position();
@@ -28,8 +29,8 @@ window.MVSSummaryPosition = (currentVideo, report, sample = false) => {
   },true);
   document.addEventListener('timeupdate',event=>{
     if (!event.isTrusted || event.target !== active || active.paused) return;
-    // Flush once at the threshold, even in a watch tab without periodic samples.
-    if (!last?.nearEnd && nearEnd(active)) save(true);
+    // Flush each threshold even in watch tabs without periodic samples.
+    if ((!last?.inProgress && reached(active,0.05)) || (!last?.nearEnd && reached(active,0.95))) save(true);
     else if (sample && Math.floor(active.currentTime) !== last?.resumeSeconds) save(false);
   },true);
   document.addEventListener('visibilitychange',()=>{ if (document.hidden && active && !active.paused) save(true); });

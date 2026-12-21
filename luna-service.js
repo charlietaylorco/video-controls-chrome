@@ -7,13 +7,13 @@
   const pending = row => ['queued', 'captions', 'translating', 'generating'].includes(row?.status);
   // Clean older summaries for display without rewriting saved responses.
   const displayRow = row => row?.summary?.includes(':') ? {...row,summary:I.withoutChapters(row.summary)} : row;
-  function playbackPosition({resumeSeconds,resumeDuration}) {
+  function playbackPosition({resumeSeconds,resumeDuration,inProgress}) {
     if (Number.isSafeInteger(resumeSeconds) && resumeSeconds >= 0 &&
         Number.isSafeInteger(resumeDuration) && resumeDuration > resumeSeconds)
-      return {resumeSeconds,resumeDuration};
+      return {resumeSeconds,resumeDuration,inProgress:typeof inProgress === 'boolean' ? inProgress : undefined};
   }
   function completedPlayback() {
-    return {watching:false,watched:true,completedAt:Date.now(),resumeSeconds:undefined,resumeDuration:undefined};
+    return {watching:false,watched:true,completedAt:Date.now(),resumeSeconds:undefined,resumeDuration:undefined,inProgress:undefined};
   }
   const defaults = () => [
     {id:'shortlist', name:'Shortlist', hidden:false, channels:[]}
@@ -793,7 +793,8 @@
           if (point) {
             if (!old.watching) return;
             if (msg.nearEnd === true) return {...old,...completedPlayback()};
-            if (old.resumeSeconds === point.resumeSeconds && old.resumeDuration === point.resumeDuration) return;
+            if (old.resumeSeconds === point.resumeSeconds && old.resumeDuration === point.resumeDuration &&
+                old.inProgress === point.inProgress) return;
             return {...old,...point};
           }
           // Only a real play or resume counts. A late position flush on close
@@ -870,7 +871,7 @@
         if (!old || old.job !== msg.job) return;
         if (msg.type === 'luna-watched' && typeof msg.value === 'boolean')
           return {...old,watched:msg.value,watching:false,completedAt:msg.value ? Date.now() : undefined,
-            lastPlayedAt:undefined,resumeSeconds:undefined,resumeDuration:undefined};
+            lastPlayedAt:undefined,resumeSeconds:undefined,resumeDuration:undefined,inProgress:undefined};
         if (msg.type === 'luna-archive' && typeof msg.value === 'boolean')
           return {...old,archived:msg.value};
         if (msg.type === 'luna-delete') return null;
@@ -904,6 +905,7 @@
       notify();
       if (msg.type !== 'luna-add' && next?.job !== msg.job) chat.cancel(id,msg.job);
       if (next?.status === 'queued' && !['luna-membership','luna-watched','luna-archive'].includes(msg.type)) { queue.push(next); void drain(); }
+      if (msg.type === 'luna-retry') return {ok:true,job:next.job};
       return selectVideo({ok:true});
     }
     return { handle };

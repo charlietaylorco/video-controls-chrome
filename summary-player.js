@@ -43,12 +43,12 @@
     trackPlayback();
   }
   function showProgress(bar,row,point=row) {
-    const watched = MVSLunaInsights.playback(row) === 'watched';
+    const state = MVSLunaInsights.playback(row), watched = state === 'watched';
     const {resumeSeconds,resumeDuration} = point;
     bar.value = watched ? 1 : resumeDuration ? resumeSeconds / resumeDuration : 0;
     const time = MVSLunaPoints.timestamp;
     bar.ariaValueText = watched ? 'Watched' : resumeDuration ? time(resumeSeconds) + ' of ' + time(resumeDuration)
-      : row.watching ? 'In progress' : 'Unwatched';
+      : state === 'watching' ? 'In progress' : 'Unwatched';
   }
   // A watch tab or Review can update the same video in the grid.
   function syncProgress(row) {
@@ -70,7 +70,9 @@
     if (!frame) return;
     if (event.data.type === 'summary-player-focus') return remember(frame);
     if (event.data.type === 'summary-theatre') {
-      if (frame !== document.activeElement || document.querySelector('dialog[open],:popover-open') || document.fullscreenElement) return;
+      if (frame !== document.activeElement || document.querySelector('dialog[open]:not(#reviewer),:popover-open') || document.fullscreenElement) return;
+      if (event.data.key === '?') return document.getElementById('keyboard-shortcuts').click();
+      if (document.querySelector('#reviewer[open]')) return;
       const player = sources.get(frame);
       if (!player?.theatre) return;
       if (event.data.key === 't') player.theatre.click();
@@ -87,7 +89,7 @@
       const {resumeSeconds,resumeDuration,flush} = event.data;
       if (!Number.isSafeInteger(resumeSeconds) || resumeSeconds < 0 ||
           !Number.isSafeInteger(resumeDuration) || resumeDuration <= resumeSeconds) return;
-      player.point = attempt.position = {resumeSeconds,resumeDuration,nearEnd:event.data.nearEnd === true};
+      player.point = attempt.position = {resumeSeconds,resumeDuration,inProgress:event.data.inProgress,nearEnd:event.data.nearEnd === true};
       player.draw(player.point);
       player.onPosition?.(player.point);
       if (flush || player.lastWrite === undefined || performance.now()-player.lastWrite >= 10000)
@@ -197,7 +199,7 @@
   document.addEventListener('keydown',event=>{
     const action = MVSSummaryShortcut(event);
     const layout = action === 'theatre' || action === 'expand';
-    if (!action || action === 'escape' || document.querySelector('dialog[open]:not(#reviewer),:popover-open') ||
+    if (!action || action === 'escape' || action === 'help' || document.querySelector('dialog[open]:not(#reviewer),:popover-open') ||
         [...event.composedPath(),document.activeElement].some(node=>node instanceof Element &&
           !(layout && node.matches('.theatre-video,.expand-video,.video-height')) && (node.isContentEditable || node.matches(
           'input,textarea,select,button,a,summary,[contenteditable],[role=button],[role=separator],[role=textbox],[role=combobox],[role=searchbox],#video-tools'

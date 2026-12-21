@@ -1,5 +1,5 @@
-// The queue belongs to this Summaries tab. Store only save identities so a
-// deleted video can't silently rejoin the queue when it's saved again.
+// Share the order across Summaries tabs in this profile. Store only save
+// identities so deleting and re-saving a video cannot put it back in line.
 globalThis.MVSSummaryQueue = function createQueue({cards,play,feedback,label}) {
   const toggle = document.querySelector('#queue-toggle');
   const menu = document.querySelector('#play-queue');
@@ -13,23 +13,43 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,feedback,label}) {
   const details = document.querySelector('#queue-details');
   const key = 'summariesQueue';
   const motion = matchMedia('(prefers-reduced-motion: no-preference)');
-  let items = [], cancelDrag, owner, byId, lists;
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(key));
-    if (Array.isArray(saved)) items = saved;
-  } catch { /* A restricted or invalid session starts empty. */ }
+  let entries = [], items = [], migrate = false, cancelDrag, owner, byId, lists;
+  const ready = chrome.storage.local.get(key).then(data=>{
+    if (Array.isArray(data[key])) entries = data[key];
+    // Upgrade a queue from an existing tab once. An explicitly empty saved
+    // queue also takes precedence over an old tab's session.
+    try {
+      const previous = JSON.parse(sessionStorage.getItem(key));
+      if (data[key] === undefined && Array.isArray(previous)) {
+        entries = previous;
+        migrate = true;
+      } else sessionStorage.removeItem(key);
+    } catch { /* A missing or restricted legacy session needs no migration. */ }
+  }).catch(()=>feedback.show('Couldn’t load the saved queue.',true));
+  chrome.storage.onChanged.addListener((changes,area)=>{
+    if (area !== 'local' || !changes[key]) return;
+    const saved = Array.isArray(changes[key].newValue) ? changes[key].newValue : [];
+    // Ignore our own writes so a reorder keeps keyboard focus.
+    if (saved.length === entries.length && saved.every((entry,i)=>
+      entry?.id === entries[i]?.id && entry?.savedAt === entries[i]?.savedAt)) return;
+    entries = saved;
+    if (byId) reconcile(false);
+  });
 
   function sync(rows,libraryLists) {
     lists = libraryLists;
     byId = new Map(rows.map(row=>[row.id,row]));
+    reconcile(true);
+  }
+  function reconcile(prune) {
     const valid = [];
-    for (const entry of items) {
+    for (const entry of entries) {
       const row = byId.get(entry?.id);
       if (row && row.savedAt === entry.savedAt && !valid.includes(row)) valid.push(row);
     }
-    const pruned = valid.length !== items.length;
     items = valid;
-    update(pruned);
+    // Only a fresh library listing can establish that a save was deleted.
+    update(prune && (migrate || items.length !== entries.length));
   }
   function showCard(node,id) {
     const button = node.querySelector('.queue-video');
@@ -39,14 +59,17 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,feedback,label}) {
     button.ariaLabel = button.title = position ? 'Remove from queue' : 'Add to queue';
     button.querySelector('span').textContent = position || '';
   }
-  function update(save = true) {
-    if (!confirm.hidden) setConfirm(false);
-    if (save) {
-      try {
-        if (items.length) sessionStorage.setItem(key,JSON.stringify(items.map(({id,savedAt})=>({id,savedAt}))));
-        else sessionStorage.removeItem(key);
-      } catch { feedback.show('The queue may not survive a reload.',true); }
+  async function save() {
+    entries = items.map(({id,savedAt})=>({id,savedAt}));
+    await chrome.storage.local.set({[key]:entries});
+    if (migrate) {
+      migrate = false;
+      sessionStorage.removeItem(key);
     }
+  }
+  function update(persist = true) {
+    if (!confirm.hidden) setConfirm(false);
+    if (persist) save().catch(()=>feedback.show('Couldn’t save the queue. Changes are only in this tab.',true));
     if (!items.length) menu.hidePopover();
     toggle.hidden = !items.length;
     toggle.querySelector('span').textContent = items.length;
@@ -213,5 +236,5 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,feedback,label}) {
   });
   confirm.querySelector('.destructive').onclick = ()=>{ items = []; update(); };
   menu.querySelector('.primary').onclick = ()=>start();
-  return {sync,attach,playback,stopped,progress};
+  return {ready,sync,attach,playback,stopped,progress};
 };

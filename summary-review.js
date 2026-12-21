@@ -23,7 +23,8 @@
   }
 
   function create({videoTools, send, load, showDate, label, destinations, feedback, keepIdea, viewKept, reviewPicker}) {
-    const {add, link, videoMedia, decision} = MVSSummaryViews;
+    const {add, button, link, videoMedia, decision} = MVSSummaryViews;
+    const {errors,progress} = MVSSummaryClient;
     const $ = id => document.getElementById('review-' + id);
     const dialog = document.getElementById('reviewer'), body = $('body'), heading = $('heading');
     const split = MVSSummarySplit.create(body,'summariesReviewSplit',feedback);
@@ -38,7 +39,51 @@
     const saves = new Set();
     const view = $('view-kept');
     const atBreak = () => upcoming.length > 0 && index === items.length;
-    const failure = row => MVSSummaryClient.errors[row.error] || MVSSummaryClient.errors.api;
+    const retries = new Map(), visible = new Map();
+
+    async function retry(row) {
+      if (retries.has(row) || marked.has(row)) return;
+      retries.set(row,null);
+      visible.get(row)?.();
+      const result = await send('retry',{pageUrl:row.videoUrl,job:row.job});
+      if (!retries.has(row)) return;
+      if (!result.job) {
+        retries.delete(row);
+        visible.get(row)?.();
+        feedback.show(errors[result.error] || errors.storage,true);
+        return;
+      }
+      retries.set(row,result.job);
+      await load();
+    }
+    // Follow only retries started in this pass. Preserve the snapshot's order,
+    // object identities and player, even if another tab replaces a video.
+    function sync(rows) {
+      for (const [row,job] of retries) {
+        if (!job) continue;
+        const current = rows.find(r=>r.id===row.id && r.savedAt===row.savedAt && r.job===job);
+        if (!current) {
+          retries.delete(row);
+          feedback.show(errors.changed,true);
+        } else {
+          if (row.job===job && row.status===current.status) continue;
+          Object.assign(row,current);
+          if (row.status==='ready') kept.delete(row);
+          if (!progress[row.status]) retries.delete(row);
+        }
+        visible.get(row)?.();
+      }
+    }
+    function showStatus(el,row) {
+      el.setAttribute('role','status');
+      if (retries.has(row)) el.textContent = progress[row.status] || 'Retrying…';
+      else if (row.status==='failed') {
+        el.textContent = errors[row.error] || errors.api;
+        const action = button(el,'Retry',()=>retry(row),'minor inline-retry');
+        action.disabled = marked.has(row);
+        action.title = action.disabled ? 'Remove the deletion mark before retrying' : 'Retry summary · Uses API credits';
+      } else el.textContent = 'Summary ready';
+    }
 
     // Record only explicit decisions. A saved summary keeps its place through
     // an insights refresh, but a newly generated summary gets a fresh review.
@@ -58,6 +103,7 @@
     }
 
     function clearVideo() {
+      visible.clear();
       releasePicker?.();
       releasePicker = null;
       videoTools.close();
@@ -85,18 +131,12 @@
       thumbnail = videoMedia(find('.review-details'), row);
       const title = find('.review-title');
       title.href = row.videoUrl;
-      title.textContent = row.title;
-      for (const channel of MVSLunaInsights.creators(row)) {
-        const parent = find('.review-channels');
-        const name = channel.url ? link(parent, channel.name, channel.url) : add(parent,'span',channel.name);
-        if (channel.handle) add(name,'small',channel.handle);
-      }
+      const channels = find('.review-channels'), published = find('.published'), topics = find('.review-topics');
       showDate(find('.saved'), row.savedAt, 'Saved');
-      showDate(find('.published'), row.publishedAt, 'Published');
-      if (row.topic) add(find('.review-topics'),'span',label(row.topic));
+      const topic = add(topics,'span','');
       // Like list changes, archiving saves immediately without advancing Review.
       const archive = $('archive');
-      releasePicker = reviewPicker(find('.review-topics'),row,dialog,current=>{
+      releasePicker = reviewPicker(topics,row,dialog,current=>{
         archive.disabled = !current || marked.has(row);
         const item = current || row;
         const label = MVSSummaryClient.archiveControl(archive,item,async (action,target,fields)=>{
@@ -111,25 +151,43 @@
         archive.title += ' (' + key + ')';
         if (marked.has(row)) archive.title = 'Remove the deletion mark before changing archive status';
       });
-      const collection = MVSLunaInsights.collection(row);
-      if (collection) add(find('.review-topics'),'span',collection);
-      decision(find('.decision'), row);
+      const collection = add(topics,'span','');
       const state = find('.review-state');
-      state.textContent = marked.has(row) ? 'Marked for deletion' : kept.has(row) ? 'Kept' : skipped.has(row) ? 'Skipped' :
-        previouslyKept(row) ? 'Previously reviewed' : '';
-      state.classList.toggle('marked',marked.has(row));
       const idea = find('#review-idea');
-      idea.hidden = !row.summary;
       idea.onclick = () => keepIdea(row, undefined, () => { idea.textContent = '✓ Idea kept'; });
-      const text = find('.summary-text');
-      if (row.status === 'failed') {
-        find('.review-label h3').textContent = row.summary ? 'Previous summary' : 'Summary failed';
-        find('.failed').textContent = failure(row);
-        find('.failed').hidden = false;
+      const text = find('.summary-text'), status = find('.review-message'), summaryHeading = find('.review-label h3');
+      const verdict = find('.decision');
+      function refresh(initial = false) {
+        const pending = retries.has(row), failed = row.status==='failed' && !pending;
+        $('keep').disabled = $('trash').disabled = pending;
+        state.textContent = marked.has(row) ? 'Marked for deletion' : kept.has(row) ? 'Kept' : skipped.has(row) ? 'Skipped' :
+          previouslyKept(row) ? 'Previously reviewed' : '';
+        state.classList.toggle('marked',marked.has(row));
+        summaryHeading.textContent = (failed || pending) && row.summary ? 'Previous summary' : failed ? 'Summary failed' : 'Summary';
+        status.hidden = !pending && !failed;
+        status.classList.toggle('failed',failed);
+        showStatus(status,row);
+        if (pending && !initial) return;
+        title.textContent = row.title;
+        channels.replaceChildren();
+        for (const channel of MVSLunaInsights.creators(row)) {
+          const name = channel.url ? link(channels,channel.name,channel.url) : add(channels,'span',channel.name);
+          if (channel.handle) add(name,'small',channel.handle);
+        }
+        showDate(published,row.publishedAt,'Published');
+        topic.hidden = !row.topic;
+        topic.textContent = row.topic && label(row.topic);
+        collection.textContent = MVSLunaInsights.collection(row);
+        collection.hidden = !collection.textContent;
+        thumbnail.update(row);
+        idea.hidden = text.hidden = !row.summary;
+        verdict.replaceChildren();
+        decision(verdict,row);
+        MVSLunaPoints.render(text, row.videoUrl, row.summary, row.insights?.times);
+        player?.update(row);
       }
-      if (row.summary) MVSLunaPoints.render(text, row.videoUrl, row.summary, row.insights?.times);
-      else if (row.status === 'failed') text.hidden = true;
-      else text.textContent = 'No summary available for this video.';
+      visible.set(row,refresh);
+      refresh(true);
       videoTools.chat.selection(text,row);
       body.append(fragment);
       player = MVSSummaryPlayer.attach(body, row, feedback);
@@ -155,17 +213,26 @@
         const list = add(box,'ul','','review-failures');
         for (const row of group.rows) {
           const entry = add(list,'li','');
-          add(entry,'strong',row.title);
-          add(entry,'span',failure(row));
+          const name = add(entry,'strong',row.title);
+          const status = add(entry,'span','');
+          visible.set(row,()=>{
+            name.textContent = row.title;
+            showStatus(status,row);
+          });
+          showStatus(status,row);
         }
       }
       const buttons = add(box,'div','','review-break-actions');
-      const proceed = add(buttons,'button',group.action);
-      proceed.onclick = () => {
+      function proceed(rows,label) {
         upcoming.shift();
-        append(group.rows,group.label);
+        append(rows,label);
         show();
-      };
+      }
+      button(buttons,group.action,()=>proceed(group.rows,group.label),'');
+      if (group.id==='reviewed') {
+        const failures = group.rows.filter(row=>row.status==='failed' && !retries.has(row));
+        if (failures.length) button(buttons,'Review failures (' + failures.length + ')',()=>proceed(failures,'Failed'),'');
+      }
       if (upcoming.length > 1) {
         const skip = add(buttons,'button',upcoming[1].id === 'failed' ? 'Skip to failures' : 'Skip to reviewed');
         skip.onclick = () => { upcoming.shift(); show(); };
@@ -259,7 +326,7 @@
         {id:'watched',rows:watched,label:'Watched',singular:'watched video',plural:'watched videos',
           description:'You’ve already watched these videos. Review them now or leave them for later.',action:'Review watched'},
         {id:'failed',rows:failed,label:'Failed',singular:'summary failed',plural:'summaries failed',
-          description:'Review these videos here or retry them under Status → Needs attention.',action:'Review failures'},
+          description:'Review these videos or retry individual summaries. Retrying uses API credits.',action:'Review failures'},
         {id:'reviewed',rows:reviewed,label:'Review again',singular:'video already reviewed',plural:'videos already reviewed',
           description:'Revisit your earlier choices or finish here.',action:'Review again'}
       ].filter(group=>group.rows.length);
@@ -271,7 +338,7 @@
       if (choice) {
         for (const group of [marked,kept,skipped]) group.delete(row);
         choice.add(row);
-        if (choice === kept || choice === skipped) remember(row,choice === kept);
+        if (!retries.has(row) && (choice === kept || choice === skipped)) remember(row,choice === kept);
       }
       index++;
       confirming = index === items.length && !atBreak();
@@ -306,6 +373,7 @@
       clearVideo();
       all = items = upcoming = null;
       marked.clear(); kept.clear(); skipped.clear();
+      retries.clear();
       revisit.onclick = null;
     }
     dialog.onclose = () => {
@@ -369,7 +437,7 @@
     }
     finish.onclick = event => { if (confirming && event.detail <= 1) void complete(false); };
     view.onclick = () => complete(true);
-    return rows => {
+    function open(rows) {
       if (!rows.length || dialog.open) return;
       if (all) clearSession();
       all = rows;
@@ -385,7 +453,8 @@
       dialog.querySelector('.review-actions').append(notifications, live);
       dialog.showModal();
       split.refresh();
-    };
+    }
+    return {open,sync};
   }
   if (typeof module !== 'undefined') module.exports = {periods};
   else globalThis.MVSSummaryReview = {create};
