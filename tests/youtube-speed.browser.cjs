@@ -5045,6 +5045,23 @@ test('Summaries waits for cold media and confirms the YouTube seek before updati
   assert.ok(await video.evaluate(v=>v.paused));
 });
 
+// Helium can start navigation before Playwright attaches routing to a fresh
+// tab. Verify the requested URL, then load it through the offline fixture.
+async function openWatchTab(page,url,activate) {
+  await page.evaluate(()=>{
+    const create = chrome.tabs.create;
+    chrome.tabs.create = (options,...args)=>{
+      chrome.tabs.create = create;
+      window.requestedUrl = options.url;
+      return chrome.tabs.create({...options,url:'about:blank'},...args);
+    };
+  });
+  const [watch] = await Promise.all([context.waitForEvent('page',{timeout:5000}),activate()]);
+  assert.equal(await page.evaluate(()=>window.requestedUrl),url);
+  await watch.goto(url,{timeout:6000});
+  return watch;
+}
+
 test('Summaries offers the requested timestamp when YouTube stalls and clears it on recovery',async t=>{
   const {page,ids} = await reviewFixture(t,{review:false});
   let loads = 0;
@@ -5063,8 +5080,7 @@ test('Summaries offers the requested timestamp when YouTube stalls and clears it
   const serve = route=>route.fulfill({contentType:'text/html',body:'Watch'});
   await context.route(url,serve);
   t.after(()=>context.unroute(url,serve));
-  const [opened] = await Promise.all([context.waitForEvent('page',{timeout:5000}),fallback.click()]);
-  await opened.waitForURL(url,{timeout:5000});
+  const opened = await openWatchTab(page,url,()=>fallback.click());
   await opened.close();
   await page.bringToFront();
   await video.evaluate(v=>v.currentTime=62);
@@ -5139,8 +5155,7 @@ test('Summaries seeks by seconds or tenths and opens YouTube at the playhead',as
   const serve = route=>route.fulfill({contentType:'text/html',body:'Watch'});
   await context.route(url,serve);
   t.after(()=>context.unroute(url,serve));
-  const [opened] = await Promise.all([context.waitForEvent('page',{timeout:5000}),page.keyboard.press('o')]);
-  await opened.waitForURL(url,{timeout:5000});
+  const opened = await openWatchTab(page,url,()=>page.keyboard.press('o'));
   await opened.close();
   await page.click('#review');
   await page.click('#reviewer .thumbnail-link');
@@ -5630,8 +5645,7 @@ test('Summaries theatre handles every shortcut inside the focused embed exactly 
   const serve = route=>route.fulfill({contentType:'text/html',body:'Watch'});
   await context.route(url,serve);
   t.after(()=>context.unroute(url,serve));
-  const [opened] = await Promise.all([context.waitForEvent('page',{timeout:5000}),page.keyboard.press('o')]);
-  await opened.waitForURL(url,{timeout:5000});
+  const opened = await openWatchTab(page,url,()=>page.keyboard.press('o'));
   await opened.close();
 });
 
@@ -7289,21 +7303,8 @@ test('Summaries modified title click opens a tab with the matching sidebar and s
     window.watchPanel = () => chrome.extension.getViews().find(win=>win.location.pathname==='/summary-sidebar.html' &&
       win.document.querySelector('#title')?.href.includes('review00001'));
   });
-  // Helium can start the first navigation before Playwright attaches routing
-  // to a fresh tab. Hold only that navigation and replay it through the fixture.
-  await page.evaluate(()=>{
-    const create = chrome.tabs.create.bind(chrome.tabs);
-    chrome.tabs.create = (options,callback)=>{
-      window.requestedUrl = options.url;
-      create({...options,url:'about:blank'},callback);
-    };
-  });
-  const created = context.waitForEvent('page',{timeout:5000});
-  await title.click({modifiers:['ControlOrMeta']});
-  const watch = await created;
+  const watch = await openWatchTab(page,url,()=>title.click({modifiers:['ControlOrMeta']}));
   watch.setDefaultTimeout(6000);
-  assert.equal(await page.evaluate(()=>requestedUrl),url);
-  await watch.goto(url);
   await watch.waitForSelector('#main',{state:'attached'});
   const [active] = await page.evaluate(()=>chrome.tabs.query({active:true,currentWindow:true}));
   assert.equal(active.windowId,library.windowId);
