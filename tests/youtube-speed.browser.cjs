@@ -4510,6 +4510,49 @@ test('Summaries floats only on return to the grid and releases the player on tak
   assert.equal(await first.locator('iframe').count(),0);
 });
 
+test('Summaries floating controls open expanded and theatre views without reloading or moving the player',async t=>{
+  const {page,card,video,add,order,ids} = await queueFixture(t,{autoplay:false});
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:floatingMedia}));
+  const item = card(1), bar = item.locator('.floating-controls');
+  const expand = bar.getByRole('button',{name:'Expand video',exact:true});
+  const theatre = bar.getByRole('button',{name:'Theatre mode',exact:true});
+  await add(2);
+  await item.locator('.thumbnail-link').click();
+  const original = await video(1).elementHandle();
+  await original.evaluate(v=>v.play());
+  await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
+  await bar.waitFor();
+  const scroll = await page.evaluate(()=>scrollY);
+  const initial = await bar.boundingBox();
+  await expand.click();
+  await item.locator('.video-media:focus').waitFor();
+  assert.ok(await item.evaluate(el=>el.matches('body.focus-open:not(.theatre-open) .focus-video')));
+  assert.ok(await original.evaluate(v=>v.isConnected && !v.paused));
+  await page.keyboard.press('Escape');
+  await bar.waitFor();
+  assert.equal(await page.evaluate(()=>scrollY),scroll);
+  assert.deepEqual(await bar.boundingBox(),initial);
+  await theatre.click();
+  assert.ok(await item.evaluate(el=>el.matches('body.theatre-open .focus-video')));
+  assert.ok(await original.evaluate(v=>v.isConnected && !v.paused));
+  await page.keyboard.press('Escape');
+  await bar.waitFor();
+  assert.deepEqual(await bar.boundingBox(),initial);
+  await page.click('#queue-toggle');
+  assert.deepEqual(await order(),[ids[2]]);
+  await page.keyboard.press('Escape');
+  await original.evaluate(v=>v.pause());
+  await page.setViewportSize({width:272,height:560});
+  assert.ok(await bar.evaluate(el=>el.scrollWidth<=el.clientWidth &&
+    [...el.children].every(button=>button.offsetWidth>=30)));
+  const narrow = await bar.boundingBox();
+  await expand.press('ArrowDown');
+  assert.deepEqual(await bar.boundingBox(),narrow);
+  await theatre.press('Enter');
+  await page.locator('body.theatre-open').waitFor();
+  assert.ok(await original.evaluate(v=>v.isConnected && v.paused));
+});
+
 test('Summaries pins the most recently playing grid video through scrolling, pause and close',async t=>{
   const {page,ids} = await reviewFixture(t,{review:false,extra:18});
   await page.waitForLoadState('networkidle');

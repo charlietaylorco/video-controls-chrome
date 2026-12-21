@@ -423,9 +423,9 @@ body:not(.focus-open):has(.floating-video) {
   .video-actions:has(.thumbnail-actions) { justify-content: end }
   .video-actions .thumbnail-actions { margin-right: auto }
 }
-.expand-video path:last-child,
+.collapse-icon,
 body.focus-open:not(.chat-open,.theatre-open) .focus-video .expand-video path:first-child { display: none }
-body.focus-open:not(.chat-open,.theatre-open) .focus-video .expand-video path:last-child { display: block }
+body.focus-open:not(.chat-open,.theatre-open) .focus-video .expand-video .collapse-icon { display: block }
 .video-media:has(iframe) { background: #000 }
 .video-media iframe { position: absolute; inset: 0; border: none; width: 100%; height: 100% }
 .floating-controls { display: none }
@@ -441,10 +441,14 @@ body:not(.focus-open) .floating-video .floating-controls {
 }
 .floating-controls button {
   display: flex; align-items: center; gap: 8px; border: none; background: transparent;
-  touch-action: none; user-select: none; outline-offset: -3px;
+  user-select: none; outline-offset: -3px;
 }
-.resize-video { padding: 10px; cursor: nesw-resize; color: var(--muted) }
-.resize-video:is(:hover,:focus-visible) { color: var(--accent); background: var(--chip) }
+.floating-controls :is(.return-video,.resize-video) { touch-action: none }
+.floating-controls :is(.resize-video,.floating-view) {
+  flex: 0 0 36px; justify-content: center; padding: 0; color: var(--muted);
+}
+.floating-controls :is(.resize-video,.floating-view):is(:hover,:focus-visible) { color: var(--accent); background: var(--chip) }
+.resize-video { cursor: nesw-resize }
 .return-video { flex: 1; min-width: 0; padding-left: 2px; cursor: grab }
 .return-video:active { cursor: grabbing }
 .return-video:hover { color: var(--accent) }
