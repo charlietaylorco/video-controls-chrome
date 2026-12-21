@@ -5,6 +5,24 @@
   const playing = new Set(), inPip = new Set();
   const tell = (frame,action,digit) => frame.contentWindow?.postMessage({type:'summary-pip',action,digit},youtube);
   const sources = new WeakMap();
+  // Watch the space reserved by the card, never the floating iframe itself.
+  // Moving the frame to a different parent would restart YouTube.
+  let tracked;
+  const visibility = new IntersectionObserver(entries=>{
+    for (const {target,intersectionRatio,boundingClientRect} of entries) {
+      if (target === tracked)
+        target.classList.toggle('floating-video',intersectionRatio < .5 && boundingClientRect.top < 0);
+    }
+  },{threshold:.5});
+  function trackPlayback() {
+    const frame = [...playing].at(-1);
+    const media = frame && !inPip.has(frame) ? frame.closest('.videos .video-media') : null;
+    if (tracked === media) return;
+    visibility.disconnect();
+    tracked?.classList.remove('floating-video');
+    tracked = media;
+    if (tracked) visibility.observe(tracked);
+  }
   // Playback can restart on its own. Opening, expanding or focusing a
   // player selects it for shortcuts. Keep the prior one for close.
   const recent = new Set();
@@ -16,6 +34,7 @@
     recent.delete(frame);
     playing.delete(frame);
     inPip.delete(frame);
+    trackPlayback();
   }
   function showProgress(bar,row,point=row) {
     const watched = MVSLunaInsights.playback(row) === 'watched';
@@ -61,8 +80,9 @@
       const {resumeSeconds,resumeDuration,flush} = event.data;
       if (!Number.isSafeInteger(resumeSeconds) || resumeSeconds < 0 ||
           !Number.isSafeInteger(resumeDuration) || resumeDuration <= resumeSeconds) return;
-      player.point = {resumeSeconds,resumeDuration,nearEnd:event.data.nearEnd === true};
+      player.point = attempt.position = {resumeSeconds,resumeDuration,nearEnd:event.data.nearEnd === true};
       player.draw(player.point);
+      player.onPosition?.(player.point);
       if (flush || player.lastWrite === undefined || performance.now()-player.lastWrite >= 10000)
         flushPosition(player);
       return;
@@ -72,12 +92,17 @@
     player.instance = event.data.instance;
     if (event.data.started && attempt?.transfer) void transferPlayback(attempt);
     if (watching === false) player.point = undefined;
-    if (typeof watching === 'boolean')
+    if (typeof watching === 'boolean') {
+      attempt.started = watching;
+      if (!watching) attempt.position = undefined;
       void MVSSummaryClient.send('playback',{...source,watching});
-    if (active) playing.add(frame);
+      player.onPlayback?.(watching);
+    }
+    if (active && frame.isConnected) playing.add(frame);
     else playing.delete(frame);
-    if (pip) inPip.add(frame);
+    if (pip && frame.isConnected) inPip.add(frame);
     else inPip.delete(frame);
+    trackPlayback();
   });
   // A pre-roll can make sound, but only playback of the video itself
   // completes a sidebar handoff. Never close a reused, active or pinned tab.
@@ -126,11 +151,13 @@
     }
     // Switching tabs here is a handoff, so don't pop the outgoing player into PiP.
     const wasPlaying = playing.delete(frame);
+    trackPlayback();
     try {
       await chrome.tabs.create({url:url.href,active:true});
       if (frame) tell(frame,'pause');
     } catch {
       if (wasPlaying && frame.isConnected) playing.add(frame);
+      trackPlayback();
       document.querySelector('#notice').textContent = 'Couldn’t open the video.';
     }
   }
@@ -247,7 +274,7 @@
     };
   }
 
-  function attach(parent, row, feedback, beforeOpen, afterStop) {
+  function attach(parent, row, feedback, {beforeOpen,afterStop,onPlayback,onPosition} = {}) {
     const url = MVSReaderCore.canonical(row.videoUrl);
     if (!url || url !== row.videoUrl) return;
     const id = new URL(url).searchParams.get('v');
@@ -260,6 +287,16 @@
     const close = controls.querySelector('.player-close'), error = controls.querySelector('.player-error');
     const fallback = controls.querySelector('.player-fallback');
     const expand = parent.matches('.video') && controls.querySelector('.expand-video');
+    const queue = expand && controls.querySelector('.queue-video');
+    const back = expand && controls.querySelector('.return-video');
+    if (back) {
+      media.append(back);
+      back.onclick = ()=>{
+        media.scrollIntoView({block:'center',behavior:'instant'});
+        media.focus({preventScroll:true});
+        if (current?.frame) remember(current.frame);
+      };
+    }
     const theatre = expand && controls.querySelector('.theatre-video');
     const actions = parent.querySelector('.thumbnail-actions');
     let current;
@@ -287,10 +324,11 @@
         }
       }
       if (expand) {
+        queue.hidden = !!current;
         if (current) heading.append(theatre,expand);
         else {
           theatre.remove();
-          media.append(expand);
+          media.append(expand,queue);
         }
       }
     }
@@ -311,7 +349,7 @@
       afterStop?.();
     }
     close.onclick = () => { stop(); thumb.focus({preventScroll:true}); };
-    async function openPlayer(anchor, seconds, transfer) {
+    async function openPlayer(anchor, seconds, transfer, autoplay = false) {
       if (anchor === thumb && row.watching && !row.watched && Number.isSafeInteger(row.resumeSeconds) && row.resumeSeconds > 0)
         seconds = row.resumeSeconds;
       // A sidebar position has no clicked timestamp link.
@@ -357,9 +395,9 @@
       current = attempt;
       syncHeading();
       media.setAttribute('aria-busy', 'true');
-      // Starting via YouTube's own Play button lets the viewer control watch history.
+      // Only an explicit queue requests playback. Ordinary embeds wait for Play.
       const src = 'https://www.youtube.com/embed/' + id + '?playsinline=1&rel=0' +
-        (seconds ? '&start=' + seconds : '');
+        (seconds ? '&start=' + seconds : '') + (autoplay ? '&autoplay=1' : '');
       try {
         const tab = await chrome.tabs.getCurrent();
         if (current !== attempt) return;
@@ -374,11 +412,11 @@
         attempt.release = release;
         if (current !== attempt) { release(); return; }
         const frame = document.createElement('iframe');
-        sources.set(frame,{source:{pageUrl:url,savedAt:row.savedAt},showFallback,attempt,draw,theatre});
+        sources.set(frame,{source:{pageUrl:url,savedAt:row.savedAt},showFallback,attempt,draw,theatre,onPlayback,onPosition});
         attempt.frame = frame;
         frame.title = 'YouTube player · ' + row.title;
         frame.referrerPolicy = 'strict-origin-when-cross-origin';
-        frame.allow = 'encrypted-media; fullscreen; picture-in-picture';
+        frame.allow = (autoplay ? 'autoplay; ' : '') + 'encrypted-media; fullscreen; picture-in-picture';
         frame.onload = () => {
           release();
           if (current !== attempt) return;
@@ -413,6 +451,10 @@
     // without replacing the thumbnail, controls or running iframe.
     function update(item) {
       row = item;
+      if (back) {
+        back.querySelector('span').textContent = row.title;
+        back.ariaLabel = 'Return to video · ' + row.title;
+      }
       draw(sources.get(current?.frame)?.point);
       syncHeading();
       thumb.setAttribute('aria-label', 'Watch here · ' + row.title);
@@ -441,7 +483,11 @@
     function cancelTransfer() {
       if (current) current.transfer = null;
     }
-    return {stop,update,watch,seek,cancelTransfer,theatre};
+    return {stop,update,watch,seek,cancelTransfer,theatre,playQueued:()=>openPlayer(thumb,0,null,true),
+      get open() { return !!current && current.started !== false && !error.isConnected; },
+      get started() { return current?.started === true; },
+      get position() { return current?.position; }
+    };
   }
   function select(card) {
     const frame = card.querySelector('.video-media iframe');

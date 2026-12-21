@@ -72,7 +72,7 @@ Press **⌘⇧Y** on Mac or **Ctrl+Shift+Y** elsewhere to open Summaries in your
 
 **View settings** (the sliders icon) remembers one, two or three columns. On wide screens, the one-column layout places a full-width thumbnail above the video details in the left pane, with the summary on the right. Two columns is the default. Narrow windows show fewer columns until there’s room again.
 
-Drag any divider to resize every video and summary together. The split is remembered across pages and sessions. You can also focus the divider and use ← or →. Hold Shift for larger steps. Double-click or press Enter to restore the original width. Escape cancels a drag.
+Drag any divider to resize every video and summary together. The split is remembered across sessions. You can also focus the divider and use ← or →. Hold Shift for larger steps. Double-click or press Enter to restore the original width. Escape cancels a drag.
 
 Use **View settings → Colour theme** to pick Graphite (the default), Ocean, Iris, Ember or Olive. **Auto** follows the extension’s appearance setting. **Light** and **Dark** override it for Summaries, Review and the sidebar.
 
@@ -82,7 +82,7 @@ Choose **Watch here** on a thumbnail or click a timestamp, then press **Play** i
 
 If you pick a timestamp while the player loads, the latest choice takes priority. Moving over YouTube’s timeline leaves playback speed alone. If a jump stalls for eight seconds, **Open at … on YouTube** appears under the title. It opens the requested time in a new tab. You can also keep waiting in the same player. The option disappears when playback recovers.
 
-Choose **Expand video** beside **Watch here** to load the player at full width with the same saved position. Press **Play** to start. If the player is already open, the arrow beside its close button expands it without reloading. The video stays at the top while you scroll through its summary and the other videos in your filtered library. More cards load as you scroll, starting on the current page and continuing through earlier pages after you reach the end. You can organise or delete other cards without interrupting playback.
+Choose **Expand video** beside **Watch here** to load the player at full width with the same saved position. Press **Play** to start. If the player is already open, the arrow beside its close button expands it without reloading. The video stays at the top while you scroll through its summary and the other videos in your filtered library. The grid, expanded view and theatre mode load more cards as you scroll. Switching between them keeps the cards you’ve already loaded. You can organise or delete other cards without interrupting playback.
 
 When the page has focus, these shortcuts control the player you most recently opened, expanded, clicked or focused. This includes a second video you play below the expanded player. Closing it returns control to the previous player. Hovering leaves the choice unchanged. Theatre mode and Review take priority while open. The number keys also work inside the video in every layout. In theatre mode all the shortcuts work inside the video. Inputs, editors and menus keep their normal keys.
 
@@ -113,7 +113,25 @@ In expanded view, you can open Chat or Scratchpad for another video while the pi
 
 Drag the vertical divider to set the panel width, or double-click to reset it. Narrow windows stack the tools below the video. Click **×** or the same open tool’s icon to hide the panel and keep the full-width video. Click the other icon to open that section alongside the first. With the panel closed, use **Back to summaries** or Escape to return to the grid. Switching views keeps the same player and leaves playback up to you.
 
-Several cards can play independently. Changing layout or receiving a summary keeps visible players open. The **×** beside the title closes the player. Paging or filtering a video out of the grid also closes it. To close the other players in the grid whenever you open one, enable **Settings → Reader & Recent saves → Close other players**.
+Several cards can play independently. Searching, filtering, sorting and changing layouts keep playback going. An open player that no longer matches your search or filters is marked **Outside current filters**. It stays out of the results count and suggestions. Use **×** beside its title to close it. To close the other players in the grid whenever you open one, enable **Settings → Reader & Recent saves → Close other players**.
+
+As you scroll past a playing video in the grid, it stays at the top right. Click the title beneath it to return to the card. If several videos are playing, the one you started most recently takes priority. Pausing or closing it gives the previous playing video its place back.
+
+#### Queue videos
+
+Click **Add to queue** beside the expand arrow on a thumbnail. Its number shows where the video will play. Click the number to remove it. Adding videos leaves playback alone.
+
+Open the queue with the icon and count at the bottom right. Hover or focus it to see **Queue**. In theatre mode, scroll down until the video pins to reveal the queue below the picture.
+
+Each row shows the title, channel, category and any lists, with the time beside the progress bar. Hover over a long title to read the rest. Drag a handle or focus it and press **↑** or **↓** to reorder.
+
+Choose **Play queue** to start. If you choose **Play next** or click another title in the queue, the interrupted video goes first in line to resume. **Clear queue** asks for confirmation and leaves the current video playing.
+
+If you’re already watching, the next video starts when the current one ends. The expanded or theatre player takes priority. In the grid, the queue follows the player that was last playing when you started queueing. Queued videos open expanded or stay in theatre mode. If the browser blocks autoplay, press **Play** in the video. Each video leaves the queue when playback starts.
+
+The queue stays in this Summaries tab across searches, filter changes and reloads. Review is separate. Deleting a save also removes it from the queue.
+
+#### Player and card controls
 
 When you switch tabs in the same window, Summaries and Review try to pop out the playing video, even when focus is in Chat or Scratchpad. If several are playing, the last one you started takes priority. Automatic PiP stays open across repeated tab switches, even if you move the mouse over the player. When you return, click or press a key in the tab to bring the video back inline. A paused video returns immediately. PiP windows you opened manually stay under your control.
 
@@ -141,7 +159,7 @@ In **Edit lists**, click a list to edit it or drag its pill to reorder it. Use �
 
 **Status** and **Category** keep their names when you filter. Your selections appear as pills below the toolbar. Use × to remove just one filter, or choose **All videos** or **All categories** in the corresponding menu. To jump to a category, type its first letters and press Enter.
 
-Summaries opens in **To watch**, which includes **Unwatched** and **In progress**. A video moves to **Watched** when playback reaches 95% of its runtime. Its card and chat stay available until you close the player or change filters, so you can still file or delete it. Remove the **To watch** pill to include completed videos, or choose **Status → Watched** to see just those videos.
+Summaries opens in **To watch**, which includes **Unwatched** and **In progress**. A video moves to **Watched** when playback reaches 95% of its runtime. Its card and chat stay available so you can still file or delete it. The queue waits for the video to finish before advancing. Remove the **To watch** pill to include completed videos, or choose **Status → Watched** to see just those videos.
 
 **Archive** on a card or in the sidebar puts the video away. The outlined box with a down arrow changes to a filled box with an up arrow for **Restore**. Finishing a video alone never archives it. Archived videos leave the regular library, list results and watch suggestions. Their summaries, captions, notes, chats, playback progress and list memberships stay intact. An expanded video and its chat stay open until you close them. Choose **Status → Archive** to see them, including completed videos, then **Restore** to return a video to its previous lists and playback filters.
 
@@ -155,7 +173,7 @@ For unfinished videos, **Watch here** in Summaries and Review loads the player a
 
 **Status** lets you combine one choice each from **Review**, **Playback**, **Relevance** and **Summary**. Choose **Kept** and **Unwatched** to find videos you decided to keep and haven’t started here. The counts reflect your other filters. Select a choice again to remove it. **All videos** clears the Status choices together.
 
-The **Sort videos** icon beside search stays visible inside lists and collections. A dot appears when you change the default order. Sort by saved or published date in either direction, shortest or longest runtime, or earliest best-before date. The order applies across pages and within each Review group. Missing values come last. Watchlater remembers your choice in this browser, even when you clear filters.
+The **Sort videos** icon beside search stays visible inside lists and collections. A dot appears when you change the default order. Sort by saved or published date in either direction, shortest or longest runtime, or earliest best-before date. The order applies to all results and within each Review group. Missing values come last. Watchlater remembers your choice in this browser, even when you clear filters.
 
 **Status → In progress** has its own sort setting and defaults to **Recently played**. Starting or resuming playback in Summaries, Review or a YouTube watch tab updates the play time in this browser. Cards keep their place while you browse. Return to **In progress** to see the latest order. Videos without a recorded play time follow in newest-saved order. Other views default to **Saved · newest first**.
 
@@ -193,7 +211,7 @@ The count updates immediately when you change the minutes, speed, extra time or 
 
 Each suggestion is one video or a group of up to four. The time applies to the whole group. With 20 minutes at 2×, Watchlater aims for up to 40 minutes of original footage and flags any overrun in viewing time. Use **Watch here**, **Next video** and **Back to suggestions** to move through a group at your own pace.
 
-Only **Suggest videos** makes a paid request to GPT-6.2 Sol at High. Watchlater considers all pages within your current filters, skipping archived videos, videos marked **Read instead** and those missing a summary or exact runtime. It sends your request, time budget and up to 24 candidates with their titles, creators, topics, collections, estimated viewing times, dated flags, any promotion labels and up to 480 characters of each summary. Transcripts and scratchpad notes stay out of this request. The mood and suggestions stay on the page. Summaries still use GPT-6 Luna.
+Only **Suggest videos** makes a paid request to GPT-6.2 Sol at High. Watchlater considers all videos within your current filters, skipping archived videos, videos marked **Read instead** and those missing a summary or exact runtime. It sends your request, time budget and up to 24 candidates with their titles, creators, topics, collections, estimated viewing times, dated flags, any promotion labels and up to 480 characters of each summary. Transcripts and scratchpad notes stay out of this request. The mood and suggestions stay on the page. Summaries still use GPT-6 Luna.
 
 ### Review a batch
 
@@ -231,7 +249,7 @@ Review uses the same **Watch here** player. The player takes keyboard input whil
 
 ### Asking questions and keeping ideas
 
-- **Ask** searches across pages within your filters. Choose **All videos, including Archive and hidden lists** to search the whole library. Watchlater suggests sources by subject and channel, including exact @handles. General questions use the most recent saves. If a specific topic has no keyword matches, asking stays disabled until you choose a source or rephrase.
+- **Ask** searches all results within your filters. Choose **All videos, including Archive and hidden lists** to search the whole library. Watchlater suggests sources by subject and channel, including exact @handles. General questions use the most recent saves. If a specific topic has no keyword matches, asking stays disabled until you choose a source or rephrase.
 - Expand **Choose sources** to search by title or channel and check up to eight videos. Changing a checkbox keeps your selection fixed as you type. **Use suggestions** restores automatic selection. Videos that leave the current scope or are regenerated drop out of manual selections.
 - **Ask Luna** sends the question and selected summaries with titles, authors and publication dates in one paid request. Questions and answers stay on the page. Use **Show supporting point** to check a citation or **Keep idea** to save an edited finding. Timestamps come from saved caption matches when available. A dated warning describes the source’s relevance window.
 - **Keep idea** lets you edit a suggested action, start with a summary point or write your own. Suggestions use the existing analysis request. Keeping an idea uses no API credits. **Takeaways** stores your chosen text with its source title, channel, video link and optional timestamp locally until you delete that takeaway, even if you delete the summary. Search and check off ideas here.

@@ -32,7 +32,7 @@ body.focus-open .focus-video .video-media {
   z-index: 1; background: #000;
 }
 /* Let the live player stick to the whole feed, past its own summary. */
-body.theatre-open .videos, body.theatre-open > #video-panel {
+body.theatre-open .videos, body.theatre-open > :is(#video-panel,#play-queue) {
   color-scheme: dark; color: var(--text);
   --bg: #0b0b0c; --surface: #151517; --text: #d3d3d6; --muted: #a0a0a5;
   --line: #343438; --chip: #29292d; --accent: #c0cadc; --accent-text: #17181a;
