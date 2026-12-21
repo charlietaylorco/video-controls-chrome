@@ -267,6 +267,34 @@ test('Summaries queue delay defaults to five seconds and saves whole seconds inc
   }
 });
 
+test('Summaries queue autoplay is opt-in and independent of the countdown',()=>{
+  const app = harness('options.js',{summariesQueueDelay:0});
+  const input = app.input('queue-autoplay');
+  assert.equal(input.checked,false);
+  input.checked = true;
+  input.events.change();
+  assert.equal(app.data.summariesQueueAutoplay,true);
+  assert.equal(harness('options.js',app.data).input('queue-autoplay').checked,true);
+  assert.equal(app.data.summariesQueueDelay,0);
+});
+
+test('Summaries carries existing PiP opt-outs over to window switching and saves each switch separately',()=>{
+  const optedOut = harness('options.js',{summariesAutoPip:false});
+  assert.equal(optedOut.input('summaries-window-pip').checked,false);
+  const app = harness('options.js');
+  const tab = app.input('summaries-auto-pip'), window = app.input('summaries-window-pip');
+  assert.equal(window.checked,true);
+  tab.checked = false;
+  tab.events.change();
+  assert.equal(harness('options.js',app.data).input('summaries-window-pip').checked,true);
+  window.checked = false;
+  window.events.change();
+  tab.checked = true;
+  tab.events.change();
+  assert.equal(harness('options.js',app.data).input('summaries-window-pip').checked,false);
+  assert.equal(app.data.summariesAutoPip,true);
+});
+
 test('Summaries tries automatic PiP by default and remembers opting out', () => {
   const app = harness('options.js');
   const toggle = app.input('summaries-auto-pip');

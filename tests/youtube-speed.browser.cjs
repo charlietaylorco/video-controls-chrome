@@ -3618,13 +3618,14 @@ const seekableMedia = seconds=>`<div id="movie_player"><video class="html5-main-
 </script>`;
 const seekable = seekableMedia(20);
 
-async function queueFixture(t,{delay=0}={}) {
+async function queueFixture(t,{delay=0,autoplay=true}={}) {
   const {page,ids,worker} = await reviewFixture(t,{review:false});
-  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove(['summariesQueue','summariesQueueDelay'])));
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove(['summariesQueue','summariesQueueDelay','summariesQueueAutoplay'])));
+  if (autoplay) await worker.evaluate(()=>chrome.storage.local.set({summariesQueueAutoplay:true}));
   if (delay !== null) await worker.evaluate(value=>chrome.storage.local.set({summariesQueueDelay:value}),delay);
   await page.waitForLoadState('networkidle');
   await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',
-    body:seekable+`<script>
+    body:seekable+`<button onclick="video.play()">Play video</button><script>
       if (new URL(location).searchParams.get('autoplay')==='1') video.play();
     </script>`}));
   const card = i=>page.locator('.video').filter({has:page.locator('h2 a[href*="?v='+ids[i]+'"]')});
@@ -3742,6 +3743,42 @@ test('Summaries upgrades an old tab queue once and never revives a cleared or re
   await reloadLegacyTab();
   assert.ok(await page.isHidden('#queue-toggle'));
   assert.deepEqual(await saved(),[]);
+});
+
+test('Summaries queue waits for YouTube Play by default on clicks, countdowns and finished actions',async t=>{
+  const {page,worker,ids,card,add,menu,order,video} = await queueFixture(t,{delay:1,autoplay:false});
+  for (const i of [0,1,2,3]) await add(i);
+  const check = async i=>{
+    await video(i).waitFor();
+    const frame = card(i).locator('iframe');
+    assert.equal(new URL(await frame.getAttribute('src')).searchParams.has('autoplay'),false);
+    assert.ok(!(await frame.getAttribute('allow')).includes('autoplay'));
+    assert.ok(await video(i).evaluate(v=>v.paused));
+    await page.click('#queue-toggle');
+    assert.deepEqual(await order(),ids.slice(i,4));
+    await page.keyboard.press('Escape');
+    await card(i).frameLocator('iframe').getByText('Play video').click();
+    await page.waitForFunction(count=>document.querySelector('#queue-toggle span').textContent===String(count),3-i);
+  };
+  await page.click('#queue-toggle');
+  await menu.locator('.run-action').first().click();
+  await check(0);
+  await video(0).evaluate(v=>{v.currentTime=v.duration;});
+  await page.locator('#queue-countdown').waitFor();
+  await check(1);
+  await worker.evaluate(()=>chrome.storage.local.set({summariesQueueDelay:60}));
+  await video(1).evaluate(v=>{v.currentTime=v.duration;});
+  await page.locator('#queue-countdown .queue-archive').click();
+  await check(2);
+  await video(2).evaluate(v=>{v.currentTime=v.duration;});
+  await page.locator('#queue-countdown .primary').click();
+  await video(3).waitFor();
+  assert.ok(await video(3).evaluate(v=>v.paused));
+  await worker.evaluate(()=>chrome.storage.local.set({summariesQueueAutoplay:true}));
+  await page.click('#queue-toggle');
+  await menu.getByText('Play queue',{exact:true}).click();
+  await page.locator('#queue-toggle').waitFor({state:'hidden'});
+  assert.ok(await video(3).evaluate(v=>!v.paused));
 });
 
 test('Summaries queue keeps its order across reload and search, and only consumes videos that start',async t=>{
@@ -3945,8 +3982,8 @@ test('Summaries queue supports dragging and playing a later selection on narrow 
   assert.deepEqual(await order(),[ids[2],ids[1]]);
 });
 
-test('Summaries queue waits five seconds by default with actions for the finished video',async t=>{
-  const {page,worker,ids,add,menu,video,card,order} = await queueFixture(t,{delay:null});
+test('Summaries queue waits five seconds by default without a finished video action',async t=>{
+  const {page,ids,add,menu,video,card,order} = await queueFixture(t,{delay:null});
   for (const i of [0,1,2]) await add(i);
   await page.click('#queue-toggle');
   await menu.locator('.primary').click();
@@ -3957,11 +3994,6 @@ test('Summaries queue waits five seconds by default with actions for the finishe
   await video(0).evaluate(v=>{v.currentTime=v.duration;});
   await countdown.getByText('Play next · 5s').waitFor();
   assert.equal(await countdown.locator('.queue-finished strong').innerText(),'Photography lesson 1');
-  await countdown.getByText('Archive',{exact:true}).click();
-  await countdown.getByText('Restore',{exact:true}).waitFor();
-  // Move directly into the player. The parent page may never see pointerleave.
-  await page.mouse.move(5,5);
-  assert.ok(await worker.evaluate(async id=>(await MVSLuna.storage(indexedDB)()).find(row=>row.id===id).archived,ids[0]));
   await video(1).waitFor({timeout:9000});
   assert.ok(Date.now()-before >= 4900);
   assert.ok(await card(1).evaluate(el=>el.matches('body.theatre-open .focus-video')));
@@ -3971,6 +4003,64 @@ test('Summaries queue waits five seconds by default with actions for the finishe
   await page.keyboard.press('Escape');
   await page.click('#queue-toggle');
   assert.deepEqual(await order(),[ids[2]]);
+});
+
+test('Summaries queue advances immediately on Archive, Restore and quick delete without leaving theatre',async t=>{
+  const {page,worker,ids,add,menu,video,card} = await queueFixture(t,{delay:60});
+  for (const i of [0,1,2,3]) await add(i);
+  await card(1).locator('.archive').click();
+  await card(1).waitFor({state:'detached'});
+  await page.locator('#toast button').click();
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  await video(0).waitFor();
+  await card(0).locator('.theatre-video').click();
+  const countdown = page.locator('#queue-countdown');
+  for (const [i,action] of ['Archive','Restore','Delete'].entries()) {
+    await video(i).evaluate(v=>{v.currentTime=v.duration;});
+    await countdown.getByText('Play next · 60s').waitFor();
+    await countdown.getByText(action,{exact:true}).click({modifiers:action==='Delete' ? ['Meta'] : []});
+    await countdown.waitFor({state:'hidden'});
+    await video(i+1).waitFor();
+    assert.ok(await card(i+1).evaluate(el=>el.matches('body.theatre-open .focus-video')));
+    assert.ok(await page.locator('#toast').isHidden());
+    const saved = await worker.evaluate(async id=>(await MVSLuna.storage(indexedDB)()).find(row=>row.id===id),ids[i]);
+    if (action==='Delete') assert.equal(saved,undefined);
+    else assert.equal(saved.archived,action==='Archive');
+  }
+});
+
+test('Summaries queue waits for a successful action and ignores a late reply after Cancel',async t=>{
+  const {page,add,menu,video,card} = await queueFixture(t,{delay:60});
+  await add(0);
+  await add(1);
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  await video(0).evaluate(v=>{v.currentTime=v.duration;});
+  const countdown = page.locator('#queue-countdown');
+  const archive = countdown.locator('.queue-archive');
+  await page.evaluate(()=>{
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    chrome.runtime.sendMessage = (msg,...args)=>{
+      if (msg.type !== 'luna-archive') return send(msg,...args);
+      return new Promise(resolve=>{window.reply = resolve;});
+    };
+  });
+  await archive.click();
+  await page.mouse.move(5,5);
+  const time = await countdown.locator('.primary').innerText();
+  await page.waitForTimeout(1100);
+  assert.equal(await countdown.locator('.primary').innerText(),time);
+  await page.evaluate(()=>window.reply({error:'storage'}));
+  await page.locator('#error-toast').waitFor();
+  assert.ok(await countdown.isVisible());
+  assert.equal(await card(1).locator('iframe').count(),0);
+  await archive.click();
+  await countdown.locator('.cancel').click();
+  await page.evaluate(()=>window.reply({ok:true}));
+  await page.click('#queue-toggle');
+  assert.equal(await menu.locator('.action-choice').count(),1);
+  assert.equal(await card(1).locator('iframe').count(),0);
 });
 
 test('Summaries queue countdown thumbnail follows the next video when the order changes',async t=>{
@@ -4025,36 +4115,47 @@ test('Summaries queue pauses over finished video actions and resumes with the re
   const countdown = page.locator('#queue-countdown');
   const next = countdown.locator('.primary');
   await countdown.getByText('Play next · 2s').waitFor();
-  for (const action of ['Archive','Restore','Delete']) {
+  for (const action of ['Archive','Delete']) {
     const button = countdown.getByText(action,{exact:true});
     await button.hover();
-    // Hold across a full tick, including after the Archive button changes.
+    // Hold across a full tick.
     await page.waitForTimeout(1100);
     assert.equal(await next.innerText(),'Play next · 2s');
-    if (action === 'Archive') await button.click();
   }
   assert.equal(await card(1).locator('iframe').count(),0);
-  await next.hover();
+  // Move straight into the player, where the page may never see pointerleave.
+  await page.mouse.move(5,5);
   await countdown.getByText('Play next · 1s').waitFor();
   await video(1).waitFor();
   assert.ok(await countdown.isHidden());
 });
 
-test('Summaries queue waits for delete confirmation and advances after the finished save is removed',async t=>{
-  const {page,add,menu,video,card} = await queueFixture(t,{delay:2});
+test('Summaries queue keeps the expanded player until Delete is confirmed and then skips the countdown',async t=>{
+  const {page,add,menu,video,card} = await queueFixture(t,{delay:60});
   await add(0);
   await add(1);
   await page.click('#queue-toggle');
   await menu.locator('.primary').click();
   await video(0).evaluate(v=>{v.currentTime=v.duration;});
   const countdown = page.locator('#queue-countdown');
-  await countdown.getByText('Play next · 2s').waitFor();
+  await countdown.getByText('Play next · 60s').waitFor();
   await countdown.getByText('Delete',{exact:true}).click();
   assert.equal(await page.innerText('#confirm #name'),'Photography lesson 1');
-  await page.waitForTimeout(2200);
+  await page.waitForTimeout(1100);
+  assert.equal(await countdown.locator('.primary').innerText(),'Play next · 60s');
+  await page.click('#confirm [value=cancel]');
+  assert.ok(await countdown.isVisible());
   assert.equal(await card(1).locator('iframe').count(),0);
+  await countdown.getByText('Delete',{exact:true}).click();
+  await page.evaluate(()=>{
+    window.leftExpanded = false;
+    new MutationObserver(()=>{
+      if (!document.body.classList.contains('focus-open')) window.leftExpanded = true;
+    }).observe(document.body,{attributes:true,attributeFilter:['class']});
+  });
   await page.click('#confirm [value=delete]');
   await card(0).waitFor({state:'detached'});
+  assert.equal(await page.evaluate(()=>window.leftExpanded),false);
   await video(1).waitFor();
   assert.ok(await countdown.isHidden());
   await page.locator('#queue-toggle').waitFor({state:'hidden'});
@@ -5315,6 +5416,66 @@ test('Summaries Space controls the expanded embed without scrolling or stealing 
   await page.keyboard.press('Space');
   assert.equal(await page.inputValue('#query'),' ');
   assert.equal(await frame.locator('video').evaluate(v=>v.paused),true);
+});
+
+test('Summaries automatic PiP follows the active window across a switch to another browser window',async t=>{
+  const {page,worker} = await reviewFixture(t,{review:false});
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:floatingMedia}));
+  const card = page.locator('.video').first();
+  await card.locator('.thumbnail-link').click();
+  const video = card.frameLocator('iframe').locator('video');
+  await video.evaluate(v=>{
+    v.onenterpictureinpicture = ()=>console.log('Window PiP entered');
+    return v.play();
+  });
+  const entered = page.waitForEvent('console',{predicate:msg=>msg.text()==='Window PiP entered'});
+  const id = await worker.evaluate(async()=> (await chrome.windows.create({url:'about:blank',focused:true})).id);
+  t.after(()=>worker.evaluate(id=>chrome.windows.remove(id),id));
+  await entered;
+  assert.ok(await video.evaluate(v=>document.pictureInPictureElement===v && !v.paused));
+  await video.evaluate(()=>document.exitPictureInPicture());
+});
+
+test('Summaries automatic PiP ignores quick app switches and respects independent window settings',async t=>{
+  const {page,worker} = await reviewFixture(t,{review:false});
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove(['summariesAutoPip','summariesWindowPip'])));
+  await worker.evaluate(()=>chrome.storage.local.set({summariesAutoPip:false}));
+  // Deliver the browser's other-app signal without taking desktop focus.
+  await page.addInitScript(()=>{
+    if (!globalThis.chrome?.windows) return;
+    const event = chrome.windows.onFocusChanged;
+    const listen = event.addListener.bind(event);
+    event.addListener = fn=>{ window.switchWindow = fn; listen(fn); };
+    const send = chrome.tabs.sendMessage.bind(chrome.tabs);
+    window.pipRequests = 0;
+    chrome.tabs.sendMessage = (id,message,...args)=>{
+      if (message.type === 'summary-auto-pip') {
+        window.pipRequests++;
+        return Promise.resolve(true);
+      }
+      return send(id,message,...args);
+    };
+  });
+  await page.reload();
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:floatingMedia}));
+  const card = page.locator('.video').first();
+  await card.locator('.thumbnail-link').click();
+  const player = card.frameLocator('iframe');
+  await player.locator('video').evaluate(v=>v.play());
+  const switchApp = quick=>page.evaluate(async quick=>{
+    const {windowId} = await chrome.tabs.getCurrent();
+    window.switchWindow(windowId);
+    window.switchWindow(chrome.windows.WINDOW_ID_NONE);
+    if (quick) window.switchWindow(windowId);
+    await new Promise(resolve=>setTimeout(resolve,500));
+    return window.pipRequests;
+  },quick);
+  assert.equal(await switchApp(false),0); // Carry forward the existing PiP opt-out.
+  await worker.evaluate(()=>chrome.storage.local.set({summariesAutoPip:true,summariesWindowPip:false}));
+  assert.equal(await switchApp(false),0);
+  await worker.evaluate(()=>chrome.storage.local.set({summariesWindowPip:true}));
+  assert.equal(await switchApp(true),0);
+  assert.equal(await switchApp(false),1);
 });
 
 test('Summaries automatic PiP follows tab switches and respects manual PiP and opting out', async t=>{

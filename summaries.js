@@ -134,12 +134,14 @@
   });
   async function change(action, row, values = {}) {
     notice.textContent = '';
+    const finish = action === 'archive' || action === 'delete' ? playQueue.beginFinishedAction(row) : null;
     const result = await send(action, { pageUrl: row.videoUrl, job: row.job, ...values });
+    finish?.(result.ok === true);
     if (result.error) {
       const text = errors[result.error] || errors.storage;
       if (document.body.classList.contains('focus-open')) feedback.show(text,true);
       else notice.textContent = text;
-    } else if (action === 'archive') {
+    } else if (action === 'archive' && !finish) {
       feedback.show(values.value ? 'Archived. Find it in Status → Archive.' : 'Restored from Archive.');
     }
     await load();
@@ -432,7 +434,7 @@
       node.dataset.video = row.id;
       const player = MVSSummaryPlayer.attach(node,row,feedback,{
         beforeOpen() {
-          playQueue.cancelAutoplay();
+          playQueue.cancelCountdown();
           if (closeOtherPlayers) for (const other of cards.values()) {
             if (other.node !== node) other.player?.stop();
           }
@@ -501,7 +503,7 @@
     }
     node.querySelector('.video-media').focus({preventScroll:true});
   }
-  function playQueued(row,previous) {
+  function playQueued(row,previous,autoplay) {
     const focused = grid.querySelector('.focus-video');
     const theatre = document.body.classList.contains('theatre-open');
     // Like a sidebar handoff, a queued video may be outside the current
@@ -514,7 +516,7 @@
     if (previous && previous !== node) cards.get(previous.dataset.video)?.player?.stop();
     if (oldExtra && oldExtra !== row.id) render();
     grid.scrollTop = 0;
-    void player.playQueued();
+    void player.playQueued(autoplay);
     if (theatre && player.theatre.ariaPressed !== 'true') player.theatre.click();
   }
   function watchPick(row) {
@@ -777,7 +779,9 @@
     const ticket = ++revision;
     const result = await send('list');
     await Promise.all([settingsReady,playQueue.ready]);
-    if (ticket !== revision) return;
+    // The library can broadcast a deletion before replying to the action.
+    // Let change() advance and reload before removing the finished player.
+    if (ticket !== revision || playQueue.savingFinished) return;
     if (!result.items) { notice.textContent = errors[result.error] || errors.storage; return; }
     // Filing an expanded video must leave its player and unsent chat draft
     // in place until the user closes it, including changes from the sidebar.

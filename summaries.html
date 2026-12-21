@@ -243,7 +243,7 @@
     <progress aria-label="Video progress" value="0"></progress>
   </div>
 </template>
-<aside id="queue-countdown" aria-label="Queue autoplay" hidden>
+<aside id="queue-countdown" aria-label="Queue countdown" hidden>
   <div class="queue-finished">
     <span>Finished</span><strong></strong>
     <div class="queue-finished-actions" role="group" aria-label="Finished video actions">
@@ -254,7 +254,7 @@
     <div class="queue-next-video">
       <div class="queue-next-copy"><span>Up next</span><strong></strong></div>
     </div>
-    <button class="cancel">Cancel</button><button class="primary">Play next</button>
+    <button class="cancel">Cancel</button><button class="primary">Open next</button>
   </div>
 </aside>
 <button id="queue-toggle" popovertarget="play-queue" hidden>
@@ -271,7 +271,7 @@
     </div>
     <div class="queue-scroll"><ol></ol></div>
   </div>
-  <button class="primary">Play queue</button>
+  <button class="primary">Open first video</button>
 </section>
 <template id="queue-item">
   <li class="action-choice">
