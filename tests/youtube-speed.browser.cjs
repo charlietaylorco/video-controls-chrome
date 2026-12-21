@@ -4427,6 +4427,82 @@ test('Summaries queue waits five seconds by default without a finished video act
   assert.deepEqual(await order(),[ids[2]]);
 });
 
+test('Summaries queue continues in theatre after deleting the playing video',async t=>{
+  const {page,ids,card,add,menu,video,order} = await queueFixture(t,{delay:60});
+  for (const i of [0,1,2]) await add(i);
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  await card(0).locator('.queue-video[aria-description="Playing from queue"]').waitFor();
+  await card(0).locator('.theatre-video').click();
+  const remove = card(0).locator('.filing-actions [data-command=delete]');
+  await remove.click();
+  await page.click('#confirm [value=cancel]');
+  assert.ok(await video(0).evaluate(v=>!v.paused));
+  assert.equal(await card(1).locator('iframe').count(),0);
+  await remove.click();
+  await page.click('#confirm [value=delete]');
+  await card(0).waitFor({state:'detached'});
+  assert.ok(await card(1).evaluate(el=>el.matches('body.theatre-open .focus-video')));
+  await card(1).locator('.queue-video[aria-description="Playing from queue"]').waitFor();
+  assert.ok(await video(1).evaluate(v=>!v.paused));
+  assert.ok(await page.locator('#queue-countdown').isHidden());
+  await page.locator('.videos').evaluate(grid=>{grid.scrollTop=600;});
+  await page.click('#queue-toggle');
+  assert.deepEqual(await order(),[ids[2]]);
+});
+
+test('Summaries queue opens the next video paused after quick deletion with autoplay off',async t=>{
+  const {page,ids,card,add,menu,video,order} = await queueFixture(t,{autoplay:false});
+  await add(0);
+  await add(1);
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  await video(0).evaluate(v=>v.play());
+  await card(0).locator('.queue-video[aria-description="Playing from queue"]').waitFor();
+  await card(0).locator('.trash').click({modifiers:['Meta']});
+  await card(0).waitFor({state:'detached'});
+  assert.ok(await card(1).evaluate(el=>el.matches('body.focus-open:not(.theatre-open) .focus-video')));
+  assert.ok(await video(1).evaluate(v=>v.paused));
+  await page.click('#queue-toggle');
+  assert.deepEqual(await order(),[ids[1]]);
+  await page.keyboard.press('Escape');
+  await video(1).evaluate(v=>v.play());
+  await page.locator('#queue-toggle').waitFor({state:'hidden'});
+  await card(1).locator('.trash').click({modifiers:['Meta']});
+  await card(1).waitFor({state:'detached'});
+  assert.equal(await page.locator('.focus-video, .video iframe').count(),0);
+});
+
+test('Summaries queue keeps playing when deletion fails or a different video is deleted',async t=>{
+  const {page,card,add,menu,video} = await queueFixture(t);
+  for (const i of [0,1,2]) await add(i);
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  await card(0).locator('.queue-video[aria-description="Playing from queue"]').waitFor();
+  const playing = await video(0).elementHandle();
+  await card(1).locator('.trash').click({modifiers:['Meta']});
+  await card(1).waitFor({state:'detached'});
+  await page.evaluate(()=>{
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    chrome.runtime.sendMessage = (msg,...args)=>{
+      if (msg.type !== 'luna-delete') return send(msg,...args);
+      chrome.runtime.sendMessage = send;
+      return Promise.resolve({error:'storage'});
+    };
+  });
+  await card(0).locator('.trash').click({modifiers:['Meta']});
+  await page.locator('#error-toast').waitFor();
+  assert.ok(await playing.evaluate(v=>v.isConnected && !v.paused));
+  assert.equal(await card(2).locator('iframe').count(),0);
+  await page.click('#error-toast button');
+  // Removing the current video from the queue first opts out of advancing.
+  await card(0).locator('.queue-video').click();
+  await card(0).locator('.trash').click({modifiers:['Meta']});
+  await card(0).waitFor({state:'detached'});
+  assert.equal(await card(2).locator('iframe').count(),0);
+  assert.equal(await card(2).locator('.queue-video').innerText(),'1');
+});
+
 test('Summaries queue advances immediately on Archive, Restore and quick delete without leaving theatre',async t=>{
   const {page,worker,ids,add,menu,video,card} = await queueFixture(t,{delay:60});
   for (const i of [0,1,2,3]) await add(i);
@@ -4619,6 +4695,46 @@ test('Summaries queue countdown keeps the next title and controls when no thumbn
   assert.equal(await upcoming.locator('img').count(),0);
   await upcoming.locator('.primary').click();
   await video(2).waitFor();
+});
+
+test('Summaries queue remembers Scratchpad in expanded and theatre peeks across videos and reloads',async t=>{
+  const {page,worker,card,add,menu,video} = await queueFixture(t);
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesPeekScratchpad')));
+  await add(0);
+  await add(1);
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  const panel = page.locator('#video-panel'), toggle = panel.locator('#toggle');
+  const peek = async open=>{
+    await page.mouse.move(1199,200);
+    await panel.locator('#video-chat').waitFor();
+    assert.equal(await toggle.getAttribute('aria-expanded'),String(open));
+    assert.equal(await panel.locator('#notes').isVisible(),open);
+  };
+  const leave = async ()=>{
+    await page.mouse.move(500,200);
+    await panel.waitFor({state:'hidden'});
+  };
+  await video(0).waitFor();
+  await peek(true);
+  await toggle.click();
+  await leave();
+  await video(0).evaluate(v=>{v.currentTime=v.duration;});
+  await video(1).waitFor();
+  await card(1).locator('.theatre-video').click();
+  await peek(false);
+  await leave();
+  await page.reload();
+  await card(2).locator('.open-scratchpad').click();
+  await panel.locator('#notes:focus').waitFor();
+  await panel.locator('.chat-close').click();
+  await peek(false);
+  await toggle.click();
+  await panel.locator('#notes').waitFor();
+  await leave();
+  await page.reload();
+  await card(2).locator('.expand-video').click();
+  await peek(true);
 });
 
 test('Summaries queue pauses during a Chat peek and resumes with the remaining time',async t=>{
@@ -7796,4 +7912,164 @@ test('Summaries modified title click opens a tab with the matching sidebar and s
   await closed;
   assert.ok(await media.evaluate(v=>!v.paused));
   assert.equal(context.pages().length,count-1);
+});
+
+test('Summaries watch history records queued playback, speed, pauses, skips and replays',async t=>{
+  const {page,worker,add,menu,video,card,ids} = await queueFixture(t);
+  const history = action=>worker.evaluate(action=>MVSLuna.storage(indexedDB).history({action}),action);
+  await history('clear');
+  t.after(()=>history('clear'));
+  await add(0);
+  await add(1);
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  const player = video(0);
+  await player.evaluate(v=>new Promise(resolve=>{
+    v.addEventListener('timeupdate',()=>{ v.pause(); resolve(); },{once:true});
+  }));
+  await player.evaluate(async v=>{v.currentTime=10;v.playbackRate=2;await v.play();});
+  await page.waitForTimeout(800);
+  await player.evaluate(v=>v.pause());
+  async function waitForVisits(ready) {
+    for (let i=0;i<50;i++) {
+      const {visits} = await history('list');
+      if (ready(visits)) return visits;
+      await page.waitForTimeout(80);
+    }
+    assert.fail('Missing playback checkpoint');
+  }
+  const [visit] = await waitForVisits(visits=>visits[0]?.parts.some(p=>p.rate===2));
+  assert.equal(visit.id,ids[0]);
+  assert.equal(visit.source,'Queue');
+  assert.ok(visit.parts.reduce((n,p)=>n+p.to-p.from,0)<6);
+  await page.click('#queue-toggle');
+  await menu.locator('.queue-history').click();
+  await page.locator('#history-list .history-entry').waitFor();
+  assert.equal(await page.locator('#history-list .history-entry').count(),1);
+  await page.getByText('View all history',{exact:true}).click();
+  await page.keyboard.press('Escape');
+  await card(0).locator('.player-close').click();
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  await video(0).waitFor();
+  const records = await waitForVisits(visits=>visits.length===2);
+  assert.deepEqual(records.map(r=>r.id),[ids[0],ids[0]]);
+  assert.notEqual(records[0].session,records[1].session);
+  await card(0).locator('.player-close').click();
+});
+
+test('Summaries watch history drills into days, filters replays and controls recording',async t=>{
+  const {page,worker,ids} = await queueFixture(t);
+  const cleanup = ()=>worker.evaluate(async()=>{
+    const db = MVSLuna.storage(indexedDB);
+    await db.history({action:'pause',paused:false});
+    await db.history({action:'clear'});
+  });
+  await cleanup();
+  t.after(cleanup);
+  await worker.evaluate(async ids=>{
+    const rows = await MVSLuna.storage(indexedDB)();
+    const db = await new Promise(resolve=>{const req=indexedDB.open('mvs-luna-v1');req.onsuccess=()=>resolve(req.result);});
+    const tx = db.transaction('history','readwrite');
+    const now = new Date();
+    for (let d=1;d<=14;d++) for (let j=0;j<5;j++) {
+      const row = rows.find(r=>r.id===ids[(d+j)%6]);
+      const start = new Date(now.getFullYear(),now.getMonth(),now.getDate()-d,9+j*2,15).getTime();
+      const seconds = 800+((d*437+j*233)%3250), end = start+seconds*1000;
+      const rate = [1,1.25,1.5,2][(d+j)%4];
+      tx.objectStore('history').put({session:crypto.randomUUID(),id:row.id,savedAt:row.savedAt,
+        source:['Queue','Library','Review','YouTube'][j%4],title:row.title,channel:['Studio','City Light','Field Notes'][j%3],
+        category:j%2 ? 'culture' : 'technology',start,end,finished:j!==1,parts:[{start,end,rate,from:0,to:rate*seconds}]});
+    }
+    await new Promise(resolve=>tx.oncomplete=resolve);
+    db.close();
+  },ids);
+  await libraryPanel(page,'insights');
+  const dialog = page.locator('#insights');
+  await dialog.locator('.history-headline').waitFor();
+  const shot = async name=>{
+    if (process.env.MVS_TEST_OUTPUT) await dialog.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'history-'+name+'.png')});
+  };
+  await shot('overview');
+  await page.emulateMedia({colorScheme:'dark'});
+  await shot('dark');
+  await dialog.getByText('Playback speed and time of day',{exact:true}).click();
+  assert.equal(await dialog.locator('.history-hours span').count(),24);
+  await dialog.locator('.history-hours').scrollIntoViewIfNeeded();
+  await shot('detail');
+  await dialog.evaluate(el=>el.scrollTop=0);
+  await dialog.getByRole('button',{name:'30 days',exact:true}).click();
+  await dialog.getByText('Calendar',{exact:true}).click();
+  await dialog.locator('.history-calendar button:enabled').first().click();
+  const entries = dialog.locator('.history-entry');
+  assert.equal(await entries.count(),5);
+  await dialog.locator('#history-reset').click();
+  await dialog.getByLabel('Playback source').selectOption('Queue');
+  assert.equal(await entries.count(),28);
+  await dialog.getByLabel('Search watch history').fill('Studio');
+  assert.equal(await entries.count(),14);
+  assert.match(await dialog.locator('#history-list .history-line strong').innerText(),/watched .* of content/);
+  await entries.first().locator('summary').click();
+  await dialog.getByRole('button',{name:'Add to queue'}).click();
+  assert.ok(await page.locator('#queue-toggle').isVisible());
+  await shot('sessions');
+  await dialog.getByRole('button',{name:'Watching',exact:true}).click();
+  await dialog.getByRole('button',{name:'30 days',exact:true}).click();
+  await dialog.getByText('Channels',{exact:true}).click();
+  await dialog.locator('.history-ranks button').first().click();
+  assert.equal(await entries.count(),28);
+  await dialog.getByRole('button',{name:'Watching',exact:true}).click();
+  await page.setViewportSize({width:360,height:720});
+  await shot('narrow');
+  assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await dialog.locator('#history-settings summary').click();
+  await dialog.getByText('Pause recording',{exact:true}).click();
+  await dialog.getByText('Resume recording',{exact:true}).waitFor();
+  await page.keyboard.press('Escape');
+  await page.click('#view-toggle');
+  await page.click('#toolbar-order [data-key=history] .run-action');
+  await entries.first().waitFor();
+  assert.equal(await entries.count(),50);
+  await dialog.getByText('Show more sessions',{exact:true}).click();
+  assert.equal(await entries.count(),70);
+  await dialog.locator('#history-settings summary').click();
+  page.once('dialog',event=>event.accept());
+  await dialog.getByText('Clear history',{exact:true}).click();
+  await entries.first().waitFor({state:'detached'});
+});
+
+test('Summaries watch history counts real YouTube and Review plays, not posters or ads',async t=>{
+  const {page,worker,ids} = await reviewFixture(t);
+  const history = action=>worker.evaluate(action=>MVSLuna.storage(indexedDB).history({action}),action);
+  await history('clear');
+  t.after(()=>history('clear'));
+  const serve = route=>route.fulfill({contentType:'text/html',body:seekableMedia(2)});
+  await page.route('https://www.youtube.com/embed/**',serve);
+  await page.locator('#reviewer .thumbnail-link').click();
+  const video = page.frameLocator('#reviewer iframe').locator('video[data-ready]');
+  await video.waitFor();
+  assert.equal((await history('list')).visits.length,0);
+  await video.evaluate(async v=>{v.playbackRate=2;await v.play();});
+  await video.evaluate(v=>v.ended || new Promise(resolve=>v.onended=()=>resolve(true)));
+  await page.waitForTimeout(200);
+  const review = (await history('list')).visits[0];
+  assert.equal(review.source,'Review');
+  assert.ok(review.finished);
+  const watch = await context.newPage(), url = 'https://www.youtube.com/watch?v='+ids[2];
+  await watch.route(url,serve);
+  await watch.goto(url);
+  const other = watch.locator('video[data-ready]');
+  await other.evaluate(async v=>{v.parentElement.className='ad-showing';await v.play();});
+  await watch.waitForTimeout(400);
+  await other.evaluate(v=>v.pause());
+  assert.equal((await history('list')).visits.length,1);
+  await other.evaluate(async v=>{v.parentElement.className='';await v.play();});
+  await watch.waitForTimeout(600);
+  await other.evaluate(v=>v.pause());
+  await watch.waitForTimeout(200);
+  const records = (await history('list')).visits;
+  assert.equal(records.length,2);
+  assert.equal(records[0].source,'YouTube');
+  assert.equal(records[0].id,ids[2]);
+  assert.ok(records[0].parts[0].from>0);
 });

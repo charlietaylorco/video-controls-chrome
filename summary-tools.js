@@ -37,7 +37,7 @@
     paragraph(content.length);
     container.replaceChildren(fragment);
   }
-  function create({refresh,beforeOpen,watch,collapsed,onToggle}) {
+  function create({refresh,beforeOpen,watch,collapsed,onToggle,onPadToggle}) {
     const host = document.querySelector('#video-tools');
     host.innerHTML = `
   <button id="chat-toggle" aria-expanded="false" aria-controls="video-chat" hidden>
@@ -132,7 +132,12 @@
       toggle.focus({preventScroll:true});
       collapsed?.();
     }
-    toggle.onclick = () => $('#drawer').hidden ? expand(true) : collapse();
+    toggle.onclick = () => {
+      const open = $('#drawer').hidden;
+      onPadToggle?.(open);
+      if (open) expand(true);
+      else collapse();
+    };
     pad.onkeydown = event => {
       if (event.key === 'Escape' && !event.isComposing && !$('#drawer').inert) {
         event.preventDefault();
@@ -393,7 +398,7 @@
     const split = MVSSummarySplit.create(document.body,'summariesToolsSplit',feedback,{panel:true,onResize:resizeVideo});
     // The tools can belong to a different card from the pinned player.
     let current, toolCard, focused, thumbnail, reviewPlayer, request = 0;
-    let theatreHeight, theatreWidth;
+    let theatreHeight, theatreWidth, peekScratchpad;
     function saveSize(key,value) {
       const write = value === undefined ? chrome.storage.local.remove(key) : chrome.storage.local.set({[key]:value});
       write.catch(()=>feedback.show('Couldn’t remember the theatre size.',true));
@@ -425,12 +430,17 @@
       panel.style.setProperty('--theatre-width',width+'px');
       return width;
     }
-    chrome.storage.local.get(['summariesTheatreWidth','summariesTheatreHeight']).then(prefs=>{
+    chrome.storage.local.get(['summariesTheatreWidth','summariesTheatreHeight','summariesPeekScratchpad']).then(prefs=>{
+      peekScratchpad ??= prefs.summariesPeekScratchpad !== false;
       if (Number.isFinite(prefs.summariesTheatreWidth)) theatreWidth ??= prefs.summariesTheatreWidth;
       if (Number.isFinite(prefs.summariesTheatreHeight)) theatreHeight ??= prefs.summariesTheatreHeight;
       if (panelMode() === 'overlay') fitWidth(theatreWidth);
       if (focused?.theatre) resizeVideo();
     }).catch(()=>{});
+    chrome.storage.onChanged.addListener((changes,area)=>{
+      if (area === 'local' && changes.summariesPeekScratchpad)
+        peekScratchpad = changes.summariesPeekScratchpad.newValue !== false;
+    });
     function scrollTheatre() {
       const theatre = focused?.theatre;
       if (!theatre) return;
@@ -479,7 +489,13 @@
       group.querySelector('.open-scratchpad').ariaExpanded = String(visible && !host.querySelector('#drawer').hidden);
     }
     const tools = create({refresh,onToggle:syncButtons,watch:(row,link,seconds)=>reviewPlayer ?
-      reviewPlayer.seek(link,seconds) : watch(row,link,seconds),beforeOpen:show,collapsed() {
+      reviewPlayer.seek(link,seconds) : watch(row,link,seconds),beforeOpen:show,onPadToggle(open) {
+      // Only an explicit choice in a peek changes the next peek's layout.
+      if (panelMode() !== 'overlay' || panel.classList.contains('from-summary')) return;
+      peekScratchpad = open;
+      chrome.storage.local.set({summariesPeekScratchpad:open}).catch(()=>
+        feedback.show('Couldn’t remember the Scratchpad setting.',true));
+    },collapsed() {
       if (!panel.hidden && !host.querySelector('[aria-expanded=true]')) dismiss();
     }});
     async function refresh(reload = false) {
@@ -560,9 +576,11 @@
       if (!item || document.fullscreenElement || document.querySelector('dialog[open],:popover-open')) return;
       show(item,edge);
       // A hover should never move keyboard focus or interrupt playback.
+      // A card can explicitly open notes even when peeks normally hide them.
+      if (peekScratchpad === false) tools.expand(false);
       if (!host.querySelector('[aria-expanded=true]')) {
         if (!host.querySelector('#chat-toggle').hidden) tools.chat.open(item,edge,undefined,false);
-        tools.expand(true,false);
+        if (peekScratchpad !== false) tools.expand(true,false);
       }
     }
     function hidePeek() {

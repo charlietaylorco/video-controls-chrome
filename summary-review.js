@@ -256,7 +256,7 @@
         add(list,'h3','Delete the checked summaries?');
         const outside = marked.size - items.filter(item => marked.has(item.row)).length;
         if (outside) add(list,'p',outside + (outside === 1 ? ' mark is' : ' marks are') + ' from outside this review selection.','dated');
-        add(list,'p','Deleting a summary also deletes its chat, captions and scratchpad. Uncheck a video to keep it. Closing cancels all deletions. Your takeaways, Reader and Raindrop saves stay in place.');
+        add(list,'p','Deleting a summary also deletes its chat, captions and scratchpad. Uncheck a video to keep it. Closing cancels all deletions. Watch history, takeaways, Reader and Raindrop saves stay in place.');
         for (const item of marked) {
           const line = add(list,'label',''), box = add(line,'input','');
           box.type = 'checkbox'; box.checked = true;

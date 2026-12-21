@@ -97,7 +97,12 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   function sync(rows,libraryLists) {
     lists = libraryLists;
     byId = new Map(rows.map(row=>[row.id,row]));
+    // Check ownership before pruning the deleted save. Advance only after the
+    // queue is up to date, while the old player still holds the viewing mode.
+    const node = current();
+    const deleted = owns(node) && !byId.has(node.dataset.video);
     reconcile(true);
+    if (deleted) start();
   }
   function reconcile(prune) {
     const valid = [];
@@ -211,17 +216,10 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     choices.onfocusout = event=>{
       if (!choices.contains(event.relatedTarget) && choices.matches(':popover-open')) choices.hidePopover();
     };
-    function add(first) {
-      // A video already underway should resume if interrupted, not play twice.
-      if (cards.get(row.id)?.player?.started) track(node,row);
-      else if (first) items.unshift(row);
-      else items.push(row);
-      update();
-    }
     for (const choice of choices.children) choice.onclick = ()=>{
       choices.hidePopover();
       button.focus({preventScroll:true});
-      if (button.ariaPressed !== 'true') add(choice.value === 'top');
+      if (button.ariaPressed !== 'true') enqueue(row,choice.value === 'top');
     };
     // Native popover invokers count as inside for light dismissal. Only
     // the queue toggle should actually open the panel.
@@ -229,7 +227,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
       event.preventDefault();
       cancel();
       if (take(row.id) || inFlight.delete(row.id)) update();
-      else add(addFirst);
+      else enqueue(row);
     };
     showCard(node,row.id);
   }
@@ -566,6 +564,15 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   });
   confirm.querySelector('.destructive').onclick = ()=>{ inFlight.clear(); items = []; update(); };
   menu.querySelector('.primary').onclick = ()=>start();
-  return {ready,sync,attach,playback,stopped,progress,cancelCountdown,waitingOn,beginFinishedAction,
+  function queued(id) { return inFlight.has(id) || items.some(item=>item.id===id); }
+  function enqueue(row,first=addFirst) {
+    if (queued(row.id)) return;
+    const card = cards.get(row.id);
+    if (card?.player?.started) track(card.node,row);
+    else if (first) items.unshift(row);
+    else items.push(row);
+    update();
+  }
+  return {ready,sync,attach,playback,stopped,progress,cancelCountdown,waitingOn,beginFinishedAction,queued,enqueue,
     get savingFinished() { return !!pending?.saving; }};
 };

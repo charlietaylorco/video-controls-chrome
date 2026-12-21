@@ -110,6 +110,8 @@ Once pinned, the player uses about 38% of the tab height by default. Drag the ha
 
 In expanded view or theatre mode, rest the pointer on the far right edge of the video to peek at Chat, Scratchpad and Transcript (if enabled). The tools slide over the full height of the window without resizing the video or moving your place in the summaries. Move the pointer away or press **Escape** to hide them. Both editors keep your drafts.
 
+Click **Scratchpad** in the peek to collapse or expand it. Both viewing modes remember that choice across videos and reloads. You can still open Scratchpad directly from a video card without changing the peek preference.
+
 Drag the panel’s left edge to resize it, or focus the handle and press **←** or **→**. Double-click the handle or press **Enter** to reset it. Both views share the same peek width. The persistent panel in expanded view remembers its width separately.
 
 In expanded view, click Chat or Scratchpad on a summary to keep the panel open. Edge peeks stay off until you close it. In theatre mode, opening tools from a summary below the pinned video keeps them below the picture.
@@ -156,7 +158,7 @@ With autoplay on, the next video starts after five seconds. The countdown pauses
 
 The expanded or theatre player takes priority. In the grid, the queue follows the player that was last playing when you started queueing. Queued videos open expanded or stay in theatre mode. If the browser blocks autoplay, press **Play** in the video.
 
-When a queued video starts, it leaves **Up next**. If you close it before it finishes or pause it and play another video, it returns to the front of the queue. Pausing alone keeps your place in the player.
+When a queued video starts, it leaves **Up next**. If you delete it during playback, the next queued video opens immediately in the same viewing mode. With autoplay off, it waits for you to press **Play**. If you close the player instead or pause it and play another video, the interrupted video returns to the front of the queue. Pausing alone keeps your place in the player.
 
 The queue is saved in this browser profile and shared across Summaries tabs. If you close Summaries or reload the extension during a queued video, it returns to the front of **Up next** when you reopen Summaries. Playback waits for you to start it. Opening a second tab leaves videos playing in the first tab alone. Review is separate. Deleting a save also removes it from the queue.
 
@@ -175,6 +177,20 @@ Category, Lists and the suggested collection sit below the channel. Scroll sidew
 Hover over **More** in the footer to preview the menu or click to keep it open. Pin up to two actions across all cards. Choose from **Regenerate**, **Mark as watched** (or **Mark as unwatched**), **Keep idea** and **Read instead**. Click the same pin again to remove a shortcut. Press Escape or click outside to dismiss the menu.
 
 At the bottom of each card, **Regenerate** runs the summary again. In the sidebar, use the circular arrow. Failed summaries show **Retry** beside the error on the card, in the sidebar and in Review. Both actions fetch fresh captions and request a new summary even when the video already has a transcript. Your notes, chat history, list memberships and manual category stay in place. **Delete** asks for confirmation wherever you use it. **Cmd-click** Delete or the sidebar bin to immediately delete the summary, scratchpad, captions and conversation. Review still confirms batch deletions.
+
+### Watch history and time spent watching
+
+In **View settings** (the sliders icon), choose **Insights → Watching** for a summary or **History** for individual sessions. Pin either with the eye button. The clock in Queue opens the latest 20 sessions. **View all history** opens the complete list.
+
+**Watching** starts with the last seven calendar days, including today. Compare 7, 30, 90 or 365 days, or choose **All time**. The eight-hour workday comparison uses actual playback time. Once the selected range covers at least a week and fits within the recorded history, the yearly equivalent shows what that daily average would add up to over 365 days. These estimates include background playback and cannot tell whether you were paying attention.
+
+Click a bar or calendar square to see what played that day. Select a channel, category, playback source, video or speed to inspect its sessions. **Replays** counts additional sessions for a video in the selected period. **Playback speed and time of day** shows the busiest hour, content duration and how much faster or slower playback was than 1×. **Library** keeps the existing estimates for reading summaries and the channel ratings.
+
+History starts with new playback of saved videos in Summaries, Review, Queue and YouTube watch tabs in this browser. There is no backfill from YouTube. Playing again after the end, reopening the player or returning after more than 30 minutes creates another entry. Seeking, changing speed or briefly pausing keeps the current session together. Opening a poster alone records nothing. Play time is estimated from playhead movement and speed, with checkpoints around every ten seconds and on pause. Ads, buffering and skipped sections are excluded. Overlapping players count once in total time and separately in breakdowns.
+
+Search history by title or channel, or filter by dates, source and category. Expand a session to see the sections played, speeds and elapsed times. You can open or queue a video that is still saved, including one in Archive.
+
+History stays in this browser until you remove it. Deleting a video keeps its history, including the title, channel, category and viewing times. Use **Remove from history** on an individual session or **History settings** to clear all history, keep only the last 30, 90 or 365 days, or pause recording. History controls leave saved videos, resume positions and watched status intact.
 
 ### Finding and reviewing videos
 
