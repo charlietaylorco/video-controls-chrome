@@ -7,6 +7,7 @@ require('../luna-metadata.js');
 globalThis.MVSLunaInsights = require('../luna-insights.js');
 globalThis.LunaTopics = require('../luna-topics.js');
 require('../luna-chat.js');
+require('../luna-history.js');
 require('../luna-service.js');
 
 const video = 'https://www.youtube.com/watch?v=abcdefghijk';
@@ -1870,4 +1871,85 @@ test('Native chat forwards each selectable reasoning level and refuses unsupport
   for (const value of ['low','medium','high','xhigh','max','unknown','toString',null])
     assert.deepEqual(await run(value),{error:'effort'});
   assert.deepEqual(sent,['low','medium','high','xhigh','max']);
+});
+
+test('Viewing history accepts only matching saved plays, coalesces checkpoints and survives video deletion',async t=>{
+  const f = fixture(), watch = {...source,tab:{id:5,url:video}};
+  const end = Date.now(), session = crypto.randomUUID();
+  const play = {session,start:end-10000,end,from:2,to:22,rate:2};
+  assert.equal((await f.call('viewed',play,watch)).unsaved,true);
+  let now = end-12000;
+  t.mock.method(Date,'now',()=>now);
+  await f.call('add',{saveOnly:true,title:'Lesson'});
+  now = end;
+  const {savedAt,job} = await f.wait('saved');
+  assert.equal((await f.call('history',{action:'list'},watch)).error,'forbidden');
+  assert.equal((await f.call('viewed',play,source)).error,'invalid');
+  assert.equal((await f.call('viewed',play,{...watch,tab:{id:5,url:video+'#mvs-luna-test'}})).error,'invalid');
+  assert.equal((await f.call('viewed',{...play,savedAt,rate:0})).error,'invalid');
+  await f.call('viewed',{...play,savedAt:savedAt-1});
+  const list = async()=> (await f.call('history',{action:'list'})).visits;
+  assert.deepEqual(await list(),[]);
+  await f.call('viewed',{...play,end:end-5000,to:12,source:'Queue'},watch);
+  await f.call('viewed',{...play,finished:true},watch);
+  await f.call('viewed',{...play,end:end-3000,to:16},watch);
+  assert.equal((await list())[0].parts.length,1);
+  assert.equal((await list())[0].source,'YouTube');
+  assert.equal((await list())[0].parts[0].to,22);
+  await f.call('viewed',{...play,savedAt,session:crypto.randomUUID(),source:'Queue'});
+  await f.call('delete',{job});
+  assert.equal((await list()).length,2);
+  await f.call('history',{action:'remove',session});
+  assert.equal((await list()).length,1);
+  await f.call('history',{action:'clear'});
+  assert.deepEqual(await list(),[]);
+});
+
+test('History ignores late samples after clear, removal and pauses, including ongoing playback',async t=>{
+  const f = fixture();
+  await f.call('add',{saveOnly:true});
+  const {savedAt} = await f.wait('saved');
+  let now = Date.now();
+  t.mock.method(Date,'now',()=>now);
+  const start = now, session = crypto.randomUUID();
+  const checkpoint = async seconds=>{
+    now = start+seconds*1000;
+    await f.call('viewed',{session,start,savedAt,end:now,from:0,to:seconds,rate:1});
+    return (await f.call('history',{action:'list'})).visits;
+  };
+  await checkpoint(10);
+  await f.call('history',{action:'pause',paused:true});
+  assert.equal((await checkpoint(20))[0].parts[0].to,10);
+  await f.call('history',{action:'pause',paused:false});
+  assert.deepEqual((await checkpoint(30))[0].parts.map(p=>[p.from,p.to]),[[0,10],[20,30]]);
+  await f.call('history',{action:'clear'});
+  assert.deepEqual((await checkpoint(40))[0].parts.map(p=>[p.from,p.to]),[[30,40]]);
+  await f.call('history',{action:'remove',session});
+  assert.deepEqual(await checkpoint(50),[]);
+});
+
+test('Upgrading an existing v4 library leaves notes and saves intact and prunes old sessions on request',async t=>{
+  const idb = new IDBFactory();
+  const id = 'abcdefghijk', savedAt = Date.now();
+  await new Promise((resolve,reject)=>{
+    const req = idb.open('mvs-luna-v1',4);
+    req.onupgradeneeded = ()=>{
+      req.result.createObjectStore('videos',{keyPath:'id'}).put({id,savedAt,videoUrl:video});
+      req.result.createObjectStore('library').put({text:'Unchanged'},'scratchpad:'+id);
+    };
+    req.onsuccess = ()=>{req.result.close();resolve();};
+    req.onerror = ()=>reject(req.error);
+  });
+  const db = MVSLuna.storage(idb);
+  let now = savedAt+10000;
+  t.mock.method(Date,'now',()=>now);
+  const record = ()=>db.history({session:crypto.randomUUID(),savedAt,start:now-10000,end:now,from:0,to:10,rate:1},id);
+  await record();
+  now+=86400000*31;
+  await record();
+  assert.equal((await db.history({action:'list'})).visits.length,2);
+  assert.equal((await db.history({action:'retention',days:30})).visits.length,1);
+  assert.equal((await db.history({action:'retention',days:0})).visits.length,1);
+  assert.equal((await db())[0].savedAt,savedAt);
+  assert.equal((await db.sidebar(id)).text,'Unchanged');
 });

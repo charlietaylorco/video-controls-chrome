@@ -69,8 +69,10 @@
     let opening;
     function open() {
       return opening ||= new Promise((resolve, reject) => {
-        const req = indexedDB.open('mvs-luna-v1', 4);
+        const req = indexedDB.open('mvs-luna-v1', 5);
         req.onupgradeneeded = event => {
+          req.result.createObjectStore('history',{keyPath:'session'}).createIndex('end','end');
+          if (event.oldVersion >= 4) return;
           if (!event.oldVersion) req.result.createObjectStore('videos', { keyPath: 'id' });
           if (event.oldVersion < 2) {
             req.result.createObjectStore('library');
@@ -374,6 +376,7 @@
         tx.onabort = () => reject(tx.error);
       });
     };
+    transact.history = (command,id)=>MVSLunaHistory.run(open,command,id);
     return transact;
   }
 
@@ -776,7 +779,7 @@
       const saveCurrent = panel && msg.type === 'luna-add' && Number.isInteger(msg.watchTabId);
       const allowed = saveCurrent || panel && ['luna-chat','luna-sidebar','luna-scratchpad','luna-transcript','luna-retry','luna-open','luna-archive','luna-delete'].includes(msg.type)
         || local && msg.type !== 'luna-sidebar'
-        || youtube && msg.type === 'luna-playback'
+        || youtube && ['luna-playback','luna-viewed'].includes(msg.type)
         || (youtube || embed) && (['luna-add','luna-open','luna-peek'].includes(msg.type) ||
           msg.type === 'luna-membership' && typeof msg.add === 'boolean' && typeof msg.job === 'string');
       if (!allowed) return {error:'forbidden'};
@@ -822,6 +825,7 @@
         return { ok: true };
       }
       if (msg.type === 'luna-list') return db.library();
+      if (msg.type === 'luna-history') return db.history(msg);
       if (msg.type === 'luna-search') return db.search(msg);
       if (msg.type === 'luna-ask') return ask(msg);
       if (msg.type === 'luna-picks') return picks(msg);
@@ -836,6 +840,10 @@
         return result;
       }
       if (!id || id.length !== 11) return { error: 'invalid' };
+      if (msg.type === 'luna-viewed') {
+        if (local ? !Number.isFinite(msg.savedAt) : !watchingPage) return {error:'invalid'};
+        return db.history(local ? msg : {...msg,source:'YouTube'},id);
+      }
       if (msg.type === 'luna-playback') {
         const point = msg.watching === undefined && playbackPosition(msg);
         if ((!point && typeof msg.watching !== 'boolean') || (local ? !Number.isFinite(msg.savedAt) : !watchingPage))
@@ -956,6 +964,12 @@
         // Only the library needs the decision. Leave the sidebar and previews alone.
         void api.runtime.sendMessage({type:'summary-review-changed',id,job:next.job,reviewedVersion:next.reviewedVersion}).catch(()=>{});
         return {ok:true};
+      }
+      // A watch tab stops sending history checkpoints after the first miss.
+      // Start measuring at the save, without polling during unsaved playback.
+      if (msg.type === 'luna-add' && (watchingPage || saveCurrent)) {
+        void api.tabs?.sendMessage?.(saveCurrent ? msg.watchTabId : sender.tab.id,
+          {type:'summary-saved',videoId:id},{frameId:0}).catch(()=>{});
       }
       notify();
       if (msg.type !== 'luna-add' && next?.job !== msg.job) chat.cancel(id,msg.job);

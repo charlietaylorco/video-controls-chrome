@@ -12,6 +12,7 @@
   }
   window.MVSYouTubeSpeedKeys = window.MVSBindSpeedKeys(contentVideo);
   window.MVSSummaryPosition(contentVideo,(point,flush)=>window.parent.postMessage({type:'summary-position',...point,flush},origin),true);
+  window.MVSWatchSession(contentVideo,(part,flush)=>window.parent.postMessage({type:'summary-viewed',part,flush},origin));
   const jumps = {rewind:-5, forward:5, 'rewind-ten':-10, 'forward-ten':10};
   let away = false, automatic, pending;
   function playing() {

@@ -206,12 +206,27 @@
     (active && !active.hidden ? active : $('#view-toggle')).focus();
   }
   $('#close-panel').onclick = closePanel;
+  const historyView = MVSSummaryHistory({send,playQueue,find:id=>rows.find(row=>row.id===id),
+    play(row) {
+      requestedVideo = {id:row.id,seconds:row.resumeSeconds || 0};
+      expandRequestedVideo();
+    }
+  });
+  function openInsights(view) {
+    showInsights(rows,totals,channelLink);
+    historyView.open(view);
+    $('#insights').showModal();
+  }
+  $('.queue-history').onclick = ()=>{
+    $('#play-queue').hidePopover();
+    openInsights('recent');
+  };
   for (const trigger of toolbarStrip.querySelectorAll('[aria-haspopup=dialog]')) {
-    const dialog = document.getElementById(trigger.getAttribute('aria-controls'));
+    const dialog = document.getElementById(trigger.getAttribute('aria-controls')).closest('dialog');
     trigger.onclick = () => {
-      if (dialog.id === 'insights') showInsights(rows,totals,channelLink);
-      else library.open(dialog.id);
       (trigger.hidden ? $('#view-toggle') : trigger).focus({preventScroll:true});
+      if (dialog.id === 'insights') return openInsights(trigger.id === 'history' ? 'history' : 'watching');
+      library.open(dialog.id);
       dialog.showModal();
     };
     dialog.querySelector('header button').onclick = () => dialog.close();
@@ -795,10 +810,10 @@
     rows = result.items;
     search.prepare(rows,'library');
     review.sync(rows);
-    videoTools.sync(rows);
     library.update(rows,result.takeaways || []);
     lists = result.lists || [];
     playQueue.sync(rows,lists);
+    videoTools.sync(rows);
     if (!lists.some(l => l.id === listId)) listId = null;
     manager.update(rows,lists);
     totals = result.totals || {read:0,saved:0};

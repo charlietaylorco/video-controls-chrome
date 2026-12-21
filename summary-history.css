@@ -1,0 +1,92 @@
+.queue-history { display: grid; place-items: center }
+.queue-history svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+#play-queue .queue-history:hover { background: var(--chip); color: var(--text) }
+#insights {
+  font-variant-numeric: tabular-nums;
+  & nav, & .history-options, & .history-controls, & .history-filters, & #history-settings > div {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+  }
+  & nav { border-bottom: 1px solid var(--line); margin-bottom: 20px; gap: 20px }
+  & nav button, & .history-options button {
+    color: var(--muted); background: transparent; border: 0; padding: 6px 10px; font-weight: 550;
+  }
+  & nav button { font-size: 14px; padding: 5px 0 10px; border-radius: 0; border-bottom: 2px solid transparent }
+  & nav [aria-pressed=true] { border-color: var(--accent); color: var(--text) }
+  & .history-options button:is([aria-pressed=true],:hover) { color: var(--text); background: var(--chip) }
+  & .history-options { gap: 2px }
+  & .history-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px }
+  & h3 { font-size: 15px; margin: 0; letter-spacing: -.01em }
+  & .history-headline {
+    display: flex; align-items: center; gap: 14px 36px; flex-wrap: wrap; margin: 20px 0;
+    padding: 24px; background: color-mix(in srgb,var(--accent) 8%,transparent); border-radius: 16px;
+  }
+  & .history-headline span, & .history-metrics span, & small { font-size: 12px; color: var(--muted) }
+  & .history-headline strong { display: block; font-size: 18px; letter-spacing: -.015em }
+  & .history-headline > div:last-child div { font-size: 14px; margin-bottom: 3px }
+  & .history-headline > div:first-child strong { font-size: clamp(36px,6vw,56px); line-height: 1.1; letter-spacing: -.05em }
+  & .history-metrics { display: grid; grid-template-columns: repeat(4,1fr); gap: 14px; margin: 16px 0 26px }
+  & .history-metrics strong { display: block; font-size: 20px; letter-spacing: -.02em }
+  & .history-viewport { overflow-x: auto; margin-top: 8px }
+  & .history-bars, & .history-hours { height: 136px; display: flex; align-items: end; gap: clamp(2px,.6vw,8px); min-width: max-content }
+  & .history-bars button, & .history-calendar button {
+    padding: 0; width: auto; border: 0; flex: 1; border-radius: 4px; background: none; outline-offset: -2px;
+  }
+  & .history-bars button { height: 100%; min-width: 5px; display: flex; flex-direction: column; justify-content: end; gap: 4px }
+  & .history-bars .weekday span { width: 62%; margin-inline: auto; background: color-mix(in srgb,var(--accent) 48%,var(--chip)) }
+  & .history-bars .peak span { background: var(--accent) }
+  & .history-bars span, & .history-hours span {
+    display: block; background: color-mix(in srgb,var(--accent) 75%,var(--chip)); border-radius: 5px 5px 2px 2px;
+  }
+  & .history-hours { height: 86px; min-width: 0 }
+  & .history-hours span { flex: 1 }
+  & .history-bars button:hover span, & .history-hours span:hover { background: var(--accent) }
+  & .history-bars small { order: -1; font-size: 11px; white-space: nowrap }
+  & .history-calendar { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7,16px); grid-auto-columns: max(9px,calc((100% + 3px) / var(--weeks) - 3px)); gap: 3px }
+  & .history-calendar button { background: color-mix(in srgb,var(--accent) var(--level),var(--chip)); border-radius: 3px }
+  & .history-axis { font-size: 11px; color: var(--muted); margin: 6px 0 24px }
+  & .history-ranks { margin: 10px 0 18px }
+  & .history-ranks button:not(.minor) {
+    display: grid; grid-template-columns: minmax(0,1fr) 35% 84px; align-items: center; gap: 10px;
+    width: 100%; padding: 7px 4px; border: 0; text-align: left;
+    & span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+    & strong { text-align: right }
+    & i, & b { display: block; height: 6px; border-radius: 4px; background: var(--chip) }
+    & b { background: var(--accent) }
+    &:hover { background: var(--chip) }
+  }
+  & .history-depth, & #history-settings { border-top: 1px solid var(--line); padding: 12px 0 }
+  & #history-settings { margin-top: 10px; padding-bottom: 0 }
+  & #history-clear, & #history-message { color: var(--error) }
+  & #history-message:empty { display: none }
+  & .history-filters { display: grid; grid-template-columns: 2fr 1fr 1fr; margin-bottom: 14px }
+  & .history-filters label { display: flex; align-items: center; gap: 6px }
+  & .history-filters label input { flex: 1 }
+  & .history-filters input, & select { min-width: 0; max-width: 100%; color: var(--text); font: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 7px }
+  & .history-filters input[type=search] { flex: 1 1 42% }
+  & #history-list h3 { margin: 18px 0 6px }
+  & .history-entry { border-bottom: 1px solid var(--line) }
+  & .history-entry summary {
+    display: grid; grid-template-columns: 70px minmax(0,1fr) auto 12px; gap: 8px;
+    align-items: center; padding: 12px 0; color: var(--text); font-size: 13px;
+    &::after { content: '›'; font-size: 18px; text-align: center }
+    & time, & small { color: var(--muted); font-weight: 400 }
+    & small { display: block }
+    & strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  }
+  & .history-entry[open] summary::after { transform: rotate(90deg) }
+  & .history-entry-body { padding: 0 0 14px 78px }
+  & .history-part { display: grid; grid-template-columns: 1fr 2fr 1fr 1fr; padding-block: 4px; gap: 6px }
+  @media (max-width: 620px) {
+    & .history-filters { grid-template-columns: repeat(2,minmax(0,1fr)) }
+    & .history-filters input[type=search] { grid-column: 1/-1 }
+    & .history-filters label { display: block }
+    & .history-filters label input { width: 100% }
+    & .history-metrics { grid-template-columns: repeat(2,1fr) }
+    & .history-headline { padding: 16px }
+    & .history-options button { padding-inline: 6px }
+    & .history-entry summary { grid-template-columns: minmax(0,1fr) auto 12px }
+    & .history-entry time { grid-column: 1/-1 }
+    & .history-entry-body { padding-left: 0 }
+    & .history-ranks button:not(.minor) { grid-template-columns: minmax(0,1fr) 18% 72px }
+  }
+}

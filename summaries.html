@@ -5,6 +5,7 @@
   <title>Summaries · Watchlater</title>
   <link rel="stylesheet" href="watch.css"><link rel="stylesheet" href="summaries.css"><link rel="stylesheet" href="summary-review.css">
   <link rel="stylesheet" href="summary-chat.css">
+  <link rel="stylesheet" href="summary-history.css">
   <link rel="stylesheet" href="keyboard-shortcuts.css">
   <script src="keyboard-shortcuts.js" defer></script>
 </head>
@@ -80,6 +81,7 @@
           <button aria-controls="takeaways" aria-haspopup="dialog" hidden>Takeaways</button>
           <button aria-controls="insights" aria-haspopup="dialog" hidden>Insights</button>
           <button aria-controls="uploads" aria-expanded="false" hidden>Uploads</button>
+          <button id="history" aria-controls="history-view" aria-haspopup="dialog" hidden>History</button>
         </div>
         <button class="scroll-forward" aria-label="Scroll right" hidden><svg viewBox="0 0 20 20" width="16" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button>
       </div>
@@ -245,6 +247,38 @@
 </dialog>
 <dialog class="library-panel library-dialog" id="insights" aria-labelledby="insights-heading">
   <header><h2 id="insights-heading">Insights</h2><button aria-label="Close Insights">×</button></header>
+  <nav aria-label="Insights views">
+    <button value="watching">Watching</button>
+    <button value="history">History</button>
+    <button value="library">Library</button>
+  </nav>
+  <div id="watch-report">
+    <div id="watch-summary"></div>
+    <div id="history-view">
+      <div class="history-filters">
+        <input type="search" placeholder="Search videos and channels" aria-label="Search watch history">
+        <select aria-label="Playback source"></select>
+        <select aria-label="Video category"></select>
+        <label>From <input type="date" aria-label="From date"></label>
+        <label>To <input type="date" aria-label="To date"></label>
+        <button class="minor" id="history-reset">Clear filters</button>
+      </div>
+      <div id="history-list"></div>
+    </div>
+    <details id="history-settings">
+      <summary>History settings</summary>
+      <p>Only plays of saved videos are recorded in this browser. History keeps titles and viewing times even after a video is deleted. Pausing history leaves resume positions and watched status working.</p>
+      <div>
+        <button id="history-pause">Pause recording</button>
+        <label>Keep history <select id="history-days">
+          <option value="0">Forever</option><option value="30">30 days</option>
+          <option value="90">90 days</option><option value="365">365 days</option>
+        </select></label>
+        <button id="history-clear">Clear history</button>
+      </div>
+    </details>
+    <p id="history-message" role="status"></p>
+  </div>
   <div id="insight-data"></div>
 </dialog>
 <template id="video-media">
@@ -305,6 +339,9 @@
     <button type="button" class="queue-current" aria-description="Focus this video" hidden><strong>Now playing</strong></button>
     <header>
       <strong>Up next</strong>
+      <button type="button" class="minor queue-history" aria-label="Watch history" title="Watch history" aria-haspopup="dialog">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2"/></svg>
+      </button>
       <button type="button" class="queue-autoplay" role="switch" aria-label="Autoplay queued videos" aria-checked="false">
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4.5v7L12 8z"/></svg>
       </button>
@@ -606,7 +643,7 @@
 </dialog>
 <dialog id="confirm" aria-labelledby="delete-title">
   <form method="dialog"><h2 id="delete-title">Delete this summary?</h2><p id="name"></p>
-    <p>This also deletes the video’s chat, captions and scratchpad. Saved takeaways and Reader entries will stay in place.</p>
+    <p>This also deletes the video’s chat, captions and scratchpad. Watch history, saved takeaways and Reader entries will stay in place.</p>
     <div class="dialog-actions"><button value="cancel" autofocus>Cancel</button><button class="destructive" value="delete">Delete</button></div>
   </form>
 </dialog>
@@ -618,5 +655,6 @@
 <script src="summary-shortcuts.js"></script><script src="summary-floating.js"></script><script src="summary-player.js"></script><script src="summary-review.js"></script>
 <script src="summary-lists.js"></script><script src="summary-ask.js"></script><script src="summary-channels.js"></script><script src="summary-library.js"></script>
 <script src="summary-picks.js"></script><script src="summary-split.js"></script><script src="summary-chat-picker.js"></script><script src="summary-chat.js"></script><script src="summary-tools.js"></script>
+<script src="summary-history-core.js"></script><script src="summary-history.js"></script>
 <script src="summary-actions.js"></script><script src="summary-toolbar.js"></script><script src="summary-queue.js"></script><script src="summary-search.js"></script><script src="summaries.js"></script>
 </body></html>

@@ -60,6 +60,7 @@
     recent.add(frame);
   }
   function forget(frame) {
+    flushViewing(sources.get(frame));
     if (pausedFloat === frame) pausedFloat = null;
     recent.delete(frame);
     playing.delete(frame);
@@ -88,8 +89,17 @@
     player.point = undefined;
     player.lastWrite = performance.now();
   }
+  function flushViewing(player) {
+    if (!player?.viewing) return;
+    const {session,start,end,from,to,rate,finished} = player.viewing;
+    player.viewing = null;
+    void MVSSummaryClient.send('viewed',{...player.source,source:player.attempt.origin,session,start,end,from,to,rate,finished});
+  }
+  window.addEventListener('pagehide',()=>{
+    for (const frame of recent) flushViewing(sources.get(frame));
+  });
   window.addEventListener('message', event=>{
-    if (event.origin !== youtube || !['summary-playback','summary-player-focus','summary-buffering','summary-position','summary-theatre'].includes(event.data?.type)) return;
+    if (event.origin !== youtube || !['summary-viewed','summary-playback','summary-player-focus','summary-buffering','summary-position','summary-theatre'].includes(event.data?.type)) return;
     const frame = [...document.querySelectorAll('.video-media iframe')].find(f=>f.contentWindow === event.source);
     if (!frame) return;
     if (event.data.type === 'summary-player-focus') return remember(frame);
@@ -112,6 +122,11 @@
     const player = sources.get(frame);
     if (!player) return;
     const {source,showFallback,attempt} = player;
+    if (event.data.type === 'summary-viewed') {
+      player.viewing = event.data.part;
+      if (event.data.flush) flushViewing(player);
+      return;
+    }
     if (event.data.type === 'summary-position') {
       const {resumeSeconds,resumeDuration,flush} = event.data;
       if (!Number.isSafeInteger(resumeSeconds) || resumeSeconds < 0 ||
@@ -439,7 +454,7 @@
       afterStop?.();
     }
     close.onclick = () => { stop(); thumb.focus({preventScroll:true}); };
-    async function openPlayer(anchor, seconds, transfer, autoplay = false) {
+    async function openPlayer(anchor, seconds, transfer, autoplay = false, queued = false) {
       if (anchor === thumb && row.watching && !row.watched && Number.isSafeInteger(row.resumeSeconds) && row.resumeSeconds > 0)
         seconds = row.resumeSeconds;
       // A sidebar position has no clicked timestamp link.
@@ -481,7 +496,7 @@
       }
       beforeOpen?.();
       stop();
-      const attempt = {href,transfer};
+      const attempt = {href,transfer,origin:queued ? 'Queue' : expand ? 'Library' : 'Review'};
       current = attempt;
       syncHeading();
       media.setAttribute('aria-busy', 'true');
@@ -584,7 +599,7 @@
     function cancelTransfer() {
       if (current) current.transfer = null;
     }
-    return {stop,update,watch,seek,cancelTransfer,theatre,playQueued:autoplay=>openPlayer(thumb,0,null,autoplay),
+    return {stop,update,watch,seek,cancelTransfer,theatre,playQueued:autoplay=>openPlayer(thumb,0,null,autoplay,true),
       get open() { return !!current && current.started !== false && !error.isConnected; },
       get started() { return current?.started === true; },
       get paused() { return current?.paused === true; },

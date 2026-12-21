@@ -24,6 +24,13 @@
   };
 
   window.MVSYouTubeSpeedKeys = window.MVSBindSpeedKeys(currentVideo);
+  let unsaved;
+  const startHistory = window.MVSWatchSession?.(watchVideo,(part,flush)=>{
+    if (!flush || !chrome.runtime?.id || unsaved === part.session) return;
+    void chrome.runtime.sendMessage({type:'luna-viewed',pageUrl:location.href,...part}).then(reply=>{
+      if (reply?.unsaved) unsaved = part.session;
+    }).catch(()=>{});
+  });
   function watchVideo() {
     const video = currentVideo();
     if (video && !location.hash.startsWith('#mvs-luna-') && !video.closest('.ad-showing, .ad-interrupting')) return video;
@@ -50,6 +57,11 @@
   document.addEventListener('visibilitychange',()=>{ if (!document.hidden) transfer = null; });
   window.addEventListener('pagehide',()=>{ transfer = null; });
   chrome.runtime.onMessage.addListener((message,sender,reply) => {
+    if (message?.type === 'summary-saved' && sender.id === chrome.runtime.id &&
+        message.videoId === new URL(location.href).searchParams.get('v')) {
+      startHistory?.();
+      return;
+    }
     if (message?.type === 'summary-transfer' && sender.id === chrome.runtime.id &&
         sender.url === chrome.runtime.getURL('summaries.html')) {
       const video = currentVideo();
