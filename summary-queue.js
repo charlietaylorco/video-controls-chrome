@@ -15,6 +15,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,feedback,label,cha
   const countdown = document.querySelector('#queue-countdown');
   const finished = countdown.querySelector('.queue-finished');
   const actions = finished.querySelector('.queue-finished-actions');
+  const upcoming = countdown.querySelector('.queue-next-video');
   const next = countdown.querySelector('.primary');
   const seconds = value=>Number.isInteger(value) && value >= 0 && value <= 60 ? value : 5;
   let delay = 5, pending;
@@ -164,9 +165,14 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,feedback,label,cha
   function cancelAutoplay() {
     if (!pending) return;
     clearInterval(pending.timer);
+    clearThumbnail();
     pending = null;
     countdown.hidden = true;
     if (menu.matches(':popover-open')) showCurrent();
+  }
+  function clearThumbnail() {
+    pending.thumbnail?.destroy();
+    upcoming.querySelector('img')?.remove();
   }
   function showCountdown() {
     const row = byId.get(pending.node.dataset.video);
@@ -177,7 +183,16 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,feedback,label,cha
       archive.textContent = MVSSummaryClient.archiveControl(archive,row,change);
       finished.querySelector('.queue-delete').onclick = event=>requestDelete(event,row);
     }
-    countdown.querySelector('.queue-upcoming strong').textContent = items[0].title;
+    const {title,videoUrl} = items[0];
+    upcoming.querySelector('strong').textContent = title;
+    if (pending.nextUrl !== videoUrl) {
+      clearThumbnail();
+      pending.nextUrl = videoUrl;
+      const image = new Image();
+      pending.thumbnail = MVSWatchThumbnail.attach(image,videoUrl,{
+        loading:'eager',onReady:()=>upcoming.prepend(image)
+      });
+    }
     countdown.hidden = false;
   }
   function showTimeLeft() {
