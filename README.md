@@ -134,7 +134,9 @@ Each row shows the title, channel, category and any lists, with the time beside 
 
 Choose **Play queue** to start. The play button stays at the bottom as you scroll. If you choose **Play next** or click another title in the queue, the interrupted video goes first in line to resume. **Clear queue** asks for confirmation and leaves the current video playing.
 
-When a video ends, a five-second countdown shows the finished video and what’s next. Use **Archive** or **Delete** on the finished video, **Play next** to skip the wait, or **Cancel** to stop autoplay and keep the queue. The countdown pauses during delete confirmation. Set **Settings → Reader & Recent saves → Queue autoplay delay** to 0–60 whole seconds. Zero starts the next video immediately.
+When a video ends, a five-second countdown shows the finished video and what’s next. Hover over **Archive**, **Restore** or **Delete** to pause the countdown. Move away to resume with the time left. The countdown also pauses during delete confirmation.
+
+Choose **Play next** to skip the wait or **Cancel** to stop autoplay and keep the queue. Set **Settings → Reader & Recent saves → Queue autoplay delay** to 0–60 whole seconds. Zero starts the next video immediately.
 
 The expanded or theatre player takes priority. In the grid, the queue follows the player that was last playing when you started queueing. Queued videos open expanded or stay in theatre mode. If the browser blocks autoplay, press **Play** in the video.
 

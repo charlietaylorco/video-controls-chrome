@@ -188,8 +188,8 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,feedback,label,cha
     showCountdown();
     showTimeLeft();
     pending.timer = setInterval(()=>{
-      // Leave time to finish a confirmation or edit the queue.
-      if (!confirm.hidden || document.querySelector('dialog[open],#membership:popover-open,.reordering')) return;
+      // Keep the countdown paused even while crossing the gap between actions.
+      if (!confirm.hidden || document.querySelector('.queue-finished-actions:hover,dialog[open],#membership:popover-open,.reordering')) return;
       if (--pending.remaining <= 0) start();
       else showTimeLeft();
     },1000);
