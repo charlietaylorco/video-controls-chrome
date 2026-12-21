@@ -5045,6 +5045,23 @@ test('Summaries waits for cold media and confirms the YouTube seek before updati
   assert.ok(await video.evaluate(v=>v.paused));
 });
 
+// Helium can start navigation before Playwright attaches routing to a fresh
+// tab. Verify the requested URL, then load it through the offline fixture.
+async function openWatchTab(page,url,activate) {
+  await page.evaluate(()=>{
+    const create = chrome.tabs.create;
+    chrome.tabs.create = (options,...args)=>{
+      chrome.tabs.create = create;
+      window.requestedUrl = options.url;
+      return chrome.tabs.create({...options,url:'about:blank'},...args);
+    };
+  });
+  const [watch] = await Promise.all([context.waitForEvent('page',{timeout:5000}),activate()]);
+  assert.equal(await page.evaluate(()=>window.requestedUrl),url);
+  await watch.goto(url,{timeout:6000});
+  return watch;
+}
+
 test('Summaries offers the requested timestamp when YouTube stalls and clears it on recovery',async t=>{
   const {page,ids} = await reviewFixture(t,{review:false});
   let loads = 0;
@@ -5063,8 +5080,7 @@ test('Summaries offers the requested timestamp when YouTube stalls and clears it
   const serve = route=>route.fulfill({contentType:'text/html',body:'Watch'});
   await context.route(url,serve);
   t.after(()=>context.unroute(url,serve));
-  const [opened] = await Promise.all([context.waitForEvent('page',{timeout:5000}),fallback.click()]);
-  await opened.waitForURL(url,{timeout:5000});
+  const opened = await openWatchTab(page,url,()=>fallback.click());
   await opened.close();
   await page.bringToFront();
   await video.evaluate(v=>v.currentTime=62);
@@ -5139,8 +5155,7 @@ test('Summaries seeks by seconds or tenths and opens YouTube at the playhead',as
   const serve = route=>route.fulfill({contentType:'text/html',body:'Watch'});
   await context.route(url,serve);
   t.after(()=>context.unroute(url,serve));
-  const [opened] = await Promise.all([context.waitForEvent('page',{timeout:5000}),page.keyboard.press('o')]);
-  await opened.waitForURL(url,{timeout:5000});
+  const opened = await openWatchTab(page,url,()=>page.keyboard.press('o'));
   await opened.close();
   await page.click('#review');
   await page.click('#reviewer .thumbnail-link');
@@ -5630,8 +5645,7 @@ test('Summaries theatre handles every shortcut inside the focused embed exactly 
   const serve = route=>route.fulfill({contentType:'text/html',body:'Watch'});
   await context.route(url,serve);
   t.after(()=>context.unroute(url,serve));
-  const [opened] = await Promise.all([context.waitForEvent('page',{timeout:5000}),page.keyboard.press('o')]);
-  await opened.waitForURL(url,{timeout:5000});
+  const opened = await openWatchTab(page,url,()=>page.keyboard.press('o'));
   await opened.close();
 });
 
@@ -5658,6 +5672,72 @@ test('Summaries speed keys step once inside the focused player in wide and theat
   await search.press('Shift+>');
   assert.equal(await search.inputValue(),'<>');
   assert.equal(await video.evaluate(v=>v.playbackRate),2);
+});
+
+test('Summaries Space starts the visible YouTube Play button after opening a queued video',async t=>{
+  const {page,card,add,menu,video} = await queueFixture(t,{autoplay:false});
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',
+    body:seekable.replace(' muted','')+`<button class="ytp-large-play-button">Play</button>
+    <script>
+      const play = document.querySelector('button');
+      play.onclick = async ()=>{
+        play.dataset.clicks = Number(play.dataset.clicks || 0)+1;
+        try { await video.play(); play.hidden = true; }
+        catch (error) { play.dataset.error = error.name; }
+      };
+    </script>`}));
+  await add(0);
+  await add(1);
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  const embed = card(0).frameLocator('iframe');
+  const button = embed.locator('.ytp-large-play-button');
+  await button.waitFor();
+  assert.equal(await button.getAttribute('data-clicks'),null);
+  await page.keyboard.down('Space');
+  await page.keyboard.down('Space');
+  await page.keyboard.up('Space');
+  await embed.locator('.ytp-large-play-button:is([hidden],[data-error])').waitFor({state:'attached'});
+  assert.equal(await button.getAttribute('data-error'),null);
+  assert.equal(await button.getAttribute('data-clicks'),'1');
+  await page.waitForFunction(()=>document.querySelector('#queue-toggle span').textContent==='1');
+  assert.ok(await video(0).evaluate(v=>!v.paused));
+});
+
+test('Summaries Space activates a focused embed poster before YouTube has created a video',async t=>{
+  const {page} = await reviewFixture(t,{review:false});
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:`
+    <div id="movie_player" tabindex="0"><button class="ytp-large-play-button" onclick="this.hidden=true">Play</button>
+      <div class="ytp-cued-thumbnail-overlay" hidden><button aria-label="Play video" onclick="this.textContent='Started'">Start</button></div>
+    </div>
+    <input><button onclick="this.textContent='Done'">Settings</button>
+    <script>addEventListener('keydown',event=>{
+      if (event.code==='Space' && event.target.id==='movie_player') document.body.dataset.native='yes';
+    });</script>`}));
+  const card = page.locator('.video').first();
+  await card.locator('.thumbnail-link').click();
+  const embed = card.frameLocator('iframe');
+  await embed.locator('input').press('Space');
+  assert.equal(await embed.locator('input').inputValue(),' ');
+  await embed.getByText('Settings').press('Space');
+  assert.ok(await embed.getByText('Done').isVisible());
+  const play = embed.locator('.ytp-large-play-button');
+  assert.ok(await play.isVisible());
+  const player = embed.locator('#movie_player');
+  await player.focus();
+  await page.keyboard.press('Shift+Space');
+  assert.ok(await play.isVisible());
+  await player.evaluate(el=>delete el.ownerDocument.body.dataset.native);
+  await page.keyboard.down('Space');
+  await play.waitFor({state:'hidden'});
+  await page.keyboard.down('Space');
+  await page.keyboard.up('Space');
+  assert.equal(await embed.locator('body').getAttribute('data-native'),null);
+  await card.locator('.expand-video').click();
+  await embed.locator('.ytp-cued-thumbnail-overlay').evaluate(el=>el.hidden=false);
+  await player.focus();
+  await page.keyboard.press('Space');
+  await embed.getByText('Started').waitFor();
 });
 
 test('Summaries Space controls the expanded embed without scrolling or stealing keys from editors',async t=>{
@@ -7223,21 +7303,8 @@ test('Summaries modified title click opens a tab with the matching sidebar and s
     window.watchPanel = () => chrome.extension.getViews().find(win=>win.location.pathname==='/summary-sidebar.html' &&
       win.document.querySelector('#title')?.href.includes('review00001'));
   });
-  // Helium can start the first navigation before Playwright attaches routing
-  // to a fresh tab. Hold only that navigation and replay it through the fixture.
-  await page.evaluate(()=>{
-    const create = chrome.tabs.create.bind(chrome.tabs);
-    chrome.tabs.create = (options,callback)=>{
-      window.requestedUrl = options.url;
-      create({...options,url:'about:blank'},callback);
-    };
-  });
-  const created = context.waitForEvent('page',{timeout:5000});
-  await title.click({modifiers:['ControlOrMeta']});
-  const watch = await created;
+  const watch = await openWatchTab(page,url,()=>title.click({modifiers:['ControlOrMeta']}));
   watch.setDefaultTimeout(6000);
-  assert.equal(await page.evaluate(()=>requestedUrl),url);
-  await watch.goto(url);
   await watch.waitForSelector('#main',{state:'attached'});
   const [active] = await page.evaluate(()=>chrome.tabs.query({active:true,currentWindow:true}));
   assert.equal(active.windowId,library.windowId);

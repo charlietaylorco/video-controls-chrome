@@ -87,14 +87,27 @@
     event.preventDefault();
     event.stopImmediatePropagation();
   }
+  function posterPlay() {
+    return [...document.querySelectorAll('.ytp-large-play-button,.ytp-cued-thumbnail-overlay button[aria-label="Play video"]')]
+      .find(button=>!button.matches(':disabled,[aria-disabled=true]') &&
+        button.checkVisibility({visibilityProperty:true,opacityProperty:true}));
+  }
   window.addEventListener('keydown',event=>{
     const action = MVSSummaryShortcut(event);
     // Shift+comma/period already have an early capture listener for every embed.
     if (!event.isTrusted || !action || (event.shiftKey && action !== 'help') ||
-        (!theatre && !(expanded && action === 'escape') && !['theatre','expand','percentage','help'].includes(action)) ||
         document.fullscreenElement || document.querySelector('dialog[open],:popover-open') ||
         event.composedPath().some(node=>node instanceof Element && (node.isContentEditable ||
           node.matches('input,textarea,select,[role=textbox],[role=searchbox],[role=combobox],[role=menu],[role=menuitem]')))) return;
+    if (action === 'toggle-playback') {
+      // The poster can disappear before keyup. Keep repeats from pausing
+      // the video we just started, even before YouTube creates its player.
+      if (event.repeat && held.has(event.code)) return consume(event);
+      if (event.composedPath().some(node=>node instanceof Element &&
+          node.matches('button,a,summary,[role=button],[role=slider],[role=checkbox]'))) return;
+      if (!theatre && !posterPlay()) return;
+    } else if (!theatre && !(expanded && action === 'escape') &&
+        !['theatre','expand','percentage','help'].includes(action)) return;
     held.add(event.code);
     consume(event);
     if (event.repeat && !MVSSummaryShortcut.repeats(action)) return;
@@ -218,9 +231,9 @@
     } else if (action === 'faster' || action === 'slower') {
       if (video && !ad) window.MVSYouTubeSpeedKeys.step(video,action === 'faster' ? .25 : -.25);
     } else if (action === 'toggle-playback') {
-      const play = document.querySelector('.ytp-large-play-button');
       if (video && !video.paused) return video.pause();
-      if (play?.getClientRects().length) return play.click();
+      const play = posterPlay();
+      if (play) return play.click();
       if (video) void video.play().catch(()=>{});
     } else if (action === 'leave') {
       away = true;

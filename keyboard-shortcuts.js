@@ -43,7 +43,7 @@
   }
   group('Summaries player','Control the last selected video. In the library, E and T also work inside the video. Text fields keep their usual keys.',[
     ['?','Show keyboard shortcuts in Summaries or Settings'],
-    ['Space','Play or pause'],
+    ['Space','Start from YouTube’s Play button, play or pause'],
     ['E','Expand the video or return to the grid'],
     ['T','Enter or leave Theatre mode'],
     ['M','Mute or unmute'],
