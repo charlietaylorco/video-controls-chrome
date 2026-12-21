@@ -2497,7 +2497,7 @@ test('Review ignores grid filters, includes hidden and watched summaries and lea
   assert.deepEqual(await page.locator('.video h2 a').allTextContents(),['Photography lesson 1']);
 });
 
-test('Archive is reversible from the thumbnail, footer and Review without changing playback or lists',async t=>{
+test('Archive is reversible from the category row, footer and Review without changing playback or lists',async t=>{
   const {page,worker,ids} = await reviewFixture(t,{review:false});
   await worker.evaluate(async id=>{
     const db = MVSLuna.storage(indexedDB);
@@ -2506,7 +2506,7 @@ test('Archive is reversible from the thumbnail, footer and Review without changi
   await page.reload();
   await chooseStatus(page,'watched');
   const card = page.locator('.video').filter({hasText:'Photography lesson 1'});
-  await card.locator('.video-media [data-command=archive]').click();
+  await card.locator('.filing-actions [data-command=archive]').click();
   await page.locator('#empty').waitFor();
   await page.reload();
   await page.locator('.video').first().waitFor();
@@ -2588,12 +2588,12 @@ test('Archiving in the sidebar updates the library and Search all can restore th
   }
   await card.waitFor({state:'detached'});
   await page.click('#search-all');
-  const restore = card.locator('.video-media [data-command=archive]');
+  const restore = card.locator('.filing-actions [data-command=archive]');
   assert.deepEqual(await icon(restore),[true,true,true]);
   assert.ok(await restore.evaluate(button=>getComputedStyle(button).backgroundColor !==
     getComputedStyle(button.nextElementSibling).backgroundColor));
-  if (process.env.MVS_TEST_OUTPUT) await card.locator('.video-media').screenshot({
-    path:path.join(process.env.MVS_TEST_OUTPUT,'thumbnail-archived.png')});
+  if (process.env.MVS_TEST_OUTPUT) await card.locator('.context-row').screenshot({
+    path:path.join(process.env.MVS_TEST_OUTPUT,'card-archived.png')});
   await card.locator('.archive',{hasText:'Restore'}).click();
   await panel.getByRole('button',{name:'Archive',exact:true}).waitFor();
   assert.deepEqual(await icon(panel.locator('#archive')),[false,true,false]);
@@ -2949,7 +2949,7 @@ test('Summaries keeps secondary tools tucked away and opens each menu beside its
   assert.deepEqual(await page.locator('.page-header button:visible').evaluateAll(els=>els.map(el=>el.id)),
     ['summaries-home','viewing-timer','review','add']);
   assert.equal(await page.locator('.organize-scroll .list-picker').first().innerText(),'Lists');
-  assert.equal(await page.locator('.more-tools').first().innerText(),'•••');
+  assert.equal(await page.locator('.more-tools').first().innerText(),'More');
   assert.ok(await page.locator('#clear').isHidden());
   const shot = async name=>{
     if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,name+'.png')});
@@ -3376,7 +3376,7 @@ test('Summaries thumbnails mirror Reader documents, deletion and destination fla
   const color = button=>button.evaluate(el=>getComputedStyle(el).backgroundColor);
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.mouse.move(0,0);
-  assert.deepEqual(await card.locator('.thumbnail-actions > div').evaluateAll(groups=>
+  assert.deepEqual(await card.locator('.thumbnail-actions > div, .context-row .filing-actions').evaluateAll(groups=>
     groups.map(group=>getComputedStyle(group).opacity)),['1','1'],'both groups are visible without hover or focus');
   for (const [action,flag] of [['reader','readerSavedUrls'],['raindrop','raindropSavedUrls'],['downie','downieSentUrls']]) {
     await set({summariesActions:{pinned:action},[flag]:{}});
@@ -3413,10 +3413,8 @@ test('Summaries thumbnails mirror Reader documents, deletion and destination fla
   const frame = ['padding','border','borderRadius','backgroundColor','boxShadow','backdropFilter','color'];
   const button = ['width','height','borderRadius','backgroundColor','color'];
   const icon = ['width','height','strokeWidth','fill','stroke'];
-  for (const group of ['.destination-actions','.filing-actions'])
-    assert.deepEqual(await styles(card.locator(group),frame),await styles(panel,frame));
-  for (const group of ['.card-destination-actions','.filing-actions'])
-    assert.deepEqual(await styles(card.locator(group),['gap']),await styles(panel.locator('.controls'),['gap']));
+  assert.deepEqual(await styles(card.locator('.destination-actions'),frame),await styles(panel,frame));
+  assert.deepEqual(await styles(card.locator('.card-destination-actions'),['gap']),await styles(panel.locator('.controls'),['gap']));
   for (const action of ['raindrop','downie']) {
     const selector = '[data-action='+action+']';
     assert.deepEqual(await styles(card.locator(selector),button),await styles(panel.locator(selector),button));
@@ -3465,7 +3463,7 @@ test('Summaries thumbnail actions stay independent of playback and one another',
   assert.equal(await media.locator('iframe').count(),0);
   await card.locator('.more-tools').hover();
   await menu.waitFor();
-  assert.deepEqual(await menu.locator('.run-action').allInnerTexts(),['Regenerate']);
+  assert.deepEqual(await menu.locator('.run-action').allInnerTexts(),['Regenerate','Mark as watched','Keep idea','Read instead']);
   await page.keyboard.press('Escape');
   await menu.waitFor({state:'hidden'});
 });
@@ -3485,14 +3483,48 @@ test('Summaries keeps the Regenerate pin and previous footer order without dupli
   assert.equal(await card.locator('.video-actions .shortcut:visible').count(),0);
   await more.hover();
   await menu.getByRole('button',{name:'Pin Regenerate'}).click();
-  await card.locator('.shortcut').waitFor();
+  await card.locator('.shortcut[data-command=regenerate]').waitFor();
   assert.equal(await page.locator('.video-actions .shortcut:visible').count(),8);
   await page.reload();
-  await card.locator('.shortcut').waitFor();
-  assert.deepEqual(await card.locator('.summary-footer button').allInnerTexts(),['Delete','Regenerate','Archive']);
+  await card.locator('.shortcut[data-command=regenerate]').waitFor();
+  assert.deepEqual(await card.locator('.summary-actions > button').allInnerTexts(),['More','Delete','Regenerate','Archive']);
   await more.click();
   await menu.getByRole('button',{name:'Unpin Regenerate'}).click();
-  await card.locator('.shortcut').waitFor({state:'hidden'});
+  await card.locator('.shortcut[data-command=regenerate]').waitFor({state:'hidden'});
+});
+
+test('Summaries supports two pins across cards and keeps Delete accessible on narrow cards',async t=>{
+  const {page,worker} = await reviewFixture(t,{review:false});
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesActions')));
+  await worker.evaluate(()=>chrome.storage.local.set({summariesActions:{pinned:'regenerate'}}));
+  await page.click('#search-all');
+  const card = page.locator('.video').first();
+  const shortcut = key=>card.locator('.shortcut[data-command='+key+']');
+  const pin = key=>card.locator('.card-tools [data-key='+key+'] .pin-action');
+  await shortcut('regenerate').waitFor();
+  await card.locator('.more-tools').click();
+  await pin('watched').click();
+  await shortcut('watched').waitFor();
+  assert.ok(await pin('idea').isDisabled());
+  await pin('regenerate').click();
+  await pin('read').click();
+  await shortcut('read').waitFor();
+  assert.equal(await page.locator('.video-actions .shortcut:visible').count(),16);
+  await page.keyboard.press('Escape');
+  await shortcut('watched').click();
+  await card.locator('.shortcut[aria-label="Mark as unwatched"]').waitFor();
+  await shortcut('read').click();
+  await card.locator('.shortcut[data-command=read][aria-pressed=true]').waitFor();
+  await page.setViewportSize({width:320,height:800});
+  await page.reload();
+  await shortcut('read').waitFor();
+  await shortcut('watched').waitFor();
+  assert.ok(await card.locator('.filing-actions [data-command=delete]').isHidden());
+  assert.ok(await card.locator('.summary-actions .trash').isVisible());
+  if (process.env.MVS_TEST_OUTPUT) await card.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'pins.png')});
+  await card.locator('.more-tools').click();
+  await card.locator('.menu-delete').click();
+  await page.locator('#confirm[open]').waitFor();
 });
 
 test('Summaries gives missing captions an inline Retry on the card and in the sidebar',async t=>{
@@ -3561,7 +3593,7 @@ test('Summaries gives missing captions an inline Retry on the card and in the si
   }
 });
 
-test('Summaries preserves menu focus and only bypasses thumbnail deletion confirmation on Cmd-click', async t => {
+test('Summaries preserves menu focus and only bypasses card deletion confirmation on Cmd-click', async t => {
   const {page,worker,ids} = await reviewFixture(t,{review:false});
   t.after(() => worker.evaluate(() => chrome.storage.local.remove('summariesColumns')));
   await chooseLayout(page,1);
@@ -3571,7 +3603,7 @@ test('Summaries preserves menu focus and only bypasses thumbnail deletion confir
   assert.deepEqual(await first.locator('.identity-row .note-actions button, .destination-action:visible, .more-tools').evaluateAll(items=>items.map(el=>
     el.dataset.action || el.getAttribute('aria-label'))),
     ['reader','raindrop','downie','Open Scratchpad','Chat with video','More actions for Photography lesson 1']);
-  const more = first.locator('.card-details .more-tools');
+  const more = first.locator('.summary-footer .more-tools');
   await more.press('Enter');
   await page.keyboard.press('Tab');
   assert.ok(await first.locator('[data-key=regenerate] .run-action:focus').count());
@@ -3582,12 +3614,12 @@ test('Summaries preserves menu focus and only bypasses thumbnail deletion confir
   },ids[1]);
   await page.getByText('Finished in the background.').waitFor();
   assert.ok(await first.locator('[data-key=regenerate] .run-action:focus').count());
-  await first.locator('.card-details .rate').getByRole('button',{name:'Useful'}).click();
-  await first.locator('.card-details .rate [aria-pressed=true]').waitFor();
+  await first.locator('.card-tools .rate').getByRole('button',{name:'Useful'}).click();
+  await first.locator('.card-tools .rate [aria-pressed=true]').waitFor();
   await page.keyboard.press('Escape');
   assert.ok(await more.evaluate(el=>el===document.activeElement));
-  assert.deepEqual(await first.locator('.summary-footer button').allInnerTexts(),['Regenerate','Archive','Delete']);
-  const bin = first.locator('.video-media').getByRole('button',{name:'Delete summary'});
+  assert.deepEqual(await first.locator('.summary-actions > button').allInnerTexts(),['More','Regenerate','Archive','Delete']);
+  const bin = first.locator('.filing-actions').getByRole('button',{name:'Delete summary'});
   for (const modifiers of [[],['Shift']]) {
     await bin.click({modifiers});
     await page.locator('#confirm[open] [value=cancel]').click();
@@ -3612,7 +3644,9 @@ test('Summaries player keeps the thumbnail and title geometry in each layout and
   const geometry = root => root.evaluate(node => {
     const rect = selector => node.querySelector(selector).getBoundingClientRect();
     const media = rect('.video-media'), title = rect('h2, .review-title');
-    return [media.width,media.height,title.top-media.top,title.width,title.height];
+    const controls = [...node.querySelectorAll('.player-heading .expand-video,.player-heading .theatre-video')];
+    return [media.width,media.height,title.top-media.top,title.width,title.height,
+      ...controls.map(button=>button.getBoundingClientRect().left-media.left)];
   });
   async function check(root) {
     await root.locator('.thumbnail-link').waitFor();
@@ -3623,17 +3657,11 @@ test('Summaries player keeps the thumbnail and title geometry in each layout and
       await page.mouse.move(0,0);
       assert.ok(await media.evaluate(el=>{
         const rect = selector=>el.querySelector(selector).getBoundingClientRect();
-        const saves = rect('.destination-actions'), filing = rect('.filing-actions'), badge = rect('.duration-badge');
-        const expand = rect('.expand-video'), theatre = rect('.theatre-video'), queue = rect('.queue-video');
-        const archive = rect('[data-command=archive]'), bin = rect('[data-command=delete]');
+        const saves = rect('.destination-actions'), badge = rect('.duration-badge');
         const bounds = el.getBoundingClientRect();
-        const style = selector=>getComputedStyle(el.querySelector(selector));
-        const match = (a,b)=>['backgroundColor','padding','border','borderRadius'].every(key=>style(a)[key]===style(b)[key]);
-        return match('.destination-actions','.filing-actions') && match('.destination-action','[data-command=archive]') &&
-          saves.left > bounds.left && saves.top > bounds.top && saves.right < filing.left &&
-          expand.right < theatre.left && theatre.right < queue.left && queue.right < badge.left &&
-          archive.right === bin.right && filing.right === badge.right && saves.height === filing.width &&
-          archive.bottom < bin.top && filing.bottom < badge.top && badge.bottom < bounds.bottom &&
+        return saves.left > bounds.left && saves.top > bounds.top && saves.bottom < badge.top &&
+          badge.bottom < bounds.bottom && rect('.thumbnail-link span').right < badge.left &&
+          !el.querySelector('.queue-video,.filing-actions,.expand-video,.theatre-video') &&
           [...el.querySelectorAll('.thumbnail-actions button')].every(button=>{
             const {x,y,width,height} = button.getBoundingClientRect();
             return button.contains(document.elementFromPoint(x+width/2,y+height/2));
@@ -3647,7 +3675,9 @@ test('Summaries player keeps the thumbnail and title geometry in each layout and
     await root.locator('iframe').waitFor();
     assert.equal(await media.locator('.thumbnail-actions').count(),0);
     if (library) {
-      assert.equal(await root.locator('.video-actions .thumbnail-actions button:visible').count(),5);
+      assert.equal(await root.locator('.video-actions .thumbnail-actions button:visible').count(),3);
+      assert.equal(await root.locator('.player-heading .player-close + .expand-video + .theatre-video').count(),1);
+      assert.ok(await root.locator('.context-row .queue-video').isVisible());
       assert.ok(await root.evaluate(card=>card.scrollWidth<=card.clientWidth+1));
     }
     assert.ok(await root.frameLocator('iframe').getByText('Play',{exact:true}).evaluate(el=>el.ownerDocument.fullscreenEnabled));
@@ -4070,6 +4100,218 @@ test('Summaries queue previews the whole hovered row without moving the queue or
   await page.keyboard.press('Escape');
   await menu.waitFor({state:'hidden'});
   await preview.waitFor({state:'hidden'});
+});
+
+test('Summaries queue moves a video to either end by button or keyboard and preserves focus',async t=>{
+  const {page,ids,card,add,menu,order} = await queueFixture(t);
+  for (const i of [0,1,2]) await add(i);
+  await page.click('#queue-toggle');
+  const rows = menu.locator('.action-choice'), middle = rows.nth(1);
+  await middle.hover();
+  assert.ok(await rows.first().locator('.queue-top').isDisabled());
+  assert.ok(await rows.last().locator('.queue-bottom').isDisabled());
+  assert.equal((await middle.boundingBox()).height,72);
+  if (process.env.MVS_TEST_OUTPUT) await menu.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'queue-moves.png')});
+  await middle.locator('.queue-top').click();
+  assert.deepEqual(await order(),[ids[1],ids[0],ids[2]]);
+  await rows.first().locator('.queue-bottom').click();
+  assert.deepEqual(await order(),[ids[0],ids[2],ids[1]]);
+  assert.ok(await rows.last().locator('.move-action:focus').isVisible());
+  await page.keyboard.press('Home');
+  assert.equal(await card(1).locator('.queue-video').innerText(),'1');
+  await page.keyboard.press('End');
+  assert.equal(await card(1).locator('.queue-video').innerText(),'3');
+  assert.equal(await page.locator('iframe').count(),0);
+  await page.reload();
+  await page.click('#queue-toggle');
+  assert.deepEqual(await order(),[ids[0],ids[2],ids[1]]);
+});
+
+test('Summaries queue offers a delayed one-off placement menu and remembers the click default',async t=>{
+  const {page,worker,card,add,ids,menu,order} = await queueFixture(t);
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesQueuePosition')));
+  await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'});
+  const button = i=>card(i).locator('.queue-video');
+  const choices = i=>card(i).locator('.queue-positions');
+  await button(0).hover();
+  await page.waitForTimeout(150);
+  assert.ok(await choices(0).isHidden());
+  await page.mouse.move(0,0);
+  await page.waitForTimeout(450);
+  assert.ok(await choices(0).isHidden());
+  await add(0);
+  await add(1);
+  await button(2).hover();
+  await choices(2).waitFor();
+  assert.equal(await choices(2).locator('[data-default]').getAttribute('value'),'bottom');
+  assert.equal(await button(2).getAttribute('aria-pressed'),'false');
+  assert.ok(await choices(2).evaluate(el=>{
+    const menu = el.getBoundingClientRect(), trigger = el.previousElementSibling.getBoundingClientRect();
+    return menu.left === trigger.left && (menu.top > trigger.bottom || menu.bottom < trigger.top) &&
+      menu.top >= 0 && menu.bottom <= innerHeight;
+  }));
+  if (process.env.MVS_TEST_OUTPUT) {
+    const box = await card(2).locator('.card-details').boundingBox(), popup = await choices(2).boundingBox();
+    const y = Math.min(box.y,popup.y-8);
+    await page.screenshot({clip:{x:box.x,y,width:box.width,height:Math.max(box.y+box.height,popup.y+popup.height+12)-y},
+      path:path.join(process.env.MVS_TEST_OUTPUT,'add-to-queue.png')});
+  }
+  await choices(2).locator('[value=top]').click();
+  assert.equal(await button(2).innerText(),'1');
+  await add(3);
+  assert.equal(await button(3).innerText(),'4');
+  const options = await context.newPage();
+  t.after(()=>options.close());
+  options.setDefaultTimeout(5000);
+  await options.goto(new URL('options.html#reader',worker.url()).href);
+  assert.equal(await options.inputValue('#queue-position'),'bottom');
+  if (process.env.MVS_TEST_OUTPUT) await options.locator('.setting-row:has(#queue-position)').screenshot({
+    path:path.join(process.env.MVS_TEST_OUTPUT,'queue-preference.png')});
+  await options.selectOption('#queue-position','top');
+  await page.bringToFront();
+  await card(4).locator('.queue-video[aria-description^="Add to top"]').waitFor();
+  await add(4);
+  assert.equal(await button(4).innerText(),'1');
+  await page.reload();
+  await button(5).press('ArrowDown');
+  await choices(5).locator('[value=top]:focus').waitFor();
+  await page.keyboard.press('Escape');
+  assert.ok(await choices(5).isHidden());
+  await button(5).press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  assert.equal(await button(5).innerText(),'6');
+  await page.click('#queue-toggle');
+  assert.deepEqual(await order(),[4,2,0,1,3,5].map(i=>ids[i]));
+  await button(6).hover();
+  await choices(6).waitFor();
+  assert.ok(await menu.isVisible(),'hover keeps the open queue visible');
+  await choices(6).locator('[value=bottom]').click();
+  assert.ok(await menu.isVisible(),'choosing a position keeps the open queue visible');
+  assert.equal((await order()).at(-1),ids[6]);
+});
+
+test('Summaries aligns card icons and shares the active style across viewing modes and tools',async t=>{
+  const {page,card,video,worker,ids} = await queueFixture(t);
+  const item = card(0);
+  await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'});
+  const check = async ()=>{
+    const icons = await item.locator('.card-details').evaluate(el=>{
+      const find = selector=>el.querySelector(selector);
+      const right = find('.theatre-video').getBoundingClientRect().right;
+      return [...el.querySelectorAll('.player-heading button,.note-actions button,.video-actions button,.queue-video')]
+        .filter(b=>b.offsetWidth).map(b=>{
+          const box = b.getBoundingClientRect(), svg = b.querySelector('svg'), style = getComputedStyle(svg);
+          const offset = b.matches('.queue-video') ? box.left-find('.player-heading').getBoundingClientRect().left : right-box.right;
+          return [box.width,box.height,offset%33,style.width,style.height,style.strokeWidth];
+        });
+    });
+    for (const icon of icons) assert.deepEqual(icon,[28,28,0,'18px','18px','1.8px']);
+  };
+  const style = selector=>item.locator(selector).evaluate(button=>{
+    const s = getComputedStyle(button);
+    return [s.color,s.backgroundColor,s.borderRadius];
+  });
+  const shot = async name=>{
+    if (!process.env.MVS_TEST_OUTPUT) return;
+    const details = item.locator('.card-details');
+    await details.hover();
+    await details.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,name+'.png')});
+  };
+  await check();
+  await shot('grid');
+  await item.locator('.expand-video').click();
+  await video(0).waitFor();
+  await check();
+  await shot('expanded');
+  const active = await style('.expand-video'), idle = await style('.theatre-video');
+  assert.notEqual(active[1],idle[1]);
+  await item.locator('.theatre-video').click();
+  await check();
+  await shot('theatre');
+  // Theatre uses its own dark palette. Compare controls within that palette.
+  await item.locator('.queue-video').click();
+  await page.mouse.move(0,0);
+  assert.deepEqual(await style('.theatre-video'),await style('.queue-video'));
+  assert.deepEqual(await style('.expand-video'),await style('.player-close'));
+  await page.keyboard.press('Escape');
+  await item.locator('.open-scratchpad').click();
+  await item.locator('.open-scratchpad[aria-expanded=true]').waitFor();
+  assert.deepEqual(await style('.open-scratchpad'),active);
+  await page.keyboard.press('Escape');
+  await item.locator('.open-scratchpad[aria-expanded=false]').waitFor();
+  await item.locator('.open-chat').click();
+  await item.locator('.open-chat[aria-expanded=true]').waitFor();
+  assert.deepEqual(await style('.open-chat'),active);
+  await page.locator('.chat-close').click();
+  assert.deepEqual(await style('.open-chat'),idle);
+  const url = 'https://www.youtube.com/watch?v='+ids[0];
+  const keys = ['readerSavedUrls','summariesActions'];
+  const original = await worker.evaluate(keys=>chrome.storage.local.get(keys),keys);
+  t.after(()=>worker.evaluate(async ({keys,original})=>{
+    await chrome.storage.local.remove(keys);
+    await chrome.storage.local.set(original);
+  },{keys,original}));
+  await worker.evaluate(url=>chrome.storage.local.set({readerSavedUrls:{[url]:1},summariesActions:{pinned:['idea','read']}}),url);
+  await item.locator('[data-action=reader][data-saved=true]').waitFor();
+  await item.locator('.shortcut[data-command=read]').waitFor();
+  await check();
+  await shot('pinned');
+  assert.deepEqual(await style('[data-action=reader]'),active);
+  await page.setViewportSize({width:320,height:820});
+  await check();
+});
+
+test('Summaries queue button tracks playback and can remove or restore the active item without restarting',async t=>{
+  const {page,card,add,menu,video} = await queueFixture(t,{autoplay:false});
+  await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'});
+  await add(0);
+  await add(1);
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  const current = await video(0).elementHandle();
+  const button = card(0).locator('.queue-video');
+  assert.equal(await button.innerText(),'1');
+  await current.evaluate(v=>v.play());
+  const active = card(0).locator('.queue-video[aria-description="Playing from queue"]');
+  await active.waitFor();
+  for (const mode of ['expanded','theatre']) {
+    if (mode==='theatre') await card(0).locator('.theatre-video').click();
+    const heading = card(0).locator('.player-heading');
+    assert.equal(await heading.locator('.collapse-icon').isVisible(),mode==='expanded');
+    assert.equal(await heading.locator('.expand-video path:first-child').isVisible(),mode==='theatre');
+    assert.deepEqual(await card(0).locator('.video-actions [data-action]').evaluateAll(buttons=>
+      buttons.map(button=>button.dataset.action)),['reader','raindrop','downie']);
+    if (process.env.MVS_TEST_OUTPUT) {
+      await card(0).locator('.card-details').hover();
+      await card(0).locator('.card-details').screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,mode+'-actions.png')});
+    }
+  }
+  await page.keyboard.press('Escape');
+  await button.click();
+  assert.equal(await button.getAttribute('aria-pressed'),'false');
+  await button.click();
+  await active.waitFor();
+  assert.ok(await current.evaluate(v=>v.isConnected && !v.paused));
+  await card(0).locator('.player-close').click();
+  assert.equal(await button.innerText(),'1');
+  assert.equal(await card(1).locator('.queue-video').innerText(),'2');
+});
+
+test('Summaries respects removal of the active queue item when skipping to another video',async t=>{
+  const {page,card,add,menu,video,ids,order} = await queueFixture(t);
+  for (const i of [0,1,2]) await add(i);
+  const next = async ()=>{
+    await page.click('#queue-toggle');
+    await menu.locator('.primary').click();
+  };
+  await next();
+  await card(0).locator('.queue-video[aria-description="Playing from queue"]').click();
+  await next();
+  await video(1).waitFor();
+  await card(1).locator('.queue-video[aria-description="Playing from queue"]').waitFor();
+  await page.click('#queue-toggle');
+  assert.deepEqual(await order(),[ids[2]]);
 });
 
 test('Summaries queue supports dragging and playing a later selection on narrow screens',async t=>{
@@ -4715,6 +4957,9 @@ test('Summaries floating controls open expanded and theatre views without reload
   await page.keyboard.press('Escape');
   await original.evaluate(v=>v.pause());
   await page.setViewportSize({width:272,height:560});
+  // The floating player fits itself to the viewport on the next resize event.
+  await page.waitForFunction(()=>document.querySelector('.floating-video .floating-controls')
+    ?.getBoundingClientRect().right <= innerWidth);
   assert.ok(await bar.evaluate(el=>el.scrollWidth<=el.clientWidth &&
     [...el.children].every(button=>button.offsetWidth>=30)));
   const narrow = await bar.boundingBox();
@@ -6912,7 +7157,7 @@ test('Summaries organises videos by list rules, shows insights and stages dated 
   await card.getByText('Useful',{exact:true}).click();
   await card.locator('.rate [aria-pressed=true]').waitFor();
   await card.getByText('Read instead',{exact:true}).click();
-  await card.locator('.card-tools > button[aria-pressed=true]').waitFor();
+  await card.locator('.card-tools [data-pin=read][aria-pressed=true]').waitFor();
   await page.keyboard.press('Escape');
   await libraryPanel(page,'insights');
   assert.equal(await page.locator('.metrics strong').nth(1).textContent(),'1');
@@ -7262,12 +7507,12 @@ test('Summaries sidebar expands its saved video in a new or filtered library wit
   assert.equal(await fresh.locator('.focus-video').count(),0);
 });
 
-test('Summaries titles open Theatre, while the expand arrow keeps the feed visible',async t=>{
+test('Summaries titles open Theatre, while Expand keeps the feed visible',async t=>{
   const {page,card,video} = await queueFixture(t);
   const title = card(1).locator('h2 a');
   const theatre = card(1).locator('.theatre-video');
   await page.mouse.move(0,0);
-  assert.equal(await card(1).locator('.video-media .expand-video + .theatre-video').count(),1);
+  assert.equal(await card(1).locator('.player-heading .expand-video + .theatre-video').count(),1);
   assert.equal(await theatre.evaluate(el=>getComputedStyle(el).opacity),'1');
   await title.click();
   await video(1).waitFor();
@@ -7285,7 +7530,7 @@ test('Summaries titles open Theatre, while the expand arrow keeps the feed visib
   await video(0).waitFor();
   assert.equal(await page.locator('body.focus-open:not(.theatre-open)').count(),1);
   await page.keyboard.press('Escape');
-  await card(2).locator('.video-media .theatre-video').click();
+  await card(2).locator('.player-heading .theatre-video').click();
   await video(2).waitFor();
   assert.equal(await page.locator('body.theatre-open .focus-video iframe').count(),1);
 });

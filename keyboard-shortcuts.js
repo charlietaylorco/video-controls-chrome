@@ -66,7 +66,9 @@
     ['Esc','Close Review and cancel pending deletions']
   ]);
   group('Queue, lists and layout','Focus a handle with Tab to adjust it.',[
+    ['↓','Choose top or bottom when Add to queue has focus'],
     ['↑ / ↓','Reorder a queued video or toolbar item'],
+    ['Home / End','Move a queued video to the top or bottom'],
     ['← / →','Reorder a list in Edit lists'],
     ['↑ / ↓ / ← / →','Move the floating player by its title bar or resize it by its grip. Hold Shift for smaller steps.'],
     ['← / →','Resize columns or a side panel. Hold Shift for larger column steps.'],

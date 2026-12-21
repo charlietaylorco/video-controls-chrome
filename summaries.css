@@ -29,8 +29,8 @@ body { font-family: "Cornelius Sans", -apple-system, BlinkMacSystemFont, "Segoe 
   --focus: light-dark(#a64420,#ffcb97);
 }
 .swatch[data-palette=olive] { --bg: light-dark(#f6f5f2,#171916); --accent: light-dark(#536844,#bed5a6) }
-:root[data-theme=dark][data-palette] .destination-actions:not(.video-media *) { color: var(--text); --action-success: var(--accent) }
-:root[data-palette] .destination-actions:not(.video-media *) .destination-action[data-saved=true] {
+:root[data-theme=dark][data-palette] .destination-actions:not(.video-media *,.card-details *) { color: var(--text); --action-success: var(--accent) }
+:root[data-palette] .destination-actions:not(.video-media *,.card-details *) .destination-action[data-saved=true] {
   color: var(--accent); background: color-mix(in srgb,var(--accent) 18%,var(--surface));
 }
 .toolbar { gap: 10px; margin: 0 0 18px; align-items: center; flex-wrap: nowrap }
@@ -64,7 +64,7 @@ time, .channel, .privacy { color: var(--muted); font-size: 12px }
 }
 /* Native popovers escape clipped cards. Centre short windows if neither side fits. */
 @supports (anchor-scope: --summary-menu) {
-  .filter-tools, .context-row { anchor-scope: --summary-menu }
+  .filter-tools, .summary-footer { anchor-scope: --summary-menu }
   .menu-trigger { anchor-name: --summary-menu }
   .flyout {
     position-anchor: --summary-menu;
@@ -87,10 +87,11 @@ time, .channel, .privacy { color: var(--muted); font-size: 12px }
   background: none; color: var(--text); text-align: left; font-size: 13px; text-decoration: none;
 }
 .card-tools button.minor:enabled:hover { background: var(--chip) }
-.card-tools .minor[aria-pressed=true]::after { content: '✓'; color: var(--accent) }
+.card-tools :is(.minor,.run-action)[aria-pressed=true]::after { content: '✓'; color: var(--accent) }
 .card-tools .rate, .card-tools .relevance { border-top: 1px solid var(--line); padding-top: 5px; margin-top: 5px }
 .card-tools { --width: 248px; overscroll-behavior: contain }
-.card-tools .action-choice:not(:only-child) { padding-bottom: 5px; margin-bottom: 5px; border-bottom: 1px solid var(--line) }
+.card-tools .action-choice .run-action { font-size: 13px; justify-content: space-between; padding-inline: 10px }
+.card-tools .pin-action { flex: none }
 .action-choice { display: flex; align-items: center; border-radius: 7px }
 .reordering { user-select: none; cursor: grabbing }
 .reordering .action-choice.lifted, .browse-strip .reordering .collection.lifted {
@@ -101,11 +102,11 @@ time, .channel, .privacy { color: var(--muted); font-size: 12px }
 @media (prefers-reduced-motion: no-preference) {
   .reordering > :not(.lifted) { transition: transform 160ms cubic-bezier(.2,.75,.25,1) }
 }
-.action-choice button, .shortcut {
+.action-choice button {
   display: flex; align-items: center; justify-content: center; width: 28px; height: 32px;
   color: var(--muted); padding: 0; background: transparent; border: 0;
 }
-.action-choice button:hover, .shortcut:enabled:hover { background: var(--chip); color: var(--text) }
+.action-choice button:hover { background: var(--chip); color: var(--text) }
 .action-choice button:focus-visible { outline-offset: -2px }
 .action-choice .run-action { flex: 1; justify-content: start; gap: 9px; padding-left: 9px; color: var(--text) }
 .action-choice .run-action svg { width: 16px; flex-shrink: 0 }
@@ -113,7 +114,6 @@ time, .channel, .privacy { color: var(--muted); font-size: 12px }
 .action-choice .move-action:active { cursor: grabbing }
 .action-choice .pin-action[aria-pressed=true] { color: var(--accent) }
 .pin-action[aria-pressed=true] svg { fill: currentColor }
-.shortcut { height: 28px }
 .inline-retry.minor { margin-left: 8px; padding: 0; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 2px }
 .layouts { display: flex; align-items: center; gap: 2px; border-radius: 10px; border: 1px solid var(--line); padding: 2px }
 .layouts button { display: grid; place-items: center; flex: 1; height: 31px; padding: 0; color: var(--muted); background: none; border: 0; border-radius: 7px }
@@ -272,17 +272,26 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .thumbnail-link:hover span, .thumbnail-link:focus-visible span { background: #090c09 }
 .video .video-media { display: flex; align-items: end; gap: 7px; padding: 10px 12px; container-type: inline-size }
 .video .thumbnail-link { position: static; display: block }
-.video .thumbnail-link span, .video-media :is(.expand-video,.theatre-video,.queue-video) {
+.video .thumbnail-link span {
   position: relative; display: grid; place-items: center; height: 30px; padding: 0 11px;
   font-size: 12px; color: white; background: #090c09cd; border: 1px solid #fff4; border-radius: 24px;
 }
-.video-media :is(.expand-video,.theatre-video,.queue-video) { width: 30px; padding: 0; transition: background .16s, transform .16s }
-.video-media :is(.expand-video,.theatre-video,.queue-video):is(:hover,:focus-visible) { background: #090c09; transform: scale(1.07) }
 @container (max-width: 285px) {
   .video .thumbnail-link span { padding-inline: 6px; font-size: 11px }
 }
-.queue-video span:empty, .queue-video[aria-pressed=true] svg { display: none }
-.video-media .queue-video[aria-pressed=true] { background: #fff; color: #191b21; font-weight: 650 }
+.queue-video span:empty, .card-details .queue-video[aria-pressed=true] svg { display: none }
+.queue-video { anchor-name: --queue-button; font-size: 12px; font-weight: 650 }
+.queue-positions {
+  --width: 200px; position-anchor: --queue-button;
+  left: clamp(12px,anchor(left),100vw - var(--width) - 12px);
+}
+.queue-positions button {
+  display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px;
+  border: 0; background: transparent; color: var(--text);
+}
+.queue-positions button:hover, .queue-positions button:focus-visible { background: var(--chip); outline-offset: -2px }
+.queue-positions svg { color: var(--muted) }
+.queue-positions [data-default]::after { content: 'Default'; font-size: 11px; color: var(--muted); margin-left: auto }
 .outside-filters { color: var(--muted); font-size: 12px; margin-bottom: 8px }
 #queue-countdown {
   position: fixed; z-index: 8; bottom: 58px; left: 50%; transform: translateX(-50%);
@@ -367,7 +376,17 @@ body:not(.focus-open):has(.floating-video) {
 .queue-confirm strong { margin-right: auto }
 .queue-confirm button { padding: 5px 10px; font-size: 12px }
 #play-queue ol { margin: 0; padding: 0 }
-#play-queue .action-choice button { height: var(--queue-row-height) }
+#play-queue .action-choice {
+  display: grid; grid-template-columns: 28px minmax(0,1fr) 28px;
+  grid-template-rows: repeat(3,1fr); height: var(--queue-row-height);
+}
+#play-queue .action-choice button { height: 100%; grid-column: 1 }
+#play-queue .action-choice .run-action { grid-area: 1 / 2 / -1; width: 100% }
+#play-queue .action-choice .remove-queued { grid-area: 1 / 3 / -1 }
+#play-queue :is(.queue-top,.queue-bottom):disabled { opacity: .25; background: none }
+@media (hover: hover) and (pointer: fine) {
+  #play-queue .action-choice:not(:hover,:focus-within) :is(.queue-top,.queue-bottom) { opacity: 0 }
+}
 #play-queue .run-action { min-width: 0; padding: 6px 8px; text-align: left }
 #play-queue .primary { width: 100% }
 .queue-current {
@@ -404,16 +423,9 @@ body:not(.focus-open):has(.floating-video) {
 .queue-details progress { appearance: none; flex: 1; min-width: 0; height: 3px; border-radius: 2px; overflow: hidden }
 .queue-details progress::-webkit-progress-bar { background: var(--line) }
 .queue-details progress::-webkit-progress-value { background: var(--focus) }
-.thumbnail-actions, .filing-actions { display: flex; align-items: center; gap: 5px }
-.filing-actions button {
-  display: grid; place-items: center; width: 28px; height: 28px; padding: 0;
-  color: var(--muted); background: transparent; border: 0;
-}
-.filing-actions button:hover { color: var(--accent); background: var(--chip) }
-.filing-actions [data-command=delete]:hover { color: var(--error) }
 /* Match the player panel in content.js. The inline player toolbar uses the page palette. */
 .video-media .thumbnail-actions { display: contents; --focus: #f5f1e8 }
-.video-media .thumbnail-actions > :is(.destination-actions,.filing-actions) {
+.video-media .thumbnail-actions > .destination-actions {
   position: absolute; padding: 6px; border: 1px solid rgba(255,255,255,.18);
   border-radius: 12px; background: rgba(12,12,12,.82); color: #f5f1e8;
   box-shadow: 0 10px 26px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.08);
@@ -421,31 +433,16 @@ body:not(.focus-open):has(.floating-video) {
   --action-success: #d5ffe4; --action-error: #ffd6d6;
 }
 .video-media .thumbnail-actions button { width: 30px; height: 30px }
-.video-media :is(.card-destination-actions,.filing-actions) { gap: 4px }
+.video-media .card-destination-actions { gap: 4px }
 .video-media .destination-actions { top: 10px; left: 10px }
-.video-media .filing-actions { right: 8px; bottom: 34px; flex-direction: column }
-.video-media .duration-badge[hidden] ~ .thumbnail-actions .filing-actions { bottom: 10px }
-.video-media .filing-actions button { color: inherit; background: rgba(255,255,255,.08); outline-offset: 2px }
-.video-media .filing-actions svg { stroke-width: 1.8 }
-.video-media .filing-actions button:hover { background: rgba(255,255,255,.16); filter: none }
-.video-media .filing-actions [data-command=delete]:is(:hover,:focus-visible) { color: var(--action-error) }
-@media (prefers-reduced-motion: no-preference) {
-  .video-media .filing-actions button { transition: background-color 120ms, color 120ms, transform 120ms }
-  .video-media .filing-actions button:hover:not(:active) { transform: translateY(-1px) }
-}
-.video-media .filing-actions button.restore {
-  --accent: var(--action-success); --accent-text: #13221a;
-  background: rgba(199,255,219,.18);
-}
-@container (max-width: 420px) {
-  .context-row:has(.thumbnail-actions) { flex-direction: column; align-items: stretch }
-  .context-row:has(.thumbnail-actions) .organize { flex: auto }
-  .video-actions:has(.thumbnail-actions) { justify-content: end }
-  .video-actions .thumbnail-actions { margin-right: auto }
+/* Keep the separator inside the gap so it never displaces a column. */
+.video-actions .thumbnail-actions { position: relative }
+.video-actions .thumbnail-actions::after {
+  content: ""; position: absolute; right: -3px; top: 6px; bottom: 6px; width: 1px; background: var(--line);
 }
 .collapse-icon,
-body.focus-open:not(.chat-open,.theatre-open) .focus-video .expand-video path:first-child { display: none }
-body.focus-open:not(.chat-open,.theatre-open) .focus-video .expand-video .collapse-icon { display: block }
+.expand-video[aria-pressed=true] path:first-child { display: none }
+.expand-video[aria-pressed=true] .collapse-icon { display: block }
 .video-media:has(iframe) { background: #000 }
 .video-media iframe { position: absolute; inset: 0; border: none; width: 100%; height: 100% }
 .floating-controls { display: none }
@@ -481,16 +478,39 @@ body:not(.focus-open) .floating-video .floating-controls {
 .video-media progress::-webkit-progress-bar { background: var(--line) }
 .video-media progress::-webkit-progress-value { background: var(--accent) }
 .player-heading { position: relative; padding-inline-end: 30px }
-.video .player-heading { padding-inline-end: 87px }
-.player-heading :is(.player-close,.expand-video,.theatre-video) { position: absolute; inset: 0 0 auto auto; width: 24px; height: 24px; padding: 0; display: grid; place-items: center; border: 0; background: transparent; color: var(--muted) }
-.player-heading .theatre-video { right: 58px }
-.player-heading .expand-video { right: 29px }
-.player-heading :is(.player-close,.expand-video,.theatre-video):hover,
-.player-heading .theatre-video[aria-pressed=true] { background: var(--chip); color: var(--text) }
+#review-body .player-close {
+  position: absolute; inset: 0 0 auto auto; width: 24px; height: 24px; padding: 0;
+  display: grid; place-items: center; border: 0; background: transparent; color: var(--muted);
+}
+#review-body .player-close:hover { background: var(--chip); color: var(--text) }
 .player-heading .player-fallback { display: block; padding: 4px 0; border: 0; background: transparent; color: var(--accent); font-size: 13px }
 .player-heading .player-fallback:hover { color: var(--text) }
 .player-error { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; margin: 0; text-align: center; color: var(--error); font-size: 13px }
-.card-details { container-type: inline-size; padding: 20px 22px 0 }
+.card-details {
+  container-type: inline-size; padding: 20px 22px 0;
+  --icon-button: 28px; --icon-gap: 5px; --icon-step: calc(var(--icon-button) + var(--icon-gap));
+}
+.card-details .player-heading { padding-inline-end: calc(3 * var(--icon-step)) }
+.card-details h2 { min-height: var(--icon-button) }
+.card-details .player-heading :is(.player-close,.expand-video,.theatre-video) { position: absolute; inset: 0 0 auto auto }
+.card-details .player-heading .expand-video { right: var(--icon-step) }
+.card-details .player-heading .player-close { right: calc(2 * var(--icon-step)) }
+.card-details :is(.note-actions,.video-actions,.thumbnail-actions,.filing-actions,.card-destination-actions) {
+  display: flex; flex: none; align-items: center; gap: var(--icon-gap);
+}
+.card-details :is(.player-close,.expand-video,.theatre-video,.queue-video,.note-actions button,.video-actions button) {
+  flex: none; display: grid; place-items: center; width: var(--icon-button); height: var(--icon-button);
+  border: 0; border-radius: 8px; padding: 0; color: var(--muted); background: transparent;
+  transition: none; outline-offset: 2px;
+  & svg { display: block; width: 18px; height: 18px; stroke-width: 1.8 }
+  &:where(:enabled):hover { color: var(--text); background: var(--chip); transform: none; filter: none }
+  &:is([aria-pressed=true],[aria-expanded=true],[data-saved=true],[data-status=success],.restore) {
+    color: var(--accent); background: color-mix(in srgb,var(--accent) 18%,var(--surface));
+  }
+  &:enabled:active { background: color-mix(in srgb,var(--accent) 28%,var(--surface)) }
+  &[data-command=delete]:hover, &[data-status=error] { color: var(--error) }
+  &[data-status=error] { background: color-mix(in srgb,var(--error) 16%,var(--surface)) }
+}
 .video-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; padding-top: 0 }
 .summary-heading { display: none; margin: 0; font-size: 16px; letter-spacing: -.015em }
 .videos[data-columns="1"] { grid-template-columns: minmax(0,1fr) }
@@ -539,21 +559,19 @@ body:not(.focus-open) .floating-video .floating-controls {
 .collaborators small { display: block; color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis }
 .collaborators .channel:hover { background: var(--chip); text-decoration: none }
 .organize-scroll .select-wrap { color: var(--accent) }
+.organize-scroll selectedcontent { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .organize-scroll select, .list-picker { background: var(--chip); border: 0; color: var(--accent); field-sizing: content }
 .channel { border: 0; font-size: 12px }
 .channel { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; text-decoration: none; padding: 1px 0 }
 .channel:hover { text-decoration: underline }
-.video-actions, .note-actions, .summary-actions { display: flex; flex: none; align-items: center; gap: 5px }
-.note-actions button, .more-tools {
-  display: flex; justify-content: center; align-items: center; gap: 6px; width: 28px; height: 28px;
-  padding: 0; color: var(--muted); border: 0; background: transparent;
+.summary-actions { display: flex; flex: none; align-items: center; gap: 5px }
+.identity-row .note-actions span { display: none }
+.note-actions button[data-filled=true] { position: relative }
+.note-actions button[data-filled=true]::after {
+  content: ""; position: absolute; right: 2px; top: 2px; width: 4px; height: 4px;
+  border-radius: 50%; background: var(--accent);
 }
-.identity-row .note-actions span, .more-tools::after { display: none }
-.note-actions button[data-filled=true] { color: var(--accent) }
-.note-actions [data-filled=true] .shape { fill: currentColor }
-.note-actions [data-filled=true] .lines { stroke: var(--surface) }
-.note-actions button:hover { color: var(--accent); background: var(--chip) }
-.summary-footer { margin-top: auto; display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px }
+.summary-footer { margin-top: auto; display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; container-type: inline-size }
 .summary-actions { margin-left: auto; margin-right: -6px; max-width: 100%; flex-wrap: wrap; justify-content: end }
 .restore .archive-box { fill: var(--accent); stroke: var(--accent) }
 .restore .archive-arrow {
@@ -561,14 +579,20 @@ body:not(.focus-open) .floating-video .floating-controls {
   transform-box: fill-box; transform-origin: center; transform: rotate(180deg);
 }
 .summary-actions button { padding: 5px 6px; border: 0; background: transparent; color: var(--muted); font-size: 12px }
+@container (max-width: 275px) {
+  .summary-actions { gap: 2px; margin-right: -3px }
+  .summary-actions button { padding-inline: 3px }
+}
+.summary-footer:has(.card-tools:popover-open) .more-tools, .summary-actions .more-tools:hover { background: var(--chip); color: var(--accent) }
 .summary-actions .archive:hover, .summary-actions .retry:hover { color: var(--accent) }
-.summary-actions .trash:hover, .failed, #invalid { color: var(--error) }
+.summary-actions .trash:hover, .card-tools .menu-delete:hover, .failed, #invalid { color: var(--error) }
 .progress { font-size: 13px; margin: 14px 0 8px }
 .summary-text { margin: 14px 0 20px; line-height: 1.65 }
-.destination-actions:not(.video-media *) .destination-action[data-saved=false][data-status=""] { background: transparent; color: var(--muted) }
-.destination-actions:not(.video-media *) .destination-action[data-saved=false][data-status=""]:hover { color: var(--accent); background: var(--chip) }
+.destination-actions:not(.video-media *,.card-details *) .destination-action[data-saved=false][data-status=""] { background: transparent; color: var(--muted) }
+.destination-actions:not(.video-media *,.card-details *) .destination-action[data-saved=false][data-status=""]:hover { color: var(--accent); background: var(--chip) }
 .destination-actions .destination-action svg { width: 16px; height: 16px }
-.destination-actions [data-action=reader][data-saved=true] svg { fill: currentColor }
+.destination-actions:not(.card-details *) [data-action=reader][data-saved=true] svg { fill: currentColor }
+.card-details .destination-actions .destination-action[data-saved=true] svg { fill: none }
 .video-media .destination-actions [data-action=reader][data-saved=true] svg { fill: rgba(213,255,228,.18) }
 .empty { margin-top: 24px; background: var(--surface); border-style: solid }
 .empty h2 { margin: 12px 0 6px }
@@ -603,10 +627,23 @@ a[href*="&t="], .player-heading a[href*="&t="]:hover { text-decoration: none }
 .timely { border-color: var(--accent) }
 .groups, .library-panel header { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px }
 .context-row {
-  display: flex; align-items: center; gap: 12px; margin-top: 8px;
+  anchor-scope: --queue-button;
+  display: flex; align-items: center; gap: 12px; margin-top: 5px;
   padding-bottom: 12px; border-bottom: 1px solid var(--line);
 }
-.organize { position: relative; min-width: 0; flex: 1 }
+@container (max-width: 460px) {
+  .context-row:has(.thumbnail-actions) { flex-wrap: wrap; row-gap: 6px }
+  .video-actions:has(.thumbnail-actions) { flex-basis: 100%; justify-content: end }
+}
+@container (max-width: 330px) {
+  .context-row:has(.shortcut:not([hidden])) { flex-wrap: wrap; row-gap: 6px }
+  .video-actions:has(.shortcut:not([hidden])) { flex-basis: 100%; justify-content: end }
+}
+@container (max-width: 275px) {
+  .video-actions { flex-wrap: wrap; justify-content: end }
+  .card-details .filing-actions [data-command=delete] { display: none }
+}
+.organize { position: relative; min-width: 0; flex: 1; container-type: inline-size }
 .organize-scroll {
   display: flex; align-items: center; gap: 12px; overflow-x: auto; scrollbar-width: none;
   overscroll-behavior-x: contain; scroll-padding-inline: 26px;
@@ -619,7 +656,8 @@ a[href*="&t="], .player-heading a[href*="&t="]:hover { text-decoration: none }
 .list-picker[aria-expanded=true]::after { transform: translateY(-25%) rotate(225deg) }
 @container (max-width: 315px) {
   .organize-scroll { gap: 6px }
-  .organize-scroll .select-wrap { max-width: max(78px,100% - 108px) }
+  .organize-scroll:has(.collection) .select-wrap { max-width: max(56px,100% - 106px) }
+  .organize-scroll:not(:has(.collection)) .select-wrap { max-width: max(64px,100% - 72px) }
   .organize-scroll select, .list-picker { padding-inline: 8px 23px; text-overflow: ellipsis }
   .organize-scroll .select-wrap::after, .list-picker::after { right: 10px }
   .list-picker { max-width: 66px }

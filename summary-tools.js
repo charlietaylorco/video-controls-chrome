@@ -37,7 +37,7 @@
     paragraph(content.length);
     container.replaceChildren(fragment);
   }
-  function create({refresh,beforeOpen,watch,collapsed}) {
+  function create({refresh,beforeOpen,watch,collapsed,onToggle}) {
     const host = document.querySelector('#video-tools');
     host.innerHTML = `
   <button id="chat-toggle" aria-expanded="false" aria-controls="video-chat" hidden>
@@ -72,7 +72,7 @@
     const drafts = new Map();
     let row, draft;
     const layout = sizing(host);
-    const chat = MVSSummaryChat.create({toggle:$('#chat-toggle'),beforeOpen,watch,onChange:layout,collapsed});
+    const chat = MVSSummaryChat.create({toggle:$('#chat-toggle'),beforeOpen,watch,onChange:()=>{ layout(); onToggle?.(); },collapsed});
     const transcript = $('#transcript'), transcriptToggle = $('#transcript-toggle');
     let enabled = false, readId = 0;
     async function readTranscript() {
@@ -123,6 +123,7 @@
     function expand(open,focus = true) {
       toggle.setAttribute('aria-expanded', String(open));
       $('#drawer').inert = $('#drawer').hidden = !open;
+      onToggle?.();
       layout();
       if (open && focus) notes.focus({preventScroll:true});
     }
@@ -471,7 +472,13 @@
       if (panelMode() === 'overlay') fitWidth(theatreWidth);
       if (panelMode() !== 'split' || innerWidth <= 740) resizeVideo();
     });
-    const tools = create({refresh,watch:(row,link,seconds)=>reviewPlayer ?
+    function syncButtons(group = toolCard?.querySelector('.note-actions')) {
+      if (!group) return;
+      const visible = !panel.hidden && group.dataset.video === toolCard?.dataset.video;
+      group.querySelector('.open-chat').ariaExpanded = String(visible && !host.querySelector('#video-chat').hidden);
+      group.querySelector('.open-scratchpad').ariaExpanded = String(visible && !host.querySelector('#drawer').hidden);
+    }
+    const tools = create({refresh,onToggle:syncButtons,watch:(row,link,seconds)=>reviewPlayer ?
       reviewPlayer.seek(link,seconds) : watch(row,link,seconds),beforeOpen:show,collapsed() {
       if (!panel.hidden && !host.querySelector('[aria-expanded=true]')) dismiss();
     }});
@@ -496,9 +503,11 @@
       onFocusChange(card,true);
       grid.scrollTop = 0;
     }
-    function labelExpand(label) {
+    function labelExpand(expanded) {
       const expand = focused.card.querySelector('.expand-video');
       if (expand) {
+        const label = expanded ? 'Back to summaries' : 'Expand video';
+        expand.ariaPressed = String(expanded);
         expand.ariaLabel = label;
         expand.title = label+' (E)';
       }
@@ -522,6 +531,7 @@
       // Keep overlay styling through its slide-out transition.
       if (mode) panel.classList.toggle('overlay',overlay);
       panel.hidden = !mode;
+      syncButtons();
       edge.hidden = splitOpen;
       edge.ariaExpanded = String(overlay);
       MVSSummaryPlayer.syncMode(focused.card);
@@ -536,7 +546,7 @@
       if (splitOpen && innerWidth > 740) split.refresh();
       else resizeVideo();
       if (visible) grid.scrollTop += offset()-Math.min(before,grid.clientHeight-anchor.offsetHeight);
-      labelExpand(splitOpen || focused.theatre ? 'Expand video' : 'Back to summaries');
+      labelExpand(!splitOpen && !focused.theatre);
     }
     // The edge sits above the iframe, where pointer events can reach the page.
     const edge = document.createElement('button');
@@ -646,7 +656,9 @@
       request++;
       reviewPlayer = null;
       current = null;
+      const previous = toolCard;
       toolCard = null;
+      if (previous) syncButtons(previous.querySelector('.note-actions'));
       thumbnail?.destroy();
       thumbnail = null;
       tools.reset();
@@ -665,7 +677,7 @@
       edge.remove();
       focused.card.classList.remove('focus-video');
       MVSSummaryPlayer.syncMode(focused.card);
-      return labelExpand('Expand video');
+      return labelExpand(false);
     }
     function returnToGrid() {
       const card = focused?.card;
@@ -747,7 +759,7 @@
       show(item,button);
       tools.expand(true);
     }
-    return {chat:tools.chat,close,expand,theatre,exitTheatre,removeCard,openNotes,
+    return {chat:tools.chat,close,expand,theatre,exitTheatre,removeCard,openNotes,syncButtons,
       toggle(item,button) {
         const chat = button.classList.contains('open-chat');
         const section = host.querySelector(chat ? '#video-chat' : '#drawer');

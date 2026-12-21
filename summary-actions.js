@@ -117,13 +117,26 @@
     return () => cancelDrag?.();
   }
   function create(feedback) {
-    let settings, order = [];
-    function apply(card) {
-      const pinned = settings?.pinned === 'regenerate';
-      const shortcut = card.querySelector('.shortcut'), pin = card.querySelector('.pin-action');
+    let settings, order = [], pins = [];
+    function syncPin(card,row) {
+      const key = row.dataset.key, pinned = pins.includes(key);
+      const shortcut = card.querySelector('.shortcut[data-command="'+key+'"]');
       shortcut.hidden = !pinned;
+      shortcut.title = shortcut.ariaLabel = row.querySelector('.run-action').textContent;
+      const pin = row.querySelector('.pin-action');
       pin.ariaPressed = String(pinned);
-      pin.title = pin.ariaLabel = (pinned ? 'Unpin ' : 'Pin ') + shortcut.title;
+      pin.disabled = !pinned && pins.length >= 2;
+      pin.ariaLabel = (pinned ? 'Unpin ' : 'Pin ') + shortcut.ariaLabel;
+      pin.title = pin.disabled ? 'Unpin an action first · Two pins maximum' : pin.ariaLabel;
+    }
+    function syncWatched(card,watched) {
+      const row = card.querySelector('.card-tools [data-key=watched]');
+      row.querySelector('.run-action').textContent = watched ? 'Mark as unwatched' : 'Mark as watched';
+      card.querySelector('.shortcut[data-command=watched]').ariaPressed = String(watched);
+      syncPin(card,row);
+    }
+    function apply(card) {
+      for (const row of card.querySelectorAll('.card-tools .action-choice')) syncPin(card,row);
       const footer = card.querySelector('.summary-actions');
       const commands = [...footer.children].sort((a,b)=>order.indexOf(a.dataset.command)-order.indexOf(b.dataset.command));
       commands.forEach((button,i)=>{
@@ -132,6 +145,8 @@
     }
     function restore(value) {
       settings = value;
+      const savedPins = Array.isArray(value?.pinned) ? value.pinned : [value?.pinned];
+      pins = [...new Set(savedPins)].filter(key=>['regenerate','watched','idea','read'].includes(key)).slice(0,2);
       // Keep custom footer ordering, including preferences saved before Archive existed.
       const saved = Array.isArray(value?.order) ? [...value.order] : [];
       if (saved.includes('delete') && !saved.includes('archive')) saved.splice(saved.indexOf('delete'),0,'archive');
@@ -142,30 +157,45 @@
     chrome.storage.onChanged.addListener((changes,area)=>{
       if (area === 'local' && changes.summariesActions) restore(changes.summariesActions.newValue);
     });
-    function attach(card,{regenerate,busy,label}) {
+    function attach(card,{regenerate,busy,label,watched,remove}) {
       const toolbar = card.querySelector('.video-actions');
-      const more = toolbar.querySelector('.more-tools'), menu = more.popoverTargetElement;
-      const retry = toolbar.querySelector('.shortcut');
+      const more = card.querySelector('.more-tools'), menu = more.popoverTargetElement;
+      const retry = document.createElement('button');
+      retry.textContent = label;
+      retry.dataset.pin = 'regenerate';
       retry.disabled = busy;
-      retry.title = retry.ariaLabel = label;
-      retry.onclick = regenerate;
-      const row = template.content.firstElementChild.cloneNode(true);
-      menu.prepend(row);
-      const run = row.querySelector('.run-action');
-      run.prepend(retry.querySelector('svg').cloneNode(true));
-      run.querySelector('span').textContent = label;
-      run.disabled = busy;
-      run.onclick = () => { menu.hidePopover(); regenerate(); };
-      row.querySelector('.pin-action').onclick = () => {
-        const pinned = retry.hidden ? 'regenerate' : null;
-        chrome.storage.local.set({summariesActions:{...settings,pinned}}).catch(()=>{
-          feedback.show('Couldn’t save the shortcut settings.',true);
-        });
-      };
+      retry.onclick = () => { menu.hidePopover(); regenerate(); };
+      menu.prepend(retry);
+      for (const run of menu.querySelectorAll('[data-pin]')) {
+        const key = run.dataset.pin;
+        const shortcut = toolbar.querySelector('.shortcut[data-command="'+key+'"]');
+        shortcut.disabled = run.disabled;
+        if (run.ariaPressed !== null) shortcut.ariaPressed = run.ariaPressed;
+        shortcut.onclick = ()=>run.click();
+        const row = template.content.firstElementChild.cloneNode(true);
+        row.dataset.key = key;
+        run.replaceWith(row);
+        run.className = 'run-action';
+        row.prepend(run);
+        row.querySelector('.pin-action').onclick = () => {
+          const pinned = pins.includes(key) ? pins.filter(pin=>pin !== key) : [...pins,key];
+          chrome.storage.local.set({summariesActions:{...settings,pinned}}).catch(()=>{
+            feedback.show('Couldn’t save the shortcut settings.',true);
+          });
+        };
+      }
+      syncWatched(card,watched);
       apply(card);
+      const trash = card.querySelector('.filing-actions [data-command=delete]');
+      const menuDelete = document.createElement('button');
+      menuDelete.className = 'minor menu-delete';
+      menuDelete.textContent = 'Delete';
+      menuDelete.onclick = event=>{ menu.hidePopover(); remove(event); };
+      menu.append(menuDelete);
       let timer, hovering;
       menu.onbeforetoggle = event => {
         if (event.newState === 'open') {
+          menuDelete.hidden = !!trash.getClientRects().length;
           // A hover menu must never open under the pointer over its trigger.
           const {top,bottom} = more.getBoundingClientRect();
           menu.style.maxHeight = Math.floor(Math.max(top,innerHeight-bottom)-18) + 'px';
@@ -196,7 +226,7 @@
         },220);
       };
     }
-    return {attach};
+    return {attach,syncWatched};
   }
   globalThis.MVSSummaryActions = {create,reorder};
 })();

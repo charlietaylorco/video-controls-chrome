@@ -84,31 +84,31 @@
     addPicker(group,row);
     const name = row.summary && I.collection(row);
     if (name) button(group,name,() => chooseCollection(name),'collection').title = name;
-    const actions = parent.querySelector('.video-actions');
-    const more = add(actions,'button','•••','menu-trigger more-tools');
+    const more = parent.querySelector('.more-tools');
     more.title = 'More actions';
     more.setAttribute('aria-label','More actions for ' + row.title);
-    const menu = add(actions,'div','','flyout card-tools');
+    const menu = add(parent.querySelector('.summary-footer'),'div','','flyout card-tools');
     menu.popover = 'auto';
     more.popoverTargetElement = menu;
     const watched = button(menu,'',()=>{
       menu.hidePopover();
       void change('watched',row,{value:I.playback(row)!=='watched'});
     });
-    const syncPlayback = ()=>{ watched.textContent = I.playback(row)==='watched' ? 'Mark as unwatched' : 'Mark as watched'; };
-    syncPlayback();
-    menu.addEventListener('beforetoggle',syncPlayback);
+    watched.dataset.pin = 'watched';
     if (I.kept(row)) button(menu,'Return to review',()=>{
       menu.hidePopover();
       void change('reviewed',row,{value:false});
     }).disabled = busy;
     if (!row.summary) return;
-    button(menu,'Keep idea',() => {
+    const idea = button(menu,'Keep idea',() => {
       menu.hidePopover();
       keep(row);
-    }).disabled = busy;
+    });
+    idea.dataset.pin = 'idea';
+    idea.disabled = busy;
     const estimated = I.savings(row);
     const toggle = button(menu,'Read instead',() => change('read-instead',row,{value:!row.readInstead}));
+    toggle.dataset.pin = 'read';
     toggle.setAttribute('aria-pressed',String(Boolean(row.readInstead)));
     toggle.title = row.readInstead ? 'Undo read instead' : 'I read this summary instead of watching' + (estimated ? ' · Save about ' + duration(estimated) : '');
     toggle.disabled = busy;

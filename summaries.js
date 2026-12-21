@@ -372,6 +372,7 @@
   function noteActions(row) {
     const group = $('#note-actions').content.firstElementChild.cloneNode(true);
     group.dataset.video = row.id;
+    videoTools.syncButtons(group);
     showActivity(group,row);
     const button = group.querySelector('.open-chat');
     button.hidden = !I.askable(row);
@@ -457,8 +458,7 @@
       const expand = find('.expand-video');
       if (expand) expand.onclick = () => {
         videoTools.expand(expand);
-        // The arrow moves to the heading when a player is already open.
-        if (expand.closest('.focus-video .video-media')) player.watch();
+        if (node.classList.contains('focus-video') && !player.open && !node.querySelector('iframe')) player.watch();
       };
       cards.set(row.id,{node,thumbnail,player,actions});
     }
@@ -486,8 +486,9 @@
     footerArchive.textContent = archiveLabel;
     footerArchive.title = archive.title;
     footerArchive.onclick = archive.onclick;
-    find('.filing-actions [data-command=delete]').onclick = find('.trash').onclick = event=>requestDelete(event,row);
-    shortcuts.attach(node, {regenerate,busy,label:retry.textContent});
+    const remove = event=>requestDelete(event,row);
+    find('.filing-actions [data-command=delete]').onclick = find('.trash').onclick = remove;
+    shortcuts.attach(node, {regenerate,busy,label:retry.textContent,remove,watched:I.playback(row)==='watched'});
     // A rating or a different video's progress refreshes all visible cards.
     // Keep the menu and keyboard position on this video as its controls update.
     if (openMenu && find('.card-tools') && !busy) {
@@ -938,7 +939,10 @@
       item.watched = msg.watched;
       MVSSummaryPlayer.syncProgress(item);
       playQueue.progress(item.id);
-      if (previous === I.playback(item)) return;
+      const playback = I.playback(item);
+      if (previous === playback) return;
+      const card = cards.get(item.id);
+      if (card) shortcuts.syncWatched(card.node,playback==='watched');
       const reorders = sort.value === 'in-progress' && (!statuses.playback || statuses.playback === 'to-watch');
       const refilters = statuses.playback && !(statuses.playback === 'to-watch' && item.watching);
       const refreshCards = reorders || refilters;
