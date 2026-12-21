@@ -4105,6 +4105,67 @@ test('Summaries queue countdown keeps the next title and controls when no thumbn
   await video(2).waitFor();
 });
 
+test('Summaries queue pauses during a Chat peek and resumes with the remaining time',async t=>{
+  const {page,add,menu,video,card} = await queueFixture(t,{delay:3});
+  await add(0);
+  await add(1);
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  await video(0).evaluate(v=>{v.currentTime=v.duration;});
+  const countdown = page.locator('#queue-countdown .primary');
+  await countdown.getByText('Play next · 2s').waitFor();
+  await page.mouse.move(1199,200);
+  const panel = page.locator('#video-panel');
+  await panel.locator('.chat-entry textarea').click();
+  await page.waitForTimeout(2200);
+  assert.equal(await countdown.innerText(),'Play next · 2s');
+  assert.equal(await card(1).locator('iframe').count(),0);
+  await page.keyboard.press('Escape');
+  await panel.waitFor({state:'hidden'});
+  await countdown.getByText('Play next · 1s').waitFor();
+  await video(1).waitFor();
+});
+
+test('Summaries queue waits for an existing theatre Scratchpad peek before opening the next video',async t=>{
+  const {page,add,menu,video,card} = await queueFixture(t,{delay:2,autoplay:false});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.setViewportSize({width:420,height:820});
+  await add(0);
+  await add(1);
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  await video(0).evaluate(v=>v.play());
+  await card(0).locator('.theatre-video').click();
+  await page.mouse.move(419,100);
+  const panel = page.locator('#video-panel');
+  await panel.locator('#notes:not([readonly])').click();
+  await video(0).evaluate(v=>{v.currentTime=v.duration;});
+  const countdown = page.locator('#queue-countdown');
+  await countdown.waitFor();
+  assert.ok(await panel.evaluate(el=>el.contains(document.elementFromPoint(innerWidth/2,innerHeight/2))));
+  await page.waitForTimeout(1100);
+  assert.equal(await countdown.locator('.primary').innerText(),'Open next · 2s');
+  await page.mouse.move(10,100);
+  await panel.waitFor({state:'hidden'});
+  await video(1).waitFor();
+  assert.ok(await video(1).evaluate(v=>v.paused));
+});
+
+test('Summaries queue continues when Chat was opened from a card in theatre',async t=>{
+  const {page,add,menu,video,card} = await queueFixture(t,{delay:1});
+  await add(0);
+  await add(1);
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  await video(0).waitFor();
+  await card(0).locator('.theatre-video').click();
+  await card(0).locator('.open-chat').click();
+  await page.locator('#video-panel .chat-entry textarea').hover();
+  await video(0).evaluate(v=>{v.currentTime=v.duration;});
+  await page.locator('#queue-countdown').waitFor();
+  await video(1).waitFor();
+});
+
 test('Summaries queue pauses over finished video actions and resumes with the remaining time',async t=>{
   const {page,add,menu,video,card} = await queueFixture(t,{delay:3});
   await add(0);

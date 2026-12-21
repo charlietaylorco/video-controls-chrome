@@ -268,6 +268,8 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     showTimeLeft();
     pending.timer = setInterval(()=>{
       if (pending.saving || pending.hovering && !finished.hidden) return;
+      // Theatre also uses the overlay for tools opened from a summary card.
+      if (document.querySelector('#video-panel.overlay:not([hidden],.from-summary)')) return;
       if (!confirm.hidden || document.querySelector('dialog[open],#membership:popover-open,.reordering')) return;
       if (--pending.remaining <= 0) start();
       else showTimeLeft();

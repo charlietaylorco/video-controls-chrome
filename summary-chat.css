@@ -67,6 +67,7 @@ body.theatre-open .focus-video:only-child .summary-footer { margin-top: 0 }
   overscroll-behavior: contain;
 }
 /* The video edge always opens a full-height peek. Card tools share the feed's height. */
+#video-panel.overlay:not(.from-summary) { z-index: 9 }
 body.theatre-open:has(> .video-height:not([hidden])) > #video-panel.from-summary {
   top: var(--stage-height);
 }

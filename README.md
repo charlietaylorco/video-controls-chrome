@@ -142,7 +142,7 @@ Choose **Open first video** or click a title. By default, the queue opens each v
 
 **Up next** shows up to five videos at a time, or fewer in a short window. Scroll the list to reach the rest. **Now playing** sits above the list. If you skip ahead or choose another title in the queue, the interrupted video goes first in line to resume. **Clear queue** asks for confirmation and leaves the current video playing.
 
-When a video ends, a five-second countdown shows the finished video and the next video’s thumbnail and title. Hover over **Archive**, **Restore** or **Delete** to pause the countdown. Move away to resume with the time left. The countdown also pauses during delete confirmation. Once you archive, restore or delete the finished video, the next video opens immediately in the same viewing mode.
+When a video ends, a five-second countdown shows the finished video and the next video’s thumbnail and title. The countdown pauses while you peek at Chat or Scratchpad from the video’s right edge, hover over **Archive**, **Restore** or **Delete**, or confirm a deletion. Move away from the actions or close the peek to resume with the time left. Once you archive, restore or delete the finished video, the next video opens immediately in the same viewing mode.
 
 Choose **Open next** (**Play next** with autoplay on) to skip the wait or **Cancel** to stop the countdown and keep the queue. Set **Settings → Reader & Recent saves → Queue countdown** to 0–60 whole seconds. Zero opens the next video immediately and still respects your autoplay setting.
 
