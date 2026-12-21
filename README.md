@@ -92,7 +92,7 @@ When the page has focus, these shortcuts control the player you most recently op
 
 | Key | Action |
 | --- | --- |
-| **Space** | Play or pause |
+| **Space** | Start from YouTube’s Play button, or play and pause a loaded video |
 | **E** | Expand an open video from the grid or Theatre mode. Press again to return to the grid. |
 | **T** | Toggle theatre mode for an open player in the grid or expanded view |
 | **M** | Mute or unmute |
