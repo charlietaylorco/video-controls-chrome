@@ -19,6 +19,7 @@
   let statuses = defaultStatuses(), session;
   const randomRanks = new Map();
   const feedback = MVSWatchFeedback.create({ routine: $('#toast'), error: $('#error-toast'), live: $('#announcements') });
+  const search = MVSSummarySearch({query,feedback,filter:()=>filter(),render});
   const cards = new Map();
   const shortcuts = MVSSummaryActions.create(feedback);
   const grid = $('.videos'), layouts = document.querySelectorAll('.layouts button');
@@ -81,7 +82,8 @@
     if (playTimeScope !== scope) playTimes.clear();
     playTimeScope = scope;
   }
-  const settingsReady = chrome.storage.local.get({summariesColumns:2,...sortDefaults,summariesCloseOtherPlayers:false}).then(settings => {
+  const settingsReady = chrome.storage.local.get({summariesColumns:2,...sortDefaults,summariesCloseOtherPlayers:false,summariesSearchFields:null}).then(settings => {
+    search.select(settings.summariesSearchFields);
     layout(settings.summariesColumns);
     for (const key of Object.keys(sorts)) sorts[key] = settings[key];
     syncSort();
@@ -417,6 +419,7 @@
     decision(find('.decision'),row);
     if (document.body.classList.contains('focus-open')) placeDecision(node,true);
     MVSLunaPoints.render(find('.summary-text'),row.videoUrl,row.summary,row.insights?.times);
+    search.excerpts(row,find('.summary-heading'),event=>videoTools.openNotes(row,event.currentTarget));
     extras(node,row,comparisons.get(row.id),{change,chooseCollection,addPicker:manager.addPicker,keep:library.keep});
     organize(find('.organize-scroll'),offset);
     find('.identity-row').append(noteActions(row));
@@ -626,15 +629,14 @@
   $('#session-filter').onclick = ()=>{ session = null; filter(); };
   const reviewable = row => !progress[row.status] && (row.status === 'failed' || !!row.summary);
   function results(ages,inScope) {
-    const words = query.value.toLowerCase().trim().split(/\s+/);
+    search.prepare(rows);
     const matching = rows.filter(row => {
       if (categories.value !== '*' && categories.value !== row.topic) return false;
       const channels = creators(row);
       if (creator && !channels.some(c => sameCreator(c, creator))) return false;
       const group = I.collection(row);
       if (collection && group.toLowerCase() !== collection.toLowerCase()) return false;
-      const haystack = [row.title, ...channels.flatMap(c => [c.name, c.handle]), group, row.summary, label(row.topic)].join(' ').toLowerCase();
-      return words.every(word => haystack.includes(word));
+      return search.matches(row,[row.title,...channels.flatMap(c=>[c.name,c.handle]),group,label(row.topic)].join(' '));
     });
     const matches = {
       archive:row=>row.archived && (!listId || row.lists?.includes(listId)),
@@ -699,8 +701,9 @@
       categories.value !== '*' || creator || collection || selectedList;
     $('#clear').hidden = !otherFilters;
     renderFeed(false);
-    $('#empty').hidden = grid.childElementCount > 0;
-    if (!grid.childElementCount) showEmpty(view,otherFilters,selectedList,inScope);
+    grid.ariaBusy = String(search.pending);
+    $('#empty').hidden = grid.childElementCount > 0 || search.pending;
+    if (!$('#empty').hidden) showEmpty(view,otherFilters,selectedList,inScope);
   }
   function renderFeed(appending) {
     visible = found.slice(0,feedLimit);
@@ -789,6 +792,7 @@
     if (focused && result.items.some(row=>row.id===focused.id && !!row.archived !== !!focused.archived))
       extraId = focused.id;
     rows = result.items;
+    search.prepare(rows,'library');
     review.sync(rows);
     videoTools.sync(rows);
     library.update(rows,result.takeaways || []);
@@ -914,6 +918,13 @@
   $('#confirm').onsubmit = event => { if (event.submitter?.value === 'delete') void change('delete', selected); };
   chrome.runtime.onMessage.addListener(msg => {
     if (msg.type === 'luna-changed') void load();
+    if (msg.type === 'summary-notes-changed' && query.value.trim()) {
+      // Editing away the last match must not close the Scratchpad mid-sentence.
+      const focused = grid.querySelector('.focus-video');
+      if (focused) extraId = focused.dataset.video;
+      search.prepare(rows,'notes');
+      if (!search.pending) render();
+    }
     if (msg.type === 'summary-playback-changed') {
       const item = rows.find(row => row.id === msg.id && row.savedAt === msg.savedAt);
       if (!item) return;

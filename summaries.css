@@ -219,7 +219,7 @@ time, .channel, .privacy { color: var(--muted); font-size: 12px }
 .search-tools { display: flex; align-items: center; gap: 8px; flex: 1 1 394px; min-width: 224px; max-width: 394px }
 .sort-control { position: relative; color: var(--muted) }
 .sort-control svg { position: absolute; inset: 0; margin: auto; pointer-events: none }
-.sort-control:has(select[data-custom])::after {
+.sort-control:has(select[data-custom])::after, #search-in[data-custom]::after {
   content: ""; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px;
   border-radius: 50%; background: var(--accent); pointer-events: none;
 }
@@ -231,14 +231,34 @@ time, .channel, .privacy { color: var(--muted); font-size: 12px }
 .search-field { container-type: inline-size }
 .search-field svg, .search-field button { flex-shrink: 0 }
 .search-field button { white-space: nowrap }
+#search-in { position: relative; display: grid; place-items: center; width: 28px; height: 30px; margin-inline: -4px }
+#search-in[data-custom]::after { top: 2px; right: 1px }
+#search-in:hover, .search-tools:has(#search-fields:popover-open) #search-in { color: var(--accent); background: var(--chip) }
+#search-fields { --width: 256px; position-anchor: auto; left: clamp(12px,anchor(left),100vw - var(--width) - 12px) }
+#search-fields strong { display: block; padding: 6px 10px; font-size: 12px; color: var(--muted) }
+#search-fields label { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 7px; cursor: pointer }
+#search-fields label:hover { background: var(--chip) }
+#search-fields input { margin: 0; accent-color: var(--accent) }
+#search-defaults { width: 100%; margin-top: 5px; font-size: 12px }
 #search-all.active { color: var(--accent) }
 #clear { padding-left: 8px; position: relative }
 #clear::after { content: ""; position: absolute; inset: 25% auto 25% 0; border-left: 1px solid var(--line) }
-@container (max-width: 270px) {
+@container (max-width: 300px) {
   #clear span { display: none }
   #clear::before { content: "×"; font-size: 16px; line-height: 1 }
   #query:placeholder-shown { text-overflow: ellipsis }
 }
+@container (max-width: 240px) {
+  .search-field > svg { display: none }
+}
+.search-excerpt {
+  display: block; text-align: left; background: var(--bg); color: var(--text); border: 1px solid var(--line);
+  border-radius: 9px; margin: 10px 0 4px; padding: 10px 12px; overflow-wrap: anywhere;
+  font: inherit; font-size: 13px; line-height: 1.5;
+}
+.search-excerpt strong { display: block; font-size: 12px; color: var(--accent); margin-bottom: 3px }
+:is(button,a).search-excerpt:hover { border-color: var(--accent); background: var(--chip) }
+.search-excerpt mark { color: inherit; background: light-dark(#ffe39a,#71521c); border-radius: 2px }
 #notice:empty, .progress:empty, .summary-text:empty { display: none }
 #notice { color: var(--accent) }
 svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }

@@ -190,6 +190,10 @@ Click the **Summaries** title to clear the search and filters and return to **To
 
 Search starts within your current filters. **Search all** includes watched videos, archived videos and hidden lists until you choose **Back to filters**. Switching between these views keeps your search text. Ask and What to watch keep their own rules for hidden lists.
 
+Use the funnel in the search box to choose **Search in**. By default, search covers titles, channels, categories, collections, summaries and saved Scratchpad notes. Words can match across fields. Select just **Scratchpad** to search your notes alone. Turn on **Transcripts** to include saved captions, or choose **Search transcripts too** when a search finds nothing. A dot on the funnel indicates a custom selection. This browser remembers your choices until you change them or choose **Restore defaults**.
+
+Click a highlighted Scratchpad excerpt to open your notes. A timed transcript excerpt opens the video at the matching caption or seeks in the existing player. Untimed excerpts have no link. Search runs locally, skips Chat and temporary notes, and never fetches missing captions or uses API credits.
+
 For unfinished videos, **Watch here** in Summaries and Review loads the player at the last position recorded in this browser. Press Play to continue. The thin bar under each thumbnail and player shows your progress. It stays full for watched videos, even during replays. Playback in a YouTube watch tab can update your position too. A timestamp or a position sent from the sidebar takes priority. Reaching 95% or manually changing watched status clears the saved position.
 
 **Status** lets you combine one choice each from **Review**, **Playback**, **Relevance** and **Summary**. Choose **Kept** and **Unwatched** to find videos you kept and haven’t reached 5% on yet. The counts reflect your other filters. Select a choice again to remove it. **All videos** clears the Status choices together.
