@@ -132,9 +132,13 @@ Open the queue with the icon and count at the bottom right. Hover or focus it to
 
 Each row shows the title, channel, category and any lists, with the time beside the progress bar. Hover over a title in **Now playing** or **Up next** to preview its thumbnail. Long titles scroll to reveal the rest. Drag a handle or focus it and press **↑** or **↓** to reorder.
 
-Choose **Play queue** to start. If you choose **Play next** or click another title in the queue, the interrupted video goes first in line to resume. **Clear queue** asks for confirmation and leaves the current video playing.
+Choose **Play queue** to start. The play button stays at the bottom as you scroll. If you choose **Play next** or click another title in the queue, the interrupted video goes first in line to resume. **Clear queue** asks for confirmation and leaves the current video playing.
 
-If you’re already watching, the next video starts when the current one ends. The expanded or theatre player takes priority. In the grid, the queue follows the player that was last playing when you started queueing. Queued videos open expanded or stay in theatre mode. If the browser blocks autoplay, press **Play** in the video. Each video leaves the queue when playback starts.
+When a video ends, a five-second countdown shows the finished video and what’s next. Use **Archive** or **Delete** on the finished video, **Play next** to skip the wait, or **Cancel** to stop autoplay and keep the queue. The countdown pauses during delete confirmation. Set **Settings → Reader & Recent saves → Queue autoplay delay** to 0–60 whole seconds. Zero starts the next video immediately.
+
+The expanded or theatre player takes priority. In the grid, the queue follows the player that was last playing when you started queueing. Queued videos open expanded or stay in theatre mode. If the browser blocks autoplay, press **Play** in the video.
+
+When a queued video starts, it leaves **Up next**. If you close it before it finishes or pause it and play another video, it returns to the front of the queue. Pausing alone keeps your place in the player.
 
 The queue is saved in this browser profile and shared across Summaries tabs. Closing and reopening Summaries restores the remaining videos in order without starting playback. Review is separate. Deleting a save also removes it from the queue.
 

@@ -382,6 +382,25 @@ chrome.storage.local.get(["iconOrder", "showRaindrop", "showLuna"], (result) => 
   showLunaInput.checked = result.showLuna !== false;
 });
 showLunaInput.addEventListener("change", () => saveToggle("showLuna", showLunaInput.checked, "Summaries visibility saved"));
+const delayInput = document.getElementById('queue-delay');
+const validDelay = value => Number.isInteger(value) && value >= 0 && value <= 60;
+let queueDelay = 5;
+chrome.storage.local.get(['summariesQueueDelay'], ({summariesQueueDelay}) => {
+  if (validDelay(summariesQueueDelay)) queueDelay = summariesQueueDelay;
+  delayInput.value = String(queueDelay);
+});
+delayInput.addEventListener('change', () => {
+  const value = delayInput.valueAsNumber;
+  if (!validDelay(value)) {
+    delayInput.value = String(queueDelay);
+    return showStatus('Choose 0–60 whole seconds');
+  }
+  chrome.storage.local.set({summariesQueueDelay:value}, () => {
+    if (!chrome.runtime.lastError) queueDelay = value;
+    else delayInput.value = String(queueDelay);
+    showStatus('Queue autoplay delay saved');
+  });
+});
 const autoPipInput = document.getElementById("summaries-auto-pip");
 chrome.storage.local.get(["summariesAutoPip"], ({ summariesAutoPip }) => {
   autoPipInput.checked = summariesAutoPip !== false;
