@@ -151,7 +151,7 @@
   const manager = MVSSummaryLists.create({send,load,chooseList,feedback,showScrollArrows});
   const library = MVSSummaryLibrary.create({send,feedback,errors});
   const videoTools = MVSSummaryTools.library((row,link,seconds)=>cards.get(row.id)?.player?.seek(link,seconds),feedback,updateFeed);
-  const playQueue = MVSSummaryQueue({cards,play:playQueued,feedback,label});
+  const playQueue = MVSSummaryQueue({cards,play:playQueued,feedback,label,change,requestDelete});
   MVSSummaryFloating(feedback);
   const picks = MVSSummaryPicks.create({send,errors,watch:watchPick,closeVideoTools:videoTools.close});
   const {chat} = videoTools;
@@ -375,6 +375,12 @@
     notes.onclick = () => videoTools.toggle(row,notes);
     return group;
   }
+  function requestDelete(event,row) {
+    if (MVSSummaryClient.quickDelete(event)) { void change('delete',row); return; }
+    selected = row;
+    $('#name').textContent = row.title;
+    $('#confirm').showModal();
+  }
   function card(row) {
     const fresh = $('#card').content.firstElementChild.cloneNode(true);
     const existing = cards.get(row.id);
@@ -425,6 +431,7 @@
       node.dataset.video = row.id;
       const player = MVSSummaryPlayer.attach(node,row,feedback,{
         beforeOpen() {
+          playQueue.cancelAutoplay();
           if (closeOtherPlayers) for (const other of cards.values()) {
             if (other.node !== node) other.player?.stop();
           }
@@ -467,19 +474,13 @@
     retry.onclick = regenerate;
     const inline = row.status === 'failed' && MVSSummaryViews.button(status,'Retry',regenerate,'minor inline-retry');
     if (inline) inline.title = 'Retry summary · Uses API credits';
-    const remove = event => {
-      if (MVSSummaryClient.quickDelete(event)) { void change('delete',row); return; }
-      selected = row;
-      $('#name').textContent = row.title;
-      $('#confirm').showModal();
-    };
     const archive = find('.filing-actions [data-command=archive]');
     const archiveLabel = MVSSummaryClient.archiveControl(archive,row,change);
     const footerArchive = find('.archive');
     footerArchive.textContent = archiveLabel;
     footerArchive.title = archive.title;
     footerArchive.onclick = archive.onclick;
-    find('.filing-actions [data-command=delete]').onclick = find('.trash').onclick = remove;
+    find('.filing-actions [data-command=delete]').onclick = find('.trash').onclick = event=>requestDelete(event,row);
     shortcuts.attach(node, {regenerate,busy,label:retry.textContent});
     // A rating or a different video's progress refreshes all visible cards.
     // Keep the menu and keyboard position on this video as its controls update.
@@ -700,7 +701,7 @@
     // loaded range. Keep its frame connected without changing result counts.
     const ids = new Set(displayed.map(item=>item.id));
     for (const [id,entry] of cards) {
-      if (!ids.has(id) && entry.player?.open) retained.add(id);
+      if (!ids.has(id) && (entry.player?.open || playQueue.waitingOn(entry.node))) retained.add(id);
     }
     for (const id of retained) {
       const row = rows.find(item=>item.id===id);

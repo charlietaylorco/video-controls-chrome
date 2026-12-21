@@ -1,8 +1,9 @@
 // Summaries card shortcuts and shared drag ordering for toolbar items and pills.
 (() => {
   const template = document.querySelector('#action-choice');
-  function reorder(list,move,{horizontal=false}={}) {
-    const menu = horizontal ? list : list.closest('[popover]');
+  function reorder(list,move,{horizontal=false,scroller}={}) {
+    const popover = list.closest('[popover]');
+    const menu = scroller || (horizontal ? list : popover);
     const coord = horizontal ? 'clientX' : 'clientY', scrollKey = horizontal ? 'scrollLeft' : 'scrollTop';
     const near = horizontal ? 'left' : 'top', far = horizontal ? 'right' : 'bottom';
     const translate = px => (horizontal ? 'translateX(' : 'translateY(')+px+'px)';
@@ -84,12 +85,14 @@
       handle.addEventListener('pointerup',pointer=>{
         if (pointer.pointerId !== id) return;
         const box = list.getBoundingClientRect();
+        const viewport = menu.getBoundingClientRect();
         finish(pointer.clientX>=box.left && pointer.clientX<=box.right &&
-          pointer.clientY>=box.top && pointer.clientY<=box.bottom);
+          pointer.clientY>=box.top && pointer.clientY<=box.bottom &&
+          pointer[coord]>=viewport[near] && pointer[coord]<=viewport[far]);
       },options);
       handle.addEventListener('lostpointercapture',()=>finish(false),options);
       handle.addEventListener('pointercancel',()=>finish(false),options);
-      menu.addEventListener('beforetoggle',()=>finish(false),options);
+      popover?.addEventListener('beforetoggle',()=>finish(false),options);
       window.addEventListener('blur',()=>finish(false),options);
       document.addEventListener('keydown',keyEvent=>{
         if (keyEvent.key !== 'Escape') return;

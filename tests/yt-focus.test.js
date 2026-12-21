@@ -250,6 +250,23 @@ test('options retain legacy focus settings and defaults when nothing was saved l
   assert.equal(fresh.input('hide-feed-videos').checked, false);
 });
 
+test('Summaries queue delay defaults to five seconds and saves whole seconds including zero', () => {
+  const app = harness('options.js');
+  const input = app.input('queue-delay');
+  assert.equal(input.value,'5');
+  for (const value of ['0','60','8']) {
+    input.value = value;
+    input.events.change();
+    assert.equal(harness('options.js',app.data).input('queue-delay').value,value);
+  }
+  for (const value of ['-1','61','1.5','']) {
+    input.value = value;
+    input.events.change();
+    assert.equal(input.value,'8');
+    assert.equal(app.data.summariesQueueDelay,8);
+  }
+});
+
 test('Summaries tries automatic PiP by default and remembers opting out', () => {
   const app = harness('options.js');
   const toggle = app.input('summaries-auto-pip');

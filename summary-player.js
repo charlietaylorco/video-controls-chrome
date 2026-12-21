@@ -99,13 +99,17 @@
     if (event.data.type === 'summary-buffering') return showFallback?.(event.data.seconds);
     const {playing:active,pip,watching} = event.data;
     player.instance = event.data.instance;
+    if (event.data.paused) attempt.paused = true;
     if (event.data.started && attempt?.transfer) void transferPlayback(attempt);
     if (watching === false) player.point = undefined;
     if (typeof watching === 'boolean') {
+      const starting = !attempt.started || attempt.paused;
+      attempt.paused = false;
       attempt.started = watching;
       if (!watching) attempt.position = undefined;
       void MVSSummaryClient.send('playback',{...source,watching});
-      player.onPlayback?.(watching);
+      // Seeking and rebuffering can emit playing again without a new selection.
+      if (!watching || starting) player.onPlayback?.(watching);
     }
     // Keep a paused floating player available for Resume. It isn't playing
     // and must not be eligible for automatic picture-in-picture.
@@ -501,6 +505,7 @@
     return {stop,update,watch,seek,cancelTransfer,theatre,playQueued:()=>openPlayer(thumb,0,null,true),
       get open() { return !!current && current.started !== false && !error.isConnected; },
       get started() { return current?.started === true; },
+      get paused() { return current?.paused === true; },
       get position() { return current?.position; }
     };
   }
