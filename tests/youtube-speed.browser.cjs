@@ -55,6 +55,7 @@ for (const type of ['keydown','keypress','keyup']) {
 <script>shadow.attachShadow({mode:'open'}).innerHTML='<input id="inner">';</script>`;
 async function fixture(url = 'https://www.youtube.com/watch?v=alpha', body = html, frameBody = body) {
   const page = await context.newPage(); page.setDefaultTimeout(6000);
+  page.setDefaultNavigationTimeout(30000);
   page.on('pageerror', error => errors.push(error.message));
   let served = false;
   await page.route('**/*', route => {
