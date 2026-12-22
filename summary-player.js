@@ -229,32 +229,43 @@
       expanded:card.classList.contains('focus-video')
     },youtube);
   }
-  // Only an isolated extension script can request a new tab from a focused embed.
+  // Only the isolated script in the focused embed may request an edit or a new tab.
   chrome.runtime.onMessage.addListener((message,sender)=>{
-    if (message?.type !== 'summary-open-youtube' || sender.id !== chrome.runtime.id ||
-        document.querySelector('dialog[open],:popover-open') || document.fullscreenElement) return;
-    const frame = document.querySelector('body.theatre-open .focus-video iframe');
-    if (!frame || frame !== document.activeElement || !message.instance || sources.get(frame)?.instance !== message.instance) return;
-    const link = frame.closest('.video').querySelector('.player-heading a');
-    if (link && MVSReaderCore.canonical(link.href)) {
-      void chrome.tabs.getCurrent().then(tab=>{
-        if (tab && tab.id === sender.tab?.id) void openOnYouTube(link,frame);
-      });
-    }
+    const stamp = message?.type === 'summary-timestamp';
+    if ((!stamp && message?.type !== 'summary-open-youtube') || sender.id !== chrome.runtime.id ||
+        document.querySelector('dialog[open]:not(#reviewer),:popover-open') || document.fullscreenElement) return;
+    const frame = document.activeElement, player = sources.get(frame);
+    if (!message.instance || player?.instance !== message.instance) return;
+    if (!stamp && (!frame.matches('body.theatre-open .focus-video iframe') || document.querySelector('#reviewer[open]'))) return;
+    void chrome.tabs.getCurrent().then(tab=>{
+      if (!tab || tab.id !== sender.tab?.id || frame !== document.activeElement) return;
+      if (stamp) return player.onTimestamp();
+      const link = frame.closest('.video').querySelector('.player-heading a');
+      if (link && MVSReaderCore.canonical(link.href)) void openOnYouTube(link,frame);
+    });
   });
   // Forms and menus keep their keys. Escape belongs to the active panel or view.
   document.addEventListener('keydown',event=>{
     const action = MVSSummaryShortcut(event);
+    const stamp = action === 'timestamp';
     const layout = action === 'theatre' || action === 'expand';
-    if (!action || action === 'escape' || action === 'help' || document.querySelector('dialog[open]:not(#reviewer),:popover-open') ||
-        [...event.composedPath(),document.activeElement].some(node=>node instanceof Element &&
-          !(layout && node.matches('.theatre-video,.expand-video,.floating-view,.video-height')) && (node.isContentEditable || node.matches(
-          'input,textarea,select,button,a,summary,[contenteditable],[role=button],[role=separator],[role=textbox],[role=combobox],[role=searchbox],#video-tools'
-        )))) return;
+    if (!action || action === 'escape' || action === 'help' || document.querySelector('dialog[open]:not(#reviewer),:popover-open')) return;
+    for (const node of [...event.composedPath(),document.activeElement]) {
+      if (!(node instanceof Element)) continue;
+      if (node.isContentEditable || node.matches('input,textarea,select,[contenteditable],[role=textbox],[role=combobox],[role=searchbox]')) return;
+      if (layout && node.matches('.theatre-video,.expand-video,.floating-view,.video-height')) continue;
+      if (!stamp && node.matches('button,a,summary,[role=button],[role=separator],#video-tools')) return;
+    }
     const review = document.querySelector('#reviewer[open]');
     const expanded = document.querySelector('.focus-video');
     const scope = review || (document.body.classList.contains('theatre-open') && expanded) || document;
     const frame = [...recent].reverse().find(candidate=>scope.contains(candidate));
+    if (stamp) {
+      if (!frame || document.fullscreenElement) return;
+      event.preventDefault();
+      if (!event.repeat) sources.get(frame).onTimestamp();
+      return;
+    }
     if (layout) {
       const button = sources.get(frame)?.[action];
       if (!button || document.fullscreenElement) return;
@@ -373,7 +384,7 @@
     };
   }
 
-  function attach(parent, row, feedback, {beforeOpen,afterStop,onPlayback,onPosition} = {}) {
+  function attach(parent, row, feedback, {beforeOpen,afterStop,onPlayback,onPosition,onTimestamp} = {}) {
     const url = MVSReaderCore.canonical(row.videoUrl);
     if (!url || url !== row.videoUrl) return;
     const id = new URL(url).searchParams.get('v');
@@ -517,7 +528,7 @@
         attempt.release = release;
         if (current !== attempt) { release(); return; }
         const frame = document.createElement('iframe');
-        sources.set(frame,{source:{pageUrl:url,savedAt:row.savedAt},showFallback,attempt,draw,theatre,expand,onPlayback,onPosition,syncThumbnail});
+        sources.set(frame,{source:{pageUrl:url,savedAt:row.savedAt},showFallback,attempt,draw,theatre,expand,onPlayback,onPosition,onTimestamp,syncThumbnail});
         attempt.frame = frame;
         frame.title = 'YouTube player · ' + row.title;
         frame.referrerPolicy = 'strict-origin-when-cross-origin';
@@ -600,6 +611,12 @@
       if (current) current.transfer = null;
     }
     return {stop,update,watch,seek,cancelTransfer,theatre,playQueued:autoplay=>openPlayer(thumb,0,null,autoplay,true),
+      async readTime() {
+        const frame = current?.frame;
+        if (!frame?.isConnected) return;
+        const seconds = await requestPlayer(frame,'position');
+        if (frame === current?.frame) return seconds;
+      },
       get open() { return !!current && current.started !== false && !error.isConnected; },
       get started() { return current?.started === true; },
       get paused() { return current?.paused === true; },

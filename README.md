@@ -44,6 +44,10 @@ You can also open the library from **Recent saves → Summaries**. **Add video**
 
 On saved videos, notes autosave per video in this browser, including while Luna is working. Copy them to paste into Reader yourself. Notes stay out of prompts, hover previews, cloud sync and external saves. Regenerating keeps them. Deleting a summary also deletes its scratchpad, captions and conversation. If another window changed the notes, copy your draft before choosing **Reload notes**.
 
+In Summaries or Review, press **⌘Enter** on Mac or **Ctrl+Enter** elsewhere to open Scratchpad and start a new line at the current playback time. This works with the video focused, including in expanded view and theatre mode. Playback continues if the video is playing.
+
+While writing in Scratchpad, the same shortcut or the **Timestamp** button inserts the time at the cursor. The YouTube sidebar uses the matching watch tab. You can also type times yourself, even without captions. Click a time like **4:29** or **1:02:03** to jump there. Edit the digits like any other text to change where the link goes. Copy keeps the times as plain text.
+
 This experiment runs in regular Helium windows on macOS. Each browser profile keeps a separate IndexedDB library with no automatic expiry. Deletion affects that entry alone. Clearing extension data or uninstalling can erase the library.
 
 Summaries and Recent saves share one viewing timer. Use the bookmark, cloud or download button on a card or in the sidebar to save the video to Reader, save it to Raindrop or open it in Downie. Those actions omit the local summary and category. A filled bookmark opens the saved video in Reader.
@@ -95,6 +99,7 @@ When the page has focus, these shortcuts control the player you most recently op
 | **Space** | Start from YouTube’s Play button, or play and pause a loaded video |
 | **E** | Expand an open video from the grid or Theatre mode. Press again to return to the grid. |
 | **T** | Toggle theatre mode for an open player in the grid or expanded view |
+| **⌘Enter** or **Ctrl+Enter** | Take a timestamped note in Scratchpad |
 | **M** | Mute or unmute |
 | **← / →** | Jump back or forward five seconds |
 | **J / L** | Jump back or forward ten seconds |
@@ -108,9 +113,9 @@ Press **T** or click **Theatre mode** beside the video title to fill the browser
 
 Once pinned, the player uses about 38% of the tab height by default. Drag the handle beneath it or use **↑** and **↓** to resize it. Theatre mode remembers this height separately from expanded view. Double-click the handle or press **Enter** to restore the default.
 
-In expanded view or theatre mode, rest the pointer on the far right edge of the video to peek at Chat, Scratchpad and Transcript (if enabled). The tools slide over the full height of the window without resizing the video or moving your place in the summaries. Move the pointer away or press **Escape** to hide them. Both editors keep your drafts.
+In expanded view or theatre mode, rest the pointer on the far right edge of the video to peek at Chat, Scratchpad and Transcript (if enabled). The tools slide over the full height of the window without resizing the video or moving your place in the summaries. Moving the pointer away hides the peek unless you’re writing in Chat or Scratchpad. Click outside or press **Escape** to close it. Both editors keep your drafts.
 
-Click **Scratchpad** in the peek to collapse or expand it. Both viewing modes remember that choice across videos and reloads. If captions are unavailable and there’s no summary for Chat, each peek opens Scratchpad. You can collapse it for that peek without changing your usual preference. Opening Scratchpad directly from a video card also leaves that preference alone.
+Click **Scratchpad** in the peek to collapse or expand it. Both viewing modes remember that choice across videos and reloads. If captions are unavailable and there’s no summary for Chat, Scratchpad fills the peek without a collapse arrow or an empty Transcript heading. This leaves your usual layout and transcript setting alone. Opening Scratchpad directly from a video card also leaves the peek preference alone.
 
 Drag the panel’s left edge to resize it, or focus the handle and press **←** or **→**. Double-click the handle or press **Enter** to reset it. Both views share the same peek width. The persistent panel in expanded view remembers its width separately.
 
@@ -216,7 +221,7 @@ Search starts within your current filters. **Search all** includes watched video
 
 Use the funnel in the search box to choose **Search in**. By default, search covers titles, channels, categories, collections, summaries and saved Scratchpad notes. Words can match across fields. Select just **Scratchpad** to search your notes alone. Turn on **Transcripts** to include saved captions, or choose **Search transcripts too** when a search finds nothing. A dot on the funnel indicates a custom selection. This browser remembers your choices until you change them or choose **Restore defaults**.
 
-Click a highlighted Scratchpad excerpt to open your notes. A timed transcript excerpt opens the video at the matching caption or seeks in the existing player. Untimed excerpts have no link. Search runs locally, skips Chat and temporary notes, and never fetches missing captions or uses API credits.
+Click a highlighted Scratchpad excerpt to open your notes. If the match has a timestamp earlier on the same line, the excerpt shows that time and jumps to it instead. Timed transcript excerpts jump to the matching caption. Search runs locally, skips Chat and temporary notes, and never fetches missing captions or uses API credits.
 
 For unfinished videos, **Watch here** in Summaries and Review loads the player at the last position recorded in this browser. Press Play to continue. The thin bar under each thumbnail and player shows your progress. It stays full for watched videos, even during replays. Playback in a YouTube watch tab can update your position too. A timestamp or a position sent from the sidebar takes priority. Reaching 95% or manually changing watched status clears the saved position.
 

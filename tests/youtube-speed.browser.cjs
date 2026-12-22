@@ -1616,6 +1616,9 @@ test('Summaries expanded view peeks without moving the player or replacing persi
   await chat.click();
   await page.keyboard.type('Keep this draft');
   await page.mouse.move(500,200);
+  await page.waitForTimeout(350);
+  assert.ok(await chat.evaluate(el=>el.matches(':focus')));
+  await page.mouse.click(500,200);
   await panel.waitFor({state:'hidden'});
   await peek();
   assert.equal(await chat.inputValue(),'Keep this draft');
@@ -1708,6 +1711,9 @@ test('Summaries theatre peeks at the right edge and keeps typing inside the tool
   await page.keyboard.press('Shift+>');
   assert.equal(await chat.inputValue(),'t omjl 12>');
   await page.mouse.move(500,400);
+  await page.waitForTimeout(350);
+  assert.ok(await chat.evaluate(el=>el.matches(':focus')));
+  await page.keyboard.press('Escape');
   await panel.waitFor({state:'hidden'});
   await peek();
   assert.equal(await chat.inputValue(),'t omjl 12>');
@@ -1728,6 +1734,9 @@ test('Summaries theatre peeks at the right edge and keeps typing inside the tool
   assert.equal(await pad.inputValue(),'m 0 t<');
   assert.deepEqual(await play.evaluate(()=>window.commands),[]);
   await page.mouse.move(500,400);
+  await page.waitForTimeout(350);
+  assert.ok(await pad.evaluate(el=>el.matches(':focus')));
+  await play.click();
   await panel.waitFor({state:'hidden'});
   assert.deepEqual(await card.locator('iframe').boundingBox(),full);
   await peek();
@@ -4697,6 +4706,109 @@ test('Summaries queue countdown keeps the next title and controls when no thumbn
   await video(2).waitFor();
 });
 
+test('Summaries timestamps Scratchpad from the focused embed, editor and clock, then seeks from edited notes and search',async t=>{
+  const {page,card,video} = await queueFixture(t);
+  await card(0).locator('.expand-video').click();
+  const panel = page.locator('#video-panel'), notes = panel.locator('#notes');
+  const media = video(0);
+  await media.evaluate(v=>{v.currentTime=8.9; v.tabIndex=0; v.focus();});
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await panel.locator('.note-times a').waitFor();
+  assert.equal(await notes.inputValue(),'0:08 ');
+  assert.ok(await notes.evaluate(el=>el.matches(':focus')));
+  await page.keyboard.type('First idea');
+  await page.keyboard.press('Escape');
+  await panel.waitFor({state:'hidden'});
+  await card(0).locator('.theatre-video').click();
+  await media.evaluate(v=>v.currentTime=12);
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await panel.getByRole('link',{name:'0:12'}).waitFor();
+  assert.equal(await notes.inputValue(),'0:08 First idea\n0:12 ');
+  await page.keyboard.type('Closing words');
+  await panel.getByRole('link',{name:'0:08'}).click();
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type('3');
+  const edited = panel.getByRole('link',{name:'0:03'});
+  await checkExistingSeek(card(0).locator('iframe'),edited,3);
+  assert.ok(await media.evaluate(v=>v.paused));
+  await notes.press('ControlOrMeta+Enter');
+  await page.waitForFunction(()=>document.querySelectorAll('.note-times a').length===3);
+  assert.equal(await notes.inputValue(),'0:03 0:03 First idea\n0:12 Closing words');
+  await notes.press('ControlOrMeta+z');
+  assert.equal(await notes.inputValue(),'0:03 First idea\n0:12 Closing words');
+  await notes.evaluate(el=>el.setSelectionRange(el.value.length,el.value.length));
+  await panel.locator('#insert-time').click();
+  await page.waitForFunction(()=>document.querySelector('#notes').value.endsWith('words 0:03 '));
+  await panel.getByText('Saved',{exact:true}).waitFor();
+  if (process.env.MVS_TEST_OUTPUT) await panel.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'note-times.png')});
+  await page.reload();
+  await page.fill('#query','closing words');
+  await page.locator('a.search-excerpt').getByText('Scratchpad · 0:12').click();
+  await card(0).locator('iframe[src*="start=12"]').waitFor();
+});
+
+test('A timestamp waits for saved notes and is cancelled when the peek closes',async t=>{
+  const {page,worker,card,ids,video} = await queueFixture(t);
+  await worker.evaluate(async id=>{
+    const db = MVSLuna.storage(indexedDB);
+    const {savedAt} = await db(id);
+    await db.sidebar(id,{savedAt,editor:'a',sequence:1,revision:'',text:'Keep this note'});
+  },ids[0]);
+  await page.evaluate(()=>{
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    chrome.runtime.sendMessage = async (msg,...args)=>{
+      const result = await send(msg,...args);
+      if (msg.type==='luna-notes') await new Promise(resolve=>window.finishNotes=resolve);
+      return result;
+    };
+  });
+  await card(0).locator('.expand-video').click();
+  await video(0).evaluate(v=>v.currentTime=6);
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await page.waitForFunction(()=>window.finishNotes && document.querySelector('#notes:focus[readonly]'));
+  await page.keyboard.press('Escape');
+  await page.locator('#video-panel').waitFor({state:'hidden'});
+  await page.evaluate(()=>window.finishNotes());
+  await page.waitForFunction(()=>!document.querySelector('#notes').readOnly);
+  assert.equal(await page.inputValue('#notes'),'Keep this note');
+  await video(0).evaluate(v=>v.currentTime=9);
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await page.getByRole('link',{name:'0:09'}).waitFor();
+  assert.equal(await page.inputValue('#notes'),'Keep this note\n0:09 ');
+});
+
+test('Review inserts timestamps only for its own content and keeps long Scratchpad notes editable',async t=>{
+  const {page,card,video} = await queueFixture(t);
+  await card(0).locator('.thumbnail-link').click();
+  await video(0).evaluate(v=>v.currentTime=17);
+  await page.click('#review');
+  const review = page.locator('#review-body'), notes = review.locator('#notes');
+  await review.locator('.thumbnail-link').click();
+  const media = review.frameLocator('iframe').locator('video[data-ready]');
+  await media.evaluate(v=>{v.currentTime=0; v.tabIndex=0; v.focus();});
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await review.getByRole('link',{name:'0:00'}).waitFor();
+  await media.evaluate(v=>v.closest('#movie_player').classList.add('ad-showing'));
+  await review.locator('#insert-time').click();
+  await review.getByText('Start this video to insert a timestamp.').waitFor();
+  assert.equal(await notes.inputValue(),'0:00 ');
+  await media.evaluate(v=>v.closest('#movie_player').classList.remove('ad-showing'));
+  const text = 'Long line with words that wrap. '.repeat(80)+'\n0:13 Final thought';
+  await notes.fill(text);
+  await notes.evaluate(el=>el.scrollTop=el.scrollHeight);
+  await page.waitForFunction(()=>document.querySelector('.note-times').scrollTop===document.querySelector('#notes').scrollTop);
+  const link = review.getByRole('link',{name:'0:13'});
+  const box = await notes.boundingBox(), time = await link.boundingBox();
+  assert.ok(time.y>=box.y && time.y+time.height<=box.y+box.height);
+  await checkExistingSeek(review.locator('iframe'),link,13);
+  assert.equal(await video(0).evaluate(v=>v.currentTime),17);
+  assert.equal(await notes.inputValue(),text);
+  await notes.fill('x'.repeat(49999));
+  await notes.press('ControlOrMeta+Enter');
+  await review.getByText('Not enough space for a timestamp.').waitFor();
+  assert.equal((await notes.inputValue()).length,49999);
+});
+
 test('Summaries opens Scratchpad on expanded and theatre peeks without captions, preserving the Chat layout',async t=>{
   const {page,worker,ids,card,video} = await queueFixture(t);
   t.after(()=>worker.evaluate(()=>chrome.storage.local.remove(['summariesPeekScratchpad','summariesShowTranscript'])));
@@ -4712,7 +4824,7 @@ test('Summaries opens Scratchpad on expanded and theatre peeks without captions,
   const panel = page.locator('#video-panel'), notes = panel.locator('#notes');
   const peek = async ()=>{
     await page.mouse.move(1199,200);
-    await panel.locator('#transcript-toggle').waitFor();
+    await panel.waitFor();
   };
   await card(0).locator('.expand-video').click();
   await video(0).evaluate(v=>v.play());
@@ -4720,23 +4832,25 @@ test('Summaries opens Scratchpad on expanded and theatre peeks without captions,
   assert.ok(await panel.locator('#chat-toggle').isHidden());
   assert.ok(await notes.isVisible());
   assert.ok(!await notes.evaluate(el=>el.matches(':focus')));
-  await panel.locator('#transcript-toggle').click();
-  await panel.getByText('No transcript saved for this video.').waitFor();
-  await panel.locator('#toggle').click();
-  assert.ok(await notes.isHidden());
+  assert.ok(await panel.locator('#transcript-toggle').isHidden());
+  assert.ok(await panel.locator('#toggle svg').isHidden());
+  assert.ok(await panel.locator('#toggle').isDisabled());
+  assert.ok((await notes.boundingBox()).height>600);
   await page.mouse.move(500,200);
   await panel.waitFor({state:'hidden'});
   await card(0).locator('.theatre-video').click();
   await peek();
   assert.ok(await notes.isVisible());
   assert.ok(await video(0).evaluate(v=>!v.paused));
-  // Explicitly reopening notes here must not switch them on for Chat peeks.
-  await panel.locator('#toggle').click();
-  await panel.locator('#toggle').click();
-  assert.ok(await notes.isVisible());
-  await page.reload();
+  assert.ok(await panel.locator('#transcript-toggle').isHidden());
+  await page.mouse.move(500,200);
+  await panel.waitFor({state:'hidden'});
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
   await card(1).locator('.expand-video').click();
   await peek();
+  assert.ok(await panel.locator('#transcript-toggle').isVisible());
+  assert.ok(await panel.locator('#toggle').isEnabled());
   assert.ok(await panel.locator('#video-chat').isVisible());
   assert.ok(await notes.isHidden());
 });
@@ -4775,7 +4889,8 @@ test('Summaries queue remembers Scratchpad in expanded and theatre peeks across 
   await peek(false);
   await toggle.click();
   await panel.locator('#notes').waitFor();
-  await leave();
+  await page.keyboard.press('Escape');
+  await panel.waitFor({state:'hidden'});
   await page.reload();
   await card(2).locator('.expand-video').click();
   await peek(true);
@@ -4822,6 +4937,9 @@ test('Summaries queue waits for an existing theatre Scratchpad peek before openi
   await page.waitForTimeout(1100);
   assert.equal(await countdown.locator('.primary').innerText(),'Play next · 2s');
   await page.mouse.move(10,100);
+  await page.waitForTimeout(350);
+  assert.ok(await panel.isVisible());
+  await page.keyboard.press('Escape');
   await panel.waitFor({state:'hidden'});
   await video(1).waitFor();
   assert.ok(await video(1).evaluate(v=>!v.paused));
@@ -7981,6 +8099,16 @@ test('Summaries modified title click opens a tab with the matching sidebar and s
     video.pause();
   });
   const count = context.pages().length;
+  await watch.evaluate(()=>testPlayer.currentTime=9.5);
+  await page.evaluate(()=>{
+    const doc = watchPanel().document;
+    doc.querySelector('#toggle').click();
+    doc.querySelector('#insert-time').click();
+  });
+  await page.waitForFunction(()=>watchPanel().document.querySelector('#notes').value==='0:09 ');
+  await watch.evaluate(()=>testPlayer.currentTime=15);
+  await page.evaluate(()=>watchPanel().document.querySelector('.note-times a').click());
+  await watch.waitForFunction(()=>testPlayer.currentTime===9 && !testPlayer.seeking);
   await page.evaluate(()=>watchPanel().document.querySelector('.moment strong').click());
   await watch.waitForFunction(()=>window.testPlayer?.currentTime===62 && !testPlayer.seeking);
   assert.ok(await watch.evaluate(()=>testPlayer.paused));

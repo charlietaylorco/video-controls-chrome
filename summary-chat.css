@@ -305,6 +305,8 @@ body.chat-open > #video-panel {
 }
 #video-tools :is(#chat-toggle,#toggle,#transcript-toggle):is(:hover,[aria-expanded=true]) { color: var(--text) }
 #video-tools :is(#chat-toggle,#toggle,#transcript-toggle) svg { margin-left: auto }
+#video-tools #toggle:disabled { opacity: 1; cursor: default }
+#toggle:disabled svg { display: none }
 #video-tools [aria-expanded=true]:is(#chat-toggle,#toggle,#transcript-toggle) svg { transform: rotate(180deg) }
 #chat-toggle[data-filled=true][aria-expanded=false]::after,
 #pad[data-filled=true][data-error=false][data-temporary=false] #toggle[aria-expanded=false] #pad-status::before {
@@ -327,7 +329,7 @@ body.chat-open > #video-panel {
 .compact-tools .chat-quote span { max-height: 26px }
 .compact-tools .chat-entry textarea { max-height: 46px }
 .compact-tools .chat-status:not(:empty) { max-height: 38px; overflow: auto }
-.compact-tools #notes { min-height: 42px }
+.compact-tools .note-editor { min-height: 42px }
 .compact-tools .pad-actions { padding-block: 0 4px }
 .chat-heading { position: absolute; top: -35px; right: calc(var(--gutter) + 30px) }
 .chat-turn:first-child { padding-top: 6px }
@@ -361,24 +363,35 @@ body.resizing-tools:has(.theatre-width:active) { cursor: ew-resize }
 #drawer { padding-inline: var(--gutter); overflow: auto }
 .drawer-content { display: flex; flex-direction: column; height: 100% }
 .pad-actions { display: flex; align-items: center }
-#copy, #reload, #save { color: var(--accent); font-weight: 550; flex-shrink: 0 }
+#copy, #reload, #save, #insert-time { color: var(--accent); font-weight: 550; flex-shrink: 0 }
+#insert-time { display: inline-flex; align-items: center; gap: 5px }
 #pad-status, #pad-hint { font-weight: 400; color: var(--muted); font-size: 11px }
 #pad-status { margin-left: 4px }
 #pad[data-error=false][data-temporary=false] #toggle[aria-expanded=false] #pad-status { font-size: 0 }
 #pad[data-temporary=true] #pad-status { display: flex; align-items: center; gap: 6px }
 #pad[data-error=true] #pad-status, #pad[data-error=true] #pad-hint { color: var(--error) }
-#notes {
+.note-editor { position: relative; flex: 1; min-height: 50px }
+#notes, .note-times {
   display: block;
-  width: 100%;
-  flex: 1; min-height: 50px;
-  resize: none;
-  font: inherit;
-  color: var(--text);
-  background: var(--bg);
+  width: 100%; height: 100%; margin: 0;
+  font: inherit; line-height: 1.55; text-align: start;
+  white-space: pre-wrap; overflow-wrap: break-word; unicode-bidi: plaintext;
+  scrollbar-width: thin; scrollbar-gutter: stable;
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 10px 12px;
 }
+#notes { resize: none; color: var(--text); background: var(--bg) }
+.note-times {
+  position: absolute; inset: 0; overflow: hidden; border-color: transparent;
+  color: transparent; pointer-events: none; user-select: none;
+}
+.note-times a {
+  pointer-events: auto; color: transparent; border-radius: 3px;
+  background: color-mix(in srgb, var(--focus) 14%, transparent);
+  text-decoration: underline var(--focus); text-underline-offset: 2px;
+}
+.note-times a:hover { background: color-mix(in srgb,var(--focus) 28%,transparent) }
 #notes:focus { outline: 0; border-color: var(--accent) }
 #notes::placeholder { color: var(--muted) }
 .pad-actions { padding: 5px 0 8px; flex-wrap: wrap; justify-content: flex-end; gap: 4px 12px }

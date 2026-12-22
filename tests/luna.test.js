@@ -4,6 +4,7 @@ const { IDBFactory } = require('fake-indexeddb');
 globalThis.IDBKeyRange = require('fake-indexeddb').IDBKeyRange;
 require('../reader-core.js');
 require('../luna-metadata.js');
+require('../luna-points.js');
 globalThis.MVSLunaInsights = require('../luna-insights.js');
 globalThis.LunaTopics = require('../luna-topics.js');
 require('../luna-chat.js');
@@ -476,6 +477,22 @@ test('Only Summaries can search stored excerpts and seek from a real preceding c
   assert.deepEqual((await f.call('search',query)).matches,[]);
   assert.deepEqual(await captions(['lens']),[]);
   assert.equal((await f.call('search',{...query,source:'chat'})).error,'invalid');
+});
+
+test('Scratchpad times are editable text and only time the rest of their own line in search',async ()=>{
+  const text = '0:00 Intro\n1:02:03 Opening 64:05 Later\nSeparate 5:77 1:60:00 abc1:23 4:00pm';
+  assert.deepEqual([...MVSLunaPoints.noteTimes(text)].map(t=>[t.label,t.seconds]),[
+    ['0:00',0],['1:02:03',3723],['64:05',3845]
+  ]);
+  const f = fixture();
+  await f.call('add',{saveOnly:true});
+  const {savedAt} = await f.wait('saved');
+  await f.call('scratchpad',{savedAt,editor:'a',sequence:1,revision:'',text},panel);
+  const time = async word=>(await f.call('search',{words:[word],source:'notes'})).matches[0].seconds;
+  assert.equal(await time('intro'),0);
+  assert.equal(await time('opening'),3723);
+  assert.equal(await time('later'),3845);
+  assert.equal(await time('separate'),undefined);
 });
 
 test('Scratchpad edits tolerate rapid keys and reject older edits or a conflicting window', async () => {

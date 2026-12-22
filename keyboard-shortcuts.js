@@ -46,6 +46,7 @@
     ['Space','Start from YouTube’s Play button, play or pause'],
     ['E','Expand the video or return to the grid'],
     ['T','Enter or leave Theatre mode'],
+    [mod+' + Enter','Open Scratchpad with a timestamp or insert one at the cursor'],
     ['M','Mute or unmute'],
     ['← / →','Seek back or forward 5 seconds'],
     ['J / L','Seek back or forward 10 seconds'],

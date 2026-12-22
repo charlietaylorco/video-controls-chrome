@@ -154,7 +154,7 @@
   let lists = [], listId;
   const manager = MVSSummaryLists.create({send,load,chooseList,feedback,showScrollArrows});
   const library = MVSSummaryLibrary.create({send,feedback,errors});
-  const videoTools = MVSSummaryTools.library((row,link,seconds)=>cards.get(row.id)?.player?.seek(link,seconds),
+  const videoTools = MVSSummaryTools.library(id=>cards.get(id)?.player,
     feedback,updateFeed,id=>rows.find(item=>item.id===id));
   const playQueue = MVSSummaryQueue({cards,play:playQueued,focus:focusPlaying,feedback,label,change,requestDelete,destinations});
   MVSSummaryFloating(feedback);
@@ -452,6 +452,7 @@
     } else {
       node.dataset.video = row.id;
       const player = MVSSummaryPlayer.attach(node,row,feedback,{
+        onTimestamp:()=>videoTools.timestamp(node),
         beforeOpen() {
           playQueue.cancelCountdown();
           if (closeOtherPlayers) for (const other of cards.values()) {

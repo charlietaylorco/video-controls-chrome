@@ -191,7 +191,7 @@
       refresh(true);
       videoTools.chat.selection(text,row);
       body.append(fragment);
-      player = MVSSummaryPlayer.attach(body, row, feedback);
+      player = MVSSummaryPlayer.attach(body, row, feedback,{onTimestamp:()=>videoTools.timestamp()});
       videoTools.review(row,body,player);
       actions = destinations.attach(tools, row.videoUrl, row);
       actions.update(row.title, true);
