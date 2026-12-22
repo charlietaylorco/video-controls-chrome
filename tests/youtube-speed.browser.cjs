@@ -4697,6 +4697,50 @@ test('Summaries queue countdown keeps the next title and controls when no thumbn
   await video(2).waitFor();
 });
 
+test('Summaries opens Scratchpad on expanded and theatre peeks without captions, preserving the Chat layout',async t=>{
+  const {page,worker,ids,card,video} = await queueFixture(t);
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove(['summariesPeekScratchpad','summariesShowTranscript'])));
+  await worker.evaluate(async ([missing,retried])=>{
+    const db = MVSLuna.storage(indexedDB);
+    await db(missing,row=>({...row,status:'failed',error:'no_captions',summary:''}));
+    // Regeneration can fail after an earlier run saved a summary and captions.
+    await db.chat(retried,retried,{transcript:{content:'Saved captions.'}});
+    await db(retried,row=>({...row,status:'failed',error:'no_captions'}));
+    await chrome.storage.local.set({summariesPeekScratchpad:false,summariesShowTranscript:true});
+  },ids);
+  await page.reload();
+  const panel = page.locator('#video-panel'), notes = panel.locator('#notes');
+  const peek = async ()=>{
+    await page.mouse.move(1199,200);
+    await panel.locator('#transcript-toggle').waitFor();
+  };
+  await card(0).locator('.expand-video').click();
+  await video(0).evaluate(v=>v.play());
+  await peek();
+  assert.ok(await panel.locator('#chat-toggle').isHidden());
+  assert.ok(await notes.isVisible());
+  assert.ok(!await notes.evaluate(el=>el.matches(':focus')));
+  await panel.locator('#transcript-toggle').click();
+  await panel.getByText('No transcript saved for this video.').waitFor();
+  await panel.locator('#toggle').click();
+  assert.ok(await notes.isHidden());
+  await page.mouse.move(500,200);
+  await panel.waitFor({state:'hidden'});
+  await card(0).locator('.theatre-video').click();
+  await peek();
+  assert.ok(await notes.isVisible());
+  assert.ok(await video(0).evaluate(v=>!v.paused));
+  // Explicitly reopening notes here must not switch them on for Chat peeks.
+  await panel.locator('#toggle').click();
+  await panel.locator('#toggle').click();
+  assert.ok(await notes.isVisible());
+  await page.reload();
+  await card(1).locator('.expand-video').click();
+  await peek();
+  assert.ok(await panel.locator('#video-chat').isVisible());
+  assert.ok(await notes.isHidden());
+});
+
 test('Summaries queue remembers Scratchpad in expanded and theatre peeks across videos and reloads',async t=>{
   const {page,worker,card,add,menu,video} = await queueFixture(t);
   t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesPeekScratchpad')));
