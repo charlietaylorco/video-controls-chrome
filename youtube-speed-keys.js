@@ -71,14 +71,15 @@
       if (message.finish) transfer = null;
       return reply({ok:true});
     }
-    if (!['summary-seek','summary-position'].includes(message?.type) || sender.id !== chrome.runtime.id ||
+    if (!['summary-seek','summary-position','summary-note-time'].includes(message?.type) || sender.id !== chrome.runtime.id ||
         sender.url !== chrome.runtime.getURL('summary-sidebar.html')) return;
     const video = currentVideo(), {seconds,videoId} = message;
     if (!video || document.hidden || new URL(window.location.href).searchParams.get('v') !== videoId ||
         video.closest('.ad-showing, .ad-interrupting') || !video.readyState) return reply({ok:false});
-    if (message.type === 'summary-position') {
+    if (message.type === 'summary-position' || message.type === 'summary-note-time') {
       const at = Math.floor(video.currentTime);
       if (!video.ended && Number.isFinite(video.duration) && at >= 0 && at < video.duration) {
+        if (message.type === 'summary-note-time') return reply({ok:true,seconds:at});
         transfer = {video,url:window.location.href,token:crypto.randomUUID()};
         return reply({ok:true,seconds:at,token:transfer.token});
       }

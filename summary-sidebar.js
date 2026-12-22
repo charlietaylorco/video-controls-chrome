@@ -33,7 +33,7 @@
   // Keep ordinary links for other videos and modified clicks. Never navigate
   // the watch tab itself, so the page, playback state and drafts survive.
   document.addEventListener('click',async event=>{
-    const link = event.target.closest('a.moment, .verdict a, a.chat-time');
+    const link = event.target.closest('a.moment, .verdict a, a.chat-time, .note-times a');
     if (!link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey ||
         event.shiftKey || event.altKey || !watchUrl || MVSReaderCore.canonical(link.href) !== watchUrl) return;
     const match = link.href.match(/&t=(\d+)s$/);
@@ -46,7 +46,8 @@
       notice('Couldn’t jump in this player. Try again or ⌘-click to open a new tab.',true);
   });
 
-  const tools = MVSSummaryTools.create({refresh});
+  const tools = MVSSummaryTools.create({refresh,
+    readTime:async ()=>(await watchPlayer(pageUrl,'summary-note-time'))?.seconds});
   const {chat,expand} = tools;
 
   function clearVideo() {
@@ -138,7 +139,7 @@
         $('#welcome').hidden = true;
         $('#unsaved').hidden = false;
         $('#summarise').disabled = false;
-        tools.temporary();
+        tools.temporary(pageUrl);
       }
       return;
     }

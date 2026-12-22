@@ -37,7 +37,7 @@
     paragraph(content.length);
     container.replaceChildren(fragment);
   }
-  function create({refresh,beforeOpen,watch,collapsed,onToggle,onPadToggle}) {
+  function create({refresh,beforeOpen,watch,collapsed,onToggle,onPadToggle,readTime}) {
     const host = document.querySelector('#video-tools');
     host.innerHTML = `
   <button id="chat-toggle" aria-expanded="false" aria-controls="video-chat" hidden>
@@ -51,11 +51,18 @@
     </button>
     <div id="drawer" inert hidden>
       <div class="drawer-content">
-        <textarea id="notes" dir="auto" spellcheck="false" autocomplete="off" maxlength="50000" aria-label="Notes for this video" aria-describedby="pad-hint" placeholder="Jot something down…"></textarea>
+        <div class="note-editor">
+          <textarea id="notes" readonly dir="auto" spellcheck="false" autocomplete="off" maxlength="50000" aria-label="Notes for this video" aria-describedby="pad-hint" placeholder="Jot something down…"></textarea>
+          <div class="note-times" dir="auto"></div>
+        </div>
         <div class="pad-actions">
           <span id="pad-hint" role="status">Only in this browser</span>
           <button id="reload" class="minor" hidden>Reload notes</button>
           <button id="save" class="minor" hidden>Retry save</button>
+          <button id="insert-time" class="minor">
+            <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 5.5V10l3 1.5"/></svg>
+            Timestamp
+          </button>
           <button id="copy" class="minor" disabled>Copy</button>
         </div>
       </div>
@@ -70,8 +77,95 @@
     const $ = selector => host.querySelector(selector);
     const notes = $('#notes'), toggle = $('#toggle'), pad = $('#pad');
     const drafts = new Map();
-    let row, draft;
+    let row, draft, pendingTime;
     const layout = sizing(host);
+    // Keep native selection, IME, undo and copying in the textarea. Only the
+    // timestamp links in the matching text layer take pointer events.
+    const times = $('.note-times'), clock = $('#insert-time');
+    const mac = navigator.platform.startsWith('Mac');
+    clock.title = 'Insert playback time ('+(mac ? '⌘Enter' : 'Ctrl+Enter')+')';
+    clock.setAttribute('aria-keyshortcuts',mac ? 'Meta+Enter' : 'Control+Enter');
+    function syncScroll() {
+      times.scrollTop = notes.scrollTop;
+      times.scrollLeft = notes.scrollLeft;
+    }
+    notes.onscroll = syncScroll;
+    // Tabbing through the links can scroll their layer independently.
+    times.onscroll = ()=>{
+      if (times.matches(':focus-within')) notes.scrollTop = times.scrollTop;
+    };
+    function linkTimes() {
+      const text = notes.value;
+      const fragment = document.createDocumentFragment();
+      let start = 0;
+      function spacer(value) {
+        const span = document.createElement('span');
+        span.setAttribute('aria-hidden','true');
+        span.textContent = value;
+        fragment.append(span);
+      }
+      for (const {label,index,seconds} of MVSLunaPoints.noteTimes(text)) {
+        const link = document.createElement('a');
+        link.href = draft.pageUrl+'&t='+seconds+'s';
+        link.target = '_blank';
+        link.rel = 'noreferrer';
+        link.textContent = label;
+        link.title = 'Jump to '+label;
+        link.onclick = event=>{
+          if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          if (watch?.(row,link,seconds)) event.preventDefault();
+          notes.focus({preventScroll:true});
+          notes.setSelectionRange(index+label.length,index+label.length);
+        };
+        if (start < index) spacer(text.slice(start,index));
+        fragment.append(link);
+        start = index+label.length;
+      }
+      if (start) spacer(text.slice(start)+'\u200b');
+      times.replaceChildren(fragment);
+      syncScroll();
+    }
+    // The playhead and saved notes can arrive in either order on a first peek.
+    function insertTime() {
+      if (!draft || pendingTime?.seconds === undefined) return;
+      const {seconds,append} = pendingTime;
+      pendingTime = null;
+      if (!Number.isSafeInteger(seconds) || seconds < 0) {
+        $('#pad-hint').textContent = 'Start this video to insert a timestamp.';
+        return;
+      }
+      const start = append ? notes.value.length : notes.selectionStart;
+      const end = append ? start : notes.selectionEnd;
+      const before = notes.value[start-1], after = notes.value[end];
+      const prefix = !before || before === '\n' ? '' : append ? '\n' : /\s/.test(before) ? '' : ' ';
+      const text = prefix+MVSLunaPoints.timestamp(seconds)+(after && /\s/.test(after) ? '' : ' ');
+      if (notes.value.length + text.length - (end-start) > notes.maxLength) {
+        $('#pad-hint').textContent = 'Not enough space for a timestamp.';
+        return;
+      }
+      if (document.activeElement !== notes) return;
+      notes.setSelectionRange(start,end);
+      // Chrome's native edit keeps the insertion in the same undo history as typing.
+      if (!document.execCommand('insertText',false,text)) {
+        notes.setRangeText(text,start,end,'end');
+        notes.oninput();
+      }
+    }
+    async function timestamp(append = false) {
+      const request = pendingTime = {append};
+      expand(true);
+      const seconds = await readTime();
+      if (pendingTime !== request) return;
+      request.seconds = seconds ?? null;
+      insertTime();
+    }
+    clock.onclick = ()=>timestamp();
+    notes.onblur = ()=>{ pendingTime = null; };
+    notes.onkeydown = event=>{
+      if (MVSSummaryShortcut(event) !== 'timestamp') return;
+      event.preventDefault();
+      if (!event.repeat) void timestamp();
+    };
     const chat = MVSSummaryChat.create({toggle:$('#chat-toggle'),beforeOpen,watch,onChange:()=>{ layout(); onToggle?.(); },collapsed});
     const transcript = $('#transcript'), transcriptToggle = $('#transcript-toggle');
     let enabled = false, readId = 0;
@@ -93,11 +187,17 @@
     }
     function useTranscript(value) {
       enabled = value === true;
-      transcriptToggle.hidden = !enabled || !row;
-      if (!enabled && !transcript.hidden) {
+      transcriptToggle.hidden = !enabled || !row || toggle.disabled;
+      if (transcriptToggle.hidden && !transcript.hidden) {
         setTranscript(false);
         collapsed?.();
       } else layout();
+    }
+    function padOnly(only) {
+      if (toggle.disabled === only) return;
+      toggle.disabled = only;
+      if (only) expand(true,false);
+      useTranscript(enabled);
     }
     chrome.storage.local.get('summariesShowTranscript').then(prefs=>useTranscript(prefs.summariesShowTranscript));
     chrome.storage.onChanged.addListener((changes,area)=>{
@@ -121,6 +221,7 @@
       if (watch?.(row,link,seconds)) event.preventDefault();
     };
     function expand(open,focus = true) {
+      if (!open) pendingTime = null;
       toggle.setAttribute('aria-expanded', String(open));
       $('#drawer').inert = $('#drawer').hidden = !open;
       onToggle?.();
@@ -167,10 +268,12 @@
       draft = drafts.get(key) || {key, pageUrl:item.videoUrl, savedAt:item.savedAt,
         editor:crypto.randomUUID(), sequence:0, text:result.text, revision:result.revision};
       notes.value = draft.text;
+      linkTimes();
       notes.readOnly = false;
       pad.hidden = false;
       padStatus();
       layout();
+      insertTime();
     }
     async function save() {
       const current = draft, sequence = ++current.sequence;
@@ -193,6 +296,7 @@
     }
     notes.oninput = () => {
       if (!draft) return;
+      linkTimes();
       if (!draft.temporary) return void save();
       draft.text = notes.value;
       padStatus();
@@ -220,10 +324,12 @@
 
     function reset() {
       row = draft = null;
+      toggle.disabled = false;
       transcriptToggle.hidden = true;
       setTranscript(false);
       pad.hidden = true;
       notes.value = '';
+      times.replaceChildren();
       notes.readOnly = true;
       $('#pad-status').textContent = '';
       $('#pad-hint').textContent = 'Loading notes…';
@@ -236,7 +342,7 @@
     function bind(item) {
       const changed = row?.job !== item.job || row?.status !== item.status;
       row = item;
-      transcriptToggle.hidden = !enabled;
+      transcriptToggle.hidden = !enabled || toggle.disabled;
       if (changed && !transcript.hidden) void readTranscript();
       chat.bind(item);
       pad.hidden = false;
@@ -259,8 +365,8 @@
         bindPad(item,result);
       }
     }
-    function temporary() {
-      draft = {temporary:true,text:''};
+    function temporary(pageUrl) {
+      draft = {temporary:true,text:'',pageUrl};
       notes.readOnly = false;
       pad.hidden = false;
       padStatus();
@@ -268,11 +374,12 @@
     }
     function loadError(error) {
       if (draft) return;
+      pendingTime = null;
       pad.dataset.error = 'true';
       $('#pad-hint').textContent = errors[error] || errors.storage;
       $('#reload').hidden = false;
     }
-    return {chat,expand,bind,reset,temporary,snapshot,update,loadError,
+    return {chat,expand,bind,reset,temporary,snapshot,update,loadError,timestamp,padOnly,
       get draft() { return draft; },forget:()=>drafts.delete(draft?.key)};
   }
 
@@ -390,7 +497,7 @@
     return layout;
   }
 
-  function library(watch,feedback,onFocusChange,getItem) {
+  function library(getPlayer,feedback,onFocusChange,getItem) {
     const panel = document.querySelector('#video-panel'), host = document.querySelector('#video-tools');
     const grid = document.querySelector('.videos');
     // Update the player alongside the panel width. Observing the grid here
@@ -490,10 +597,13 @@
     }
     // A failed retry can leave a previous summary available for Chat.
     const needsScratchpad = item => item?.error === 'no_captions' && !item.summary;
-    const tools = create({refresh,onToggle:syncButtons,watch:(row,link,seconds)=>reviewPlayer ?
-      reviewPlayer.seek(link,seconds) : watch(row,link,seconds),beforeOpen:show,onPadToggle(open) {
+    const isPeek = ()=>panelMode() === 'overlay' && !panel.classList.contains('from-summary');
+    const player = row=>reviewPlayer || getPlayer(row.id);
+    const tools = create({refresh,onToggle:syncButtons,
+      readTime:()=>player(current)?.readTime(),
+      watch:(row,link,seconds)=>player(row)?.seek(link,seconds),beforeOpen:show,onPadToggle(open) {
       // Only peeks with the usual layout share a Scratchpad preference.
-      if (panelMode() !== 'overlay' || panel.classList.contains('from-summary') || needsScratchpad(current)) return;
+      if (!isPeek() || needsScratchpad(current)) return;
       peekScratchpad = open;
       chrome.storage.local.set({summariesPeekScratchpad:open}).catch(()=>
         feedback.show('Couldn’t remember the Scratchpad setting.',true));
@@ -549,6 +659,7 @@
       // Keep overlay styling through its slide-out transition.
       if (mode) panel.classList.toggle('overlay',overlay);
       panel.hidden = !mode;
+      tools.padOnly(isPeek() && needsScratchpad(current));
       syncButtons();
       edge.hidden = splitOpen;
       edge.ariaExpanded = String(overlay);
@@ -578,7 +689,7 @@
       if (!item || document.fullscreenElement || document.querySelector('dialog[open],:popover-open')) return;
       show(item,edge);
       // A hover should never move keyboard focus or interrupt playback.
-      if (needsScratchpad(item)) return tools.expand(true,false);
+      if (needsScratchpad(item)) return;
       // A card can explicitly open notes even when peeks normally hide them.
       if (peekScratchpad === false) tools.expand(false);
       if (!host.querySelector('[aria-expanded=true]')) {
@@ -591,6 +702,7 @@
       clearTimeout(hideTimer);
       hideTimer = setTimeout(()=>{
         if (panelMode() !== 'overlay' || overPanel || document.querySelector('.resizing-tools') ||
+            isPeek() && panel.querySelector('textarea:focus') ||
             document.querySelector('dialog[open],:popover-open')) return;
         setPanel(null);
       },180);
@@ -726,6 +838,7 @@
       const mode = button === edge || focused?.theatre ? 'overlay' : 'split';
       if (current?.id === item.id && current.savedAt === item.savedAt && !review) {
         if (focused && (panel.hidden || fromCard && panelMode() !== mode)) setPanel(mode);
+        else tools.padOnly(isPeek() && needsScratchpad(item));
         return;
       }
       if (current || review) resetTools();
@@ -780,7 +893,16 @@
       show(item,button);
       tools.expand(true);
     }
-    return {chat:tools.chat,close,expand,theatre,exitTheatre,removeCard,openNotes,syncButtons,
+    function timestamp(card) {
+      if (card) {
+        const item = getItem(card.dataset.video);
+        if (!item) return;
+        if (focused?.card === card && panelMode() !== 'split') show(item,edge);
+        else show(item,card.querySelector('.open-scratchpad'));
+      }
+      if (current) void tools.timestamp(true);
+    }
+    return {chat:tools.chat,close,expand,theatre,exitTheatre,removeCard,openNotes,syncButtons,timestamp,
       toggle(item,button) {
         const chat = button.classList.contains('open-chat');
         const section = host.querySelector(chat ? '#video-chat' : '#drawer');
@@ -796,6 +918,7 @@
         if (!item) return focused && toolCard !== focused.card ? removeCard(toolCard) : close();
         current = item;
         tools.bind(item);
+        tools.padOnly(isPeek() && needsScratchpad(item));
       }
     };
   }

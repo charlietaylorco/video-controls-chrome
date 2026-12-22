@@ -73,12 +73,12 @@ globalThis.MVSSummarySearch = function createSearch({query,filter,render,feedbac
   function excerpts(row,before,openNotes) {
     for (const {text,source,seconds,words:found} of hits(row.id)) {
       const notes = source === 'notes';
-      const block = document.createElement(notes ? 'button' : seconds === undefined ? 'div' : 'a');
+      const block = document.createElement(seconds !== undefined ? 'a' : notes ? 'button' : 'div');
       block.className = 'search-excerpt';
       const heading = document.createElement('strong');
       heading.textContent = notes ? 'Scratchpad' : 'Transcript';
-      if (notes) block.onclick = openNotes;
-      else if (seconds !== undefined) {
+      if (seconds === undefined && notes) block.onclick = openNotes;
+      if (seconds !== undefined) {
         block.classList.add('moment');
         block.href = row.videoUrl+'&t='+seconds+'s';
         block.target = '_blank';

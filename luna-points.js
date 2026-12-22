@@ -6,6 +6,13 @@
     const mins = Math.floor(seconds / 60);
     return (mins >= 60 ? Math.floor(mins / 60) + ':' + pad(mins % 60) : mins) + ':' + pad(seconds % 60);
   };
+  // Notes stay plain text. Ignore parts of a longer or malformed time.
+  function* noteTimes(text) {
+    for (const match of text.matchAll(/(?<![\w:])(?:(\d{1,3}):([0-5]\d)|(\d{1,3})):([0-5]\d)(?!\w|:\d)/g)) {
+      const [label,hours,minutes,shortMinutes,seconds] = match;
+      yield {label,index:match.index,seconds:(hours || 0)*3600 + (minutes || shortMinutes)*60 + Number(seconds)};
+    }
+  }
   function appendText(parent,line) {
     const parts = line.split(/\*\*([^*\n]+)\*\*/);
     parts.forEach((part,index) => {
@@ -36,5 +43,5 @@
       el.append(link);
     });
   }
-  globalThis.MVSLunaPoints = {render, verdict, timestamp};
+  globalThis.MVSLunaPoints = {render, verdict, timestamp, noteTimes};
 })();

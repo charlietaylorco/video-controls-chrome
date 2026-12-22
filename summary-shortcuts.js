@@ -1,8 +1,10 @@
 // The Summaries page and its focused YouTube frame receive separate key events.
 globalThis.MVSSummaryShortcut = event => {
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
-      event.altKey || event.ctrlKey || event.metaKey || event.getModifierState('AltGraph') ||
-      document.designMode === 'on') return;
+      event.altKey || event.getModifierState('AltGraph') || document.designMode === 'on') return;
+  if (event.key === 'Enter' && !event.shiftKey && event.metaKey !== event.ctrlKey &&
+      event.metaKey === navigator.platform.startsWith('Mac')) return 'timestamp';
+  if (event.ctrlKey || event.metaKey) return;
   if (event.key === '?') return 'help';
   if (event.shiftKey) {
     if (event.key === '>' || event.key === '.') return 'faster';

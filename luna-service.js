@@ -31,7 +31,7 @@
     // Prefer the whole phrase, even across caption lines. For terms split
     // across fields, anchor the excerpt at the longest matching word.
     const phrase = words.length > 1 && new RegExp(words.map(RegExp.escape).join('\\s+'),'iu');
-    return (text,cues) => {
+    return (text,cues,notes) => {
       let offset, longest = 0;
       const found = [];
       for (const {word,pattern} of terms) {
@@ -47,6 +47,15 @@
       if (phrase && found.length === words.length) offset = phrase.exec(text)?.index ?? offset;
       const start = Math.max(0,offset-48), end = offset+108;
       const hit = {words:found,text:(start ? '…' : '') + text.slice(start,end).trim() + (end < text.length ? '…' : '')};
+      if (notes) {
+        const line = text.lastIndexOf('\n',offset) + 1;
+        const next = text.indexOf('\n',offset);
+        for (const time of MVSLunaPoints.noteTimes(text.slice(line,next < 0 ? undefined : next))) {
+          if (line + time.index > offset) break;
+          hit.seconds = time.seconds;
+        }
+        return hit;
+      }
       for (const [at,seconds] of cues || []) {
         if (at > offset) break;
         if (Number.isSafeInteger(at) && at >= 0 && Number.isSafeInteger(seconds) && seconds >= 0)
@@ -240,7 +249,7 @@
         request.onsuccess = ()=>{
           const cursor = request.result;
           if (!cursor) return;
-          const hit = match(cursor.value[field] || '',cursor.value.cues);
+          const hit = match(cursor.value[field] || '',cursor.value.cues,source === 'notes');
           if (hit) matches.push({id:cursor.key.slice(prefix.length),source,...hit});
           cursor.continue();
         };

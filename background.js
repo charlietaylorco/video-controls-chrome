@@ -1,6 +1,6 @@
 importScripts("x-video-download.js", "reader-core.js", "reader-watch-core.js", "reader-watch-store.js", "recent-saves-cloud.js", "sites-sync-bridge.js", "reader-service.js", "reader-watch-service.js", "reader-summary-service.js", "watch-timer-core.js", "watch-timer-service.js");
 
-importScripts("luna-topics.js", "luna-metadata.js", "luna-insights.js", "luna-chat.js", "luna-history.js", "luna-service.js");
+importScripts("luna-topics.js", "luna-metadata.js", "luna-insights.js", "luna-points.js", "luna-chat.js", "luna-history.js", "luna-service.js");
 const luna = globalThis.MVSLuna?.create(chrome, MVSLuna.storage(indexedDB, activity => {
   void chrome.runtime.sendMessage({type:'summary-activity', ...activity}).catch(() => {});
 }));

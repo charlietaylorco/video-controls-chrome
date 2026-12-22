@@ -108,12 +108,14 @@
           node.matches('button,a,summary,[role=button],[role=slider],[role=checkbox]'))) return;
       if (!theatre && !posterPlay()) return;
     } else if (!theatre && !(expanded && action === 'escape') &&
-        !['theatre','expand','percentage','help'].includes(action)) return;
+        !['theatre','expand','percentage','help','timestamp'].includes(action)) return;
     held.add(event.code);
     consume(event);
     if (event.repeat && !MVSSummaryShortcut.repeats(action)) return;
     if (['theatre','expand','escape','help'].includes(action)) {
       window.parent.postMessage({type:'summary-theatre',key:action === 'escape' ? 'Escape' : event.key.toLowerCase()},origin);
+    } else if (action === 'timestamp') {
+      void chrome.runtime.sendMessage({type:'summary-timestamp',instance});
     } else if (action === 'open') {
       void chrome.runtime.sendMessage({type:'summary-open-youtube',instance});
     } else control(action,{digit:Number(event.key)});
