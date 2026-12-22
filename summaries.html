@@ -111,6 +111,10 @@
           <button value="pending">Generating summaries</button>
           <button value="failed">Needs attention</button>
         </fieldset>
+        <fieldset data-group="notes">
+          <legend>Scratchpad</legend>
+          <button value="notes">Has notes</button>
+        </fieldset>
       </div>
       <button class="menu-trigger" id="view-toggle" popovertarget="themes" title="View settings" aria-label="View settings">
         <svg viewBox="0 0 24 24" width="16" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>
@@ -173,6 +177,7 @@
         <button id="playback-filter" hidden></button>
         <button id="relevance-filter" hidden></button>
         <button id="generation-filter" hidden></button>
+        <button id="notes-filter" hidden></button>
         <button id="session-filter" hidden></button>
         <button id="category-filter" hidden></button>
         <button id="creator-filter" hidden></button>
@@ -353,6 +358,7 @@
     </div>
     <div class="queue-scroll"><ol></ol></div>
   </div>
+  <div class="queue-remaining"></div>
   <button class="primary">Open first video</button>
 </section>
 <template id="queue-control">

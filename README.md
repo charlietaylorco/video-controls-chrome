@@ -123,6 +123,8 @@ In expanded view, click Chat or Scratchpad on a summary to keep the panel open. 
 
 Turn on **Settings → Reader & saves → Show transcript** to add **Transcript** below Scratchpad in Summaries, Review and the sidebar. Open it to read the full caption text stored in this browser. Timestamps jump to the video when available. Older saves and videos saved without a summary may have no stored captions. Opening the viewer never fetches captions or uses API credits. Turning it off hides the viewer and leaves the saved captions available for chat.
 
+When the matching video is open, a timed transcript highlights the current caption and scrolls to keep it in view. Scroll the transcript yourself to read ahead or look back. The highlight keeps moving, but the text stays where you left it until you click **Follow playback**.
+
 In expanded view, you can open Chat or Scratchpad for another video while the pinned video keeps playing. The panel shows the selected video’s thumbnail and title. Click either to scroll to its summary. Unsent questions stay with their videos in the current tab.
 
 Drag the vertical divider to set the panel width, or double-click to reset it. Narrow windows stack the tools below the video. Click **×** or the same open tool’s icon to hide the panel and keep the full-width video. Click the other icon to open that section alongside the first. With the panel closed, use **Back to summaries** or Escape to return to the grid. Switching views keeps the same player and leaves playback up to you.
@@ -144,6 +146,8 @@ For a one-off choice, hover over **Add to queue** for 400 ms or focus it and pre
 The button shows the video’s position in **Up next**, then a play symbol while it’s the active queue item. Click the number or play symbol to remove the video from the queue. Adding a video that’s already playing keeps it for later if you interrupt it. Adding or removing the current video leaves playback running.
 
 Open the queue with the icon and count at the bottom right. Hover or focus it to see **Queue**. You can add or remove videos from cards while the queue stays open. In theatre mode, scroll down until the video pins to reveal the queue below the picture.
+
+The remaining time includes **Now playing** and **Up next**. It accounts for saved resume points and assumes you’ll keep the current playback speed for the rest of the queue. It uses 1× before playback starts and ignores temporary hover speeds and countdowns. **At least** means some runtimes are missing and only the known footage is counted. **Duration unknown** means there’s too little information to estimate a time.
 
 Each row shows the title, channel, category and any lists, with the time beside the progress bar. Hover anywhere on a **Now playing** or **Up next** row to preview its thumbnail. Long titles scroll to reveal the rest. Drag a handle or focus it and press **↑** or **↓** to reorder. Hover or focus a row to reveal **Move to top** above the handle and **Move to bottom** below it. With the handle focused, **Home** and **End** do the same.
 
@@ -225,7 +229,9 @@ Click a highlighted Scratchpad excerpt to open your notes. If the match has a ti
 
 For unfinished videos, **Watch here** in Summaries and Review loads the player at the last position recorded in this browser. Press Play to continue. The thin bar under each thumbnail and player shows your progress. It stays full for watched videos, even during replays. Playback in a YouTube watch tab can update your position too. A timestamp or a position sent from the sidebar takes priority. Reaching 95% or manually changing watched status clears the saved position.
 
-**Status** lets you combine one choice each from **Review**, **Playback**, **Relevance** and **Summary**. Choose **Kept** and **Unwatched** to find videos you kept and haven’t reached 5% on yet. The counts reflect your other filters. Select a choice again to remove it. **All videos** clears the Status choices together.
+**Status** lets you combine one choice each from **Review**, **Playback**, **Relevance**, **Summary** and **Scratchpad**. Choose **Kept** and **Unwatched** to find videos you kept and haven’t reached 5% on yet. The counts reflect your other filters. Select a choice again to remove it. **All videos** clears the Status choices together.
+
+Choose **Status → Scratchpad → Has notes** to find videos with saved notes. Blank and temporary notes don’t count. To include watched videos, choose **All videos** first, then **Has notes**.
 
 The **Sort videos** icon beside search stays visible inside lists and collections. A dot appears when you change the default order. Sort by saved or published date in either direction, shortest or longest runtime, or earliest best-before date. The order applies to all results and within each Review group. Missing values come last. Watchlater remembers your choice in this browser, even when you clear filters.
 

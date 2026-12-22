@@ -423,7 +423,11 @@ body:not(.focus-open):has(.floating-video) {
   #queue-toggle { background: var(--accent) }
   #play-queue, #queue-countdown { background: var(--surface); backdrop-filter: none }
 }
-#play-queue:popover-open { display: grid; grid-template-rows: minmax(0,1fr) auto; gap: 10px }
+#play-queue:popover-open { display: grid; grid-template-rows: minmax(0,1fr) auto auto; gap: 10px }
+.queue-remaining {
+  color: var(--muted); text-align: center; font-size: 12px; font-variant-numeric: tabular-nums;
+  border-top: 1px solid var(--line); padding-top: 8px;
+}
 .queue-body {
   --queue-row-height: 72px;
   display: flex; flex-direction: column; overflow: auto; overscroll-behavior: contain;

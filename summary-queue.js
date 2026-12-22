@@ -7,6 +7,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   const control = document.querySelector('#queue-control');
   const controlRows = new WeakMap();
   const now = menu.querySelector('.queue-current');
+  const remaining = menu.querySelector('.queue-remaining');
   const header = menu.querySelector('header');
   const confirm = menu.querySelector('.queue-confirm');
   const autoplaySwitch = header.querySelector('.queue-autoplay');
@@ -444,10 +445,34 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     bar.value = watched ? 1 : duration && resumeSeconds ? resumeSeconds/duration : 0;
     bar.title = bar.ariaValueText = elapsed ? text : 'Unwatched';
   }
+  function nowPlaying() {
+    const id = current()?.dataset.video;
+    if (cards.get(id)?.player?.started) return byId.get(id);
+  }
+  function showRemaining(playing) {
+    const rate = cards.get(playing?.id)?.player?.rate || 1;
+    const videos = playing ? [playing,...items.filter(row=>row.id !== playing.id)] : items;
+    let total = 0, partial = false;
+    for (const row of videos) {
+      const point = cards.get(row.id)?.player?.position;
+      const duration = point?.resumeDuration || row.resumeDuration || row.duration;
+      if (!duration) partial = true;
+      // Replaying a watched video starts at the beginning.
+      const elapsed = point?.resumeSeconds ?? (row.watching && !row.watched ? row.resumeSeconds : 0);
+      total += Math.max(0,(duration || row.durationFloor || 0) - (elapsed || 0));
+    }
+    const count = videos.length + (videos.length === 1 ? ' video' : ' videos');
+    const time = partial && !total ? 'Duration unknown' :
+      (partial ? 'At least ' : '') + MVSHistoryCore.duration(total/rate) + ' remaining at ' + rate + '×';
+    remaining.textContent = count+' · '+time;
+  }
   function progress(id,point) {
     if (!menu.matches(':popover-open')) return;
     const element = menu.querySelector('.queue-details[data-video="'+id+'"]');
-    if (element) showTime(element,byId.get(id),point || cards.get(id)?.player?.position);
+    if (element) {
+      showTime(element,byId.get(id),point || cards.get(id)?.player?.position);
+      showRemaining(nowPlaying());
+    }
   }
   function previewRow(element,row) {
     // Keep the popover inside the details so a redraw or dismissal removes it too.
@@ -496,10 +521,11 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     parent.append(element);
   }
   function showCurrent() {
-    const id = current()?.dataset.video;
+    const playing = nowPlaying();
     now.querySelector('.queue-details')?.remove();
-    now.hidden = !byId.has(id) || !cards.get(id)?.player?.started;
-    if (!now.hidden) describe(now,byId.get(id));
+    now.hidden = !playing;
+    if (playing) describe(now,playing);
+    showRemaining(playing);
     const first = now.hidden && !pending;
     menu.querySelector('.primary').textContent = autoplay ? (first ? 'Play queue' : 'Play next') :
       (first ? 'Open first video' : 'Open next');

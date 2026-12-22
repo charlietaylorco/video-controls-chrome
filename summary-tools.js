@@ -6,36 +6,107 @@
   function showTranscript(container,row,{content,cues,error}) {
     if (error || !content) {
       container.textContent = error ? errors[error] || errors.storage : 'No transcript saved for this video.';
-      return;
+      return [];
     }
     const fragment = document.createDocumentFragment();
-    let start = 0, time;
-    function paragraph(end) {
-      const text = content.slice(start,end).trim();
-      if (!text) return;
+    const timed = [];
+    for (const [offset,seconds] of cues || []) {
+      const prior = timed.at(-1);
+      if (!Number.isSafeInteger(offset) || offset < 0 || offset >= content.length ||
+          !Number.isSafeInteger(seconds) || seconds < 0 ||
+          prior && (offset <= prior.offset || seconds < prior.seconds)) continue;
+      timed.push({offset,seconds});
+    }
+    const intro = content.slice(0,timed[0]?.offset).trim();
+    if (intro) {
       const p = document.createElement('p');
-      if (time !== undefined) {
-        const link = document.createElement('a');
-        link.className = 'chat-time';
-        link.href = row.videoUrl+'&t='+time+'s';
-        link.target = '_blank';
-        link.rel = 'noreferrer';
-        link.textContent = MVSLunaPoints.timestamp(time);
-        p.append(link,' ');
-      }
-      p.append(text);
+      p.textContent = intro;
       fragment.append(p);
     }
-    for (const [offset,seconds] of cues || []) {
-      if (!Number.isSafeInteger(offset) || offset < start || offset >= content.length ||
-          !Number.isSafeInteger(seconds) || seconds < 0) continue;
-      if (time !== undefined && seconds-time < 20 && offset-start < 280) continue;
-      paragraph(offset);
-      start = offset;
-      time = seconds;
+    let paragraph, first;
+    for (const [i,cue] of timed.entries()) {
+      if (!first) {
+        first = cue;
+        paragraph = document.createElement('p');
+        const link = document.createElement('a');
+        link.className = 'chat-time';
+        link.href = row.videoUrl+'&t='+cue.seconds+'s';
+        link.target = '_blank';
+        link.rel = 'noreferrer';
+        link.textContent = MVSLunaPoints.timestamp(cue.seconds);
+        paragraph.append(link,' ');
+        fragment.append(paragraph);
+      }
+      const next = timed[i+1];
+      let text = content.slice(cue.offset,next?.offset);
+      if (first === cue) text = text.trimStart();
+      if (!next || next.seconds-first.seconds >= 20 || next.offset-first.offset >= 280) {
+        text = text.trimEnd();
+        first = null;
+      }
+      cue.element = document.createElement('span');
+      cue.element.textContent = text;
+      paragraph.append(cue.element);
     }
-    paragraph(content.length);
     container.replaceChildren(fragment);
+    return timed;
+  }
+
+  // Read only the matching player while a timed transcript is on screen.
+  function followTranscript(container,resume,readTime) {
+    let cues = [], active, visible, timer, request = 0, scrollTop = 0, paused = false;
+    function reveal() {
+      if (!active) return;
+      const box = container.getBoundingClientRect(), line = active.getBoundingClientRect();
+      if (line.top >= box.top && line.bottom <= box.bottom) return;
+      // Keep the outer panel and the video in place.
+      container.scrollTop += line.top-box.top - box.height*.3;
+      scrollTop = container.scrollTop;
+    }
+    container.onscroll = ()=>{
+      if (cues.length && container.scrollTop !== scrollTop) {
+        paused = true;
+        resume.hidden = !active;
+      }
+    };
+    resume.onclick = ()=>{
+      paused = false;
+      resume.hidden = true;
+      container.focus({preventScroll:true});
+      reveal();
+    };
+    function sync() {
+      clearTimeout(timer);
+      const ticket = ++request;
+      if (!visible || document.hidden || !cues.length) return;
+      async function tick() {
+        const seconds = await readTime();
+        if (ticket !== request) return;
+        const next = Number.isFinite(seconds) ? cues.findLast(cue=>cue.seconds<=seconds)?.element : undefined;
+        if (next !== active) {
+          active?.removeAttribute('aria-current');
+          active = next;
+          active?.setAttribute('aria-current','time');
+          resume.hidden = !paused || !active;
+          if (!paused) reveal();
+        }
+        timer = setTimeout(tick,500);
+      }
+      void tick();
+    }
+    new IntersectionObserver(([entry])=>{
+      visible = entry.isIntersecting;
+      sync();
+    }).observe(container);
+    document.addEventListener('visibilitychange',sync);
+    return (next = [])=>{
+      cues = next;
+      active = undefined;
+      paused = false;
+      resume.hidden = true;
+      container.scrollTop = scrollTop = 0;
+      sync();
+    };
   }
   function create({refresh,beforeOpen,watch,collapsed,onToggle,onPadToggle,readTime}) {
     const host = document.querySelector('#video-tools');
@@ -68,10 +139,13 @@
       </div>
     </div>
   </section>
-  <button id="transcript-toggle" aria-expanded="false" aria-controls="transcript" hidden>
-    Transcript
-    <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>
-  </button>
+  <div class="transcript-heading">
+    <button id="transcript-toggle" aria-expanded="false" aria-controls="transcript" hidden>
+      Transcript
+      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>
+    </button>
+    <button class="minor" id="follow-playback" aria-controls="transcript" hidden>Follow playback</button>
+  </div>
   <section id="transcript" aria-label="Saved transcript" tabindex="0" hidden></section>
 `;
     const $ = selector => host.querySelector(selector);
@@ -168,12 +242,14 @@
     };
     const chat = MVSSummaryChat.create({toggle:$('#chat-toggle'),beforeOpen,watch,onChange:()=>{ layout(); onToggle?.(); },collapsed});
     const transcript = $('#transcript'), transcriptToggle = $('#transcript-toggle');
+    const follow = followTranscript(transcript,$('#follow-playback'),readTime);
     let enabled = false, readId = 0;
     async function readTranscript() {
       const ticket = ++readId;
+      follow();
       transcript.textContent = 'Loading saved transcript…';
       const result = await send('transcript',{pageUrl:row.videoUrl,job:row.job});
-      if (ticket === readId) showTranscript(transcript,row,result);
+      if (ticket === readId) follow(showTranscript(transcript,row,result));
     }
     function setTranscript(open) {
       transcript.hidden = !open;
@@ -181,6 +257,7 @@
       if (open) void readTranscript();
       else {
         readId++;
+        follow();
         transcript.replaceChildren();
       }
       layout();

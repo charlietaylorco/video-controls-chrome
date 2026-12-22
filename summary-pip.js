@@ -27,7 +27,8 @@
     const watching = main && !video.closest('.ad-showing, .ad-interrupting') &&
       ['playing','ended'].includes(event.type) ? event.type === 'playing' : undefined;
     const paused = main && event.type === 'pause' && video.paused && !video.ended;
-    window.parent.postMessage({type:'summary-playback',instance,playing:!!playing(),pip:!!document.pictureInPictureElement,watching,started,paused},origin);
+    const rate = main && video === contentVideo() ? window.MVSYouTubeSpeedKeys.baseRate?.(video) ?? video.playbackRate : undefined;
+    window.parent.postMessage({type:'summary-playback',instance,playing:!!playing(),pip:!!document.pictureInPictureElement,watching,started,paused,rate},origin);
   }
   function restore() {
     if (automatic && document.pictureInPictureElement === automatic)
@@ -55,7 +56,7 @@
     finally { pending = false; }
   }
   // Listen before the embed finishes loading so an early Play click counts.
-  for (const type of ['playing','pause','ended','emptied','error','enterpictureinpicture'])
+  for (const type of ['playing','pause','ended','emptied','error','ratechange','enterpictureinpicture'])
     document.addEventListener(type,report,true);
   document.addEventListener('leavepictureinpicture',()=>{ automatic = null; report(); },true);
   report();

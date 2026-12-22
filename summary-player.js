@@ -139,7 +139,11 @@
       return;
     }
     if (event.data.type === 'summary-buffering') return showFallback?.(event.data.seconds);
-    const {playing:active,pip,watching} = event.data;
+    const {playing:active,pip,watching,rate} = event.data;
+    if (Number.isFinite(rate) && rate > 0 && rate !== attempt.rate) {
+      attempt.rate = rate;
+      player.onPosition?.(attempt.position);
+    }
     player.instance = event.data.instance;
     if (event.data.paused) attempt.paused = true;
     if (event.data.started && attempt?.transfer) void transferPlayback(attempt);
@@ -620,6 +624,7 @@
       get open() { return !!current && current.started !== false && !error.isConnected; },
       get started() { return current?.started === true; },
       get paused() { return current?.paused === true; },
+      get rate() { return current?.rate || 1; },
       get position() { return current?.position; }
     };
   }
