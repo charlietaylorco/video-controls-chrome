@@ -50,6 +50,8 @@ While writing in Scratchpad, the same shortcut or the **Timestamp** button inser
 
 When you insert a timestamp at the end of your notes, Scratchpad can suggest a short phrase from nearby saved captions. Press **Tab** to insert and edit it, or type your own note or press **Escape** to dismiss it. The suggestion stays out of your saved notes until you accept it. This runs locally, with no new transcript requests or AI calls.
 
+In **Settings → Reader & Recent saves → Scratchpad suggestions**, choose how far back to look (1–60 seconds, default 25). Set it to **0** to turn off suggestions. Changes apply to the next timestamp. Scratchpad favors recent phrases and can look up to three seconds ahead to finish a sentence.
+
 This experiment runs in regular Helium windows on macOS. Each browser profile keeps a separate IndexedDB library with no automatic expiry. Deletion affects that entry alone. Clearing extension data or uninstalling can erase the library.
 
 Summaries and Recent saves share one viewing timer. Use the bookmark, cloud or download button on a card or in the sidebar to save the video to Reader, save it to Raindrop or open it in Downie. Those actions omit the local summary and category. A filled bookmark opens the saved video in Reader.

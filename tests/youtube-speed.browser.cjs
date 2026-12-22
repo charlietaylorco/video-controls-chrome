@@ -4908,6 +4908,51 @@ test('Scratchpad previews a local suggestion until Tab, typing or Escape, even o
   assert.equal(await ghost.count(),0);
 });
 
+test('Scratchpad applies the saved suggestion window to the next timestamp without reloading',async t=>{
+  const {page,worker,ids,card,video} = await queueFixture(t);
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesNoteLookback')));
+  await worker.evaluate(id=>MVSLuna.storage(indexedDB).chat(id,id,{transcript:{content:'Look for the light.',cues:[[0,1]]}}),ids[0]);
+  await page.evaluate(()=>{
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    window.offers = [];
+    chrome.runtime.sendMessage = async (msg,...args)=>{
+      const result = await send(msg,...args);
+      if (msg.type==='luna-note-suggestion') window.offers.push(result.suggestion);
+      return result;
+    };
+  });
+  await card(0).locator('.expand-video').click();
+  await video(0).evaluate(v=>v.currentTime=18);
+  await page.keyboard.press('ControlOrMeta+Enter');
+  const ghost = page.locator('.note-suggestion');
+  await ghost.waitFor();
+  const settings = await context.newPage();
+  await settings.goto(new URL('options.html#note-lookback',worker.url()).href);
+  const field = settings.getByRole('spinbutton',{name:'Scratchpad suggestions'});
+  assert.equal(await field.inputValue(),'25');
+  if (process.env.MVS_TEST_OUTPUT) await field.locator('../..').screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'note-lookback.png')});
+  async function change(seconds) {
+    await settings.bringToFront();
+    await field.fill(String(seconds));
+    await field.press('Tab');
+    await settings.waitForFunction(async value=>(await chrome.storage.local.get('summariesNoteLookback')).summariesNoteLookback===value,seconds);
+    await page.bringToFront();
+    await page.locator('#insert-time').click();
+  }
+  await change(10);
+  await page.waitForFunction(()=>window.offers.length===2);
+  assert.deepEqual(await page.evaluate(()=>window.offers),['Look for the light.','']);
+  assert.equal(await ghost.count(),0);
+  await change(17);
+  await ghost.waitFor();
+  await change(0);
+  await page.waitForFunction(()=>document.querySelectorAll('.note-times a').length===4);
+  assert.equal(await ghost.count(),0);
+  assert.equal(await page.evaluate(()=>window.offers.length),3);
+  await settings.reload();
+  await settings.waitForFunction(()=>document.querySelector('#note-lookback').value==='0');
+});
+
 test('Typing before a suggestion arrives discards it and preserves normal Tab navigation',async t=>{
   const {page,worker,ids,card,video} = await queueFixture(t);
   await worker.evaluate(id=>MVSLuna.storage(indexedDB).chat(id,id,{transcript:{content:'Hold the camera steady.',cues:[[0,5]]}}),ids[0]);

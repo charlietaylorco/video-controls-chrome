@@ -320,6 +320,13 @@
           </span>
           <input class="toggle-input" id="show-transcript" type="checkbox">
         </label>
+        <div class="setting-row">
+          <div class="setting-copy">
+            <label for="note-lookback">Scratchpad suggestions</label>
+            <span class="setting-hint" id="note-lookback-hint">How far back to look in saved captions when you add a timestamp. Choose 1–60 seconds (default 25), or 0 to turn suggestions off.</span>
+          </div>
+          <div class="number-control"><input id="note-lookback" type="number" min="0" max="60" step="1" value="25" inputmode="numeric" aria-describedby="note-lookback-hint"><span aria-hidden="true">sec</span></div>
+        </div>
         <label class="toggle-item" for="show-recent-saves-launcher">
           <span><span class="setting-title">Recent saves shortcut</span>
           <span class="setting-hint">Open Recent saves from a small floating button on YouTube. Separate from the Reader panel; hidden in fullscreen.</span></span>

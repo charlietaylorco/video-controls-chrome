@@ -66,7 +66,9 @@
   }
   // Extract a short thought locally. Cue offsets point into the original text,
   // so only clean up the excerpt after deciding which sentence to offer.
-  function suggestNote({content,cues} = {},seconds) {
+  function suggestNote({content,cues} = {},seconds,lookback = 25) {
+    if (!Number.isInteger(lookback) || lookback < 0 || lookback > 60) lookback = 25;
+    if (!lookback) return '';
     if (typeof content !== 'string' || !Array.isArray(cues) || !cues.length || !Number.isSafeInteger(seconds) || seconds < 0) return '';
     function lowerBound(time) {
       let lo = 0, hi = cues.length;
@@ -77,11 +79,11 @@
       }
       return lo;
     }
-    const first = lowerBound(seconds-10), end = lowerBound(seconds+4);
+    const first = lowerBound(seconds-lookback), end = lowerBound(seconds+4);
     if (first >= end || end-first > 100 || cues[first]?.[1] > seconds) return '';
     const start = cues[first]?.[0], stop = end === cues.length ? content.length : cues[end]?.[0];
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(stop) || start < 0 ||
-        stop > content.length || stop <= start || stop-start > 2000) return '';
+        stop > content.length || stop <= start || stop-start > 4000) return '';
     for (let i=first; i<end; i++) {
       if (!Array.isArray(cues[i])) return '';
       const [at,time] = cues[i];
@@ -970,7 +972,7 @@
       if (msg.type === 'luna-note-suggestion') {
         if (!Number.isSafeInteger(msg.seconds) || msg.seconds < 0) return {error:'invalid'};
         const source = await db.transcript(id,msg.job);
-        return source.error ? source : {suggestion:suggestNote(source,msg.seconds)};
+        return source.error ? source : {suggestion:suggestNote(source,msg.seconds,msg.lookback)};
       }
       if (msg.type === 'luna-chat') return chat.handle(id,msg);
       if (saveCurrent) {

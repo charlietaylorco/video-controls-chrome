@@ -227,7 +227,7 @@
     const tab = document.createElement('kbd');
     tab.textContent = 'Tab';
     tab.ariaLabel = 'Press Tab to accept';
-    let offer;
+    let offer, lookback;
     function dismissSuggestion() {
       if (!offer) return false;
       const visible = Boolean(offer.text);
@@ -241,9 +241,9 @@
     }
     async function suggest(seconds) {
       // Don't cover text to the right of a timestamp inserted mid-note.
-      if (!atEnd() || !row || draft.temporary || (row.error === 'no_captions' && !row.summary)) return;
+      if (lookback === 0 || !atEnd() || !row || draft.temporary || (row.error === 'no_captions' && !row.summary)) return;
       const request = offer = {};
-      const {suggestion} = await send('note-suggestion',{pageUrl:row.videoUrl,job:row.job,seconds});
+      const {suggestion} = await send('note-suggestion',{pageUrl:row.videoUrl,job:row.job,seconds,lookback});
       if (request !== offer) return;
       if (!suggestion || !atEnd() || notes.value.length+suggestion.length > notes.maxLength) {
         dismissSuggestion();
@@ -359,9 +359,17 @@
       if (only) expand(true,false);
       useTranscript(enabled);
     }
-    chrome.storage.local.get('summariesShowTranscript').then(prefs=>useTranscript(prefs.summariesShowTranscript));
+    chrome.storage.local.get(['summariesShowTranscript','summariesNoteLookback']).then(prefs=>{
+      lookback = prefs.summariesNoteLookback;
+      useTranscript(prefs.summariesShowTranscript);
+    });
     chrome.storage.onChanged.addListener((changes,area)=>{
-      if (area==='local' && changes.summariesShowTranscript) useTranscript(changes.summariesShowTranscript.newValue);
+      if (area !== 'local') return;
+      if (changes.summariesShowTranscript) useTranscript(changes.summariesShowTranscript.newValue);
+      if (changes.summariesNoteLookback) {
+        lookback = changes.summariesNoteLookback.newValue;
+        dismissSuggestion();
+      }
     });
     transcriptToggle.onclick = ()=>{
       setTranscript(transcript.hidden);

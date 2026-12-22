@@ -394,25 +394,29 @@ queuePosition.addEventListener('change', () => {
     showStatus('Queue position saved');
   });
 });
-const delayInput = document.getElementById('queue-delay');
-const validDelay = value => Number.isInteger(value) && value >= 0 && value <= 60;
-let queueDelay = 5;
-chrome.storage.local.get(['summariesQueueDelay'], ({summariesQueueDelay}) => {
-  if (validDelay(summariesQueueDelay)) queueDelay = summariesQueueDelay;
-  delayInput.value = String(queueDelay);
-});
-delayInput.addEventListener('change', () => {
-  const value = delayInput.valueAsNumber;
-  if (!validDelay(value)) {
-    delayInput.value = String(queueDelay);
-    return showStatus('Choose 0–60 whole seconds');
-  }
-  chrome.storage.local.set({summariesQueueDelay:value}, () => {
-    if (!chrome.runtime.lastError) queueDelay = value;
-    else delayInput.value = String(queueDelay);
-    showStatus('Queue countdown saved');
+function bindSeconds(id,key,initial,message) {
+  const input = document.getElementById(id);
+  const valid = value => Number.isInteger(value) && value >= 0 && value <= 60;
+  let saved = initial;
+  chrome.storage.local.get([key], prefs => {
+    if (valid(prefs[key])) saved = prefs[key];
+    input.value = String(saved);
   });
-});
+  input.addEventListener('change', () => {
+    const value = input.valueAsNumber;
+    if (!valid(value)) {
+      input.value = String(saved);
+      return showStatus('Choose 0–60 whole seconds');
+    }
+    chrome.storage.local.set({[key]:value}, () => {
+      if (!chrome.runtime.lastError) saved = value;
+      else input.value = String(saved);
+      showStatus(message);
+    });
+  });
+}
+bindSeconds('queue-delay','summariesQueueDelay',5,'Queue countdown saved');
+bindSeconds('note-lookback','summariesNoteLookback',25,'Scratchpad suggestion preference saved');
 const autoplayInput = document.getElementById("queue-autoplay");
 const autoPipInput = document.getElementById("summaries-auto-pip");
 const windowPipInput = document.getElementById("summaries-window-pip");
