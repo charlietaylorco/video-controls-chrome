@@ -6702,6 +6702,59 @@ test('Summaries Review keeps controls still between short and long summaries', a
   await snap('check-320');
 });
 
+test('Review queues videos outside the grid from the leading category button and its placement menu',async t=>{
+  const {page,worker,ids} = await reviewFixture(t,{review:false});
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove(['summariesQueue','summariesQueuePosition'])));
+  await page.fill('#query','composition');
+  await page.locator('.video[data-video="'+ids[0]+'"]').waitFor({state:'detached'});
+  await page.click('#review');
+  const button = page.locator('.review-topics > .queue-video:first-child');
+  const menu = page.locator('.review-topics .queue-positions');
+  assert.ok(await button.isVisible());
+  await button.click();
+  assert.equal(await button.innerText(),'1');
+  assert.equal(await page.textContent('.review-state'),'');
+  await page.click('#review-next');
+  await button.hover();
+  await page.waitForTimeout(150);
+  assert.ok(await menu.isHidden());
+  await menu.waitFor();
+  assert.equal(await menu.locator('[data-default]').getAttribute('value'),'bottom');
+  assert.equal((await menu.boundingBox()).x,(await button.boundingBox()).x);
+  await menu.locator('[value=top]').click();
+  assert.equal(await button.innerText(),'1');
+  await page.click('#review-back');
+  assert.equal(await button.innerText(),'2');
+  await button.click();
+  await worker.evaluate(()=>chrome.storage.local.set({summariesQueuePosition:'top'}));
+  await page.locator('.review-topics .queue-video[aria-description^="Add to top"]').waitFor();
+  await button.press('ArrowDown');
+  await menu.locator('[value=top]:focus').waitFor();
+  await page.keyboard.press('Escape');
+  assert.ok(await button.evaluate(el=>el===document.activeElement));
+  await button.click();
+  assert.equal(await button.innerText(),'1');
+  await page.click('#review-close');
+  assert.equal(await page.locator('.video .queue-video').innerText(),'2');
+  await page.fill('#query','');
+  assert.equal(await page.locator('.video[data-video="'+ids[0]+'"] .queue-video').innerText(),'1');
+});
+
+test('Review closes the placement menu when the save is replaced in another tab',async t=>{
+  const {page,worker,ids} = await reviewFixture(t);
+  const button = page.locator('.review-topics .queue-video');
+  await button.press('ArrowDown');
+  await page.locator('.review-topics .queue-positions:popover-open').waitFor();
+  await worker.evaluate(async id=>{
+    await MVSLuna.storage(indexedDB)(id,old=>({...old,savedAt:old.savedAt+1000,title:'Replacement'}));
+    await chrome.runtime.sendMessage({type:'luna-changed'});
+  },ids[0]);
+  await page.locator('.review-topics .queue-video:disabled').waitFor();
+  assert.ok(await page.locator('.review-topics .queue-positions').isHidden());
+  await page.click('#review-close');
+  assert.ok(await page.locator('.video[data-video="'+ids[0]+'"] .queue-video').isEnabled());
+});
+
 test('Review can file new and previously reviewed videos even when a hidden list removes the card',async t=>{
   const {page,worker,ids} = await reviewFixture(t);
   t.after(()=>worker.evaluate(async()=>{

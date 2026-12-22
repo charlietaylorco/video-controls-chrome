@@ -160,7 +160,7 @@ The expanded or theatre player takes priority. In the grid, the queue follows th
 
 When a queued video starts, it leaves **Up next**. If you delete it during playback, the next queued video opens immediately in the same viewing mode. With autoplay off, it waits for you to press **Play**. If you close the player instead or pause it and play another video, the interrupted video returns to the front of the queue. Pausing alone keeps your place in the player.
 
-The queue is saved in this browser profile and shared across Summaries tabs. If you close Summaries or reload the extension during a queued video, it returns to the front of **Up next** when you reopen Summaries. Playback waits for you to start it. Opening a second tab leaves videos playing in the first tab alone. Review is separate. Deleting a save also removes it from the queue.
+The queue is saved in this browser profile and shared across Summaries tabs. If you close Summaries or reload the extension during a queued video, it returns to the front of **Up next** when you reopen Summaries. Playback waits for you to start it. Opening a second tab leaves videos playing in the first tab alone. Playback in Review stays separate. Deleting a save also removes it from the queue.
 
 #### Player and card controls
 
@@ -271,6 +271,8 @@ Start with unwatched and in-progress videos. Review pauses before watched videos
 Choose a period under **Saved** to narrow the batch. Counts use your local save dates when you open Review. Weeks start on Monday. The last 7 and 30 days include today. The video details and summary scroll separately on wide screens. The controls stay in place as you move through the batch.
 
 The thumbnail and player fill the left pane edge to edge. Drag the divider or focus it and press ← or → to resize. Double-click or press Enter to reset. Review remembers its own split independently of the library. Narrow screens stack the panes.
+
+Use **Add to queue** at the start of the category row to queue the video without advancing Review or changing your decision. Hover for 400 ms or focus the button and press **↓** to choose the top or bottom. Click the queue position to remove the video.
 
 Use **Lists** below the thumbnail to add or remove a video from lists, or create a new list. Changes save immediately, including during **Review again**. **Archive** and **Restore** also save immediately. Filing a video leaves your review decision and place in the queue unchanged, even if a hidden list removes it from the grid.
 

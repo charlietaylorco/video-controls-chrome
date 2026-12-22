@@ -279,7 +279,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 @container (max-width: 285px) {
   .video .thumbnail-link span { padding-inline: 6px; font-size: 11px }
 }
-.queue-video span:empty, .card-details .queue-video[aria-pressed=true] svg { display: none }
+.queue-video span:empty, :is(.card-details,.review-topics) .queue-video[aria-pressed=true] svg { display: none }
 .queue-video { anchor-name: --queue-button; font-size: 12px; font-weight: 650 }
 .queue-positions {
   --width: 200px; position-anchor: --queue-button;
@@ -564,9 +564,10 @@ body:not(.focus-open) .floating-video .floating-controls {
 .player-heading .player-fallback { display: block; padding: 4px 0; border: 0; background: transparent; color: var(--accent); font-size: 13px }
 .player-heading .player-fallback:hover { color: var(--text) }
 .player-error { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; margin: 0; text-align: center; color: var(--error); font-size: 13px }
+.card-details, .review-topics { --icon-button: 28px }
 .card-details {
   container-type: inline-size; padding: 20px 22px 0;
-  --icon-button: 28px; --icon-gap: 5px; --icon-step: calc(var(--icon-button) + var(--icon-gap));
+  --icon-gap: 5px; --icon-step: calc(var(--icon-button) + var(--icon-gap));
 }
 .card-details .player-heading { padding-inline-end: calc(3 * var(--icon-step)) }
 .card-details h2 { min-height: var(--icon-button) }
@@ -576,6 +577,7 @@ body:not(.focus-open) .floating-video .floating-controls {
 .card-details :is(.note-actions,.video-actions,.thumbnail-actions,.filing-actions,.card-destination-actions) {
   display: flex; flex: none; align-items: center; gap: var(--icon-gap);
 }
+.review-topics .queue-video,
 .card-details :is(.player-close,.expand-video,.theatre-video,.queue-video,.note-actions button,.video-actions button) {
   flex: none; display: grid; place-items: center; width: var(--icon-button); height: var(--icon-button);
   border: 0; border-radius: 8px; padding: 0; color: var(--muted); background: transparent;
@@ -704,8 +706,8 @@ a[href*="&t="], .player-heading a[href*="&t="]:hover { text-decoration: none }
 .promotion a { font-variant-numeric: tabular-nums; white-space: nowrap; margin-left: 4px }
 .timely { border-color: var(--accent) }
 .groups, .library-panel header { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px }
+.context-row, .review-topics { anchor-scope: --queue-button }
 .context-row {
-  anchor-scope: --queue-button;
   display: flex; align-items: center; gap: 12px; margin-top: 5px;
   padding-bottom: 12px; border-bottom: 1px solid var(--line);
 }
