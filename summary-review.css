@@ -44,7 +44,7 @@
 .review-dates .published::before { content: 'Published ' }
 .review-topics { gap: 5px; margin-top: 14px; align-items: center }
 .review-topics .list-picker { max-width: 100%; padding: 4px 28px 4px 10px; white-space: nowrap }
-.review-topics span, .review-state { padding: 4px 10px; color: var(--accent); background: var(--chip); border-radius: 14px; font-size: 12px }
+.review-topics > span, .review-state { padding: 4px 10px; color: var(--accent); background: var(--chip); border-radius: 14px; font-size: 12px }
 .review-details .decision { border-top: 1px solid var(--line); padding-top: 14px; font-size: 13px }
 .review-summary { padding: var(--pad) calc(var(--pad) + 5px) }
 .review-summary:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px }

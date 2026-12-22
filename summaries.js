@@ -160,7 +160,7 @@
   MVSSummaryFloating(feedback);
   const picks = MVSSummaryPicks.create({send,errors,watch:watchPick,closeVideoTools:videoTools.close});
   const {chat} = videoTools;
-  const review = MVSSummaryReview.create({videoTools,send,load,showDate,label,destinations,feedback,keepIdea:library.keep,reviewPicker:manager.reviewPicker,
+  const review = MVSSummaryReview.create({videoTools,playQueue,send,load,showDate,label,destinations,feedback,keepIdea:library.keep,reviewPicker:manager.reviewPicker,
     viewKept(items) {
       query.value = '';
       clearScope();
@@ -477,7 +477,7 @@
       };
       cards.set(row.id,{node,thumbnail,player,actions});
     }
-    playQueue.attach(node,row);
+    playQueue.attach(find('.context-row'),row);
     chat.selection(find('.summary-text'),row);
     const retry = find('.retry');
     retry.hidden = busy || row.status === 'failed';

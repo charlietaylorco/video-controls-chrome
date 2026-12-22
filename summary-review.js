@@ -22,7 +22,7 @@
     }));
   }
 
-  function create({videoTools, send, load, showDate, label, destinations, feedback, keepIdea, viewKept, reviewPicker}) {
+  function create({videoTools, playQueue, send, load, showDate, label, destinations, feedback, keepIdea, viewKept, reviewPicker}) {
     const {add, button, link, videoMedia, decision} = MVSSummaryViews;
     const {errors,progress} = MVSSummaryClient;
     const $ = id => document.getElementById('review-' + id);
@@ -133,6 +133,7 @@
       title.href = row.videoUrl;
       const channels = find('.review-channels'), published = find('.published'), topics = find('.review-topics');
       showDate(find('.saved'), row.savedAt, 'Saved');
+      playQueue.attach(topics,row);
       const topic = add(topics,'span','');
       // Like list changes, archiving saves immediately without advancing Review.
       const archive = $('archive');
@@ -385,7 +386,7 @@
     };
     dialog.onkeydown = e => {
       if (committing || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
-          e.target.closest('input,textarea,select,[contenteditable],#video-tools,#membership')) return;
+          e.target.closest('input,textarea,select,[contenteditable],#video-tools,#membership,.queue-positions')) return;
       const key = e.key.toLowerCase();
       if ((key === 'arrowleft' || key === 'arrowright') && body.querySelector('.video-media iframe')) return;
       if (['arrowdown','arrowup','pagedown','pageup'].includes(key)) {

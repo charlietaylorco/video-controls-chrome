@@ -355,6 +355,22 @@
   </div>
   <button class="primary">Open first video</button>
 </section>
+<template id="queue-control">
+  <button class="queue-video" type="button" popovertarget="play-queue" popovertargetaction="show" aria-label="Add to queue">
+    <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><path d="M3 5h13M3 10h10M3 15h7M17 12v9m-4.5-4.5h9"/></svg>
+    <span></span>
+  </button>
+  <div class="queue-positions flyout" popover="hint" role="menu" aria-label="Add to queue">
+    <button role="menuitem" value="top">
+      <svg width="16" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3h12M5 11l5-5 5 5m-5-5v11"/></svg>
+      Add to top
+    </button>
+    <button role="menuitem" value="bottom">
+      <svg width="16" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 17h12M5 9l5 5 5-5m-5 5V3"/></svg>
+      Add to bottom
+    </button>
+  </div>
+</template>
 <template id="queue-item">
   <li class="action-choice">
     <button class="queue-top" title="Move to top" aria-keyshortcuts="Home">
@@ -461,20 +477,6 @@
           <div class="byline"><div class="channels"></div><time class="published" hidden></time></div>
         </div>
         <div class="context-row">
-          <button class="queue-video" type="button" popovertarget="play-queue" popovertargetaction="show" aria-label="Add to queue">
-            <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><path d="M3 5h13M3 10h10M3 15h7M17 12v9m-4.5-4.5h9"/></svg>
-            <span></span>
-          </button>
-          <div class="queue-positions flyout" popover="hint" role="menu" aria-label="Add to queue">
-            <button role="menuitem" value="top">
-              <svg width="16" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3h12M5 11l5-5 5 5m-5-5v11"/></svg>
-              Add to top
-            </button>
-            <button role="menuitem" value="bottom">
-              <svg width="16" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 17h12M5 9l5 5 5-5m-5 5V3"/></svg>
-              Add to bottom
-            </button>
-          </div>
           <div class="organize">
             <button class="scroll-back" aria-label="Scroll left" hidden><svg viewBox="0 0 20 20" width="16" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg></button>
             <div class="organize-scroll">

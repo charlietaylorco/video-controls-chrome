@@ -4,6 +4,8 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   const menu = document.querySelector('#play-queue');
   const list = menu.querySelector('ol');
   const template = document.querySelector('#queue-item');
+  const control = document.querySelector('#queue-control');
+  const controlRows = new WeakMap();
   const now = menu.querySelector('.queue-current');
   const header = menu.querySelector('header');
   const confirm = menu.querySelector('.queue-confirm');
@@ -76,7 +78,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     if (area !== 'local') return;
     if (changes.summariesQueuePosition) {
       addFirst = changes.summariesQueuePosition.newValue === 'top';
-      for (const [id,{node}] of cards) showCard(node,id);
+      refreshButtons();
     }
     if (changes.summariesQueueDelay) delay = seconds(changes.summariesQueueDelay.newValue);
     if (changes.summariesQueueAutoplay) {
@@ -117,19 +119,27 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     // Only a fresh library listing can establish that a save was deleted.
     update(prune && (migrate || items.length + inFlight.size !== entries.length));
   }
-  function showCard(node,id) {
-    const button = node.querySelector('.queue-video');
-    if (!button) return;
-    const position = items.findIndex(row=>row.id === id) + 1;
-    const active = inFlight.has(id);
+  // Review can show a second control for a card, or a save outside the grid.
+  function refreshButtons(id) {
+    for (const button of document.querySelectorAll('.queue-video')) {
+      const row = controlRows.get(button);
+      if (!id || row.id === id) showButton(button,row);
+    }
+  }
+  function showButton(button,{id,savedAt}) {
+    const choices = button.nextElementSibling;
+    // A Review snapshot may outlive the original save.
+    button.disabled = byId.get(id)?.savedAt !== savedAt;
+    const position = button.disabled ? 0 : items.findIndex(row=>row.id === id) + 1;
+    const active = !button.disabled && inFlight.has(id);
     button.ariaPressed = String(active || !!position);
     button.ariaLabel = active || position ? 'Remove from queue' : 'Add to queue';
-    const choices = node.querySelector('.queue-positions');
-    const canChoose = !active && !position && !cards.get(id)?.player?.started;
+    const canChoose = !button.disabled && !active && !position && !cards.get(id)?.player?.started;
     if (!canChoose && choices.matches(':popover-open')) choices.hidePopover();
     button.ariaHasPopup = canChoose ? 'menu' : null;
     button.ariaKeyShortcuts = canChoose ? 'ArrowDown' : null;
-    button.ariaDescription = active ? 'Playing from queue' : position ? 'Queue position ' + position :
+    button.ariaDescription = button.disabled ? 'This save is no longer available' :
+      active ? 'Playing from queue' : position ? 'Queue position ' + position :
       canChoose ? 'Add to ' + (addFirst ? 'top' : 'bottom') + ' · Press ↓ for options' : 'Keep in queue if interrupted';
     // A native title would cover the choices after a longer hover.
     if (canChoose) button.removeAttribute('title');
@@ -162,17 +172,19 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     toggle.hidden = !items.length;
     toggle.querySelector('span').textContent = items.length;
     toggle.title = items.length ? 'Up next · ' + items[0].title : '';
-    for (const [id,{node}] of cards) showCard(node,id);
+    refreshButtons();
     if (menu.matches(':popover-open')) draw();
   }
   function take(id) {
     const index = items.findIndex(row=>row.id === id);
     if (index >= 0) return items.splice(index,1)[0];
   }
-  function attach(node,row) {
-    const button = node.querySelector('.queue-video');
-    if (!button) return;
-    const choices = node.querySelector('.queue-positions');
+  function attach(parent,row) {
+    const fragment = control.content.cloneNode(true);
+    const button = fragment.querySelector('.queue-video');
+    const choices = fragment.querySelector('.queue-positions');
+    controlRows.set(button,row);
+    parent.prepend(fragment);
     let timer;
     const cancel = ()=>clearTimeout(timer);
     function showChoices(keyboard) {
@@ -229,7 +241,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
       if (take(row.id) || inFlight.delete(row.id)) update();
       else enqueue(row);
     };
-    showCard(node,row.id);
+    showButton(button,row);
   }
   function current() {
     // Expanding a different, already open card during the countdown must
@@ -261,7 +273,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     if (owner === node) owner = null;
     if (owns(node) && putFirst(node)) update();
     else {
-      showCard(node,node.dataset.video);
+      refreshButtons(node.dataset.video);
       if (menu.matches(':popover-open')) draw();
     }
   }
@@ -277,7 +289,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
       if (queued) track(node,queued);
       if (queued || interrupted) update();
       else {
-        showCard(node,node.dataset.video);
+        refreshButtons(node.dataset.video);
         if (menu.matches(':popover-open')) showCurrent();
       }
       return;
@@ -288,7 +300,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
       inFlight.delete(node.dataset.video);
       persist();
     }
-    showCard(node,node.dataset.video);
+    refreshButtons(node.dataset.video);
     if (current() === node && items.length && !document.querySelector('dialog[open]')) {
       if (autoplay && !delay) start();
       else schedule(node);
@@ -565,8 +577,9 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   confirm.querySelector('.destructive').onclick = ()=>{ inFlight.clear(); items = []; update(); };
   menu.querySelector('.primary').onclick = ()=>start();
   function queued(id) { return inFlight.has(id) || items.some(item=>item.id===id); }
-  function enqueue(row,first=addFirst) {
-    if (queued(row.id)) return;
+  function enqueue({id,savedAt},first=addFirst) {
+    const row = byId.get(id);
+    if (!row || row.savedAt !== savedAt || queued(id)) return;
     const card = cards.get(row.id);
     if (card?.player?.started) track(card.node,row);
     else if (first) items.unshift(row);
