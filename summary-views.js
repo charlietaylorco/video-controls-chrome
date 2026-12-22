@@ -75,8 +75,10 @@
       const section = add(parent.querySelector('.video-copy'),'details','','compare');
       parent.querySelector('.summary-footer').before(section);
       add(section,'summary','What’s new?');
-      for (const {other,text} of matches) {
-        add(section,'p',text);
+      for (const {other,label,text} of matches) {
+        const line = add(section,'p','');
+        add(line,'strong',label);
+        line.append(' · ' + text);
         link(section,'Compared with ' + other.title,other.videoUrl);
       }
     }

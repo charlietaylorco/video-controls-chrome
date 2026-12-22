@@ -626,7 +626,7 @@
       if (!await update(row, { title, ...fields, duration:runtime,
         durationFloor: !runtime && lastCue > 0 ? lastCue : null, status: 'generating' })) return;
       const rows = await db();
-      const related = I.related(rows, { ...row, title }, transcript.content);
+      const related = I.related(rows, { ...row, title, ...fields }, transcript.content);
       const collections = I.stats(rows).collections.slice(0, 30).map(c => c.name);
       const data = { title, author: fields.author, content: transcript.content };
       // Creator copy is context for analysis only. Keep it out of the
@@ -658,8 +658,8 @@
         summary = lines.map(line=>line.trim() ? translated.lines[index++] : line).join('\n');
       }
       const insights = result.insights;
-      if (insights) insights.comparisons = insights.comparisons.flatMap(({prior,novel}) =>
-        related[prior] ? [{ version:I.version(related[prior]), novel }] : []);
+      if (insights) insights.comparisons = insights.comparisons.flatMap(({prior,kind,novel}) =>
+        related[prior] ? [{ version:I.version(related[prior]), kind, novel }] : []);
       await update(row, { status: 'ready', summary, insights, analyseOnly:false,
         summaryVersion: row.analyseOnly ? I.version(row) : row.job,
         topic: row.manual || row.analyseOnly && row.topic ? row.topic : result.topic || '' });

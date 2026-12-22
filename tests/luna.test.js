@@ -849,6 +849,10 @@ test('collaborator dialog preserves individual names, deduplicates and puts the 
   const result = MVSLunaMetadata.extract(source, videoId, { publishedAt:'2026-12-12' });
   assert.equal(result.publishedAt, publishDate);
   assert.deepEqual(result.channels.map(c => [c.id,c.name,c.handle]), [[ownerId,'Owner','@owner'], [guestId,'Guest','@guest']]);
+  const ambiguous = MVSLunaMetadata.extract(watchSource({navigationEndpoint:{showDialogCommand}}),videoId);
+  const earlier = {id:'prior',title:'Test design prototypes',summary:'Test it.',...ambiguous};
+  const current = {id:'current',title:earlier.title,channels:[{id:guestId}],publishedAt:'2026-12-20'};
+  assert.deepEqual(I.related([earlier],current,''),[]);
 });
 
 test('Summaries stores creators and publication locally and keeps generation input unchanged', async () => {
@@ -1036,7 +1040,9 @@ test('structured analysis reuses the second call, binds only real cues and never
   const data = {...sample, content:'Test the prototype. Ask for feedback.', cues:[[0,0],[20,40],[22,99]],duration:60,
     related:[{title:'Prototype tips',summary:'Compare designs',rating:'PRIVATE'}]};
   const answer = {topic:'design', collection:'Prototyping', watch:'highlights', why:'See the prototype.',
-    questions:[' How do we test this? ','',null],days:0,reason:'',anchors:[0,1,999],highlight:1,comparisons:[{prior:0,novel:'Adds testing.'},{prior:42,novel:'Bad reference'}],
+    questions:[' How do we test this? ','',null],days:0,reason:'',anchors:[0,1,999],highlight:1,comparisons:[
+      {prior:0,kind:'guess',novel:'Unknown label'}, {prior:0,kind:'new',novel:'Adds testing.'},
+      {prior:0,kind:'changed',novel:'Duplicate'}, {prior:42,kind:'repeated',novel:'Bad reference'}],
     actions:[{point:1,text:'  Get feedback. '},{point:3,text:'Unrelated'},{point:0,text:' '}]};
   const calls = [];
   const request = async (_,init) => {
@@ -1053,7 +1059,8 @@ test('structured analysis reuses the second call, binds only real cues and never
   assert.deepEqual(result.insights.questions,['How do we test this?']);
   assert.equal(result.insights.highlight,40);
   assert.deepEqual(result.insights.actions,[{point:1,text:'Get feedback.'}]);
-  assert.equal(result.insights.comparisons.length,1);
+  assert.deepEqual(calls[1].text.format.schema.properties.comparisons.items.properties.kind.enum,['new','changed','repeated']);
+  assert.deepEqual(result.insights.comparisons,[{prior:0,kind:'new',novel:'Adds testing.'}]);
   calls.length = 0;
   const updated = await generate({...data,existing:summary},'mock',request);
   assert.equal(calls.length,1); assert.equal(updated.summary,summary);
@@ -1061,14 +1068,35 @@ test('structured analysis reuses the second call, binds only real cues and never
   assert.equal(fallback.summary,summary);
   assert.equal(fallback.insights,undefined);
 });
-test('matching uses related topics, ignores an unrelated save and drops stale comparisons',()=>{
-  const row = {id:'a',title:'Building a design prototype',job:'a',summary:'Test the prototype and compare designs.'};
-  const b = {id:'b',title:'Testing a design prototype',job:'b',summary:'Test the prototype and compare designs.'};
-  const c = {id:'c',title:'Sleep and recovery',job:'c',summary:'Rest before running.'};
+test('comparisons require an earlier publication from the same publisher, even on stored cards',()=>{
+  const row = {id:'a',job:'a',title:'Building a design prototype',summary:'Test the prototype and compare designs.',
+    channels:[{id:ownerId},{id:guestId}],publishedAt:'2026-03-01T10:00:00Z',savedAt:1};
+  const b = {...row,id:'b',job:'b',publishedAt:'2026-03-01T10:30:00+01:00',savedAt:2};
+  const c = {...b,id:'c',title:'Sleep and recovery',summary:'Rest before running.'};
+  const match = {version:'b',kind:'changed',novel:'Now tests the prototype first.'};
+  row.insights = {comparisons:[match]};
   assert.deepEqual(I.related([c,b,row],row,''),[b]);
-  row.insights = {comparisons:[{version:'b',novel:'New test'}]};
-  assert.equal(I.compare([row,b]).get('a')[0].other,b);
+  assert.deepEqual(I.compare([row,b]).get('a'),[{other:b,label:'Changed',text:match.novel}]);
+  for (const change of [{channels:[{id:guestId},{id:ownerId}]},{channels:[]},{channels:[{name:'Owner'}]},
+      {publishedAt:''},{publishedAt:'unknown'},{publishedAt:'2026-03-01'},{publishedAt:row.publishedAt},
+      {publishedAt:'2026-03-01T09:15:00-01:00'},{publishedAt:'2026-03-02'}]) {
+    const other = {...b,...change};
+    assert.deepEqual(I.related([other],row,''),[]);
+    assert.equal(I.compare([row,other]).size,0);
+  }
+  assert.deepEqual(I.related([b],{...row,channels:[]},''),[]);
+  assert.deepEqual(I.related([b],{...row,publishedAt:null},''),[]);
   assert.equal(I.compare([row,{...b,job:'replaced'}]).size,0);
+  for (const kind of [undefined,'unknown']) {
+    row.insights.comparisons = [{...match,kind}];
+    assert.equal(I.compare([row,b]).size,0);
+  }
+});
+
+test('equally relevant videos favour recent publications and cap the shortlist at four',()=>{
+  const row = {id:'a',channels:[{id:ownerId}],title:'Testing a design prototype',publishedAt:'2026-03-06'};
+  const saves = [1,2,3,4,5,6,7].map(id=>({...row,id,publishedAt:'2026-03-0'+id,summary:'Design feedback'}));
+  assert.deepEqual(I.related(saves,row,'Design feedback').map(r=>r.id),[5,4,3,2]);
 });
 test('creating a list from a card links that save atomically or leaves the library untouched',async()=>{
   const f = fixture();
@@ -1180,14 +1208,27 @@ test('hidden watch extractor binds real cue offsets, owner and dates without cha
   assert.equal((await new Promise(resolve=>listener(request,from,resolve))).error,'interrupted');
 });
 
+test('first analysis uses fresh publisher and date, sending only eligible titles and summary excerpts',async()=>{
+  let sent;
+  const f = fixture({read:async()=>({...sample,title:'Design prototypes',channels:[{id:ownerId,name:'Channel'}],publishedAt:'2026-01-10'}),
+    generate:async data=>{sent=data; return {summary:'Test it.',insights:{comparisons:[{prior:0,kind:'new',novel:'Adds a test.'}]}};}});
+  for (const [id,channel,publishedAt] of [['prior',ownerId,'2026-01-01'],['future',ownerId,'2026-02-01'],['guest',guestId,'2026-01-02']]) {
+    await f.db(id,()=>({id,job:id,title:'Design prototypes '+id,channels:[{id:channel}],publishedAt,summary:'x'.repeat(1800)}));
+  }
+  await f.call('add');
+  const row=await f.wait('ready');
+  assert.deepEqual(sent.related,[{title:'Design prototypes prior',summary:'x'.repeat(1600)}]);
+  assert.deepEqual(row.insights.comparisons,[{version:'prior',kind:'new',novel:'Adds a test.'}]);
+});
+
 test('an existing summary can get insights without regeneration, previous comparison text goes away on deletion',async()=>{
-  const sourceRow = {job:'source',id:'earlier0001',videoUrl:'https://www.youtube.com/watch?v=earlier0001',title:'Testing design prototypes',summary:'Test an interface.',status:'ready',savedAt:1};
+  const sourceRow = {job:'source',id:'earlier0001',videoUrl:'https://www.youtube.com/watch?v=earlier0001',title:'Testing design prototypes',summary:'Test an interface.',status:'ready',savedAt:1,channels:[{id:ownerId}],publishedAt:'2026-01-01'};
   let calls=0;
-  const f=fixture({read:async()=>({...sample,title:'Testing design prototypes'}), generate:async data=>{
+  const f=fixture({read:async()=>({...sample,title:'Testing design prototypes',channels:[{id:ownerId}],publishedAt:'2026-02-01'}), generate:async data=>{
     if (++calls===1) return {summary:'Original text',topic:'design'};
     assert.equal(data.existing,'Original text');
     assert.equal(data.related.length,1);
-    return {summary:data.existing,topic:'companies',insights:{comparisons:[{prior:0,novel:'Compare both versions.'}]}};
+    return {summary:data.existing,topic:'companies',insights:{comparisons:[{prior:0,kind:'repeated',novel:'Repeats the same test.'}]}};
   }});
   await f.call('add');
   const row=await f.wait('ready');
@@ -1202,6 +1243,7 @@ test('an existing summary can get insights without regeneration, previous compar
   assert.equal(updated.summary,'Original text');
   assert.equal(updated.topic,'design');
   assert.equal(updated.insights.comparisons[0].version,'source');
+  assert.equal(I.compare([updated,sourceRow]).get(row.id)[0].label,'Repeated');
   await f.call('delete',{pageUrl:sourceRow.videoUrl,job:sourceRow.job});
   assert.deepEqual((await f.db(row.id)).insights.comparisons,[]);
 });

@@ -32,16 +32,32 @@
     for (const word of a) if (b.has(word)) n++;
     return n;
   }
+  const comparisonLabels = {new:'New',changed:'Changed',repeated:'Repeated'};
+  function publisherId(row) {
+    const first = row.channels?.[0];
+    return first?.publisher === false ? '' : first?.id;
+  }
+  function earlierPublication(row, other) {
+    const publisher = publisherId(row);
+    if (!publisher || publisher !== publisherId(other) || row.id === other.id) return false;
+    const current = row.publishedAt, prior = other.publishedAt;
+    if (!current || !prior) return false;
+    // A day without a time cannot establish order within that day.
+    if (current.length === 10 || prior.length === 10)
+      return Date.parse(prior.slice(0,10)) < Date.parse(current.slice(0,10));
+    return Date.parse(prior) < Date.parse(current);
+  }
   // Select a small set before sending any previous summary. No URLs, flags,
   // viewing history or unrelated library records are sent to the helper.
   function related(rows, row, content) {
     const title = terms(row.title), body = terms(row.title + ' ' + (row.summary || content.slice(0, 3500)));
-    return rows.filter(r => r.id !== row.id && r.summary).map(r => {
+    return rows.filter(r => r.summary && earlierPublication(row,r)).map(r => {
       const t = terms(r.title), all = terms(r.title + ' ' + r.summary);
       const common = overlap(body, all), sharedTitle = overlap(title, t);
       const score = 2 * sharedTitle + overlap(title, all) + 5 * common / Math.sqrt(body.size * all.size || 1);
       return { r, score: sharedTitle >= 2 || (common >= 3 && score >= 1.5) ? score : 0 };
-    }).filter(x => x.score).sort((a,b) => b.score - a.score).slice(0, 4).map(x => x.r);
+    }).filter(x => x.score).sort((a,b) => b.score - a.score ||
+      Date.parse(b.r.publishedAt) - Date.parse(a.r.publishedAt)).slice(0, 4).map(x => x.r);
   }
   // Cues are character offsets into this one request's transcript. Only a
   // real caption start may become a YouTube link, never a generated time.
@@ -160,9 +176,9 @@
     for (const row of rows) {
       for (const match of row.insights?.comparisons || []) {
         const other = byVersion.get(match.version);
-        if (!other || other === row || !match.novel) continue;
+        if (!other || !earlierPublication(row,other) || !match.novel || !Object.hasOwn(comparisonLabels,match.kind)) continue;
         if (!news.has(row.id)) news.set(row.id, []);
-        news.get(row.id).push({ other, text:match.novel });
+        news.get(row.id).push({ other, label:comparisonLabels[match.kind], text:match.novel });
       }
     }
     return news;
@@ -267,7 +283,7 @@
     note?.kind === 'sponsor_led' ? 'Likely sponsor-led' : '';
   const customPrompt = value => typeof value === 'string' && value.length <= 6000 ? value.trim() : '';
   const api = { promotionLabel, customPrompt, chatModels, defaultChatModel, validChatModel, chatEfforts, defaultChatEffort, validChatEffort, bullet, withoutChapters, points, related, rank, askLimit, askable, subject, passages, collection, version, compare,
-    kept, playback, windows, relevance, reading, savings, creators, stats, pickLimit, pickSpeeds, pickBudget, pickable, pickSources, validPicks };
+    comparisonLabels, kept, playback, windows, relevance, reading, savings, creators, stats, pickLimit, pickSpeeds, pickBudget, pickable, pickSources, validPicks };
   if (typeof module !== 'undefined') module.exports = api;
   else globalThis.MVSLunaInsights = api;
 })();
