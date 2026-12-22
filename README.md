@@ -48,6 +48,8 @@ In Summaries or Review, press **⌘Enter** on Mac or **Ctrl+Enter** elsewhere to
 
 While writing in Scratchpad, the same shortcut or the **Timestamp** button inserts the time at the cursor. The YouTube sidebar uses the matching watch tab. You can also type times yourself, even without captions. Click a time like **4:29** or **1:02:03** to jump there. Edit the digits like any other text to change where the link goes. Copy keeps the times as plain text.
 
+When you insert a timestamp at the end of your notes, Scratchpad can suggest a short phrase from nearby saved captions. Press **Tab** to insert and edit it, or type your own note or press **Escape** to dismiss it. The suggestion stays out of your saved notes until you accept it. This runs locally, with no new transcript requests or AI calls.
+
 This experiment runs in regular Helium windows on macOS. Each browser profile keeps a separate IndexedDB library with no automatic expiry. Deletion affects that entry alone. Clearing extension data or uninstalling can erase the library.
 
 Summaries and Recent saves share one viewing timer. Use the bookmark, cloud or download button on a card or in the sidebar to save the video to Reader, save it to Raindrop or open it in Downie. Those actions omit the local summary and category. A filled bookmark opens the saved video in Reader.

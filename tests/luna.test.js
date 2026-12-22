@@ -35,6 +35,46 @@ function fixture({ read = async () => sample, generate = async () => ({ summary:
   }};
 }
 
+test('Note suggestions join timed cues and favor a recent complete thought over upcoming speech',()=>{
+  const lines = ['Ignore this older thought.', 'Um, use a slower', 'shutter speed to capture movement.',
+    'Now try a', 'different camera.', 'Do not show future lines.'];
+  const transcript = {content:lines.join(' '),cues:lines.map((_,i)=>[lines.slice(0,i).join(' ').length+(i?1:0),i*3])};
+  assert.equal(MVSLuna.suggestNote(transcript,9),'use a slower shutter speed to capture movement.');
+  assert.equal(MVSLuna.suggestNote(transcript,12),'Now try a different camera.');
+  assert.equal(MVSLuna.suggestNote(transcript,26),'');
+  const auto = {content:'the sky is bright lower the exposure shutter speed and',cues:[[0,0],[18,2],[37,4]]};
+  assert.equal(MVSLuna.suggestNote(auto,4),'lower the exposure');
+  for (const content of ['[Music] starts here.', 'Um, uh, yes.', 'More at https://example.org.', 'too long '.repeat(12)])
+    assert.equal(MVSLuna.suggestNote({content,cues:[[0,0]]},0),'');
+  for (const cues of [undefined,[],[[0,12]],[[20,0]],[[0,0],null],[[0,0],[2,-1]]])
+    assert.equal(MVSLuna.suggestNote({content:'This is short.',cues},0),'');
+});
+
+test('Note suggestions only read saved captions for the requested video generation',async()=>{
+  let calls = 0;
+  const database = new IDBFactory();
+  const f = fixture({db:MVSLuna.storage(database),read:async()=>{ calls++; return sample; },generate:async()=>{ calls++; }});
+  await f.call('add',{saveOnly:true});
+  const {id,job} = await f.wait('saved');
+  const suggest = (from,fields)=>f.call('note-suggestion',{job,seconds:8,...fields},from);
+  assert.deepEqual(await suggest(),{suggestion:''});
+  const content = 'Hold the camera steady.';
+  await f.db.chat(id,job,{transcript:{content}});
+  assert.deepEqual(await suggest(panel),{suggestion:''});
+  await f.db.chat(id,job,{transcript:{content,cues:[[0,6]]}});
+  assert.deepEqual(await suggest(panel),{suggestion:content});
+  assert.deepEqual(await suggest(),{suggestion:content});
+  const newer = 'Use the tripod instead.';
+  await MVSLuna.storage(database).chat(id,job,{transcript:{content:newer,cues:[[0,6]]}});
+  assert.deepEqual(await suggest(),{suggestion:newer});
+  assert.equal((await suggest(source)).error,'forbidden');
+  assert.equal((await suggest(sender,{seconds:-1})).error,'invalid');
+  assert.equal((await suggest(sender,{job:'stale'})).error,'changed');
+  await f.db(id,()=>null);
+  assert.equal((await suggest()).error,'changed');
+  assert.equal(calls,0);
+});
+
 test('Luna uses a single local record across concurrent aliases, isolates captions from video rows, and restricts senders', async () => {
   let calls = 0;
   const f = fixture({ generate: async () => { calls++; return {summary:'Done', topic:'finance'}; } });

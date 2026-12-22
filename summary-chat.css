@@ -392,7 +392,10 @@ body.resizing-tools:has(.theatre-width:active) { cursor: ew-resize }
   border-radius: 8px;
   padding: 10px 12px;
 }
-#notes { resize: none; color: var(--text); background: var(--bg) }
+#notes {
+  resize: none; color: var(--text); background: var(--bg);
+  padding-bottom: calc(10px + var(--suggestion-space, 0px));
+}
 .note-times {
   position: absolute; inset: 0; overflow: hidden; border-color: transparent;
   color: transparent; pointer-events: none; user-select: none;
@@ -403,6 +406,12 @@ body.resizing-tools:has(.theatre-width:active) { cursor: ew-resize }
   text-decoration: underline var(--focus); text-underline-offset: 2px;
 }
 .note-times a:hover { background: color-mix(in srgb,var(--focus) 28%,transparent) }
+.note-suggestion { color: var(--muted) }
+#video-panel.overlay .note-suggestion { color: #999aa3 }
+.note-suggestion kbd {
+  font: 500 11px system-ui; border: 1px solid var(--line); border-radius: 4px;
+  background: var(--chip); padding: 1px 4px; white-space: nowrap;
+}
 #notes:focus { outline: 0; border-color: var(--accent) }
 #notes::placeholder { color: var(--muted) }
 .pad-actions { padding: 5px 0 8px; flex-wrap: wrap; justify-content: flex-end; gap: 4px 12px }
