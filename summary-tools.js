@@ -488,10 +488,12 @@
       group.querySelector('.open-chat').ariaExpanded = String(visible && !host.querySelector('#video-chat').hidden);
       group.querySelector('.open-scratchpad').ariaExpanded = String(visible && !host.querySelector('#drawer').hidden);
     }
+    // A failed retry can leave a previous summary available for Chat.
+    const needsScratchpad = item => item?.error === 'no_captions' && !item.summary;
     const tools = create({refresh,onToggle:syncButtons,watch:(row,link,seconds)=>reviewPlayer ?
       reviewPlayer.seek(link,seconds) : watch(row,link,seconds),beforeOpen:show,onPadToggle(open) {
-      // Only an explicit choice in a peek changes the next peek's layout.
-      if (panelMode() !== 'overlay' || panel.classList.contains('from-summary')) return;
+      // Only peeks with the usual layout share a Scratchpad preference.
+      if (panelMode() !== 'overlay' || panel.classList.contains('from-summary') || needsScratchpad(current)) return;
       peekScratchpad = open;
       chrome.storage.local.set({summariesPeekScratchpad:open}).catch(()=>
         feedback.show('Couldn’t remember the Scratchpad setting.',true));
@@ -576,6 +578,7 @@
       if (!item || document.fullscreenElement || document.querySelector('dialog[open],:popover-open')) return;
       show(item,edge);
       // A hover should never move keyboard focus or interrupt playback.
+      if (needsScratchpad(item)) return tools.expand(true,false);
       // A card can explicitly open notes even when peeks normally hide them.
       if (peekScratchpad === false) tools.expand(false);
       if (!host.querySelector('[aria-expanded=true]')) {

@@ -110,7 +110,7 @@ Once pinned, the player uses about 38% of the tab height by default. Drag the ha
 
 In expanded view or theatre mode, rest the pointer on the far right edge of the video to peek at Chat, Scratchpad and Transcript (if enabled). The tools slide over the full height of the window without resizing the video or moving your place in the summaries. Move the pointer away or press **Escape** to hide them. Both editors keep your drafts.
 
-Click **Scratchpad** in the peek to collapse or expand it. Both viewing modes remember that choice across videos and reloads. You can still open Scratchpad directly from a video card without changing the peek preference.
+Click **Scratchpad** in the peek to collapse or expand it. Both viewing modes remember that choice across videos and reloads. If captions are unavailable and there’s no summary for Chat, each peek opens Scratchpad. You can collapse it for that peek without changing your usual preference. Opening Scratchpad directly from a video card also leaves that preference alone.
 
 Drag the panel’s left edge to resize it, or focus the handle and press **←** or **→**. Double-click the handle or press **Enter** to reset it. Both views share the same peek width. The persistent panel in expanded view remembers its width separately.
 
