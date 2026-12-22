@@ -137,7 +137,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     const canChoose = !button.disabled && !active && !position && !cards.get(id)?.player?.started;
     if (!canChoose && choices.matches(':popover-open')) choices.hidePopover();
     button.ariaHasPopup = canChoose ? 'menu' : null;
-    button.ariaKeyShortcuts = canChoose ? 'ArrowDown' : null;
+    button.ariaKeyShortcuts = [button.dataset.shortcut,canChoose && 'ArrowDown'].filter(Boolean).join(' ') || null;
     button.ariaDescription = button.disabled ? 'This save is no longer available' :
       active ? 'Playing from queue' : position ? 'Queue position ' + position :
       canChoose ? 'Add to ' + (addFirst ? 'top' : 'bottom') + ' · Press ↓ for options' : 'Keep in queue if interrupted';
@@ -179,9 +179,11 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     const index = items.findIndex(row=>row.id === id);
     if (index >= 0) return items.splice(index,1)[0];
   }
-  function attach(parent,row) {
+  function attach(parent,row,{id,shortcut} = {}) {
     const fragment = control.content.cloneNode(true);
     const button = fragment.querySelector('.queue-video');
+    if (id) button.id = id;
+    if (shortcut) button.dataset.shortcut = shortcut;
     const choices = fragment.querySelector('.queue-positions');
     controlRows.set(button,row);
     parent.prepend(fragment);

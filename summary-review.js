@@ -133,7 +133,7 @@
       title.href = row.videoUrl;
       const channels = find('.review-channels'), published = find('.published'), topics = find('.review-topics');
       showDate(find('.saved'), row.savedAt, 'Saved');
-      playQueue.attach(topics,row);
+      playQueue.attach(topics,row,{id:'review-queue',shortcut:'Q'});
       const topic = add(topics,'span','');
       // Like list changes, archiving saves immediately without advancing Review.
       const archive = $('archive');
@@ -399,7 +399,7 @@
         return;
       }
       const shortcut = $('archive').getAttribute('aria-keyshortcuts') === key.toUpperCase() ? 'archive' :
-        {arrowleft:'back', arrowright:'next', s:'skip', k:'keep', i:'idea', backspace:'trash', delete:'trash'}[key];
+        {arrowleft:'back', arrowright:'next', s:'skip', k:'keep', q:'queue', i:'idea', backspace:'trash', delete:'trash'}[key];
       if (shortcut && ((!confirming && !atBreak()) || shortcut === 'back')) {
         e.preventDefault();
         if (!e.repeat && !$(shortcut).hidden) $(shortcut).click();

@@ -57,6 +57,7 @@
   group('Review','Click the summary to use Review keys after interacting with a video.',[
     ['K','Keep and mark as reviewed'],
     ['S','Skip and leave unreviewed'],
+    ['Q','Add to or remove from the queue'],
     ['I','Keep an idea in Takeaways'],
     ['A / R','Archive or restore'],
     ['Delete / Backspace','Mark for deletion and advance. Confirm at the end.'],

@@ -288,6 +288,7 @@ At the end, **View kept** clears the grid’s search and filters to show your ch
 | ↑ / ↓ or Page Up / Page Down | Scroll through a long summary. |
 | **S** | Leave the video unreviewed, including on a second pass. Choose **Review skipped** at the end to revisit undecided videos. |
 | **K** | Keep the video, clear any deletion mark and remember it as reviewed. |
+| **Q** | Add the video to the queue at your default position or remove it. Stay on the same video. |
 | **A** | Archive the current video. It stays in this batch and drops out of future reviews. |
 | **R** | Restore the current video from Archive. |
 | **I** | Keep an idea in Takeaways. |
