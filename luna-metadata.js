@@ -70,6 +70,8 @@
     const id = channelId(details?.channelId) || channelId(micro?.externalChannelId) || channelId(endpoint?.browseId) || channelId(dom.channelId);
     const tag = handle(micro?.ownerProfileUrl) || handle(endpoint?.canonicalBaseUrl) || (!dialog && handle(dom.link)) || '';
     const index = channels.findIndex(c => id && c.id ? c.id === id : tag && c.handle.toLowerCase() === tag.toLowerCase());
+    // A collaboration dialog alone does not identify which channel published it.
+    if (channels.length && index < 0 && !id) channels[0].publisher = false;
     if (index >= 0) {
       const [publisher] = channels.splice(index, 1);
       publisher.handle ||= tag;

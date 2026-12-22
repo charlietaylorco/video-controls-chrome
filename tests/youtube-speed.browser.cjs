@@ -7454,11 +7454,14 @@ test('Summaries organises videos by list rules, shows insights and stages dated 
       await db(id,()=>({id, job:id, title:['What the latest polls tell us','The election debate in context','Building a better habit'][i],
         videoUrl:'https://www.youtube.com/watch?v='+id, savedAt:Date.now()-i*1000, status:'ready', topic:i===2?'mindset':'politics',
         author:'Example', duration:612, channels:[{id:'UC'+'a'.repeat(22),name:'Example',handle:'@example',url:'https://www.youtube.com/@example'}],
-        publishedAt:new Date(Date.now()-[21,20,6][i]*86400000).toISOString(),
+        publishedAt:new Date(Date.now()-[20,21,6][i]*86400000).toISOString(),
         summary:'Look beyond the headline.\n\n- 0:00–1:20 — Consider how the **sample** was drawn\n- 1:20–3:12 — Compare results over several weeks\n\nGive more weight to the trend.',
         insights:{days:7,reason:'Later polling may change the picture.',watch:'highlights',why:'The worked example adds context to the headline figures.',
           highlight:93,times:[26,93],collection:i===2?'Building habits':'Election coverage',
-          comparisons:i===0?[{version:'insights001',novel:'Adds a way to check whether the sample is representative.'}]:[]}
+          comparisons:i===0?[
+            {version:'insights001',kind:'new',novel:'Adds a way to check whether the sample is representative.'},
+            {version:'insights002',kind:'repeated',novel:'This later upload must stay hidden.'}
+          ]:[]}
       }));
     }
     return chrome.runtime.getURL('summaries.html');
@@ -7514,7 +7517,8 @@ test('Summaries organises videos by list rules, shows insights and stages dated 
   assert.deepEqual(await card.locator('.moment span').allTextContents(),['0:26','1:33']);
   assert.equal(await card.locator('.moment strong').innerText(),'sample');
   await card.locator('.compare summary').click();
-  assert.match(await card.locator('.compare p').textContent(),/representative/);
+  assert.deepEqual(await card.locator('.compare p').allTextContents(),['New · Adds a way to check whether the sample is representative.']);
+  assert.equal(await card.locator('.compare a').getAttribute('href'),'https://www.youtube.com/watch?v=insights001');
   await shot('cards');
   await card.locator('.more-tools').click();
   await card.getByText('Useful',{exact:true}).click();
