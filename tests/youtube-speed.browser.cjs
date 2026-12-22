@@ -6064,6 +6064,8 @@ test('Keyboard shortcuts are searchable from Settings and Summaries and leave pl
   assert.equal(await guide.locator('dl div:visible').count(),1);
   await search.fill('backspace');
   assert.match(await guide.innerText(),/Mark for deletion/);
+  await search.fill('q');
+  assert.match(await guide.innerText(),/Add to or remove from the queue/);
   await search.fill('');
   await page.keyboard.press('Escape');
   await guide.waitFor({state:'hidden'});
@@ -6738,6 +6740,34 @@ test('Review queues videos outside the grid from the leading category button and
   assert.equal(await page.locator('.video .queue-video').innerText(),'2');
   await page.fill('#query','');
   assert.equal(await page.locator('.video[data-video="'+ids[0]+'"] .queue-video').innerText(),'1');
+});
+
+test('Review Q toggles the current video once per press and leaves typing and decisions alone',async t=>{
+  const {page,worker} = await reviewFixture(t);
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesQueue')));
+  const button = page.locator('.review-topics .queue-video');
+  const title = await page.textContent('.review-title');
+  await page.keyboard.down('q');
+  assert.equal(await button.innerText(),'1');
+  await page.keyboard.down('q');
+  await page.keyboard.up('q');
+  await page.keyboard.press('Shift+q');
+  assert.equal(await button.getAttribute('aria-pressed'),'true');
+  assert.equal(await button.getAttribute('aria-keyshortcuts'),'Q');
+  await page.keyboard.press('q');
+  assert.equal(await button.getAttribute('aria-pressed'),'false');
+  assert.equal(await button.getAttribute('aria-keyshortcuts'),'Q ArrowDown');
+  assert.equal(await page.textContent('.review-title'),title);
+  assert.equal(await page.textContent('.review-state'),'');
+  await button.press('ArrowDown');
+  await page.keyboard.press('q');
+  assert.ok(await page.locator('.review-topics .queue-positions').isVisible());
+  await page.keyboard.press('Escape');
+  const notes = page.locator('#reviewer #notes:not([readonly])');
+  if (await page.locator('#reviewer #notes').isHidden()) await page.click('#reviewer #toggle');
+  await notes.press('q');
+  assert.equal(await notes.inputValue(),'q');
+  assert.equal(await button.getAttribute('aria-pressed'),'false');
 });
 
 test('Review closes the placement menu when the save is replaced in another tab',async t=>{
