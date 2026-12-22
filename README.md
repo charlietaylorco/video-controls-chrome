@@ -48,9 +48,14 @@ In Summaries or Review, press **⌘Enter** on Mac or **Ctrl+Enter** elsewhere to
 
 While writing in Scratchpad, the same shortcut or the **Timestamp** button inserts the time at the cursor. The YouTube sidebar uses the matching watch tab. You can also type times yourself, even without captions. Click a time like **4:29** or **1:02:03** to jump there. Edit the digits like any other text to change where the link goes. Copy keeps the times as plain text.
 
-When you insert a timestamp at the end of your notes, Scratchpad can suggest a short phrase from nearby saved captions. Press **Tab** to insert and edit it, or type your own note or press **Escape** to dismiss it. The suggestion stays out of your saved notes until you accept it. This runs locally, with no new transcript requests or AI calls.
+When you insert a timestamp at the end of your notes, Scratchpad can suggest text from nearby saved captions. Press **Tab** to accept and edit the suggestion. Type your own note or press **Escape** to dismiss it, even while waiting. Only accepted suggestions become part of your notes.
 
-In **Settings → Reader & Recent saves → Scratchpad suggestions**, choose how far back to look (1–60 seconds, default 25). Set it to **0** to turn off suggestions. Changes apply to the next timestamp. Scratchpad favors recent phrases and can look up to three seconds ahead to finish a sentence.
+In **Settings → Reader & Recent saves → Scratchpad suggestions**, switch between two modes. Changes apply to the next timestamp.
+
+- **Local excerpt** (default) picks a short phrase on this device without an API call.
+- **AI main point** asks GPT-6 Luna to express the latest idea in one sentence. Each eligible timestamp sends the video title and nearby saved captions through the native helper to OpenAI. Your notes and chat stay private. Each request uses API credits, even if you dismiss the suggestion after the request starts. Scratchpad stays editable while you wait. If the request fails, the timestamp stays in place and the helper does not retry.
+
+**Caption lookback** sets how far back both modes look (1–60 seconds, default 25). Set it to **0** to turn off suggestions. Both modes can use up to three seconds of following captions to finish a thought. Adding a timestamp never fetches a new transcript.
 
 This experiment runs in regular Helium windows on macOS. Each browser profile keeps a separate IndexedDB library with no automatic expiry. Deletion affects that entry alone. Clearing extension data or uninstalling can erase the library.
 

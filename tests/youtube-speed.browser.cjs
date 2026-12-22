@@ -4928,7 +4928,7 @@ test('Scratchpad applies the saved suggestion window to the next timestamp witho
   await ghost.waitFor();
   const settings = await context.newPage();
   await settings.goto(new URL('options.html#note-lookback',worker.url()).href);
-  const field = settings.getByRole('spinbutton',{name:'Scratchpad suggestions'});
+  const field = settings.getByRole('spinbutton',{name:'Caption lookback'});
   assert.equal(await field.inputValue(),'25');
   if (process.env.MVS_TEST_OUTPUT) await field.locator('../..').screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'note-lookback.png')});
   async function change(seconds) {
@@ -4951,6 +4951,92 @@ test('Scratchpad applies the saved suggestion window to the next timestamp witho
   assert.equal(await page.evaluate(()=>window.offers.length),3);
   await settings.reload();
   await settings.waitForFunction(()=>document.querySelector('#note-lookback').value==='0');
+});
+
+test('Scratchpad switches between local and AI suggestions and ignores a late paid reply',async t=>{
+  const {page,worker,ids,card,video} = await queueFixture(t);
+  const local = 'The river looks frozen.';
+  const ai = 'A slower shutter captures the river’s movement.';
+  await worker.evaluate(async ([id,content,ai])=>{
+    self.noteNative = chrome.runtime.sendNativeMessage;
+    self.noteCalls = [];
+    const delayed = new Promise(resolve=>self.releaseNote=resolve);
+    chrome.runtime.sendNativeMessage = async (host,data)=>{
+      noteCalls.push(data);
+      if (noteCalls.length===1) return {suggestion:ai};
+      if (noteCalls.length===2) return delayed;
+      return {error:'limit'};
+    };
+    if (chrome.runtime.sendNativeMessage===noteNative) throw Error('No offline note fixture');
+    await MVSLuna.storage(indexedDB).chat(id,id,{transcript:{content:content+' Slow the shutter',cues:[[0,3],[content.length+1,8]]}});
+  },[ids[0],local,ai]);
+  t.after(()=>worker.evaluate(async()=>{
+    self.releaseNote?.({error:'interrupted'});
+    chrome.runtime.sendNativeMessage = noteNative;
+    delete self.noteNative;
+    delete self.noteCalls;
+    delete self.releaseNote;
+    await chrome.storage.local.remove('summariesNoteMode');
+  }));
+  await page.evaluate(()=>{
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    window.aiReplies = 0;
+    chrome.runtime.sendMessage = async (msg,...args)=>{
+      const result = await send(msg,...args);
+      if (msg.type==='luna-note-suggestion' && msg.mode==='ai') window.aiReplies++;
+      return result;
+    };
+  });
+  await card(0).locator('.expand-video').click();
+  await video(0).evaluate(v=>v.currentTime=8);
+  await page.keyboard.press('ControlOrMeta+Enter');
+  const ghost = page.locator('.note-suggestion'), notes = page.locator('#notes');
+  await ghost.waitFor();
+  assert.equal(await ghost.textContent(),local+' Tab');
+  assert.equal(await worker.evaluate(()=>noteCalls.length),0);
+  const settings = await context.newPage();
+  await settings.goto(new URL('options.html#note-mode',worker.url()).href);
+  const mode = settings.getByRole('combobox',{name:'Scratchpad suggestions'});
+  assert.equal(await mode.inputValue(),'local');
+  async function choose(value) {
+    await settings.bringToFront();
+    await mode.selectOption(value);
+    await settings.waitForFunction(async v=>(await chrome.storage.local.get('summariesNoteMode')).summariesNoteMode===v,value);
+    await page.bringToFront();
+  }
+  await choose('ai');
+  await ghost.waitFor({state:'detached'});
+  await page.locator('#insert-time').click();
+  await ghost.waitFor();
+  assert.equal(await ghost.textContent(),ai+' Tab');
+  assert.equal(await notes.inputValue(),'0:08 0:08 ');
+  await page.keyboard.press('Tab');
+  assert.equal(await notes.inputValue(),'0:08 0:08 '+ai);
+  await notes.press('ControlOrMeta+Enter');
+  await page.getByText('Finding the main point…',{exact:true}).waitFor();
+  await page.keyboard.type('My own idea');
+  await worker.evaluate(()=>releaseNote({suggestion:'This response arrived late.'}));
+  await page.waitForFunction(()=>window.aiReplies===2);
+  assert.equal(await ghost.count(),0);
+  assert.ok((await notes.inputValue()).endsWith('My own idea'));
+  await notes.press('ControlOrMeta+Enter');
+  await page.getByText('OpenAI usage limit reached.',{exact:true}).waitFor();
+  assert.equal(await ghost.count(),0);
+  await settings.reload();
+  await settings.waitForFunction(()=>document.querySelector('#note-mode').value==='ai');
+  if (process.env.MVS_TEST_OUTPUT) {
+    await settings.bringToFront();
+    await mode.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    const top = await mode.locator('..').boundingBox();
+    const bottom = await settings.locator('#note-lookback').locator('../..').boundingBox();
+    await settings.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'note-mode.png'),
+      clip:{...top,height:bottom.y+bottom.height-top.y}});
+  }
+  await choose('local');
+  await page.locator('#insert-time').click();
+  await ghost.waitFor();
+  assert.equal(await ghost.textContent(),local+' Tab');
+  assert.deepEqual(await worker.evaluate(()=>noteCalls.map(c=>c.task)),['note','note','note']);
 });
 
 test('Typing before a suggestion arrives discards it and preserves normal Tab navigation',async t=>{

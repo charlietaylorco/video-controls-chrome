@@ -64,12 +64,12 @@
       return hit;
     };
   }
-  // Extract a short thought locally. Cue offsets point into the original text,
-  // so only clean up the excerpt after deciding which sentence to offer.
-  function suggestNote({content,cues} = {},seconds,lookback = 25) {
+  // Both modes use the same saved cue range. Keep offsets in the original
+  // text until we've identified the boundaries around the playhead.
+  function noteWindow({content,cues} = {},seconds,lookback) {
     if (!Number.isInteger(lookback) || lookback < 0 || lookback > 60) lookback = 25;
-    if (!lookback) return '';
-    if (typeof content !== 'string' || !Array.isArray(cues) || !cues.length || !Number.isSafeInteger(seconds) || seconds < 0) return '';
+    if (!lookback || typeof content !== 'string' || !Array.isArray(cues) || !cues.length ||
+        !Number.isSafeInteger(seconds) || seconds < 0) return;
     function lowerBound(time) {
       let lo = 0, hi = cues.length;
       while (lo < hi) {
@@ -80,16 +80,23 @@
       return lo;
     }
     const first = lowerBound(seconds-lookback), end = lowerBound(seconds+4);
-    if (first >= end || end-first > 100 || cues[first]?.[1] > seconds) return '';
+    if (first >= end || end-first > 100 || cues[first]?.[1] > seconds) return;
     const start = cues[first]?.[0], stop = end === cues.length ? content.length : cues[end]?.[0];
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(stop) || start < 0 ||
-        stop > content.length || stop <= start || stop-start > 4000) return '';
+        stop > content.length || stop <= start || stop-start > 4000) return;
     for (let i=first; i<end; i++) {
-      if (!Array.isArray(cues[i])) return '';
+      if (!Array.isArray(cues[i])) return;
       const [at,time] = cues[i];
       if (!Number.isSafeInteger(at) || !Number.isSafeInteger(time) || time < 0 || at >= stop ||
-          (i > first && (at <= cues[i-1][0] || time < cues[i-1][1]))) return '';
+          (i > first && (at <= cues[i-1][0] || time < cues[i-1][1]))) return;
     }
+    return {first,end,start,stop};
+  }
+  function suggestNote(source,seconds,lookback) {
+    const range = noteWindow(source,seconds,lookback);
+    if (!range) return '';
+    const {first,end,start,stop} = range;
+    const {content,cues} = source;
     const text = content.slice(start,stop).trimEnd();
     const boundary = /[.!?。！？]+["'”’)]*(?:\s+|$)/gu;
     let best = '', score = Infinity, cue = first, offset = 0;
@@ -853,6 +860,28 @@
       const picks = I.validPicks(result.picks,sources,budget);
       return {picks:picks.map(({sources,reason}) => ({ids:sources.map(i=>refs[i].id),reason}))};
     }
+    async function noteMainPoint(id,msg,source) {
+      // Verify opt-in in the worker before the paid call. The sender cannot
+      // supply arbitrary captions or expand the user's selected window.
+      const prefs = await api.storage.local.get(['summariesNoteMode','summariesNoteLookback']);
+      if (prefs.summariesNoteMode !== 'ai') return {suggestion:''};
+      const range = noteWindow(source,msg.seconds,prefs.summariesNoteLookback);
+      if (!range) return {suggestion:''};
+      const {first,end,start,stop} = range;
+      let next = first;
+      while (next < end && source.cues[next][1] <= msg.seconds) next++;
+      const split = next < end ? source.cues[next][0] : stop;
+      const before = source.content.slice(start,split).trim();
+      const after = source.content.slice(split,stop).trim();
+      if (!/\p{L}/u.test(before.replace(/\[[^\]]*\]/g,''))) return {suggestion:''};
+      const row = await db(id);
+      if (!row || row.job !== msg.job) return {error:'changed'};
+      const result = await generate({task:'note',title:clean(row.title,500),before,after}).catch(()=>({error:'helper'}));
+      if (result?.error) return {error:result.error};
+      if (typeof result?.suggestion !== 'string' || result.suggestion.length > 180) return {error:'api'};
+      if ((await db(id))?.job !== msg.job) return {error:'changed'};
+      return {suggestion:result.suggestion};
+    }
     async function handle(msg, sender) {
       const panel = sender.url === sidebar;
       if (sender.id !== api.runtime.id || sender.tab?.incognito ||
@@ -972,7 +1001,9 @@
       if (msg.type === 'luna-note-suggestion') {
         if (!Number.isSafeInteger(msg.seconds) || msg.seconds < 0) return {error:'invalid'};
         const source = await db.transcript(id,msg.job);
-        return source.error ? source : {suggestion:suggestNote(source,msg.seconds,msg.lookback)};
+        if (source.error) return source;
+        if (msg.mode === 'ai') return noteMainPoint(id,msg,source);
+        return {suggestion:suggestNote(source,msg.seconds,msg.lookback)};
       }
       if (msg.type === 'luna-chat') return chat.handle(id,msg);
       if (saveCurrent) {

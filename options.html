@@ -322,8 +322,18 @@
         </label>
         <div class="setting-row">
           <div class="setting-copy">
-            <label for="note-lookback">Scratchpad suggestions</label>
-            <span class="setting-hint" id="note-lookback-hint">How far back to look in saved captions when you add a timestamp. Choose 1–60 seconds (default 25), or 0 to turn suggestions off.</span>
+            <label for="note-mode">Scratchpad suggestions</label>
+            <span class="setting-hint" id="note-mode-hint">Local picks a phrase from saved captions. AI sends the video title and nearby captions to OpenAI for each suggested note and uses API credits. Your notes stay private.</span>
+          </div>
+          <select id="note-mode" aria-describedby="note-mode-hint">
+            <option value="local">Local excerpt</option>
+            <option value="ai">AI main point</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <div class="setting-copy">
+            <label for="note-lookback">Caption lookback</label>
+            <span class="setting-hint" id="note-lookback-hint">How far back to look when you add a timestamp. Choose 1–60 seconds (default 25), or 0 to turn suggestions off.</span>
           </div>
           <div class="number-control"><input id="note-lookback" type="number" min="0" max="60" step="1" value="25" inputmode="numeric" aria-describedby="note-lookback-hint"><span aria-hidden="true">sec</span></div>
         </div>

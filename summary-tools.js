@@ -227,14 +227,15 @@
     const tab = document.createElement('kbd');
     tab.textContent = 'Tab';
     tab.ariaLabel = 'Press Tab to accept';
-    let offer, lookback;
+    let offer, lookback, noteMode;
     function dismissSuggestion() {
       if (!offer) return false;
-      const visible = Boolean(offer.text);
+      const {text,hint} = offer;
       offer = null;
       ghost.remove();
       notes.style.removeProperty('--suggestion-space');
-      return visible;
+      if (hint && draft && !draft.error) $('#pad-hint').textContent = 'Only in this browser';
+      return Boolean(text || hint);
     }
     function atEnd() {
       return document.activeElement === notes && notes.selectionStart === notes.value.length && !notes.readOnly;
@@ -242,14 +243,26 @@
     async function suggest(seconds) {
       // Don't cover text to the right of a timestamp inserted mid-note.
       if (lookback === 0 || !atEnd() || !row || draft.temporary || (row.error === 'no_captions' && !row.summary)) return;
+      const ai = noteMode === 'ai';
       const request = offer = {};
-      const {suggestion} = await send('note-suggestion',{pageUrl:row.videoUrl,job:row.job,seconds,lookback});
+      function showHint(message) {
+        request.hint = message;
+        if (!draft.error) $('#pad-hint').textContent = message;
+      }
+      if (ai) showHint('Finding the main point…');
+      const {suggestion,error} = await send('note-suggestion',{pageUrl:row.videoUrl,job:row.job,seconds,lookback,mode:noteMode});
       if (request !== offer) return;
+      if (ai && !suggestion && atEnd()) {
+        if (!error) return showHint('No clear point in nearby captions.');
+        return showHint(({helper:'Luna helper unavailable.',missing_key:'Check your OpenAI key.',
+          access:'Luna access unavailable.',limit:'OpenAI usage limit reached.'})[error] || 'AI suggestion unavailable.');
+      }
       if (!suggestion || !atEnd() || notes.value.length+suggestion.length > notes.maxLength) {
         dismissSuggestion();
         return;
       }
       request.text = suggestion;
+      if (ai) showHint('AI main point');
       ghost.replaceChildren(suggestion,' ',tab);
       times.append(ghost);
       // At the bottom of a long draft, leave enough room for wrapped ghost text.
@@ -359,15 +372,17 @@
       if (only) expand(true,false);
       useTranscript(enabled);
     }
-    chrome.storage.local.get(['summariesShowTranscript','summariesNoteLookback']).then(prefs=>{
+    chrome.storage.local.get(['summariesShowTranscript','summariesNoteLookback','summariesNoteMode']).then(prefs=>{
       lookback = prefs.summariesNoteLookback;
+      noteMode = prefs.summariesNoteMode;
       useTranscript(prefs.summariesShowTranscript);
     });
     chrome.storage.onChanged.addListener((changes,area)=>{
       if (area !== 'local') return;
       if (changes.summariesShowTranscript) useTranscript(changes.summariesShowTranscript.newValue);
-      if (changes.summariesNoteLookback) {
-        lookback = changes.summariesNoteLookback.newValue;
+      if (changes.summariesNoteLookback || changes.summariesNoteMode) {
+        if (changes.summariesNoteLookback) lookback = changes.summariesNoteLookback.newValue;
+        if (changes.summariesNoteMode) noteMode = changes.summariesNoteMode.newValue;
         dismissSuggestion();
       }
     });
@@ -423,7 +438,7 @@
       $('#pad-hint').textContent = temporary && draft.hasNotes ? 'Saved notes exist. Copy your text before switching.'
         : temporary ? 'Not saved. Clears when you leave this video or close the sidebar.'
         : conflict ? 'Changed elsewhere. Copy your draft before reloading.'
-        : error ? 'Couldn’t save in this browser.' : 'Only in this browser';
+        : error ? 'Couldn’t save in this browser.' : offer?.hint || 'Only in this browser';
       $('#copy').textContent = 'Copy';
       $('#copy').disabled = !text;
       $('#reload').hidden = temporary ? !row || (!draft.hasNotes && !!text) : !conflict;

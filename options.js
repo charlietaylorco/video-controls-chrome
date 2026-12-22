@@ -417,6 +417,17 @@ function bindSeconds(id,key,initial,message) {
 }
 bindSeconds('queue-delay','summariesQueueDelay',5,'Queue countdown saved');
 bindSeconds('note-lookback','summariesNoteLookback',25,'Scratchpad suggestion preference saved');
+const noteMode = document.getElementById('note-mode');
+chrome.storage.local.get(['summariesNoteMode'], ({summariesNoteMode}) => {
+  noteMode.value = summariesNoteMode === 'ai' ? 'ai' : 'local';
+});
+noteMode.addEventListener('change', () => {
+  const mode = noteMode.value;
+  chrome.storage.local.set({summariesNoteMode:mode}, () => {
+    if (chrome.runtime.lastError) noteMode.value = mode === 'ai' ? 'local' : 'ai';
+    showStatus('Scratchpad suggestion mode saved');
+  });
+});
 const autoplayInput = document.getElementById("queue-autoplay");
 const autoPipInput = document.getElementById("summaries-auto-pip");
 const windowPipInput = document.getElementById("summaries-window-pip");
