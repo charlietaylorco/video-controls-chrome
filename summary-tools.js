@@ -23,7 +23,7 @@
       p.textContent = intro;
       fragment.append(p);
     }
-    let paragraph, first;
+    let group, paragraph, first;
     for (const [i,cue] of timed.entries()) {
       if (!first) {
         first = cue;
@@ -35,7 +35,12 @@
         link.rel = 'noreferrer';
         link.textContent = MVSLunaPoints.timestamp(cue.seconds);
         paragraph.append(link,' ');
-        fragment.append(paragraph);
+        // Let Chromium skip layout for offscreen groups of paragraphs.
+        if (!group || group.childElementCount === 12) {
+          group = document.createElement('div');
+          fragment.append(group);
+        }
+        group.append(paragraph);
       }
       const next = timed[i+1];
       let text = content.slice(cue.offset,next?.offset);
@@ -54,20 +59,36 @@
 
   // Read only the matching player while a timed transcript is on screen.
   function followTranscript(container,resume,readTime) {
-    let cues = [], active, visible, timer, request = 0, scrollTop = 0, paused = false;
+    let cues = [], active, visible, timer, request = 0, scrollTop = 0, lineTop, paused = false;
+    function captionAt(seconds) {
+      if (!Number.isFinite(seconds)) return;
+      // The last cue at or before the playhead, including after a backward seek.
+      let low = 0, high = cues.length;
+      while (low < high) {
+        const mid = Math.floor((low+high)/2);
+        if (cues[mid].seconds <= seconds) low = mid+1;
+        else high = mid;
+      }
+      return cues[low-1]?.element;
+    }
     function reveal() {
       if (!active) return;
       const box = container.getBoundingClientRect(), line = active.getBoundingClientRect();
+      lineTop = line.top - box.top;
       if (line.top >= box.top && line.bottom <= box.bottom) return;
       // Keep the outer panel and the video in place.
-      container.scrollTop += line.top-box.top - box.height*.3;
+      const before = container.scrollTop;
+      container.scrollTop += lineTop - box.height*.3;
       scrollTop = container.scrollTop;
+      lineTop -= scrollTop-before;
     }
     container.onscroll = ()=>{
-      if (cues.length && container.scrollTop !== scrollTop) {
-        paused = true;
-        resume.hidden = !active;
-      }
+      if (!cues.length || paused || container.scrollTop === scrollTop) return;
+      // Scroll anchoring can adjust the offset as a distant group is measured
+      // without moving the highlighted caption on screen.
+      if (active && Math.abs(active.getBoundingClientRect().top-container.getBoundingClientRect().top-lineTop) < 1) return;
+      paused = true;
+      resume.hidden = !active;
     };
     resume.onclick = ()=>{
       paused = false;
@@ -82,7 +103,7 @@
       async function tick() {
         const seconds = await readTime();
         if (ticket !== request) return;
-        const next = Number.isFinite(seconds) ? cues.findLast(cue=>cue.seconds<=seconds)?.element : undefined;
+        const next = captionAt(seconds);
         if (next !== active) {
           active?.removeAttribute('aria-current');
           active = next;

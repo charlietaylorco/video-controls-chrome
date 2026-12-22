@@ -2100,6 +2100,39 @@ test('Summaries follows individual transcript cues until a manual scroll and res
   assert.ok(await follow.isHidden());
 });
 
+test('Summaries follows seeks across offscreen transcript groups without mistaking layout shifts for manual scrolling',async t=>{
+  const {page,worker,ids,card,video} = await queueFixture(t);
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesShowTranscript')));
+  await worker.evaluate(async id=>{
+    const transcript = {content:'',cues:[]};
+    // Compress a long transcript into the fixture's 20 seconds, including tied timestamps.
+    for (let i=0;i<2000;i++) {
+      transcript.cues.push([transcript.content.length,Math.floor(i/100)]);
+      transcript.content += 'Line '+i+'. A short caption with a few words. ';
+    }
+    await MVSLuna.storage(indexedDB).chat(id,id,{transcript});
+    await chrome.storage.local.set({summariesShowTranscript:true});
+  },ids[0]);
+  await card(0).locator('.thumbnail-link').click();
+  await video(0).waitFor();
+  await card(0).locator('.open-scratchpad').click();
+  await page.click('#transcript-toggle');
+  for (const seconds of [0,17,5,19,0]) {
+    await video(0).evaluate((v,t)=>v.currentTime=t,seconds);
+    await page.waitForFunction(line=>{
+      const box = document.querySelector('#transcript');
+      const cue = box.querySelector('[aria-current=time]');
+      if (!cue?.textContent.startsWith('Line '+line+'.')) return false;
+      const rect = cue.getBoundingClientRect(), bounds = box.getBoundingClientRect();
+      return rect.top >= bounds.top && rect.bottom <= bounds.bottom;
+    },seconds*100+99);
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert.ok(await page.locator('#follow-playback').isHidden());
+  }
+  await page.click('#transcript-toggle');
+  assert.equal(await page.locator('#transcript').innerText(),'');
+});
+
 test('Summaries shows saved transcripts on demand in the library, sidebar and Review',async t=>{
   const {page,worker,ids} = await reviewFixture(t,{review:false});
   const key = await worker.evaluate(async ids=>{

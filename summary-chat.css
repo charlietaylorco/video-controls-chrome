@@ -322,6 +322,8 @@ body.chat-open > #video-panel {
   overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; outline-offset: -3px;
   padding-inline: var(--gutter); overflow-wrap: anywhere; line-height: 1.65;
 }
+/* Estimate 7.5 lines per paragraph until Chromium measures each full group. */
+#transcript > div:not(:last-child) { content-visibility: auto; contain-intrinsic-block-size: auto 90lh }
 #transcript p { margin: 0 0 12px; white-space: pre-wrap }
 #transcript [aria-current=time] {
   color: var(--text); background: color-mix(in srgb,var(--focus) 18%,transparent);
