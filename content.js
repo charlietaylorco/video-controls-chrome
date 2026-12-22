@@ -579,6 +579,8 @@
   };
 
   const getBaseRate = playback.base;
+  // The queue estimate should ignore temporary hover speeds.
+  if (window.MVSYouTubeSpeedKeys) window.MVSYouTubeSpeedKeys.baseRate = getBaseRate;
   const displayPreview = () => {
     const preview = activeVideo && playback.current(activeVideo);
     const label = preview ? `Preview ${formatRate(preview.rate)}×` : "";

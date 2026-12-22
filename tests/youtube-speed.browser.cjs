@@ -2047,6 +2047,92 @@ test('Summaries keeps the player and notes pinned while browsing and deleting ac
   await page.frameLocator('iframe').getByText('Still playing').waitFor();
 });
 
+test('Summaries follows individual transcript cues until a manual scroll and resumes on request',async t=>{
+  const {page,worker,ids,card,video} = await queueFixture(t);
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesShowTranscript')));
+  await worker.evaluate(async id=>{
+    const transcript = {content:'',cues:[]};
+    for (let i=0;i<20;i++) {
+      transcript.cues.push([transcript.content.length,i]);
+      transcript.content += 'Passage '+i+'. A photographer waits by the river to catch the last of the light. ';
+    }
+    await MVSLuna.storage(indexedDB).chat(id,id,{transcript});
+    await chrome.storage.local.set({summariesShowTranscript:true});
+  },ids[0]);
+  await card(0).locator('.thumbnail-link').click();
+  await video(0).evaluate(v=>v.currentTime=2);
+  await card(0).locator('.open-scratchpad').click();
+  await page.click('#transcript-toggle');
+  const transcript = page.locator('#transcript'), follow = page.locator('#follow-playback');
+  const active = n=>transcript.locator('[aria-current=time]').filter({hasText:'Passage '+n+'.'});
+  await active(2).waitFor();
+  await video(0).evaluate(v=>v.currentTime=17);
+  await active(17).waitFor();
+  const top = ()=>transcript.evaluate(el=>el.scrollTop);
+  assert.ok(await top()>0);
+  assert.ok(await follow.isHidden());
+  assert.equal(await transcript.locator('[aria-current]').count(),1);
+  await transcript.press('Home');
+  await follow.waitFor();
+  await video(0).evaluate(v=>v.currentTime=19);
+  await active(19).waitFor();
+  assert.equal(await top(),0);
+  if (process.env.MVS_TEST_OUTPUT) await page.locator('#video-panel').screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'follow.png')});
+  await follow.click();
+  assert.ok(await top()>0);
+  assert.ok(await follow.isHidden());
+  await video(0).evaluate(v=>v.currentTime=0);
+  await active(0).waitFor();
+  assert.equal(await top(),0);
+  assert.ok(await video(0).evaluate(v=>v.paused));
+  // Reading ahead during an ad must not snap the transcript back when playback returns.
+  await video(0).evaluate(v=>v.parentElement.classList.add('ad-showing'));
+  await active(0).waitFor({state:'detached'});
+  await transcript.press('End');
+  await page.waitForFunction(()=>document.querySelector('#transcript').scrollTop>0);
+  assert.ok(await follow.isHidden());
+  await video(0).evaluate(v=>v.parentElement.classList.remove('ad-showing'));
+  await active(0).waitFor();
+  await follow.waitFor();
+  assert.ok(await top()>0);
+  await page.click('#transcript-toggle');
+  assert.equal(await transcript.locator('[aria-current]').count(),0);
+  assert.ok(await follow.isHidden());
+});
+
+test('Summaries follows seeks across offscreen transcript groups without mistaking layout shifts for manual scrolling',async t=>{
+  const {page,worker,ids,card,video} = await queueFixture(t);
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesShowTranscript')));
+  await worker.evaluate(async id=>{
+    const transcript = {content:'',cues:[]};
+    // Compress a long transcript into the fixture's 20 seconds, including tied timestamps.
+    for (let i=0;i<2000;i++) {
+      transcript.cues.push([transcript.content.length,Math.floor(i/100)]);
+      transcript.content += 'Line '+i+'. A short caption with a few words. ';
+    }
+    await MVSLuna.storage(indexedDB).chat(id,id,{transcript});
+    await chrome.storage.local.set({summariesShowTranscript:true});
+  },ids[0]);
+  await card(0).locator('.thumbnail-link').click();
+  await video(0).waitFor();
+  await card(0).locator('.open-scratchpad').click();
+  await page.click('#transcript-toggle');
+  for (const seconds of [0,17,5,19,0]) {
+    await video(0).evaluate((v,t)=>v.currentTime=t,seconds);
+    await page.waitForFunction(line=>{
+      const box = document.querySelector('#transcript');
+      const cue = box.querySelector('[aria-current=time]');
+      if (!cue?.textContent.startsWith('Line '+line+'.')) return false;
+      const rect = cue.getBoundingClientRect(), bounds = box.getBoundingClientRect();
+      return rect.top >= bounds.top && rect.bottom <= bounds.bottom;
+    },seconds*100+99);
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert.ok(await page.locator('#follow-playback').isHidden());
+  }
+  await page.click('#transcript-toggle');
+  assert.equal(await page.locator('#transcript').innerText(),'');
+});
+
 test('Summaries shows saved transcripts on demand in the library, sidebar and Review',async t=>{
   const {page,worker,ids} = await reviewFixture(t,{review:false});
   const key = await worker.evaluate(async ids=>{
@@ -2096,6 +2182,7 @@ test('Summaries shows saved transcripts on demand in the library, sidebar and Re
   await page.locator('#transcript a').last().click();
   await page.locator('#review-body iframe[src*="start=25"]').waitFor();
   await checkExistingSeek(page.locator('#review-body iframe'),page.locator('#transcript a').first(),0);
+  await page.locator('#review-body #transcript [aria-current=time]').filter({hasText:'Opening.'}).waitFor();
   await page.click('#review-next');
   await page.click('#transcript-toggle');
   await page.locator('#transcript').getByText('A transcript without timestamps.').waitFor();
@@ -2608,6 +2695,36 @@ test('Archiving in the sidebar updates the library and Search all can restore th
   assert.deepEqual(await icon(panel.locator('#archive')),[false,true,false]);
   await page.click('#search-all');
   await card.waitFor();
+});
+
+test('Has notes combines with playback filters and keeps Scratchpad open through edits',async t=>{
+  const {page,worker,ids} = await reviewFixture(t,{review:false});
+  await worker.evaluate(async ids=>{
+    const db = MVSLuna.storage(indexedDB);
+    for (const id of ids.slice(0,2)) {
+      const {savedAt} = await db(id);
+      await db.sidebar(id,{savedAt,editor:'a',sequence:1,revision:'',text:'An idea'});
+    }
+    await db(ids[1],row=>({...row,watched:true}));
+  },ids);
+  await page.reload();
+  await chooseStatus(page,'notes');
+  const count = page.locator('#status-menu [value=notes] span');
+  assert.equal(await count.textContent(),'1');
+  assert.equal(await page.locator('.video').count(),1);
+  await page.locator('.open-scratchpad').click();
+  const notes = page.locator('#notes:not([readonly])');
+  await notes.fill('   ');
+  await page.waitForFunction(()=>document.querySelector('#total').textContent==='0 of 8');
+  assert.ok(await notes.evaluate(el=>el.matches(':focus')));
+  await notes.fill('New idea');
+  await page.waitForFunction(()=>document.querySelector('#total').textContent==='1 of 8');
+  await page.click('.chat-close');
+  await page.keyboard.press('Escape');
+  await chooseStatus(page,'to-watch');
+  assert.equal(await count.textContent(),'2');
+  await page.click('#notes-filter');
+  assert.equal(await page.locator('.video').count(),8);
 });
 
 test('Summaries search combines Scratchpad with other fields and keeps edits open when the match disappears',async t=>{
@@ -5215,6 +5332,35 @@ test('Summaries queue restores the active item on reload but never substitutes a
   await card(1).locator('.player-close').click();
   await page.click('#queue-toggle');
   assert.deepEqual(await order(),[ids[2]]);
+});
+
+test('Summaries queue estimates remaining time from resume points, runtime bounds and live speed',async t=>{
+  const {page,worker,ids,add,video,menu} = await queueFixture(t);
+  await worker.evaluate(async ids=>{
+    const db = MVSLuna.storage(indexedDB);
+    await db(ids[1],row=>({...row,watching:true,resumeSeconds:156,resumeDuration:756}));
+    await db(ids[2],row=>({...row,duration:null,durationFloor:null}));
+  },ids);
+  await page.reload();
+  await add(2);
+  await page.click('#queue-toggle');
+  const total = menu.locator('.queue-remaining');
+  assert.equal(await total.innerText(),'1 video · Duration unknown');
+  await menu.locator('.remove-queued').click();
+  for (const i of [0,1,2]) await add(i);
+  await page.click('#queue-toggle');
+  assert.equal(await total.innerText(),'3 videos · At least 19m 53s remaining at 1×');
+  await menu.locator('.primary').click();
+  await page.waitForFunction(()=>document.querySelector('#queue-toggle span').textContent==='2');
+  await video(0).evaluate(v=>{ v.pause(); v.currentTime=8; v.playbackRate=2; });
+  await page.click('#queue-toggle');
+  await menu.locator('.queue-current progress[aria-valuetext="0:08 / 0:20"]').waitFor();
+  assert.equal(await total.innerText(),'3 videos · At least 5m 6s remaining at 2×');
+  await menu.locator('.remove-queued').last().click();
+  assert.equal(await total.innerText(),'2 videos · 5m 6s remaining at 2×');
+  await video(0).evaluate(v=>{ v.playbackRate=1; v.currentTime=14; });
+  await menu.getByText('2 videos · 10m 6s remaining at 1×').waitFor();
+  if (process.env.MVS_TEST_OUTPUT) await menu.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'queue-time.png')});
 });
 
 test('Summaries queue puts interrupted playback next with live progress, channel, category and lists',async t=>{
@@ -8067,6 +8213,11 @@ test('Summaries titles open Theatre, while Expand keeps the feed visible',async 
 test('Summaries modified title click opens a tab with the matching sidebar and seeks without navigation',async t=>{
   const {page,worker,ids} = await reviewFixture(t,{review:false});
   const id = ids[1], url = 'https://www.youtube.com/watch?v='+id;
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesShowTranscript')));
+  await worker.evaluate(async id=>{
+    await MVSLuna.storage(indexedDB).chat(id,id,{transcript:{content:'Opening. Next.',cues:[[0,0],[9,60]]}});
+    await chrome.storage.local.set({summariesShowTranscript:true});
+  },id);
   const route = handler=>handler.fulfill({contentType:'text/html',body:html.replace('video-id="alpha"','video-id="'+id+'"')});
   const match = target=>target.href.startsWith(url);
   await context.route(match,route);
@@ -8106,11 +8257,14 @@ test('Summaries modified title click opens a tab with the matching sidebar and s
     doc.querySelector('#insert-time').click();
   });
   await page.waitForFunction(()=>watchPanel().document.querySelector('#notes').value==='0:09 ');
+  await page.evaluate(()=>watchPanel().document.querySelector('#transcript-toggle').click());
+  await page.waitForFunction(()=>watchPanel().document.querySelector('#transcript [aria-current=time]')?.textContent==='Opening.');
   await watch.evaluate(()=>testPlayer.currentTime=15);
   await page.evaluate(()=>watchPanel().document.querySelector('.note-times a').click());
   await watch.waitForFunction(()=>testPlayer.currentTime===9 && !testPlayer.seeking);
   await page.evaluate(()=>watchPanel().document.querySelector('.moment strong').click());
   await watch.waitForFunction(()=>window.testPlayer?.currentTime===62 && !testPlayer.seeking);
+  await page.waitForFunction(()=>watchPanel().document.querySelector('#transcript [aria-current=time]')?.textContent==='Next.');
   assert.ok(await watch.evaluate(()=>testPlayer.paused));
   await watch.evaluate(async()=>{ testPlayer.currentTime = 0; await testPlayer.play(); });
   await page.evaluate(()=>watchPanel().document.querySelector('.verdict a').click());

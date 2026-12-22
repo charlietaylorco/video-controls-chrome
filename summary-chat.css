@@ -313,11 +313,22 @@ body.chat-open > #video-panel {
   content: ""; display: block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
 }
 #chat-toggle svg { order: 1 }
+.transcript-heading { position: relative }
+#follow-playback {
+  position: absolute; right: calc(var(--gutter) + 28px); top: 50%; transform: translateY(-50%);
+  color: var(--accent); background: var(--chip); font-size: 12px; padding: 4px 8px; border-radius: 6px;
+}
 #transcript {
   overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; outline-offset: -3px;
   padding-inline: var(--gutter); overflow-wrap: anywhere; line-height: 1.65;
 }
+/* Estimate 7.5 lines per paragraph until Chromium measures each full group. */
+#transcript > div:not(:last-child) { content-visibility: auto; contain-intrinsic-block-size: auto 90lh }
 #transcript p { margin: 0 0 12px; white-space: pre-wrap }
+#transcript [aria-current=time] {
+  color: var(--text); background: color-mix(in srgb,var(--focus) 18%,transparent);
+  border-radius: 3px; box-decoration-break: clone;
+}
 #transcript .chat-time { margin-right: 4px; font-variant-numeric: tabular-nums }
 #transcript .chat-time:hover { filter: brightness(.9) }
 #video-tools #video-chat { position: relative; --inset: var(--gutter) }

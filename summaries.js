@@ -661,6 +661,7 @@
       'to-watch':row=>I.playback(row)!=='watched',
       watching:row=>I.playback(row)==='watching', watched:row=>I.playback(row)==='watched',
       unwatched:row=>I.playback(row)==='unwatched',
+      notes:row=>row.hasNotes,
       dated:row=>ages.get(row.id).dated, soon:row=>ages.get(row.id).soon,
       saved:row=>row.status==='saved', pending:row=>progress[row.status], failed:row=>row.status==='failed'
     };
@@ -968,11 +969,19 @@
     if (msg.type === 'summary-activity') {
       const item = rows.find(r => r.id === msg.id && r.savedAt === msg.savedAt);
       if (!item) return;
+      const notesChanged = !!item.hasNotes !== msg.hasNotes;
       item.hasNotes = msg.hasNotes;
       item.hasChat = msg.hasChat;
       videoTools.sync(rows);
       for (const group of document.querySelectorAll('.note-actions')) {
         if (group.dataset.video === item.id) showActivity(group,item);
+      }
+      if (notesChanged) {
+        // Removing the final note can also cancel a pending search for its excerpt.
+        const refresh = statuses.notes || query.value.trim();
+        const node = cards.get(item.id)?.node;
+        if (refresh && node?.matches('.focus-video, :has(.open-scratchpad[aria-expanded=true])')) extraId = item.id;
+        render(!refresh);
       }
     }
     if (msg.type === 'summary-review-changed') {
