@@ -329,6 +329,7 @@ test('watch pages retain speed and save controls without the Reader launcher eve
   // A real watch page extends far beyond the viewport; a tiny fixture main resembles a preview card.
   await f.page.addStyleTag({ content: 'main{min-height:1800px}' });
   await f.page.addScriptTag({ path: path.join(root, 'playback-core.js') });
+  await f.page.addScriptTag({ path: path.join(root, 'overlay-icons.js') });
   await f.page.addScriptTag({ path: path.join(root, 'content.js') });
   await f.page.locator('video').hover({ position: { x: 350, y: 200 } });
   const speed = f.page.locator('[data-rate="2"]');
@@ -517,7 +518,7 @@ test('location and overflow menus fit narrow viewports and keep the Note draft a
     await f.page.keyboard.press('ArrowDown');
     assert.equal(await f.panel.getByRole('menuitem', { name: 'Open in Reader', exact: true }).evaluate(el => el.getRootNode().activeElement === el), true);
     await f.page.keyboard.press('End');
-    assert.equal(await f.panel.getByRole('menuitem', { name: 'Recent saves', exact: true }).evaluate(el => el.getRootNode().activeElement === el), true);
+    assert.equal(await f.panel.getByRole('menuitem', { name: 'Summaries', exact: true }).evaluate(el => el.getRootNode().activeElement === el), true);
     await f.page.keyboard.press('Escape'); assert.equal(await f.panel.locator('#reader-more-menu').isVisible(), false);
     assert.equal(await f.panel.getByRole('dialog').isVisible(), true);
     assert.deepEqual(f.errors, []); await f.close();
@@ -542,6 +543,7 @@ test('launcher summary peek is temporary, focus-free, and pins the normal Note p
 test('native note keyboard events never reach host capture/bubble shortcuts, while editing remains native', async () => {
   const f = await fixture();
   await f.page.addScriptTag({ path: path.join(root, 'playback-core.js') });
+  await f.page.addScriptTag({ path: path.join(root, 'overlay-icons.js') });
   await f.page.addScriptTag({ path: path.join(root, 'content.js') });
   await f.page.evaluate(() => {
     window.shortcutKeys = [];

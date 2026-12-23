@@ -287,6 +287,80 @@ test('steady pointer motion leaves controls untouched and idle pages produce no 
   assert.equal(await countMoves(), 0);
 });
 
+test('Icon order previews the real buttons, cancels drag, and saves drops and arrow moves to open videos', async t => {
+  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('iconOrder')));
+  const video = await fixture();
+  const options = await context.newPage();
+  options.setDefaultTimeout(5000);
+  await options.emulateMedia({reducedMotion:'reduce'});
+  await options.goto(new URL('options.html#overlay',worker.url()).href);
+  const bar = options.locator('#icon-order');
+  const icons = bar.locator('button');
+  const overlay = video.locator('#minimal-video-speed-root .controls .icon-button');
+  const order = buttons=>buttons.evaluateAll(items=>items.map(item=>item.dataset.action));
+  const artwork = buttons=>buttons.evaluateAll(items=>items.map(item=>item.querySelector('svg').innerHTML));
+  await icons.last().waitFor();
+  await bar.scrollIntoViewIfNeeded();
+  assert.equal(await icons.count(),6);
+  assert.deepEqual(await artwork(icons),await artwork(overlay));
+  const tip = options.locator('#order-tip');
+  for (const icon of await icons.all()) {
+    await icon.hover();
+    assert.ok(await tip.isVisible());
+    assert.match(await tip.innerText(),/^(Play|Download|Open|Summarise|Save) /);
+    assert.ok((await icon.getAttribute('aria-description')).startsWith(await tip.innerText()));
+  }
+  await options.locator('#order-heading').hover();
+  assert.ok(await tip.isHidden());
+  await icons.first().focus();
+  await options.keyboard.press('Tab');
+  assert.equal(await tip.innerText(),'Download a video from X');
+  await options.keyboard.press('Escape');
+  assert.ok(await tip.isHidden());
+  const sparkle = bar.getByRole('button',{name:'Summaries'});
+  const drag = async()=>{
+    const start = await sparkle.boundingBox(), end = await icons.first().boundingBox();
+    await options.mouse.move(start.x+15,start.y+15);
+    await options.mouse.down();
+    await options.mouse.move(end.x+15,end.y+15,{steps:10});
+    assert.ok(await tip.isHidden());
+    assert.ok(Math.abs((await sparkle.boundingBox()).x-end.x)<1);
+  };
+  await drag();
+  await options.keyboard.press('Escape');
+  await options.mouse.up();
+  assert.deepEqual(await order(icons),await order(overlay));
+  assert.equal(await worker.evaluate(async()=>Object.hasOwn(await chrome.storage.local.get('iconOrder'),'iconOrder')),false);
+  await drag();
+  await options.mouse.up();
+  await video.waitForFunction(()=>document.querySelector('#minimal-video-speed-root').shadowRoot
+    .querySelector('.controls .icon-button').dataset.action==='luna');
+  assert.equal((await order(icons))[0],'luna');
+  assert.deepEqual(await order(icons),await order(overlay));
+  await sparkle.press('ArrowRight');
+  assert.ok(await sparkle.evaluate(button=>button===document.activeElement));
+  const saved = ['pip','luna','download-x','downie','reader','raindrop'];
+  assert.deepEqual(await worker.evaluate(async()=>(await chrome.storage.local.get('iconOrder')).iconOrder),saved);
+  await options.reload();
+  await icons.last().waitFor();
+  assert.deepEqual(await order(icons),saved);
+  assert.deepEqual(await order(overlay),saved);
+  for (const width of [1120,320]) {
+    await options.setViewportSize({width,height:840});
+    await options.locator('.subsection-heading').scrollIntoViewIfNeeded();
+    assert.ok(await options.locator('#overlay .settings-card').evaluate(card=>card.scrollWidth<=card.clientWidth));
+    for (const icon of [icons.first(),icons.last(),sparkle]) {
+      await icon.hover();
+      const box = await tip.boundingBox(), bounds = await options.locator('.overlay-preview').boundingBox();
+      assert.ok(box.x>=bounds.x && box.x+box.width<=bounds.x+bounds.width+1 && box.y+box.height<bounds.y);
+    }
+    assert.equal(await tip.innerText(),'Summarise a YouTube video');
+    if (process.env.MVS_TEST_OUTPUT) await options.locator('.subsection-heading').screenshot({
+      path:path.join(process.env.MVS_TEST_OUTPUT,'icons-'+width+'.png')});
+  }
+});
+
 test('options try-out and real overlays share bands, including live disable, restore and reset', async () => {
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
   const options = await context.newPage();
@@ -421,7 +495,7 @@ test('Summaries shares the timer, pads the selectors and routes actions for the 
   await page.click('.video-media [data-action=downie]');
   const actions = await page.evaluate(() => window.actions);
   assert.deepEqual(actions.map(m => m.action || m.type), ['reader', 'reader', 'open-reader-url', 'raindrop', 'downie']);
-  assert.equal(actions[0].durationSeconds, 756);
+  assert.equal(actions[0].durationSeconds, undefined);
   assert.equal(actions[1].openExisting, true);
   assert.ok(actions.filter(m => m.action).every(m => m.pageUrl === videoUrl && !('summary' in m) && !('topic' in m)));
   assert.deepEqual(failures, []);
@@ -1038,7 +1112,7 @@ async function chooseLayout(page,columns) {
   await page.click('.layouts [data-columns="'+columns+'"]');
 }
 
-test('Summaries asks within filters, keeps an idea after deletion and offers cached uploads on demand',async()=>{
+test('Summaries asks within filters, keeps an idea after deletion',async()=>{
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
   const url = await worker.evaluate(async () => {
     const db = MVSLuna.storage(indexedDB);
@@ -1049,12 +1123,6 @@ test('Summaries asks within filters, keeps an idea after deletion and offers cac
         topic:'design',summary:'Start with a small test.\n- Try a paper prototype',insights:{times:[65],
           actions:[{point:0,text:'Sketch a prototype before building it.'}]}}));
     }
-    const items = ['tutorial001','tutorial003','tutorial003','tutorial004','tutorial005','tutorial006','bogus'].map(videoId =>
-      ({videoId,title:'Drawing basics',link:'https://invalid.example/',published:'2026-01-02',
-        isShort:videoId === 'tutorial005',isLive:videoId === 'tutorial006'}));
-    await chrome.storage.local.set({ytLists:[{id:'design',name:'Design',channels:[{id:'channel',name:'Design lessons'}]},
-      {id:'empty',name:'Other',channels:[]},{id:'fresh',name:'New',channels:[{id:'new',name:'New artist'}]}],
-      ytListsFeedCache:{channel:{items}},ytListsArchived:{tutorial004:1}});
     return chrome.runtime.getURL('summaries.html');
   });
   const page = await context.newPage();
@@ -1115,28 +1183,6 @@ test('Summaries asks within filters, keeps an idea after deletion and offers cac
   assert.equal(await page.locator('#answer').textContent(),'');
   assert.equal(await page.locator('#ask-form button').isDisabled(),true);
   await page.click('#clear');
-  await libraryPanel(page,'uploads');
-  await page.waitForSelector('#upload-results button');
-  assert.equal(await page.locator('#upload-results button').count(),1);
-  assert.equal(await page.locator('#uploads a[href="feed.html"]').getAttribute('target'),'_blank');
-  assert.equal(await page.evaluate(()=>requests.length),1);
-  await page.selectOption('#upload-groups select','empty');
-  await page.getByText(/No channels/).waitFor();
-  await page.selectOption('#upload-groups select','fresh');
-  await page.getByText(/No cached uploads/).waitFor();
-  await page.selectOption('#upload-groups select','design');
-  await page.waitForSelector('#upload-results button');
-  await worker.evaluate(()=>chrome.storage.local.set({ytListsArchived:{tutorial003:1,tutorial004:1}}));
-  await page.getByText(/No new uploads/).waitFor();
-  await worker.evaluate(()=>chrome.storage.local.set({
-    ytListsArchived:{tutorial004:1},ytListsDurationCache:{tutorial003:{seconds:192,isLive:false}}
-  }));
-  await page.locator('#upload-results small').filter({hasText:'3:12'}).waitFor();
-  assert.equal(await page.locator('#upload-groups select').inputValue(),'design');
-  assert.equal(await page.evaluate(()=>requests.length),1);
-  await page.click('#upload-results button');
-  assert.equal(await page.evaluate(()=>requests[1].pageUrl),'https://www.youtube.com/watch?v=tutorial003');
-  assert.equal(await page.evaluate(()=>requests[1].durationSeconds),192);
   await page.click('.video .more-tools');
   await page.locator('.video').getByText('Keep idea',{exact:true}).click();
   await page.locator('.suggestion').first().click();
@@ -1163,106 +1209,83 @@ test('Summaries asks within filters, keeps an idea after deletion and offers cac
   assert.deepEqual(failures,[]);
   await worker.evaluate(async()=>{
     await MVSLuna.storage(indexedDB)('tutorial002',()=>null);
-    await chrome.storage.local.remove(['ytLists','ytListsFeedCache','ytListsArchived','ytListsDurationCache']);
   });
 });
 
-test('Summaries adds only explicitly chosen channels to a local YT list and preserves concurrent changes',async()=>{
+test('Summaries opens its settings in a separate tab and ignores retired toolbar pins', async t=>{
+  const {page,worker} = await reviewFixture(t,{review:false});
+  const keys = ['summariesToolbar','ytLists','ytListsFeedCache'];
+  t.after(()=>worker.evaluate(keys=>chrome.storage.local.remove(keys),keys));
+  const legacy = {ytLists:[{id:'old',name:'Design',channels:[]}],ytListsFeedCache:{example:{items:[]}}};
+  await worker.evaluate(legacy=>chrome.storage.local.set({...legacy,
+    summariesToolbar:{order:['uploads','lists','status'],pinned:['uploads','lists','status']}}),legacy);
+  await page.reload();
+  await page.locator('.video').first().waitFor();
+  await page.click('#view-toggle');
+  assert.equal(await page.locator('#uploads,#feed-channels,[data-key=uploads],[aria-controls=uploads],a[href="feed.html"],a[href="watch.html"]').count(),0);
+  assert.deepEqual(await page.locator('#toolbar-items > :visible').allTextContents(),['Lists','Status']);
+  await page.locator('#themes .appearance input:checked').press('Tab');
+  assert.ok(await page.locator('#keyboard-shortcuts:focus').count());
+  await page.keyboard.press('Tab');
+  assert.ok(await page.locator('#themes .settings-link:focus').count());
+  if (process.env.MVS_TEST_OUTPUT) await page.locator('#themes').screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'view-menu.png')});
+  const [settings] = await Promise.all([context.waitForEvent('page',{timeout:5000}),
+    page.getByRole('link',{name:'Summaries settings'}).click()]);
+  settings.setDefaultTimeout(5000);
+  await settings.waitForURL(new URL('options.html#summaries',worker.url()).href);
+  await settings.locator('#summaries #summaries-autoplay').waitFor();
+  assert.equal(await settings.locator('.section-nav [aria-current]').innerText(),'Summaries');
+  assert.ok(await settings.locator('#connections #show-reader-panel').count());
+  assert.doesNotMatch(await settings.locator('body').innerText(),/YT Lists|Recent saves/);
+  assert.equal(await settings.locator('.library-link').getAttribute('href'),'summaries.html');
+  for (const width of [1120,320]) {
+    await settings.setViewportSize({width,height:780});
+    await settings.emulateMedia({colorScheme:width===320?'dark':'light',reducedMotion:'reduce'});
+    assert.ok(await settings.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
+      [...document.querySelectorAll('.settings-card')].every(e=>e.scrollWidth<=e.clientWidth+1)));
+    assert.ok(await settings.locator('select').evaluateAll(fields=>fields.every(field=>{
+      const arrow = getComputedStyle(field.parentElement,'::after');
+      return getComputedStyle(field).appearance==='none' && parseFloat(arrow.right)>=20 && arrow.pointerEvents==='none';
+    })));
+    if (process.env.MVS_TEST_OUTPUT) {
+      await settings.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'settings-'+width+'.png')});
+      await settings.locator('#queue-position').screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'queue-'+width+'.png')});
+    }
+  }
+  assert.deepEqual(await worker.evaluate(keys=>chrome.storage.local.get(keys),keys.slice(1)),legacy);
+  await settings.click('.library-link');
+  await page.waitForFunction(()=>!document.hidden,null,{timeout:5000});
+  assert.equal(context.pages().filter(tab=>tab.url()===page.url()).length,1);
+  assert.ok(await page.locator('#themes').isHidden());
+  assert.ok(await page.locator('.video').first().isVisible());
+});
+
+test('Recent saves keeps sync and export available from its own page',async()=>{
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
-  const ids = ['creators001','creators002','creators003'];
-  const url = await worker.evaluate(async ids=>{
-    const db = MVSLuna.storage(indexedDB);
-    const channels = ['Artist','Collaborator','Hidden'].map((name,i)=>({
-      id:'UC'+String(i).repeat(22),name,handle:'@'+name.toLowerCase(),url:'https://invalid.example/'
-    }));
-    for (const [i,id] of ids.entries()) await db(id,()=>({
-      id,job:id,title:'Lesson '+i,author:'Artist',status:'ready',summary:'Private summary',
-      savedAt:Date.now()-i*10000,videoUrl:'https://www.youtube.com/watch?v='+id,topic:'design',
-      publishedAt:'2026-01-10',channels:i === 0 ? channels.slice(0,2) : [channels[i]],archived:i === 2
-    }));
-    await chrome.storage.local.remove('ytLists');
-    return chrome.runtime.getURL('summaries.html');
-  },ids);
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
-  const read = () => worker.evaluate(async()=>(await chrome.storage.local.get('ytLists')).ytLists);
-  const picker = page.locator('#feed-channels');
-  try {
-    await page.goto(url);
-    await page.locator('.video').first().waitFor();
-    await libraryPanel(page,'uploads');
-    await page.getByText(/No channels here/).waitFor();
-    await page.click('#choose-channels');
-    await picker.waitFor();
-    assert.equal(await page.locator('#feed-choices input').count(),2);
-    assert.equal(await page.locator('#feed-choices input:checked').count(),0);
-    await page.fill('#new-feed','Art');
-    await page.fill('#find-feed-channel','@collab');
-    await page.check('#feed-choices label:visible input');
-    await page.press('#find-feed-channel','Enter');
-    assert.ok(await picker.isVisible());
-    await page.click('#cancel-feed');
-    assert.equal(await read(),undefined);
-    await page.click('#choose-channels');
-    await page.fill('#new-feed','Art');
-    await page.getByLabel(/Collaborator @?collaborator/i).first().check();
-    if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'library-channels.png')});
-    await picker.locator('.primary').click();
-    await picker.waitFor({state:'hidden'});
-    const [list] = await read();
-    assert.equal(list.name,'Art');
-    const id = 'UC'+'1'.repeat(22);
-    assert.deepEqual(list.channels,[{id,name:'Collaborator',avatarUrl:'',url:'https://www.youtube.com/channel/'+id}]);
-    await page.getByText(/No cached uploads/).waitFor();
-    await page.click('#choose-channels');
-    await picker.waitFor();
-    assert.equal(await page.locator('#feed-choices input:disabled').count(),1);
-    await page.check('#feed-choices input:enabled');
-    const extra = {id:'external',name:'In another tab',channels:[]};
-    await worker.evaluate(ytLists=>chrome.storage.local.set({ytLists}),[list,extra]);
-    await picker.locator('.primary').click();
-    await picker.waitFor({state:'hidden'});
-    const updated = await read();
-    assert.equal(updated[0].channels.length,2);
-    assert.deepEqual(updated[1],extra);
-    assert.ok(!JSON.stringify(updated).includes('Private summary'));
-    assert.equal((await worker.evaluate(async()=>await MVSLuna.storage(indexedDB)())).length,3);
-    assert.equal(await worker.evaluate(async()=>(await chrome.storage.sync.get('ytLists')).ytLists),undefined);
-    const feedUrl = 'https://www.youtube.com/feeds/videos.xml?channel_id='+id;
-    const fixture = route => route.fulfill({contentType:'text/xml',body:
-      '<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015"><entry><yt:videoId>drawing0001</yt:videoId>'+
-      '<title>A lesson in charcoal</title><published>2026-05-03T12:00:00Z</published></entry></feed>'});
-    await context.route(feedUrl,fixture);
-    try {
-      const opened = context.waitForEvent('page',{timeout:5000});
-      await page.click('#uploads a[href="feed.html"]');
-      const feed = await opened;
-      feed.setDefaultTimeout(6000);
-      await feed.locator('#feed-grid .title').filter({hasText:'A lesson in charcoal'}).waitFor();
-      await page.locator('#upload-results a').filter({hasText:'A lesson in charcoal'}).waitFor();
-      assert.match(await page.locator('#upload-results a').getAttribute('href'),/watch\?v=drawing0001$/);
-      assert.equal((await worker.evaluate(async()=>await MVSLuna.storage(indexedDB)())).length,3);
-      await feed.close();
-    } finally {
-      await context.unroute(feedUrl,fixture);
-    }
-    // Removing a destination in a different tab must not recreate it on submit.
-    await page.click('#choose-channels');
-    await page.selectOption('#feed-destination select',extra.id);
-    await page.locator('#feed-choices input').first().check();
-    await worker.evaluate(ytLists=>chrome.storage.local.set({ytLists}),[updated[0]]);
-    await picker.locator('.primary').click();
-    await page.getByText(/That list was removed/).waitFor();
-    assert.deepEqual(await read(),[updated[0]]);
-    await page.click('#cancel-feed');
-  } finally {
-    await page.close();
-    await worker.evaluate(async ids=>{
-      await chrome.storage.local.remove(['ytLists','ytListsFeedCache','ytListsDurationCache','ytListsOrder']);
-      const db = MVSLuna.storage(indexedDB);
-      for (const id of ids) await db(id,()=>null);
-    },ids);
-  }
+  await page.goto(new URL('watch.html',worker.url()).href);
+  await page.getByRole('link',{name:'Sync and export'}).click();
+  await page.getByText('Not connected. You can still export your local history.').waitFor();
+  assert.ok(await page.locator('#cloud-export').isEnabled());
+  assert.ok(await page.locator('#cloud-import').isDisabled());
+});
+
+test('YouTube Focus mode opens Summaries without mounting YT Lists or Recent saves',async t=>{
+  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('ytListsHideFeedVideos')));
+  await worker.evaluate(()=>chrome.storage.local.set({ytListsHideFeedVideos:true}));
+  const page = await fixture('https://www.youtube.com/','<ytd-browse page-subtype="home"><div id="primary">Home</div></ytd-browse>');
+  const open = page.getByRole('button',{name:'Open Summaries'});
+  await open.waitFor();
+  await page.locator('#mvs-summaries-launcher').waitFor({state:'attached'});
+  assert.ok(await page.locator('#primary').isHidden());
+  assert.equal(await page.locator('#mvs-recent-saves-launcher,#yt-lists-button').count(),0);
+  const [library] = await Promise.all([context.waitForEvent('page',{timeout:5000}),open.click()]);
+  await library.waitForURL(new URL('summaries.html',worker.url()).href);
+  await page.evaluate(()=>{history.pushState({},'', '/@example'); window.dispatchEvent(new Event('yt-navigate-finish'));});
+  assert.ok(await open.isHidden());
+  assert.ok(await page.locator('#primary').isVisible());
 });
 
 test('Summaries caps manual Ask selections, honours suggestions and drops out-of-scope sources across batches',async()=>{
@@ -2945,7 +2968,7 @@ test('Summaries toolbar keeps filters in line, returns to lists and persists vis
     await dialog.waitFor({state:'hidden'});
     assert.equal(await page.evaluate(()=>document.activeElement.id),'view-toggle');
   }
-  for (const name of ['ask','picks','uploads']) {
+  for (const name of ['ask','picks']) {
     await libraryPanel(page,name);
     const section = page.locator('#'+name);
     await settled();
@@ -3576,7 +3599,7 @@ test('Summaries thumbnail actions stay independent of playback and one another',
   await media.getByText('10:21').waitFor();
   assert.ok(await action('reader').evaluate(button=>button===document.activeElement));
   await page.keyboard.press('Enter');
-  assert.deepEqual(await page.evaluate(()=>[readerRequest.author,readerRequest.durationSeconds]),['Studio North',621]);
+  assert.deepEqual(await page.evaluate(()=>[readerRequest.author,readerRequest.durationSeconds]),['Studio North',undefined]);
   assert.ok(await action('reader').isDisabled());
   for (const key of ['raindrop','downie']) {
     await action(key).click();
@@ -3992,7 +4015,7 @@ test('Summaries shares autoplay across new library, theatre and Review players w
   const {page,worker,card,video,add,menu} = await queueFixture(t);
   const options = await context.newPage();
   options.setDefaultTimeout(5000);
-  await options.goto(new URL('options.html#reader',worker.url()).href);
+  await options.goto(new URL('options.html#summaries',worker.url()).href);
   const setting = options.getByRole('checkbox',{name:'Autoplay videos in Summaries'});
   assert.ok(await setting.isChecked());
   assert.match(await options.innerText('#summaries-autoplay-hint'),/watch history.*Play button/);
@@ -4082,7 +4105,7 @@ test('Summaries queue autoplay switch syncs both ways with Settings without chan
   const options = await context.newPage();
   t.after(()=>options.close());
   options.setDefaultTimeout(5000);
-  await options.goto(new URL('options.html#reader',worker.url()).href);
+  await options.goto(new URL('options.html#summaries',worker.url()).href);
   await page.bringToFront();
   await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'});
   await add(0);
@@ -4406,7 +4429,7 @@ test('Summaries queue offers a delayed one-off placement menu and remembers the 
   const options = await context.newPage();
   t.after(()=>options.close());
   options.setDefaultTimeout(5000);
-  await options.goto(new URL('options.html#reader',worker.url()).href);
+  await options.goto(new URL('options.html#summaries',worker.url()).href);
   assert.equal(await options.inputValue('#queue-position'),'bottom');
   if (process.env.MVS_TEST_OUTPUT) await options.locator('.setting-row:has(#queue-position)').screenshot({
     path:path.join(process.env.MVS_TEST_OUTPUT,'queue-preference.png')});

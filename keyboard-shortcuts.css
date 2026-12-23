@@ -9,7 +9,7 @@
 }
 #keyboard-shortcuts:hover, #shortcut-guide header button:hover { background: var(--chip) }
 .page-header #keyboard-shortcuts { margin-left: auto }
-#themes #keyboard-shortcuts { width: 100%; margin-bottom: 12px }
+#themes #keyboard-shortcuts { width: 100%; margin: 12px 0 6px }
 #shortcut-guide {
   width: min(880px,100vw - 24px); max-width: none; height: min(820px,100dvh - 32px);
   max-height: none; border: 1px solid var(--line); border-radius: 16px; padding: 0;

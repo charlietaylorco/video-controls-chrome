@@ -8,8 +8,6 @@ const luna = globalThis.MVSLuna?.create(chrome, MVSLuna.storage(indexedDB, activ
 let readerPanelService, readerWatchStore, readerWatchService, watchRevision = 0, watchAuthRevision = 0;
 chrome.storage?.onChanged?.addListener((changes, area) => {
   if (area === 'local' && changes.readerToken) { watchAuthRevision++; void readerPanelService?.invalidateAuth(); void recentSavesCloud?.invalidateSource(); }
-  if (area === 'local' && changes.recentSavesCloud) updateCloudDestination(changes.recentSavesCloud.newValue);
-  if (area === 'local' && changes.recentSavesOpenWebsite) openWebsiteFromShortcut = changes.recentSavesOpenWebsite.newValue === true;
 });
 const getReaderWatchStore = () => readerWatchStore ||= MVSReaderWatchStore.create({ storage: chrome.storage.local,
   notify: async videoUrl => {
@@ -43,41 +41,26 @@ let viewingTimerService;
 const getViewingTimerService = () => viewingTimerService ||= MVSWatchTimerService.create({ storage: chrome.storage.local, alarms: chrome.alarms });
 chrome.alarms?.onAlarm?.addListener(alarm => { if (alarm.name === 'watch-viewing-timer') void getViewingTimerService().handle({ action: 'get' }); });
 if (chrome.alarms && globalThis.MVSWatchTimerService) void getViewingTimerService().handle({ action: 'get' });
-let recentSavesCloud, sitesSyncBridge, cloudWatchUrl = null, cloudDestinationRevision = 0, openWebsiteFromShortcut = false;
+let recentSavesCloud, sitesSyncBridge;
 const getSitesSyncBridge = () => sitesSyncBridge ||= globalThis.MVSSitesSyncBridge?.create({ chrome });
-const updateCloudDestination = state => {
-  const revision = ++cloudDestinationRevision, site = globalThis.MVSRecentSavesCloud?.origin(state?.origin);
-  cloudWatchUrl = null;
-  if (state?.phase !== 'ready' || state.importComplete !== true || !site) return;
-  chrome.permissions?.contains?.({ origins: [site + '/*'] }, granted => {
-    if (revision === cloudDestinationRevision && granted === true && !chrome.runtime.lastError) cloudWatchUrl = site + '/';
-  });
-};
 const getRecentSavesCloud = () => recentSavesCloud ||= globalThis.MVSRecentSavesCloud?.create({ storage: chrome.storage.local,
   store: getReaderWatchStore(), fetch: globalThis.MVSSitesSyncBridge ? getSitesSyncBridge().request : async () => { throw Object.assign(new Error('sign_in_required'), { code: 'sign_in_required' }); }, permissions: chrome.permissions, alarms: chrome.alarms });
 if (globalThis.MVSRecentSavesCloud && chrome.storage?.local) {
-  chrome.storage.local.get({ recentSavesCloud: null, recentSavesOpenWebsite: false }, values => {
-    openWebsiteFromShortcut = values.recentSavesOpenWebsite === true;
-    updateCloudDestination(values.recentSavesCloud);
-  });
   void getRecentSavesCloud().resume();
   chrome.alarms?.onAlarm?.addListener(alarm => { if (alarm.name === MVSRecentSavesCloud.ALARM) void getRecentSavesCloud().resume(); });
-  chrome.permissions?.onRemoved?.addListener(() => { cloudDestinationRevision++; cloudWatchUrl = null; });
 }
-const openingTabs = new Map();
-const openRecentSaves = tab => openLibraryTab(tab, openWebsiteFromShortcut && cloudWatchUrl || WATCH_URL);
-const openLibraryTab = (sourceTab, destination) => {
-  const privateContext = Boolean(sourceTab?.incognito);
-  const key = destination + ':' + privateContext;
-  if (openingTabs.has(key)) return openingTabs.get(key);
-  const work = new Promise(resolve => {
+let openingSummaries;
+const openSummaries = sourceTab => {
+  if (sourceTab?.incognito) return Promise.resolve({ ok: false, code: "private_context" });
+  if (openingSummaries) return openingSummaries;
+  openingSummaries = new Promise(resolve => {
     const finish = ok => resolve(ok ? { ok: true } : { ok: false, code: "runtime_error" });
     const create = () => {
-      const options = { url: destination };
+      const options = { url: SUMMARIES_URL };
       if (Number.isInteger(sourceTab?.windowId) && sourceTab.windowId >= 0) options.windowId = sourceTab.windowId;
       try { chrome.tabs.create(options, tab => finish(!chrome.runtime.lastError && Boolean(tab))); } catch { finish(false); }
     };
-    const matches = tab => Number.isInteger(tab?.id) && tab.id >= 0 && tab.url === destination && !tab.pendingUrl && Boolean(tab.incognito) === privateContext;
+    const matches = tab => Number.isInteger(tab?.id) && tab.id >= 0 && tab.url === SUMMARIES_URL && !tab.pendingUrl && !tab.incognito;
     try {
       chrome.tabs.query({}, tabs => {
         if (chrome.runtime.lastError) { create(); return; }
@@ -95,10 +78,8 @@ const openLibraryTab = (sourceTab, destination) => {
         });
       });
     } catch { create(); }
-  });
-  openingTabs.set(key, work);
-  work.finally(() => openingTabs.delete(key));
-  return work;
+  }).finally(() => { openingSummaries = null; });
+  return openingSummaries;
 };
 
 const isHttpUrl = (value) => {
@@ -484,7 +465,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
   if (message?.type === 'recent-saves-cloud') {
-    const trusted = sender.id === chrome.runtime.id && typeof sender.url === 'string' && sender.url.split('#')[0] === chrome.runtime.getURL('options.html') &&
+    const trusted = sender.id === chrome.runtime.id && typeof sender.url === 'string' && sender.url === chrome.runtime.getURL('watch-settings.html') &&
       (sender.frameId === undefined || sender.frameId === 0) && (!sender.documentLifecycle || sender.documentLifecycle === 'active');
     if (!trusted || !getRecentSavesCloud()) { sendResponse({ ok: false, code: 'invalid_sender' }); return undefined; }
     getRecentSavesCloud().handle(message).then(sendResponse); return true;
@@ -512,13 +493,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     message = reader ? {
       type: "save-to-reader", pageUrl: target, openExisting: message.openExisting === true,
       title: typeof message.title === "string" ? message.title.slice(0, 500) : undefined,
-      author: typeof message.author === "string" ? message.author.slice(0, 200) : undefined,
-      durationVideoUrl: target, durationSeconds: message.durationSeconds
+      author: typeof message.author === "string" ? message.author.slice(0, 200) : undefined
     } : { type: message.action === "raindrop" ? "save-to-raindrop" : "open-in-downie", pageUrl: target };
   }
-  if (message?.type === "open-watch-list") {
+  if (message?.type === "open-summaries") {
     if (sender.id !== chrome.runtime.id) { sendResponse({ ok: false, code: "invalid_sender" }); return undefined; }
-    openRecentSaves(sender.tab).then(sendResponse); return true;
+    openSummaries(sender.tab).then(sendResponse); return true;
   }
   if (typeof message?.type === "string" && message.type.startsWith("watch-list-")) {
     const trusted = sender.id === chrome.runtime.id && sender.url === chrome.runtime.getURL("watch.html") &&
@@ -593,13 +573,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         "no_video", "no_audio", "access_denied", "range_failed", "changed_file", "metadata_too_large",
         "verification_timeout", "network_failed", "save_failed"];
       sendResponse({ ok: false, code: codes.includes(error?.message) ? error.message : "download_failed" });
-    });
-    return true;
-  }
-
-  if (message?.type === "open-yt-lists" || message?.type === "ytListsOpenFeed") {
-    chrome.tabs.create({ url: FEED_URL }, () => {
-      sendResponse({ ok: !chrome.runtime.lastError });
     });
     return true;
   }
@@ -751,19 +724,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     try {
-      // Migrate retained local flags before this save changes their timestamps.
-      // History failure must not retry or invalidate a successful remote save.
-      try { await getReaderWatchStore().ready(); } catch { /* surfaced after Reader succeeds */ }
+      // Finish the one-time import of old Reader flags before publishing new ones.
+      try { await getReaderWatchStore().ready(); } catch { /* Reader saves still work without local history. */ }
       const metadata = await enrichYouTubeMetadata(targetUrl, sender?.tab?.url, {
         title: message?.title || undefined,
         author: message?.author || undefined
       });
-      if (MVSReaderCore.canonical(message.descriptionVideoUrl) === MVSReaderCore.canonical(targetUrl) && typeof message.description === 'string') {
-        metadata.description = message.description.slice(0, 20000);
-      }
-      // Capture stays bound to the clicked target, even if metadata enrichment
-      // finishes after the user navigates or a YouTube card is recycled.
-      if (MVSReaderCore.canonical(message.durationVideoUrl) === MVSReaderCore.canonical(targetUrl)) {
+      // Only the standalone feed adds entries to the old Reader library.
+      const fromFeed = sender.id === chrome.runtime.id && sender.url === FEED_URL && sender.frameId === 0;
+      if (fromFeed && MVSReaderCore.canonical(message.durationVideoUrl) === MVSReaderCore.canonical(targetUrl)) {
         metadata.durationVideoUrl = MVSReaderCore.canonical(targetUrl);
         metadata.durationSeconds = MVSReaderCore.durationSeconds(message.durationSeconds);
         metadata.durationIsLive = message.durationIsLive === true;
@@ -801,7 +770,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       // Publish the delay before saved flags can provoke an open surface's read.
       let existingSummary = false;
-      try { existingSummary = Boolean(await getReaderWatchStore().cachedSummary(MVSReaderCore.canonical(targetUrl), result?.id)); } catch { /* optional cache */ }
+      if (fromFeed) {
+        try { existingSummary = Boolean(await getReaderWatchStore().cachedSummary(MVSReaderCore.canonical(targetUrl), result?.id)); } catch { /* optional cache */ }
+      }
       try { await getReaderPanelService().recordSave(targetUrl, result?.id, { alreadyExists: response.status === 200, existingSummary }); } catch { /* optional summary refresh */ }
       // Publish the saved flag, identity and cleared deletion marker together.
       // Never retry a failed local write outside Reader's deletion queue.
@@ -811,8 +782,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           () => updatedFlags(READER_SAVED_URLS_KEY, targetUrl, result?.url));
       } catch { stateWarning = true; }
       let historyWarning = false;
-      try { await getReaderWatchStore().recordSave(MVSReaderCore.canonical(targetUrl), result?.id, metadata, { openExisting: message.openExisting === true }); }
-      catch { historyWarning = true; }
+      if (fromFeed) {
+        try { await getReaderWatchStore().recordSave(MVSReaderCore.canonical(targetUrl), result?.id, metadata, { openExisting: message.openExisting === true }); }
+        catch { historyWarning = true; }
+      }
 
       sendResponse({
         ok: true,
@@ -830,8 +803,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 });
 
 chrome.action?.onClicked?.addListener(tab => {
-  void openRecentSaves(tab);
+  void openSummaries(tab);
 });
 chrome.commands?.onCommand.addListener((command, tab) => {
-  if (command === 'open-summaries' && !tab?.incognito) void openLibraryTab(tab,SUMMARIES_URL);
+  if (command === 'open-summaries') void openSummaries(tab);
 });

@@ -19,6 +19,7 @@
   function create(feedback,refreshOverflow) {
     const $ = selector=>document.querySelector(selector);
     const menu = $('#themes'), strip = $('#toolbar-items'), order = $('#toolbar-order'), showAdd = $('#show-add');
+    $('#themes .settings-link').addEventListener('click', () => menu.hidePopover());
     const controls = new Map(), rows = new Map();
     const names = {status:'Status',category:'Category'};
     const defaults = ['status','category','lists','collections'];

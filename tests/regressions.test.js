@@ -17,7 +17,7 @@ test('Reader deleted state uses accessible slashed SVG styling and re-save resto
   assert.match(readerButton['aria-label'], /Deleted from Reader by this extension.*save again/);
   context.setState(true, false);
   assert.equal(readerButton.dataset.readerDeleted, 'false'); assert.equal(readerButton['aria-label'], 'Saved in Reader');
-  assert.match(source, /class="reader-slash"/); assert.match(source, /data-reader-deleted="true"[^}]*color:#ff8585/);
+  assert.match(fs.readFileSync(path.join(root, 'overlay-icons.js'), 'utf8'), /class="reader-slash"/); assert.match(source, /data-reader-deleted="true"[^}]*color:#ff8585/);
 });
 
 test('Reader saved-state responses cannot paint a recycled card and canonical aliases reuse deleted state', async () => {
@@ -360,28 +360,13 @@ test('YT Lists duration cache persists live evidence and treats legacy numeric e
   assert.equal(helpers.applyCachedDuration({ videoId: 'legacy' }).isLive, undefined);
 });
 
-test('closing a channel panel detaches its outside click listener', () => {
-  const source = fs.readFileSync(path.join(root, 'yt-lists-content.js'), 'utf8');
-  const match = source.match(/function removePanel\([^]*?^}/m);
-  const handler = () => {};
-  let removed = 0;
-  const context = {
-    panelOutsideHandler: handler, PANEL_ID: 'panel',
-    document: {
-      removeEventListener(type, listener, capture) {
-        assert.equal(type, 'click');
-        assert.equal(listener, handler);
-        assert.equal(capture, true);
-        removed++;
-      },
-      getElementById() { return { remove() {} }; },
-    },
-  };
-  vm.runInNewContext(`${match[0]}\nremovePanel(); removePanel();`, context);
-  assert.equal(removed, 1);
-  assert.equal(context.panelOutsideHandler, null);
+test('YouTube pages load Focus mode and Summaries without the old feed or history controls', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+  const scripts = manifest.content_scripts.flatMap(entry => entry.js);
+  assert.ok(scripts.includes('youtube-focus.js') && scripts.includes('summaries-launcher.js'));
+  assert.ok(!scripts.includes('yt-lists-content.js') && !scripts.includes('reader-launcher.js'));
+  assert.equal(manifest.action.default_title,'Open Summaries');
 });
-
 
 test('Reader message rejects unrelated shorts without making network requests', async () => {
   const { onMessage, isPreferredVideoPageUrl } = loadBackgroundHelpers({
