@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Minimal Video Speed",
-  "version": "1.24.0",
+  "version": "1.27.0",
   "description": "A minimal top-left overlay for controlling HTML video playback speed.",
   "icons": {
     "16": "icons/watchlater-16.png",
@@ -17,7 +17,7 @@
       "32": "icons/watchlater-32.png",
       "48": "icons/watchlater-48.png"
     },
-    "default_title": "Recent saves"
+    "default_title": "Open Summaries"
   },
   "commands": {
     "open-summaries": {
@@ -107,7 +107,7 @@
         "https://m.youtube.com/*"
       ],
       "js": [
-        "yt-lists-content.js"
+        "youtube-focus.js"
       ],
       "run_at": "document_start"
     },
@@ -124,7 +124,7 @@
         "watch-timer-reminder.js",
         "luna-points.js",
         "reader-core.js",
-        "reader-launcher.js",
+        "summaries-launcher.js",
         "reader-editor.js",
         "reader-peek.js",
         "reader-panel.js"
@@ -140,8 +140,8 @@
         "reader-core.js",
         "reader-duration.js",
         "reader-card-preview.js",
-        "reader-description.js",
         "playback-core.js",
+        "overlay-icons.js",
         "content.js"
       ],
       "match_about_blank": true,

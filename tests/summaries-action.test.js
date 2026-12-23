@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
-const own = 'chrome-extension://extension/watch.html';
+const own = 'chrome-extension://extension/summaries.html';
 function fixture({ tabs = [], fresh, defer = false } = {}) {
   let action, command, message, release;
   const created = [], activated = [], focused = [], queried = [];
@@ -18,20 +18,22 @@ function fixture({ tabs = [], fresh, defer = false } = {}) {
     }, windows: { update(id, patch, cb) { focused.push({ id, ...patch }); cb(); } },
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'background.js'), 'utf8'), { chrome, importScripts() {}, URL, AbortSignal });
-  return { action, command, created, activated, focused, queried, release: () => release(), send: source => new Promise(resolve => message({ type: 'open-watch-list' }, { id: 'extension', tab: source }, resolve)) };
+  return { action, command, created, activated, focused, queried, release: () => release(), send: source => new Promise(resolve => message({ type: 'open-summaries' }, { id: 'extension', tab: source }, resolve)) };
 }
 const tick = () => new Promise(setImmediate);
-test('Summaries shortcut reuses the exact library, independently of the Recent saves toolbar', async () => {
-  const url = own.replace('watch.html','summaries.html');
-  const f = fixture({ tabs:[{id:1,url:own,windowId:4},{id:2,url,windowId:5},{id:3,url,windowId:4,incognito:true}] });
+test('Summaries shortcut and toolbar reuse the same library and ignore legacy tabs', async () => {
+  const url = own;
+  const f = fixture({ tabs:[{id:1,url:own.replace('summaries.html','watch.html'),windowId:4},{id:2,url,windowId:5},{id:3,url,windowId:4,incognito:true}] });
   f.command('other',{windowId:4});
   f.command('open-summaries',{windowId:4,incognito:true});
+  f.action({windowId:4,incognito:true});
+  assert.equal((await f.send({windowId:4,incognito:true})).code,'private_context');
   assert.equal(f.queried.length,0);
   f.command('open-summaries',{windowId:4});
   f.action({windowId:4});
   await tick();
-  assert.deepEqual(f.activated,[{id:2,active:true},{id:1,active:true}]);
-  assert.deepEqual(f.focused,[{id:5,focused:true},{id:4,focused:true}]);
+  assert.deepEqual(f.activated,[{id:2,active:true}]);
+  assert.deepEqual(f.focused,[{id:5,focused:true}]);
   assert.equal(f.created.length,0);
   const fresh = fixture({defer:true});
   fresh.command('open-summaries',{windowId:4});
@@ -42,13 +44,13 @@ test('Summaries shortcut reuses the exact library, independently of the Recent s
   assert.equal(fresh.created[0].url,url);
   assert.equal(fresh.created[0].windowId,4);
 });
-test('toolbar creates Recent saves in its own window, leaving YT Lists navigation available', async () => {
+test('toolbar creates Summaries in its own window and the old tools remain separate', async () => {
   const f = fixture(); f.action({ windowId: 4 }); await tick();
   assert.equal(f.created[0].url, own); assert.equal(f.created[0].windowId, 4); assert.equal(f.activated.length, 0);
   const html = fs.readFileSync(path.join(__dirname, '..', 'watch.html'), 'utf8');
-  assert.match(html, /href="feed.html">YT Lists<\/a>/); assert.ok(!html.includes('href="options.html"')); assert.ok(!html.includes('id="theme"'));
+  assert.match(html, /href="feed.html">YT Lists<\/a>/); assert.ok(!html.includes('href="options.html"')); assert.ok(!html.includes('summaries.html'));
 });
-test('toolbar focuses an exact existing Recent saves tab without reloading or touching unrelated tabs', async () => {
+test('toolbar focuses an exact existing Summaries tab without reloading or touching unrelated tabs', async () => {
   const f = fixture({ tabs: [{ id: 1, url: 'https://www.youtube.com/watch?v=abc', windowId: 4 }, { id: 2, url: own, windowId: 5 }] });
   f.action({ windowId: 4 }); await tick(); assert.equal(f.created.length, 0); assert.deepEqual(f.activated, [{ id: 2, active: true }]); assert.deepEqual(f.focused, [{ id: 5, focused: true }]);
 });

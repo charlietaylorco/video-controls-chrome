@@ -86,7 +86,8 @@
     ['Enter','Send a chat message'],
     ['Shift + Enter','Start a new line in chat'],
     [mod+' + Enter','Save a prompt in Settings'],
-    ['Esc','Close Chat, Scratchpad or Transcript'],
+    ['Tab','Accept a Scratchpad suggestion'],
+    ['Esc','Dismiss a suggestion or close Chat, Scratchpad or Transcript'],
     ...(mac ? [['⌘ + click','Use on Trash to delete without confirmation']] : [])
   ]);
   const browser = group('Browser and YouTube','',[
@@ -97,10 +98,10 @@
     ['Esc','Dismiss a preview or the Reader panel']
   ]);
   group('Menus and settings','',[
-    ['↑ / ↓','Open or navigate Reader and Recent saves menus'],
+    ['↑ / ↓','Open or navigate Reader menus'],
     ['Home / End','First or last menu item or Reader tab'],
     ['↓','Open the viewing timer'],
-    ['Esc','Clear a Recent saves search or close a menu'],
+    ['Esc','Close a menu'],
     ['← / → / ↑ / ↓','Try a speed in Hover preview. Home and End jump to the edges.'],
     ['Tab / Shift + Tab','Focus the next or previous control']
   ]);

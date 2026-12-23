@@ -2,7 +2,7 @@
 
 ## Summaries cards and Review
 
-Choose **Watch here** or a timestamp to load the standard YouTube player. Press Play inside the player to begin. Opening Summaries, stepping between reviews and marking videos do not load players. Review removes its own frame when you move on. The thumbnail and player use the same space. The close button sits beside the video title, which links directly to YouTube at the selected timestamp even if embedding fails.
+Choose **Watch here** or a timestamp to load the standard YouTube player. By default, the player requests autoplay. Turn off **Autoplay videos in Summaries** to start with YouTube’s Play button in the library, Review and queue. Opening Summaries, stepping between reviews and marking videos do not load players. Review removes its own frame when you move on. The thumbnail and player use the same space. The close button sits beside the video title, which links directly to YouTube at the selected timestamp even if embedding fails.
 
 The library keeps a separate player for each visible card. Card details can update without detaching the iframe. Layout changes use CSS, and supported browsers preserve the iframe through reordering with [moveBefore](https://developer.mozilla.org/en-US/docs/Web/API/Element/moveBefore). Closing a player or removing a card from the visible page cancels its player setup. **Close other players** applies on the next manual open and is off by default.
 

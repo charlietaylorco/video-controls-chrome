@@ -469,7 +469,7 @@
       afterStop?.();
     }
     close.onclick = () => { stop(); thumb.focus({preventScroll:true}); };
-    async function openPlayer(anchor, seconds, transfer, autoplay = false, queued = false) {
+    async function openPlayer(anchor, seconds, transfer, queued = false) {
       if (anchor === thumb && row.watching && !row.watched && Number.isSafeInteger(row.resumeSeconds) && row.resumeSeconds > 0)
         seconds = row.resumeSeconds;
       // A sidebar position has no clicked timestamp link.
@@ -515,9 +515,10 @@
       current = attempt;
       syncHeading();
       media.setAttribute('aria-busy', 'true');
-      // Only the queue can request autoplay, and only when explicitly enabled.
+      // Capture one choice for both the navigation and the iframe permission.
+      const {autoplay} = MVSSummaryPlayer;
       const src = 'https://www.youtube.com/embed/' + id + '?playsinline=1&rel=0' +
-        (seconds ? '&start=' + seconds : '') + (autoplay ? '&autoplay=1' : '');
+        (autoplay ? '&autoplay=1' : '') + (seconds ? '&start=' + seconds : '');
       try {
         const tab = await chrome.tabs.getCurrent();
         if (current !== attempt) return;
@@ -614,7 +615,7 @@
     function cancelTransfer() {
       if (current) current.transfer = null;
     }
-    return {stop,update,watch,seek,cancelTransfer,theatre,playQueued:autoplay=>openPlayer(thumb,0,null,autoplay,true),
+    return {stop,update,watch,seek,cancelTransfer,theatre,playQueued:()=>openPlayer(thumb,0,null,true),
       async readTime() {
         const frame = current?.frame;
         if (!frame?.isConnected) return;
@@ -633,5 +634,5 @@
     if (frame && frame === pinned) unpin();
     if (frame) remember(frame);
   }
-  globalThis.MVSSummaryPlayer = {attach,syncProgress,syncMode,select,floatOnReturn};
+  globalThis.MVSSummaryPlayer = {autoplay:false,attach,syncProgress,syncMode,select,floatOnReturn};
 })();

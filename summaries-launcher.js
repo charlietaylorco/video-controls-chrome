@@ -1,12 +1,13 @@
-/* Viewport-owned Recent saves shortcut. Never mounts inside YouTube's layout. */
+/* Viewport-owned Summaries shortcut. Never mounts inside YouTube's layout. */
 (() => {
   const positions = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
+  // Reuse the shortcut’s visibility and corner so an opt-out survives the upgrade.
   const defaults = { showRecentSavesLauncher: true, recentSavesLauncherPosition: 'bottom-left', readerPanelTheme: 'system', showReaderPanel: false };
   const create = ({ document = globalThis.document, window = globalThis.window, chrome = globalThis.chrome } = {}) => {
-    if (document === globalThis.document && globalThis.__mvsRecentLauncher) return globalThis.__mvsRecentLauncher;
+    if (document === globalThis.document && globalThis.__mvsSummariesLauncher) return globalThis.__mvsSummariesLauncher;
     globalThis.__mvsRecentHeader?.destroy?.();
     for (const id of ['mvs-recent-saves-header', 'mvs-recent-saves-header-style', 'mvs-recent-saves-launcher']) document.getElementById(id)?.remove();
-    const host = document.createElement('div'); host.id = 'mvs-recent-saves-launcher';
+    const host = document.createElement('div'); host.id = 'mvs-summaries-launcher';
     const root = host.attachShadow({ mode: 'closed' }), style = document.createElement('style');
     style.textContent = `
       :host{all:initial!important;position:fixed!important;display:block!important;width:32px!important;height:32px!important;margin:0!important;padding:0!important;border:0!important;z-index:2147482999!important;--bg:#fff;--text:#252720;--line:#dedfd7;color-scheme:light}
@@ -21,12 +22,12 @@
       button:hover{filter:brightness(.94)}button:focus-visible{outline:2px solid currentColor;outline-offset:3px}
       svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
     `;
-    const button = document.createElement('button'); button.type = 'button'; button.title = 'Recent saves'; button.setAttribute('aria-label', 'Recent saves');
+    const button = document.createElement('button'); button.type = 'button'; button.title = 'Summaries'; button.setAttribute('aria-label', 'Summaries');
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('d', 'M5 3h14v18l-7-4-7 4V3Zm5 4 5 3-5 3V7Z'); svg.append(path); button.append(svg); root.append(style, button);
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('d', 'M10 3Q10 12 2 12Q10 12 10 21Q10 12 18 12Q10 12 10 3ZM19 2v6m-3-3h6'); svg.append(path); button.append(svg); root.append(style, button);
     button.addEventListener('click', event => {
       event.preventDefault(); event.stopPropagation();
-      try { chrome.runtime.sendMessage({ type: 'open-watch-list' }, () => { void chrome.runtime.lastError; }); } catch { /* refresh the tab after an extension reload */ }
+      try { chrome.runtime.sendMessage({ type: 'open-summaries' }, () => { void chrome.runtime.lastError; }); } catch { /* refresh the tab after an extension reload */ }
     });
     for (const event of ['keydown', 'keyup', 'keypress']) button.addEventListener(event, key => key.stopPropagation());
     const media = window.matchMedia('(prefers-color-scheme: dark)'), settings = { ...defaults }, changed = new Set();
@@ -66,10 +67,10 @@
       chrome.storage.onChanged.removeListener(onStorage); media.removeEventListener('change', sync);
       for (const event of ['fullscreenchange', 'webkitfullscreenchange']) document.removeEventListener(event, sync);
       document.removeEventListener('DOMContentLoaded', schedule); window.removeEventListener('yt-navigate-finish', sync);
-      if (globalThis.__mvsRecentLauncher === controller) delete globalThis.__mvsRecentLauncher;
+      if (globalThis.__mvsSummariesLauncher === controller) delete globalThis.__mvsSummariesLauncher;
     } };
     return controller;
   };
-  globalThis.MVSRecentLauncher = { create };
-  if (typeof document !== 'undefined' && typeof location !== 'undefined' && ['www.youtube.com', 'youtube.com', 'm.youtube.com'].includes(location.hostname) && !location.pathname?.startsWith('/embed/') && !globalThis.__mvsRecentLauncher) globalThis.__mvsRecentLauncher = create();
+  globalThis.MVSSummariesLauncher = { create };
+  if (typeof document !== 'undefined' && typeof location !== 'undefined' && ['www.youtube.com', 'youtube.com', 'm.youtube.com'].includes(location.hostname) && !location.pathname?.startsWith('/embed/') && !globalThis.__mvsSummariesLauncher) globalThis.__mvsSummariesLauncher = create();
 })();

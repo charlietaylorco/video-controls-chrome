@@ -103,9 +103,9 @@ function harness(file, saved = {}, legacy = {}) {
   };
   context.window = context;
   let source = fs.readFileSync(path.join(root, file), 'utf8');
-  if (file === 'yt-lists-content.js') {
-    // Avoid page/channel discovery; exercise focus behaviour with the actual storage listener.
-    source = source.replace('\nprimeFeedFocusMode();', '\n').replace('\nrunAsync(init);', '\n');
+  if (file === 'youtube-focus.js') {
+    // Exercise Focus mode through the actual storage listener.
+    source = source.replace('\nrunAsync(init);', '\n');
     source += `\nglobalThis.focus = {
       refresh: refreshFeedRevealQuotaState, consume: consumeFeedRevealQuota,
       remaining: getFeedRevealRemaining, dayKey: getFeedRevealDayKey,
@@ -121,7 +121,7 @@ function harness(file, saved = {}, legacy = {}) {
 }
 
 test('focus defaults to three unblocks and enforces a saved allowance above three', async () => {
-  const app = harness('yt-lists-content.js');
+  const app = harness('youtube-focus.js');
   await app.focus.refresh();
   app.focus.enable();
   assert.equal(app.focus.remaining(), 3);
@@ -135,7 +135,7 @@ test('focus defaults to three unblocks and enforces a saved allowance above thre
 });
 
 test('lowering and raising the allowance preserves actual usage', async () => {
-  const app = harness('yt-lists-content.js', { [LIMIT]: 8 });
+  const app = harness('youtube-focus.js', { [LIMIT]: 8 });
   await app.focus.refresh();
   app.focus.enable();
   for (let count = 0; count < 6; count++) await app.focus.consume();
@@ -148,7 +148,7 @@ test('lowering and raising the allowance preserves actual usage', async () => {
 });
 
 test('zero disables reveals and cancels a pending countdown immediately', async () => {
-  const app = harness('yt-lists-content.js');
+  const app = harness('youtube-focus.js');
   await app.focus.refresh();
   app.focus.enable();
   app.focus.start();
@@ -157,13 +157,13 @@ test('zero disables reveals and cancels a pending countdown immediately', async 
   app.change({ [LIMIT]: 0 });
   assert.equal(app.focus.pending(), false);
   assert.equal(await app.focus.consume(), false);
-  assert.equal(app.nodes.get('yt-lists-feed-focus').querySelector('[data-action="reveal"]').disabled, true);
-  assert.match(app.nodes.get('yt-lists-feed-focus').querySelector('.focus-status').textContent, /Unblocking is disabled/);
+  assert.equal(app.nodes.get('mvs-feed-focus').querySelector('[data-action="reveal"]').disabled, true);
+  assert.match(app.nodes.get('mvs-feed-focus').querySelector('.focus-status').textContent, /Unblocking is disabled/);
 });
 
 test('completing the delay reveals the feed once and rechecks the saved allowance', async () => {
   for (const allowed of [true, false]) {
-    const app = harness('yt-lists-content.js');
+    const app = harness('youtube-focus.js');
     await app.focus.refresh();
     app.focus.enable();
     app.focus.start();
@@ -179,7 +179,7 @@ test('completing the delay reveals the feed once and rechecks the saved allowanc
 });
 
 test('turning focus off cancels pending reveals, removes blocking, and preserves usage', async () => {
-  const app = harness('yt-lists-content.js');
+  const app = harness('youtube-focus.js');
   await app.focus.refresh();
   app.focus.enable();
   await app.focus.consume();
@@ -187,7 +187,7 @@ test('turning focus off cancels pending reveals, removes blocking, and preserves
   app.change({ [ENABLED]: false });
   assert.equal(app.focus.pending(), false);
   assert.equal(app.classes.has('ytl-hide-feed-videos'), false);
-  assert.equal(app.nodes.has('yt-lists-feed-focus'), false);
+  assert.equal(app.nodes.has('mvs-feed-focus'), false);
   assert.equal(await app.focus.consume(), false);
   app.change({ [ENABLED]: true });
   assert.equal(app.classes.has('ytl-hide-feed-videos'), true);
@@ -199,7 +199,7 @@ test('turning focus off cancels pending reveals, removes blocking, and preserves
 });
 
 test('the local reset boundary restores allowance and non-feed pages do not consume it', async () => {
-  const app = harness('yt-lists-content.js', { [USAGE]: { dayKey: '2000-01-01', count: 9 }, [LIMIT]: 7 });
+  const app = harness('youtube-focus.js', { [USAGE]: { dayKey: '2000-01-01', count: 9 }, [LIMIT]: 7 });
   await app.focus.refresh();
   assert.equal(app.focus.remaining(), 7);
   assert.equal(app.focus.dayKey(new Date(2026, 9, 3, 1, 59).getTime(), 120), '2026-10-02');
@@ -211,7 +211,7 @@ test('the local reset boundary restores allowance and non-feed pages do not cons
 
 test('invalid saved allowances fall back to three; numeric values are bounded integers', async () => {
   for (const [value, expected] of [[null, 3], ['5', 3], [NaN, 3], [Infinity, 3], [-1, 0], [101, 100], [4.9, 4]]) {
-    const app = harness('yt-lists-content.js', { [LIMIT]: value });
+    const app = harness('youtube-focus.js', { [LIMIT]: value });
     await app.focus.refresh();
     assert.equal(app.focus.remaining(), expected);
   }
@@ -295,17 +295,34 @@ test('Scratchpad lookback defaults to 25 seconds and remembers valid changes inc
   }
 });
 
-test('Summaries queue autoplay is opt-in and independent of the countdown',()=>{
+test('Summaries autoplay defaults on, honours saved queue choices and leaves the countdown alone',()=>{
   const app = harness('options.js',{summariesQueueDelay:0});
-  const input = app.input('queue-autoplay');
-  assert.equal(input.checked,false);
-  input.checked = true;
+  const input = app.input('summaries-autoplay');
+  assert.equal(input.checked,true);
+  input.checked = false;
   input.events.change();
-  assert.equal(app.data.summariesQueueAutoplay,true);
-  assert.equal(harness('options.js',app.data).input('queue-autoplay').checked,true);
+  assert.equal(app.data.summariesQueueAutoplay,false);
+  assert.equal(harness('options.js',app.data).input('summaries-autoplay').checked,false);
+  app.change({summariesQueueAutoplay:true});
+  assert.equal(input.checked,true);
   app.change({summariesQueueAutoplay:false});
   assert.equal(input.checked,false);
+  app.change({summariesQueueAutoplay:undefined});
+  assert.equal(input.checked,true);
   assert.equal(app.data.summariesQueueDelay,0);
+});
+
+test('Summaries restores the autoplay switch when Settings cannot save a change',()=>{
+  const app = harness('options.js',{summariesQueueAutoplay:false});
+  const input = app.input('summaries-autoplay');
+  app.context.chrome.storage.local.set = (_,callback)=>{
+    app.context.chrome.runtime.lastError = {message:'Storage unavailable'};
+    callback();
+  };
+  input.checked = true;
+  input.events.change();
+  assert.equal(input.checked,false);
+  assert.equal(app.input('status').dataset.error,'true');
 });
 
 test('Summaries carries existing PiP opt-outs over to window switching and saves each switch separately',()=>{
@@ -373,17 +390,17 @@ test('Reader popover theme defaults to system, validates modes and persists with
   assert.equal(harness('options.js', { readerPanelTheme: 'invalid' }).input('reader-panel-theme').value, 'system');
 });
 
-test('Recent saves shortcut options default on/bottom-left, persist four corners and opt-out without changing the Reader panel/token', () => {
+test('Summaries shortcut options default on/bottom-left, persist four corners and opt-out without changing the Reader panel/token', () => {
   const app = harness('options.js', { showReaderPanel:true, readerToken:'fixture-token' });
-  assert.equal(app.input('show-recent-saves-launcher').checked,true); assert.equal(app.input('recent-saves-launcher-position').value,'bottom-left');
+  assert.equal(app.input('show-summaries-launcher').checked,true); assert.equal(app.input('summaries-launcher-position').value,'bottom-left');
   for (const position of ['top-left','top-right','bottom-left','bottom-right']) {
-    app.input('recent-saves-launcher-position').value=position; app.input('recent-saves-launcher-position').events.change();
-    assert.equal(app.data.recentSavesLauncherPosition,position); assert.equal(harness('options.js',app.data).input('recent-saves-launcher-position').value,position);
+    app.input('summaries-launcher-position').value=position; app.input('summaries-launcher-position').events.change();
+    assert.equal(app.data.recentSavesLauncherPosition,position); assert.equal(harness('options.js',app.data).input('summaries-launcher-position').value,position);
   }
-  app.input('show-recent-saves-launcher').checked=false; app.input('show-recent-saves-launcher').events.change();
-  assert.equal(harness('options.js',app.data).input('show-recent-saves-launcher').checked,false);
+  app.input('show-summaries-launcher').checked=false; app.input('show-summaries-launcher').events.change();
+  assert.equal(harness('options.js',app.data).input('show-summaries-launcher').checked,false);
   assert.equal(app.data.showReaderPanel,true); assert.equal(app.data.readerToken,'fixture-token');
-  assert.equal(harness('options.js',{recentSavesLauncherPosition:'invalid'}).input('recent-saves-launcher-position').value,'bottom-left');
+  assert.equal(harness('options.js',{recentSavesLauncherPosition:'invalid'}).input('summaries-launcher-position').value,'bottom-left');
 });
 
 test('viewing timer default initializes to 15 and persists separately from session state', () => {

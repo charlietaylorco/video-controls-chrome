@@ -83,7 +83,7 @@ test('Raindrop reports missing credentials, API failures, and network failures',
 
 test('icon ordering moves existing buttons, ignores unknowns and keeps newly added actions', () => {
   const source = fs.readFileSync(path.join(__dirname, '../content.js'), 'utf8');
-  const start = source.indexOf('  const defaultIconOrder =');
+  const start = source.indexOf('  const applyIconOrder =');
   const end = source.indexOf('  let buttonStatusTimer', start);
   const actions = ['pip', 'download-x', 'downie', 'luna', 'reader', 'raindrop'];
   const buttons = Object.fromEntries(actions.map(action => [action, { action }]));
@@ -92,6 +92,7 @@ test('icon ordering moves existing buttons, ignores unknowns and keeps newly add
   const context = { shadowRoot: { querySelector(selector) {
     return selector === '.controls' ? controls : buttons[selector.match(/data-action="([^"]+)"/)[1]];
   } } };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../overlay-icons.js'), 'utf8'), context);
   vm.runInNewContext(source.slice(start, end) + '\nglobalThis.applyOrder = applyIconOrder;', context);
   context.applyOrder(['reader', 'reader', 'unknown', 'downie']);
   assert.deepEqual(children.map(button => button.action), ['reader', 'downie', 'pip', 'download-x', 'luna', 'raindrop']);

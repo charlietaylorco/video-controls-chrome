@@ -10,8 +10,9 @@
     <script src="keyboard-shortcuts.js" defer></script>
     <script src="playback-core.js" defer></script>
     <script src="options-ui.js" defer></script>
-    <script src="recent-saves-cloud.js" defer></script>
     <script src="options.js" defer></script>
+    <script src="overlay-icons.js" defer></script>
+    <script src="options-order.js" defer></script>
     <script src="options-prompts.js" defer></script>
     <script src="options-raindrop.js" defer></script>
   </head>
@@ -19,26 +20,162 @@
     <a class="skip-link" href="#settings">Skip to settings</a>
     <header class="app-header"><div class="app-header-inner">
       <div class="brand"><img src="icons/watchlater-64.png" width="30" height="30" alt="">Video controls</div>
-      <a class="recent-link" href="watch.html">Recent saves <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M5 15 15 5M6 5h9v9"/></svg></a>
+      <a class="library-link" href="summaries.html">Summaries <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M5 15 15 5M6 5h9v9"/></svg></a>
     </div></header>
     <div class="settings-layout">
       <aside class="sidebar">
         <p class="nav-label">Preferences</p>
-        <nav class="section-nav" aria-label="Settings sections"><a href="#playback" aria-current="location"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="m7 4 10 6-10 6Z"/></svg><span>Playback</span></a>
-<a href="#hover-preview"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M7 4v12M13 4v12"/></svg><span>Hover preview</span></a>
-<a href="#overlay"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M6 7h5M6 10h2"/></svg><span>Video overlay</span></a>
-<a href="#focus"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="6"/><circle cx="10" cy="10" r="2"/></svg><span>Focus mode</span></a>
-<a href="#reader"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M5 3h10v14l-5-3-5 3Z"/></svg><span>Reader &amp; saves</span></a>
-<a href="#prompts"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h14v10H8l-5 3Z M6 8h8M6 11h5"/></svg><span>Prompts</span></a>
-<a href="#connections"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="m7 13 6-6M7 7l1-1a4 4 0 0 1 6 6l-1 1M13 13l-1 1a4 4 0 0 1-6-6l1-1"/></svg><span>Connections</span></a>
-</nav>
-        <p class="sidebar-note">Prompts and API tokens have their own Save buttons.</p>
+        <nav class="section-nav" aria-label="Settings sections">
+          <a href="#summaries" aria-current="location"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4c1 6 2 7 8 8-6 1-7 2-8 8-1-6-2-7-8-8 6-1 7-2 8-8ZM19 2v6m-3-3h6"/></svg><span>Summaries</span></a>
+          <a href="#prompts"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h14v10H8l-5 3Z M6 8h8M6 11h5"/></svg><span>Prompts</span></a>
+          <a href="#playback"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="m7 4 10 6-10 6Z"/></svg><span>Playback</span></a>
+          <a href="#hover-preview"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M7 4v12M13 4v12"/></svg><span>Hover preview</span></a>
+          <a href="#overlay"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M6 7h5M6 10h2"/></svg><span>Video overlay</span></a>
+          <a href="#focus"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="6"/><circle cx="10" cy="10" r="2"/></svg><span>Focus mode</span></a>
+          <a href="#connections"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="m7 13 6-6M7 7l1-1a4 4 0 0 1 6 6l-1 1M13 13l-1 1a4 4 0 0 1-6-6l1-1"/></svg><span>Connections</span></a>
+        </nav>
       </aside>
       <main id="settings" tabindex="-1">
-        <header class="page-header"><div><h1>Settings</h1><p class="page-intro">Set your pace. Keep your focus.</p></div>
+        <header class="page-header"><div><h1>Settings</h1><p class="page-intro">Changes save automatically unless a Save button is shown.</p></div>
           <button id="keyboard-shortcuts" type="button" aria-haspopup="dialog">Keyboard shortcuts</button>
-          <p class="autosave-note">Controls save automatically</p>
         </header>
+        <section class="settings-section" id="summaries" aria-labelledby="summaries-heading" tabindex="-1">
+          <div class="section-heading">
+            <h2 id="summaries-heading">Summaries</h2>
+          </div>
+          <h3 class="group-heading">Playback and queue</h3>
+          <div class="settings-card settings-rows">
+            <label class="toggle-item" for="summaries-autoplay">
+              <span class="setting-copy">
+                <span class="setting-title" id="summaries-autoplay-title">Autoplay videos in Summaries</span>
+                <span class="setting-hint" id="summaries-autoplay-hint">Start videos automatically in the library, Review and queue. YouTube may leave autoplayed videos out of your watch history. Turn this off to start each video with YouTube’s Play button.</span>
+              </span>
+              <input class="toggle-input" id="summaries-autoplay" type="checkbox" checked aria-labelledby="summaries-autoplay-title" aria-describedby="summaries-autoplay-hint">
+            </label>
+            <div class="setting-row">
+              <div class="setting-copy">
+                <label for="queue-position">Add to queue</label>
+                <span class="setting-hint">Choose where new videos go. Hover over the queue button on a card to choose either position for that video.</span>
+              </div>
+              <span class="select-wrap">
+                <select id="queue-position">
+                  <option value="top">Top of queue</option>
+                  <option value="bottom" selected>Bottom of queue</option>
+                </select>
+              </span>
+            </div>
+            <div class="setting-row">
+              <div class="setting-copy"><label for="queue-delay">Queue countdown</label><span class="setting-hint">With autoplay on, wait 0–60 seconds before playing the next video. With it off, the queue waits for you to choose what’s next.</span></div>
+              <div class="number-control"><input id="queue-delay" type="number" min="0" max="60" step="1" value="5" inputmode="numeric" aria-label="Queue countdown in seconds"><span aria-hidden="true">sec</span></div>
+            </div>
+            <label class="toggle-item" for="close-other-players">
+              <span class="setting-copy">
+                <span class="setting-title">Close other players</span>
+                <span class="setting-hint">In the Summaries grid, close other players when you open a video or timestamp. Leave off to watch several at once.</span>
+              </span>
+              <input class="toggle-input" id="close-other-players" type="checkbox">
+            </label>
+            <div class="setting-row">
+              <div class="setting-copy"><label for="watch-timer-default-minutes">Default viewing timer</label><span class="setting-hint">1–180 whole minutes. A one-off timer won’t change this default.</span></div>
+              <div class="number-control"><input id="watch-timer-default-minutes" type="number" min="1" max="180" step="1" value="15" inputmode="numeric" aria-label="Default viewing timer minutes"><span aria-hidden="true">min</span></div>
+            </div>
+          </div>
+          <h3 class="group-heading">Picture-in-picture</h3>
+          <div class="settings-card settings-rows">
+            <label class="toggle-item" for="summaries-auto-pip">
+              <span class="setting-copy">
+                <span class="setting-title">Picture-in-picture on tab switch</span>
+                <span class="setting-hint">Pop out a video when you switch tabs from Summaries or Review. Some browsers require a recent click in the player.</span>
+              </span>
+              <input class="toggle-input" id="summaries-auto-pip" type="checkbox" checked>
+            </label>
+            <label class="toggle-item" for="summaries-window-pip">
+              <span class="setting-copy">
+                <span class="setting-title">Picture-in-picture on window switch</span>
+                <span class="setting-hint">Try to pop out the playing video when another window or app takes focus, even if the video is still visible.</span>
+              </span>
+              <input class="toggle-input" id="summaries-window-pip" type="checkbox" checked>
+            </label>
+          </div>
+          <h3 class="group-heading">Scratchpad and transcript</h3>
+          <div class="settings-card settings-rows">
+            <div class="setting-row">
+              <div class="setting-copy">
+                <label for="note-mode">Scratchpad suggestions</label>
+                <span class="setting-hint" id="note-mode-hint">Add a timestamp at the end of your notes and press Tab to accept a suggestion. Local uses saved captions. AI sends the title and nearby captions to OpenAI and uses credits even if you dismiss the suggestion.</span>
+              </div>
+              <span class="select-wrap">
+                <select id="note-mode" aria-describedby="note-mode-hint">
+                  <option value="local">Local excerpt</option>
+                  <option value="ai">AI main point</option>
+                </select>
+              </span>
+            </div>
+            <div class="setting-row">
+              <div class="setting-copy">
+                <label for="note-lookback">Caption lookback</label>
+                <span class="setting-hint" id="note-lookback-hint">Use the last 1–60 seconds of captions. The default is 25 seconds. Set to 0 to turn off suggestions.</span>
+              </div>
+              <div class="number-control"><input id="note-lookback" type="number" min="0" max="60" step="1" value="25" inputmode="numeric" aria-describedby="note-lookback-hint"><span aria-hidden="true">sec</span></div>
+            </div>
+            <label class="toggle-item" for="show-transcript">
+              <span class="setting-copy">
+                <span class="setting-title">Show transcript</span>
+                <span class="setting-hint">Read saved captions below Scratchpad in Summaries, Review and the sidebar. No API credits needed.</span>
+              </span>
+              <input class="toggle-input" id="show-transcript" type="checkbox">
+            </label>
+          </div>
+          <h3 class="group-heading">Library and shortcuts</h3>
+          <div class="settings-card settings-rows">
+            <label class="toggle-item" for="show-summaries-launcher">
+              <span><span class="setting-title">Summaries shortcut on YouTube</span>
+              <span class="setting-hint">Show a floating shortcut while browsing YouTube. It hides on watch pages, live videos and in fullscreen.</span></span>
+              <input class="toggle-input" id="show-summaries-launcher" type="checkbox">
+            </label>
+            <div class="setting-row">
+              <div class="setting-copy"><label for="summaries-launcher-position">Shortcut position</label></div>
+              <span class="select-wrap">
+                <select id="summaries-launcher-position">
+                  <option value="top-left">Top left</option><option value="top-right">Top right</option><option value="bottom-left">Bottom left</option><option value="bottom-right">Bottom right</option>
+                </select>
+              </span>
+            </div>
+            <div class="setting-row">
+              <div class="setting-copy"><label for="reader-panel-theme">Default appearance</label><span class="setting-hint">Applies to Settings, Reader popovers and Summaries when its appearance is set to Auto.</span></div>
+              <span class="select-wrap">
+                <select id="reader-panel-theme" aria-label="Default appearance">
+                  <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
+                </select>
+              </span>
+            </div>
+          </div>
+        </section>
+        <section class="settings-section" id="prompts" aria-labelledby="prompts-heading" tabindex="-1">
+          <div class="section-heading">
+            <h2 id="prompts-heading">Prompts</h2>
+            <p>Set the voice, length and focus of future responses. Prompts are saved locally and sent to the model with matching requests.</p>
+          </div>
+          <div class="settings-card settings-rows">
+            <details class="prompt" data-kind="summary">
+              <summary>Summary<span></span></summary>
+              <p class="hint">Applies to new and regenerated summaries. We include the title, channel and transcript. Only the separate analysis uses the video description to check for promotions. With the default prompt, correcting generic openings can use one extra paid request.</p>
+            </details>
+            <details class="prompt" data-kind="chat">
+              <summary>Chat with<span></span></summary>
+              <p class="hint">Applies to your next message in any video chat. We include the available source and keep citation rules in place.</p>
+            </details>
+          </div>
+          <template id="prompt-editor">
+            <textarea rows="10" maxlength="6000" disabled></textarea>
+            <div class="prompt-actions">
+              <button type="button" class="restore">Restore default</button>
+              <span role="status"></span>
+              <button type="button" class="discard" hidden>Cancel</button>
+              <button type="button" class="save-button" disabled>Save prompt</button>
+            </div>
+          </template>
+        </section>
         <section class="settings-section" id="playback" aria-labelledby="playback-heading" tabindex="-1">
 <div class="section-heading">
           <h2 id="playback-heading">Playback</h2>
@@ -197,7 +334,7 @@
         </section>
         <section class="settings-section" id="overlay" aria-labelledby="overlay-heading" tabindex="-1">
 <div class="section-heading">
-          <h2 id="overlay-heading">Overlay</h2>
+          <h2 id="overlay-heading">Video overlay</h2>
           <p>Choose which hints and actions appear over videos.</p>
         </div><div class="settings-card "><div class="toggle-list">
           <label class="toggle-item" for="show-hover-slow-zone-hint">
@@ -231,7 +368,18 @@
         <label class="toggle-item" for="show-raindrop">
           <span class="setting-copy"><span class="setting-title">Raindrop button</span><span class="setting-hint">Save YouTube videos to Raindrop.io.</span></span>
           <input class="toggle-input" id="show-raindrop" type="checkbox">
-        </label></div><div class="subsection-heading"><h3 id="order-heading">Icon order</h3><p>Move actions left or right. Unavailable actions stay hidden in the overlay.</p></div><div id="icon-order" class="settings-rows"></div></div>
+        </label>
+        </div>
+        <div class="subsection-heading">
+          <h3 id="order-heading">Icon order</h3>
+          <p id="order-help">Drag icons or use the left and right arrow keys to reorder them. Dimmed icons are off, but you can still move them.</p>
+          <div class="overlay-preview">
+            <div class="speed-preview" aria-hidden="true"><span>::</span><span>1x</span><span>2x</span><span>3x</span><span>−</span><span>+</span></div>
+            <div id="icon-order" role="group" aria-labelledby="order-heading" aria-describedby="order-help"></div>
+            <span id="order-tip" aria-hidden="true" hidden></span>
+          </div>
+        </div>
+        </div>
 </section>
         <section class="settings-section" id="focus" aria-labelledby="focus-heading" tabindex="-1">
 <div class="section-heading">
@@ -266,132 +414,17 @@
           <input class="time-input" id="feed-reveal-day-end" type="time" step="60">
         </div></div></div>
 </section>
-        <section class="settings-section" id="reader" aria-labelledby="reader-heading" tabindex="-1">
-<div class="section-heading"><h2 id="reader-heading">Reader &amp; Recent saves</h2><p>Make space for the videos you want to come back to.</p></div><div class="settings-card "><div class="settings-rows">        <div class="setting-row">
-          <div class="setting-copy"><label for="watch-timer-default-minutes">Default viewing timer</label><span class="setting-hint">1–180 whole minutes. A one-off timer won’t change this default.</span></div>
-          <div class="number-control"><input id="watch-timer-default-minutes" type="number" min="1" max="180" step="1" value="15" inputmode="numeric" aria-label="Default viewing timer minutes"><span aria-hidden="true">min</span></div>
-        </div>
-        <div class="setting-row">
-          <div class="setting-copy">
-            <label for="queue-position">Add to queue</label>
-            <span class="setting-hint">Choose where new videos go. Hover over the queue button on a card to choose either position for that video.</span>
-          </div>
-          <select id="queue-position">
-            <option value="top">Top of queue</option>
-            <option value="bottom" selected>Bottom of queue</option>
-          </select>
-        </div>
-        <label class="toggle-item" for="queue-autoplay">
-          <span class="setting-copy">
-            <span class="setting-title">Autoplay queued videos</span>
-            <span class="setting-hint">Start queued videos automatically. Leave off to keep finished video actions on screen until you choose what to do, then use YouTube’s Play button.</span>
-          </span>
-          <input class="toggle-input" id="queue-autoplay" type="checkbox">
-        </label>
-        <div class="setting-row">
-          <div class="setting-copy"><label for="queue-delay">Queue countdown</label><span class="setting-hint">With autoplay on, wait 0–60 seconds before playing the next video. Set 0 to play it immediately.</span></div>
-          <div class="number-control"><input id="queue-delay" type="number" min="0" max="60" step="1" value="5" inputmode="numeric" aria-label="Queue countdown in seconds"><span aria-hidden="true">sec</span></div>
-        </div>
-        <label class="toggle-item" for="summaries-auto-pip">
-          <span class="setting-copy">
-            <span class="setting-title">Picture-in-picture on tab switch</span>
-            <span class="setting-hint">Pop out a video when you switch tabs from Summaries or Review. Some browsers require a recent click in the player.</span>
-          </span>
-          <input class="toggle-input" id="summaries-auto-pip" type="checkbox" checked>
-        </label>
-        <label class="toggle-item" for="summaries-window-pip">
-          <span class="setting-copy">
-            <span class="setting-title">Picture-in-picture on window switch</span>
-            <span class="setting-hint">Try to pop out the playing video when another window or app takes focus, even if the video is still visible.</span>
-          </span>
-          <input class="toggle-input" id="summaries-window-pip" type="checkbox" checked>
-        </label>
-        <label class="toggle-item" for="close-other-players">
-          <span class="setting-copy">
-            <span class="setting-title">Close other players</span>
-            <span class="setting-hint">In the Summaries grid, close other players when you open a video or timestamp. Leave off to watch several at once.</span>
-          </span>
-          <input class="toggle-input" id="close-other-players" type="checkbox">
-        </label>
-        <label class="toggle-item" for="show-transcript">
-          <span class="setting-copy">
-            <span class="setting-title">Show transcript</span>
-            <span class="setting-hint">Read saved captions below Scratchpad in Summaries, Review and the sidebar. No API credits needed.</span>
-          </span>
-          <input class="toggle-input" id="show-transcript" type="checkbox">
-        </label>
-        <div class="setting-row">
-          <div class="setting-copy">
-            <label for="note-mode">Scratchpad suggestions</label>
-            <span class="setting-hint" id="note-mode-hint">Local picks a phrase from saved captions. AI sends the video title and nearby captions to OpenAI for each suggested note and uses API credits. Your notes stay private.</span>
-          </div>
-          <select id="note-mode" aria-describedby="note-mode-hint">
-            <option value="local">Local excerpt</option>
-            <option value="ai">AI main point</option>
-          </select>
-        </div>
-        <div class="setting-row">
-          <div class="setting-copy">
-            <label for="note-lookback">Caption lookback</label>
-            <span class="setting-hint" id="note-lookback-hint">How far back to look when you add a timestamp. Choose 1–60 seconds (default 25), or 0 to turn suggestions off.</span>
-          </div>
-          <div class="number-control"><input id="note-lookback" type="number" min="0" max="60" step="1" value="25" inputmode="numeric" aria-describedby="note-lookback-hint"><span aria-hidden="true">sec</span></div>
-        </div>
-        <label class="toggle-item" for="show-recent-saves-launcher">
-          <span><span class="setting-title">Recent saves shortcut</span>
-          <span class="setting-hint">Open Recent saves from a small floating button on YouTube. Separate from the Reader panel; hidden in fullscreen.</span></span>
-          <input class="toggle-input" id="show-recent-saves-launcher" type="checkbox">
-        </label>
-        <div class="setting-row">
-          <div class="setting-copy"><label for="recent-saves-launcher-position">Shortcut position</label></div>
-          <select id="recent-saves-launcher-position">
-            <option value="top-left">Top left</option><option value="top-right">Top right</option><option value="bottom-left">Bottom left</option><option value="bottom-right">Bottom right</option>
-          </select>
-        </div>
-        <label class="toggle-item" for="show-reader-panel">
-          <span><span class="setting-title">Reader panel on YouTube Live</span>
-          <span class="setting-hint">On /live/ pages, show a top-right shortcut to the Reader summary, tags and Document Note.</span></span>
-          <input class="toggle-input" id="show-reader-panel" type="checkbox">
-        </label>
-        <div class="setting-row">
-          <div class="setting-copy"><label for="reader-panel-theme">Appearance</label><span class="setting-hint">The theme for settings, Recent saves and Reader popovers.</span></div>
-          <select id="reader-panel-theme" aria-label="Appearance for settings, Recent saves and Reader">
-            <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
-          </select>
-        </div>
-        </div></div>
-</section>
-        <section class="settings-section" id="prompts" aria-labelledby="prompts-heading" tabindex="-1">
-          <div class="section-heading">
-            <h2 id="prompts-heading">Prompts</h2>
-            <p>Set the voice, length and focus of future responses. Prompts are saved locally and sent to the model with matching requests.</p>
-          </div>
-          <div class="settings-card settings-rows">
-            <details class="prompt" data-kind="summary">
-              <summary>Summary<span></span></summary>
-              <p class="hint">Applies to new and regenerated summaries. We include the title, channel and transcript. Only the separate analysis uses the video description to check for promotions. With the default prompt, correcting generic openings can use one extra paid request.</p>
-            </details>
-            <details class="prompt" data-kind="chat">
-              <summary>Chat with<span></span></summary>
-              <p class="hint">Applies to your next message in any video chat. We include the available source and keep citation rules in place.</p>
-            </details>
-          </div>
-          <template id="prompt-editor">
-            <textarea rows="10" maxlength="6000" disabled></textarea>
-            <div class="prompt-actions">
-              <button type="button" class="restore">Restore default</button>
-              <span role="status"></span>
-              <button type="button" class="discard" hidden>Cancel</button>
-              <button type="button" class="save-button" disabled>Save prompt</button>
-            </div>
-          </template>
-        </section>
         <section class="settings-section" id="connections" aria-labelledby="connections-heading" tabindex="-1">
 <div class="section-heading"><h2 id="connections-heading">Connections</h2><p>Connect your services. Tokens are saved only when you choose Save token.</p></div><div class="connections"><article class="settings-card connection-card" aria-labelledby="reader-connection-heading">
       <div class="connection-header"><span class="service-mark"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M5 3h10v14l-5-3-5 3Z"/></svg></span><div><h3 id="reader-connection-heading">Readwise Reader</h3><p>Save videos, read summaries and keep your notes.</p></div></div>
       <label class="token-label" for="reader-token">Readwise Reader API token</label>
       <div class="token-row"><input class="token-input" id="reader-token" type="password" spellcheck="false" autocomplete="off" placeholder="Paste your API token" aria-describedby="reader-token-hint"><button class="save-button" id="save-token" type="button">Save token</button></div>
       <p class="hint" id="reader-token-hint">Get your token from <a href="https://readwise.io/access_token" target="_blank" rel="noreferrer">Readwise</a>. Stored locally in this browser.</p>
+      <label class="toggle-item" for="show-reader-panel">
+          <span><span class="setting-title">Reader panel on YouTube Live</span>
+          <span class="setting-hint">On /live/ pages, show a top-right shortcut to the Reader summary, tags and Document Note.</span></span>
+          <input class="toggle-input" id="show-reader-panel" type="checkbox">
+        </label>
     </article><article class="settings-card connection-card" aria-labelledby="raindrop-heading">
       <div class="connection-header"><span class="service-mark"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M5 15a4 4 0 0 1-1-7 5 5 0 0 1 9-3 4 4 0 1 1 2 10Z"/></svg></span><div><h3 id="raindrop-heading">Raindrop.io</h3><p>Save YouTube videos and embeds with optional tags and a collection.</p></div></div>
       <label class="token-label" for="raindrop-token">Raindrop.io API token</label>
@@ -402,21 +435,10 @@
         <input class="token-input" id="raindrop-tags" type="text" placeholder="e.g. video, watch later" aria-describedby="raindrop-tags-hint" disabled>
         <p class="hint" id="raindrop-tags-hint">Separate tags with commas. Added to every future save from this extension. Leave blank for no tags. Changes save automatically.</p>
         <label class="token-label" for="raindrop-collection">Collection (optional)</label>
-        <div class="token-row"><select id="raindrop-collection" aria-describedby="raindrop-collection-hint" disabled><option value="-1">Unsorted (default)</option></select><button class="save-button" id="refresh-raindrop-collections" type="button" disabled>Refresh collections</button></div>
+        <div class="token-row"><span class="select-wrap"><select id="raindrop-collection" aria-describedby="raindrop-collection-hint" disabled><option value="-1">Unsorted (default)</option></select></span><button class="save-button" id="refresh-raindrop-collections" type="button" disabled>Refresh collections</button></div>
         <p class="hint" id="raindrop-collection-hint">Choose an existing collection for future saves. Changes save automatically; existing bookmarks stay as they are.</p>
         <p class="hint" id="raindrop-settings-status" role="status" aria-live="polite"></p>
       </div>
-    </article><article class="settings-card connection-card" aria-labelledby="cloud-heading">
-      <div class="connection-header"><span class="service-mark" aria-hidden="true">↗</span><div><h3 id="cloud-heading">Recent saves website</h3><p>Keep your retained videos and summaries in your private website.</p></div></div>
-      <label class="token-label" for="cloud-origin">Website address</label>
-      <div class="token-row"><input class="token-input" id="cloud-origin" type="url" spellcheck="false" autocomplete="off" value="https://watchlater.chimping.chatgpt.site" readonly></div>
-      <label class="token-label" for="cloud-token">Device token</label>
-      <div class="token-row"><input class="token-input" id="cloud-token" type="password" spellcheck="false" autocomplete="off" placeholder="Generate a device token on the signed-in website"><button class="save-button" id="cloud-connect" type="button">Connect / verify</button></div>
-      <p class="hint">Sign in to Watchlater in this Chrome profile, then generate a device token in its Settings. Sync uses a temporary inactive Site tab and your normal private sign-in. Import copies retained history and available summaries, including deletion markers. Reader/Raindrop tokens and private note drafts stay here. Local history is kept.</p>
-      <div class="token-row"><button class="save-button" id="cloud-import" type="button" disabled>Import history</button><button class="save-button" id="cloud-open" type="button">Open website</button><button class="save-button" id="cloud-disconnect" type="button" disabled>Disconnect</button></div>
-      <p class="hint"><a href="watch.html" target="_blank">Open local Recent saves</a> · Your original page and history stay available.</p><label class="hint"><input type="checkbox" id="cloud-use-shortcut"> Open Watchlater from Recent saves shortcuts (local page is the default)</label>
-      <div class="token-row"><button class="save-button" id="cloud-export" type="button">Export local history JSON</button></div><p class="hint">You can also import this credential-free JSON file in the signed-in website’s Settings without pairing.</p>
-      <p class="hint" id="cloud-status" role="status" aria-live="polite">Checking connection…</p>
     </article></div>
 </section>
         <footer class="page-footer">Video controls · Version <span id="extension-version"></span></footer>
