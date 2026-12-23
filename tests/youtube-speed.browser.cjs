@@ -287,6 +287,62 @@ test('steady pointer motion leaves controls untouched and idle pages produce no 
   assert.equal(await countMoves(), 0);
 });
 
+test('Icon order dims switched-off actions and keeps their place when re-enabled', async t => {
+  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+  const switches = {downie:'showDownie',luna:'showLuna',reader:'showReader',raindrop:'showRaindrop'};
+  t.after(()=>worker.evaluate(keys=>chrome.storage.local.remove(keys),[...Object.values(switches),'iconOrder']));
+  await worker.evaluate(()=>chrome.storage.local.set({showReader:false}));
+  const video = await fixture();
+  const liveReader = video.locator('#minimal-video-speed-root .controls [data-action=reader]');
+  await video.hover('#main');
+  assert.ok(await liveReader.evaluate(button=>button.hidden));
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.goto(new URL('options.html#overlay',worker.url()).href);
+  const bar = page.locator('#icon-order');
+  const icon = action=>bar.locator('[data-action="'+action+'"]');
+  const reader = icon('reader');
+  const opacity = action=>icon(action).locator('svg').evaluate(svg=>Number(getComputedStyle(svg).opacity));
+  assert.ok(await opacity('reader') < await opacity('pip'));
+  for (const action of ['downie','raindrop']) await page.uncheck('#show-'+action);
+  await worker.evaluate(()=>chrome.storage.local.set({showLuna:false}));
+  await page.locator('#show-luna:not(:checked)').waitFor();
+  for (const action of Object.keys(switches)) {
+    assert.ok(await opacity(action) < await opacity('download-x'));
+    assert.ok(await icon(action).isEnabled());
+    assert.match(await icon(action).getAttribute('aria-description'),/off/i);
+  }
+  await reader.hover();
+  assert.match(await page.locator('#order-tip').innerText(),/Reader.*off/i);
+  await worker.evaluate(()=>chrome.storage.local.remove('showReader'));
+  await page.locator('#show-reader:checked').waitFor();
+  assert.equal(await page.locator('#order-tip').innerText(),'Save to Readwise Reader');
+  await page.uncheck('#show-reader');
+  await reader.dragTo(icon('pip'));
+  assert.equal(await bar.locator('button').first().getAttribute('data-action'),'reader');
+  await reader.press('ArrowRight');
+  assert.equal(await bar.locator('button').nth(1).getAttribute('data-action'),'reader');
+  await page.reload();
+  await reader.waitFor();
+  assert.ok(await opacity('reader') < await opacity('pip'));
+  assert.equal(await page.isChecked('#show-reader'),false);
+  await page.check('#show-reader');
+  assert.equal(await opacity('reader'),await opacity('pip'));
+  assert.doesNotMatch(await reader.getAttribute('aria-description'),/off/i);
+  assert.equal(await bar.locator('button').nth(1).getAttribute('data-action'),'reader');
+  await video.bringToFront();
+  await video.hover('#outside');
+  await video.hover('#main');
+  await liveReader.waitFor();
+  assert.equal(await liveReader.evaluate(button=>button.previousElementSibling.dataset.action),'pip');
+  await page.bringToFront();
+  if (process.env.MVS_TEST_OUTPUT) {
+    await icon('luna').hover();
+    await page.locator('.subsection-heading').screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'off-icons.png')});
+  }
+});
+
 test('Icon order previews the real buttons, cancels drag, and saves drops and arrow moves to open videos', async t => {
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
   t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('iconOrder')));
