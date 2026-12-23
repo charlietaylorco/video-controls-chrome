@@ -126,7 +126,7 @@ time, .channel, .privacy { color: var(--muted); font-size: 12px }
   overscroll-behavior: contain; scrollbar-width: thin;
 }
 #themes .settings-link {
-  display: flex; align-items: center; gap: 9px; padding: 8px 12px; margin-bottom: 6px;
+  display: flex; align-items: center; gap: 9px; padding: 8px 12px;
   font-size: 13px; font-weight: 550; color: var(--text); text-decoration: none;
   border: 1px solid var(--line); border-radius: 9px;
 }

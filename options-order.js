@@ -1,14 +1,36 @@
 (() => {
   const bar = document.getElementById('icon-order');
+  const tip = document.getElementById('order-tip');
+  const descriptions = {
+    pip: 'Play in picture-in-picture',
+    'download-x': 'Download a video from X',
+    downie: 'Open the video in Downie',
+    luna: 'Summarise a YouTube video',
+    reader: 'Save to Readwise Reader',
+    raindrop: 'Save to Raindrop.io'
+  };
   const { order, label, svg } = MVSOverlayIcons;
   let drag;
+  function showTip(button) {
+    if (drag) return;
+    tip.textContent = descriptions[button.dataset.action];
+    tip.hidden = false;
+    const center = button.offsetLeft + button.offsetWidth / 2;
+    const left = Math.max(0, Math.min(center - tip.offsetWidth / 2, tip.offsetParent.clientWidth - tip.offsetWidth));
+    tip.style.left = left + 'px';
+    tip.style.setProperty('--tip-point', center - left + 'px');
+  }
+  function hideTip() { tip.hidden = true; }
   const buttons = new Map(order().map(action => {
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.action = action;
-    button.title = label(action);
-    button.setAttribute('aria-label', button.title);
+    button.setAttribute('aria-label', label(action));
     button.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight');
+    button.addEventListener('pointerenter', () => showTip(button));
+    button.addEventListener('pointerleave', hideTip);
+    button.addEventListener('focus', () => showTip(button));
+    button.addEventListener('blur', hideTip);
     button.innerHTML = svg(action);
     return [action, button];
   }));
@@ -18,10 +40,13 @@
     const actions = order(value);
     actions.forEach((action, i) => {
       const button = buttons.get(action);
-      button.setAttribute('aria-description', `Position ${i + 1} of ${actions.length}`);
+      button.setAttribute('aria-description', `${descriptions[action]}. Position ${i + 1} of ${actions.length}`);
       if (bar.children[i] !== button) bar.insertBefore(button, bar.children[i] || null);
     });
-    if (focused) focused.focus({preventScroll:true});
+    if (focused) {
+      focused.focus({preventScroll:true});
+      if (focused.matches(':focus-visible')) showTip(focused);
+    }
   }
   function load() {
     chrome.storage.local.get('iconOrder', ({iconOrder}) => render(iconOrder));
@@ -42,6 +67,7 @@
   bar.addEventListener('pointerdown', event => {
     const button = event.target.closest('button');
     if (!button || drag || !event.isPrimary || event.button !== 0) return;
+    hideTip();
     const items = [...bar.children];
     const from = items.indexOf(button);
     const step = items[1].offsetLeft - items[0].offsetLeft;
@@ -77,9 +103,10 @@
       if (event.pointerId === drag?.id) finish(type === 'pointerup');
     });
   }
-  window.addEventListener('blur', () => finish(false));
+  window.addEventListener('resize', hideTip);
+  window.addEventListener('blur', () => { hideTip(); finish(false); });
   window.addEventListener('keydown', event => {
-    if (event.key === 'Escape') finish(false);
+    if (event.key === 'Escape') { hideTip(); finish(false); }
   });
   bar.addEventListener('keydown', event => {
     if (drag || event.altKey || event.metaKey || event.ctrlKey) return;

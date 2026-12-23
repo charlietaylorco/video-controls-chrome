@@ -304,12 +304,27 @@ test('Icon order previews the real buttons, cancels drag, and saves drops and ar
   await bar.scrollIntoViewIfNeeded();
   assert.equal(await icons.count(),6);
   assert.deepEqual(await artwork(icons),await artwork(overlay));
+  const tip = options.locator('#order-tip');
+  for (const icon of await icons.all()) {
+    await icon.hover();
+    assert.ok(await tip.isVisible());
+    assert.match(await tip.innerText(),/^(Play|Download|Open|Summarise|Save) /);
+    assert.ok((await icon.getAttribute('aria-description')).startsWith(await tip.innerText()));
+  }
+  await options.locator('#order-heading').hover();
+  assert.ok(await tip.isHidden());
+  await icons.first().focus();
+  await options.keyboard.press('Tab');
+  assert.equal(await tip.innerText(),'Download a video from X');
+  await options.keyboard.press('Escape');
+  assert.ok(await tip.isHidden());
   const sparkle = bar.getByRole('button',{name:'Summaries'});
   const drag = async()=>{
     const start = await sparkle.boundingBox(), end = await icons.first().boundingBox();
     await options.mouse.move(start.x+15,start.y+15);
     await options.mouse.down();
     await options.mouse.move(end.x+15,end.y+15,{steps:10});
+    assert.ok(await tip.isHidden());
     assert.ok(Math.abs((await sparkle.boundingBox()).x-end.x)<1);
   };
   await drag();
@@ -335,6 +350,12 @@ test('Icon order previews the real buttons, cancels drag, and saves drops and ar
     await options.setViewportSize({width,height:840});
     await options.locator('.subsection-heading').scrollIntoViewIfNeeded();
     assert.ok(await options.locator('#overlay .settings-card').evaluate(card=>card.scrollWidth<=card.clientWidth));
+    for (const icon of [icons.first(),icons.last(),sparkle]) {
+      await icon.hover();
+      const box = await tip.boundingBox(), bounds = await options.locator('.overlay-preview').boundingBox();
+      assert.ok(box.x>=bounds.x && box.x+box.width<=bounds.x+bounds.width+1 && box.y+box.height<bounds.y);
+    }
+    assert.equal(await tip.innerText(),'Summarise a YouTube video');
     if (process.env.MVS_TEST_OUTPUT) await options.locator('.subsection-heading').screenshot({
       path:path.join(process.env.MVS_TEST_OUTPUT,'icons-'+width+'.png')});
   }
@@ -1203,6 +1224,10 @@ test('Summaries opens its settings in a separate tab and ignores retired toolbar
   await page.click('#view-toggle');
   assert.equal(await page.locator('#uploads,#feed-channels,[data-key=uploads],[aria-controls=uploads],a[href="feed.html"],a[href="watch.html"]').count(),0);
   assert.deepEqual(await page.locator('#toolbar-items > :visible').allTextContents(),['Lists','Status']);
+  await page.locator('#themes .appearance input:checked').press('Tab');
+  assert.ok(await page.locator('#keyboard-shortcuts:focus').count());
+  await page.keyboard.press('Tab');
+  assert.ok(await page.locator('#themes .settings-link:focus').count());
   if (process.env.MVS_TEST_OUTPUT) await page.locator('#themes').screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'view-menu.png')});
   const [settings] = await Promise.all([context.waitForEvent('page',{timeout:5000}),
     page.getByRole('link',{name:'Summaries settings'}).click()]);
