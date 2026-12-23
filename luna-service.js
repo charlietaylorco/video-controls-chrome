@@ -64,7 +64,79 @@
       return hit;
     };
   }
+  // Both modes use the same saved cue range. Keep offsets in the original
+  // text until we've identified the boundaries around the playhead.
+  function noteWindow({content,cues} = {},seconds,lookback) {
+    if (!Number.isInteger(lookback) || lookback < 0 || lookback > 60) lookback = 25;
+    if (!lookback || typeof content !== 'string' || !Array.isArray(cues) || !cues.length ||
+        !Number.isSafeInteger(seconds) || seconds < 0) return;
+    function lowerBound(time) {
+      let lo = 0, hi = cues.length;
+      while (lo < hi) {
+        const mid = (lo+hi) >>> 1;
+        if (cues[mid]?.[1] < time) lo = mid+1;
+        else hi = mid;
+      }
+      return lo;
+    }
+    const first = lowerBound(seconds-lookback), end = lowerBound(seconds+4);
+    if (first >= end || end-first > 100 || cues[first]?.[1] > seconds) return;
+    const start = cues[first]?.[0], stop = end === cues.length ? content.length : cues[end]?.[0];
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(stop) || start < 0 ||
+        stop > content.length || stop <= start || stop-start > 4000) return;
+    for (let i=first; i<end; i++) {
+      if (!Array.isArray(cues[i])) return;
+      const [at,time] = cues[i];
+      if (!Number.isSafeInteger(at) || !Number.isSafeInteger(time) || time < 0 || at >= stop ||
+          (i > first && (at <= cues[i-1][0] || time < cues[i-1][1]))) return;
+    }
+    return {first,end,start,stop};
+  }
+  function suggestNote(source,seconds,lookback) {
+    const range = noteWindow(source,seconds,lookback);
+    if (!range) return '';
+    const {first,end,start,stop} = range;
+    const {content,cues} = source;
+    const text = content.slice(start,stop).trimEnd();
+    const boundary = /[.!?。！？]+["'”’)]*(?:\s+|$)/gu;
+    let best = '', score = Infinity, cue = first, offset = 0;
+    function consider(until) {
+      const line = text.slice(offset,until).trim();
+      while (cue+1 < end && cues[cue+1][0] <= start+offset) cue++;
+      if (cues[cue][1] > seconds) return;
+      while (cue+1 < end && cues[cue+1][0] < start+offset+line.length) cue++;
+      const phrase = line.replace(/^(?:(?:um+|uh+|erm+|you know)[,\s]+)+/i,'')
+        .replace(/\s+/g,' ').trim();
+      const words = phrase.split(' ');
+      if (words.length < 3 || words.length > 15 || phrase.length > 110 ||
+          !/\p{L}/u.test(phrase) || /[[\]♪♫]|https?:\/\/|\.{3}|…/u.test(phrase)) return;
+      // Prefer the most recently finished thought over one still in progress.
+      const age = seconds - cues[cue][1];
+      const distance = age < 0 ? 2-age : age;
+      if (distance <= score) { best = phrase; score = distance; }
+    }
+    for (const match of text.matchAll(boundary)) {
+      // The first cue can start partway through a sentence.
+      if (offset || !start || /[.!?。！？]["'”’)]*\s*$/u.test(content.slice(Math.max(0,start-8),start)))
+        consider(match.index+match[0].length);
+      offset = match.index+match[0].length;
+    }
+    if (!offset) {
+      // Auto-captions often lack punctuation. Use a recent intact caption.
+      for (let i=first;i<end && cues[i][1]<=seconds;i++) {
+        offset = cues[i][0]-start;
+        const until = (cues[i+1]?.[0] ?? stop)-start;
+        if (!/\b(?:and|but|or|the|of|to|a|an|is|with|for)\s*$/i.test(text.slice(offset,until))) consider(until);
+      }
+    }
+    return best;
+  }
+  // All connections to this worker's database must invalidate the same entry.
+  const lastTranscripts = new WeakMap();
   function storage(indexedDB, onActivity) {
+    function forgetTranscript(id) {
+      if (lastTranscripts.get(indexedDB)?.id === id) lastTranscripts.delete(indexedDB);
+    }
     // Store only presence on each video. A note edit that leaves the icon
     // unchanged should neither rewrite the summary nor notify the library.
     function mark(tx, row, field, present) {
@@ -138,6 +210,7 @@
           result = change(request.result,lists);
           if (result === null) {
             const old = request.result;
+            forgetTranscript(id);
             store.delete(id);
             for (const key of ['scratchpad:', 'transcript:', 'chat:']) tx.objectStore('library').delete(key + id);
             if (!old) return;
@@ -257,6 +330,29 @@
         tx.onabort = ()=>reject(tx.error);
       });
     };
+    // Avoid loading chat for timestamps. Reuse the last caption record while
+    // it's still in memory, without keeping a large transcript alive.
+    transact.transcript = async (id,job) => {
+      const db = await open();
+      return new Promise((resolve,reject)=>{
+        const tx = db.transaction(['videos','library']);
+        const video = tx.objectStore('videos').get(id);
+        let result = {error:'changed'};
+        video.onsuccess = ()=>{
+          if (!video.result || video.result.job !== job) return;
+          const last = lastTranscripts.get(indexedDB);
+          const cached = last?.id === id && last.job === job && last.source.deref();
+          if (cached) { result = cached; return; }
+          const captions = tx.objectStore('library').get('transcript:' + id);
+          captions.onsuccess = ()=>{
+            result = captions.result || {content:'',cues:[]};
+            if (captions.result) lastTranscripts.set(indexedDB,{id,job,source:new WeakRef(result)});
+          };
+        };
+        tx.oncomplete = ()=>resolve(result);
+        tx.onabort = ()=>reject(tx.error);
+      });
+    };
     // Heavy captions and private turns stay out of grid, preview and library reads.
     // Bind each operation to the current generation, including delayed model replies.
     transact.chat = async (id, job, {transcript, loadSource, edit} = {}) => {
@@ -273,6 +369,7 @@
           if (!row || row.job !== job) return;
           let thread = request.result || {turns:[],revision:''};
           if (transcript) {
+            forgetTranscript(id);
             const {content,cues} = transcript;
             store.put({content,cues},'transcript:' + id);
           }
@@ -763,6 +860,28 @@
       const picks = I.validPicks(result.picks,sources,budget);
       return {picks:picks.map(({sources,reason}) => ({ids:sources.map(i=>refs[i].id),reason}))};
     }
+    async function noteMainPoint(id,msg,source) {
+      // Verify opt-in in the worker before the paid call. The sender cannot
+      // supply arbitrary captions or expand the user's selected window.
+      const prefs = await api.storage.local.get(['summariesNoteMode','summariesNoteLookback']);
+      if (prefs.summariesNoteMode !== 'ai') return {suggestion:''};
+      const range = noteWindow(source,msg.seconds,prefs.summariesNoteLookback);
+      if (!range) return {suggestion:''};
+      const {first,end,start,stop} = range;
+      let next = first;
+      while (next < end && source.cues[next][1] <= msg.seconds) next++;
+      const split = next < end ? source.cues[next][0] : stop;
+      const before = source.content.slice(start,split).trim();
+      const after = source.content.slice(split,stop).trim();
+      if (!/\p{L}/u.test(before.replace(/\[[^\]]*\]/g,''))) return {suggestion:''};
+      const row = await db(id);
+      if (!row || row.job !== msg.job) return {error:'changed'};
+      const result = await generate({task:'note',title:clean(row.title,500),before,after}).catch(()=>({error:'helper'}));
+      if (result?.error) return {error:result.error};
+      if (typeof result?.suggestion !== 'string' || result.suggestion.length > 180) return {error:'api'};
+      if ((await db(id))?.job !== msg.job) return {error:'changed'};
+      return {suggestion:result.suggestion};
+    }
     async function handle(msg, sender) {
       const panel = sender.url === sidebar;
       if (sender.id !== api.runtime.id || sender.tab?.incognito ||
@@ -786,7 +905,7 @@
         return {ok:valid && !tab.active && !tab.pendingUrl};
       }
       const saveCurrent = panel && msg.type === 'luna-add' && Number.isInteger(msg.watchTabId);
-      const allowed = saveCurrent || panel && ['luna-chat','luna-sidebar','luna-scratchpad','luna-transcript','luna-retry','luna-open','luna-archive','luna-delete'].includes(msg.type)
+      const allowed = saveCurrent || panel && ['luna-chat','luna-sidebar','luna-scratchpad','luna-transcript','luna-note-suggestion','luna-retry','luna-open','luna-archive','luna-delete'].includes(msg.type)
         || local && msg.type !== 'luna-sidebar'
         || youtube && ['luna-playback','luna-viewed'].includes(msg.type)
         || (youtube || embed) && (['luna-add','luna-open','luna-peek'].includes(msg.type) ||
@@ -878,10 +997,13 @@
           ...playbackPosition(item)}).catch(()=>{});
         return {ok:true};
       }
-      if (msg.type === 'luna-transcript') {
-        const {source,error} = await db.chat(id,msg.job,{loadSource:true});
-        if (error) return {error};
-        return source || {content:'',cues:[]};
+      if (msg.type === 'luna-transcript') return db.transcript(id,msg.job);
+      if (msg.type === 'luna-note-suggestion') {
+        if (!Number.isSafeInteger(msg.seconds) || msg.seconds < 0) return {error:'invalid'};
+        const source = await db.transcript(id,msg.job);
+        if (source.error) return source;
+        if (msg.mode === 'ai') return noteMainPoint(id,msg,source);
+        return {suggestion:suggestNote(source,msg.seconds,msg.lookback)};
       }
       if (msg.type === 'luna-chat') return chat.handle(id,msg);
       if (saveCurrent) {
@@ -988,5 +1110,5 @@
     }
     return { handle };
   }
-  globalThis.MVSLuna = { create, storage, extract, release };
+  globalThis.MVSLuna = { create, storage, extract, release, suggestNote };
 })();

@@ -220,10 +220,70 @@
       times.replaceChildren(fragment);
       syncScroll();
     }
+    // Keep the preview out of the native edit history, clipboard and autosave.
+    const ghost = document.createElement('span');
+    ghost.className = 'note-suggestion';
+    ghost.setAttribute('role','status');
+    const tab = document.createElement('kbd');
+    tab.textContent = 'Tab';
+    tab.ariaLabel = 'Press Tab to accept';
+    let offer, lookback, noteMode;
+    function dismissSuggestion() {
+      if (!offer) return false;
+      const {text,hint} = offer;
+      offer = null;
+      ghost.remove();
+      notes.style.removeProperty('--suggestion-space');
+      if (hint && draft && !draft.error) $('#pad-hint').textContent = 'Only in this browser';
+      return Boolean(text || hint);
+    }
+    function atEnd() {
+      return document.activeElement === notes && notes.selectionStart === notes.value.length && !notes.readOnly;
+    }
+    async function suggest(seconds) {
+      // Don't cover text to the right of a timestamp inserted mid-note.
+      if (lookback === 0 || !atEnd() || !row || draft.temporary || (row.error === 'no_captions' && !row.summary)) return;
+      const ai = noteMode === 'ai';
+      const request = offer = {};
+      function showHint(message) {
+        request.hint = message;
+        if (!draft.error) $('#pad-hint').textContent = message;
+      }
+      if (ai) showHint('Finding the main point…');
+      const {suggestion,error} = await send('note-suggestion',{pageUrl:row.videoUrl,job:row.job,seconds,lookback,mode:noteMode});
+      if (request !== offer) return;
+      if (ai && !suggestion && atEnd()) {
+        if (!error) return showHint('No clear point in nearby captions.');
+        return showHint(({helper:'Luna helper unavailable.',missing_key:'Check your OpenAI key.',
+          access:'Luna access unavailable.',limit:'OpenAI usage limit reached.'})[error] || 'AI suggestion unavailable.');
+      }
+      if (!suggestion || !atEnd() || notes.value.length+suggestion.length > notes.maxLength) {
+        dismissSuggestion();
+        return;
+      }
+      request.text = suggestion;
+      if (ai) showHint('AI main point');
+      ghost.replaceChildren(suggestion,' ',tab);
+      times.append(ghost);
+      // At the bottom of a long draft, leave enough room for wrapped ghost text.
+      const extra = times.scrollHeight-notes.scrollHeight;
+      if (extra > 0) {
+        notes.style.setProperty('--suggestion-space',extra+'px');
+        notes.scrollTop = notes.scrollHeight;
+        syncScroll();
+      }
+    }
+    function insertText(text) {
+      // Chrome's native edit keeps the insertion in the same undo history as typing.
+      if (!document.execCommand('insertText',false,text)) {
+        notes.setRangeText(text,notes.selectionStart,notes.selectionEnd,'end');
+        notes.oninput();
+      }
+    }
     // The playhead and saved notes can arrive in either order on a first peek.
     function insertTime() {
       if (!draft || pendingTime?.seconds === undefined) return;
-      const {seconds,append} = pendingTime;
+      const {seconds,append,edited} = pendingTime;
       pendingTime = null;
       if (!Number.isSafeInteger(seconds) || seconds < 0) {
         $('#pad-hint').textContent = 'Start this video to insert a timestamp.';
@@ -240,13 +300,11 @@
       }
       if (document.activeElement !== notes) return;
       notes.setSelectionRange(start,end);
-      // Chrome's native edit keeps the insertion in the same undo history as typing.
-      if (!document.execCommand('insertText',false,text)) {
-        notes.setRangeText(text,start,end,'end');
-        notes.oninput();
-      }
+      insertText(text);
+      if (!edited) void suggest(seconds);
     }
     async function timestamp(append = false) {
+      dismissSuggestion();
       const request = pendingTime = {append};
       expand(true);
       const seconds = await readTime();
@@ -255,8 +313,25 @@
       insertTime();
     }
     clock.onclick = ()=>timestamp();
-    notes.onblur = ()=>{ pendingTime = null; };
+    notes.onblur = ()=>{ pendingTime = null; dismissSuggestion(); };
+    notes.onpointerdown = notes.oncompositionstart = ()=>{ dismissSuggestion(); };
+    notes.addEventListener('selectionchange',()=>{ if (offer && !atEnd()) dismissSuggestion(); });
     notes.onkeydown = event=>{
+      // Let input clear ordinary typing alongside the existing link update,
+      // avoiding a second layout before the browser inserts the character.
+      if (offer && !event.isComposing && (event.key === 'Tab' || event.key === 'Escape')) {
+        const text = offer.text;
+        if (event.key === 'Escape' && dismissSuggestion()) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        if (text && event.key === 'Tab' && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey && atEnd()) {
+          event.preventDefault();
+          insertText(text);
+          return;
+        }
+      }
       if (MVSSummaryShortcut(event) !== 'timestamp') return;
       event.preventDefault();
       if (!event.repeat) void timestamp();
@@ -297,9 +372,19 @@
       if (only) expand(true,false);
       useTranscript(enabled);
     }
-    chrome.storage.local.get('summariesShowTranscript').then(prefs=>useTranscript(prefs.summariesShowTranscript));
+    chrome.storage.local.get(['summariesShowTranscript','summariesNoteLookback','summariesNoteMode']).then(prefs=>{
+      lookback = prefs.summariesNoteLookback;
+      noteMode = prefs.summariesNoteMode;
+      useTranscript(prefs.summariesShowTranscript);
+    });
     chrome.storage.onChanged.addListener((changes,area)=>{
-      if (area==='local' && changes.summariesShowTranscript) useTranscript(changes.summariesShowTranscript.newValue);
+      if (area !== 'local') return;
+      if (changes.summariesShowTranscript) useTranscript(changes.summariesShowTranscript.newValue);
+      if (changes.summariesNoteLookback || changes.summariesNoteMode) {
+        if (changes.summariesNoteLookback) lookback = changes.summariesNoteLookback.newValue;
+        if (changes.summariesNoteMode) noteMode = changes.summariesNoteMode.newValue;
+        dismissSuggestion();
+      }
     });
     transcriptToggle.onclick = ()=>{
       setTranscript(transcript.hidden);
@@ -319,7 +404,7 @@
       if (watch?.(row,link,seconds)) event.preventDefault();
     };
     function expand(open,focus = true) {
-      if (!open) pendingTime = null;
+      if (!open) { pendingTime = null; dismissSuggestion(); }
       toggle.setAttribute('aria-expanded', String(open));
       $('#drawer').inert = $('#drawer').hidden = !open;
       onToggle?.();
@@ -353,7 +438,7 @@
       $('#pad-hint').textContent = temporary && draft.hasNotes ? 'Saved notes exist. Copy your text before switching.'
         : temporary ? 'Not saved. Clears when you leave this video or close the sidebar.'
         : conflict ? 'Changed elsewhere. Copy your draft before reloading.'
-        : error ? 'Couldn’t save in this browser.' : 'Only in this browser';
+        : error ? 'Couldn’t save in this browser.' : offer?.hint || 'Only in this browser';
       $('#copy').textContent = 'Copy';
       $('#copy').disabled = !text;
       $('#reload').hidden = temporary ? !row || (!draft.hasNotes && !!text) : !conflict;
@@ -362,6 +447,7 @@
       $('#save').textContent = temporary ? 'Save notes' : 'Retry save';
     }
     function bindPad(item, result) {
+      dismissSuggestion();
       const key = item.id + ':' + item.savedAt;
       draft = drafts.get(key) || {key, pageUrl:item.videoUrl, savedAt:item.savedAt,
         editor:crypto.randomUUID(), sequence:0, text:result.text, revision:result.revision};
@@ -393,6 +479,8 @@
       if (draft === current) padStatus();
     }
     notes.oninput = () => {
+      dismissSuggestion();
+      if (pendingTime) pendingTime.edited = true;
       if (!draft) return;
       linkTimes();
       if (!draft.temporary) return void save();
@@ -439,6 +527,7 @@
     }
     function bind(item) {
       const changed = row?.job !== item.job || row?.status !== item.status;
+      if (changed) dismissSuggestion();
       row = item;
       transcriptToggle.hidden = !enabled || toggle.disabled;
       if (changed && !transcript.hidden) void readTranscript();
@@ -477,7 +566,7 @@
       $('#pad-hint').textContent = errors[error] || errors.storage;
       $('#reload').hidden = false;
     }
-    return {chat,expand,bind,reset,temporary,snapshot,update,loadError,timestamp,padOnly,
+    return {chat,expand,bind,reset,temporary,snapshot,update,loadError,timestamp,padOnly,dismissSuggestion,
       get draft() { return draft; },forget:()=>drafts.delete(draft?.key)};
   }
 
@@ -968,7 +1057,7 @@
           document.querySelector('dialog[open],:popover-open')) return;
       event.preventDefault();
       event.stopPropagation();
-      dismiss();
+      if (!tools.dismissSuggestion()) dismiss();
     },true);
     panel.querySelector('.jump-summary').onclick = ()=>{
       const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';

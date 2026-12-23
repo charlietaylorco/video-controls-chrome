@@ -86,7 +86,8 @@
     ['Enter','Send a chat message'],
     ['Shift + Enter','Start a new line in chat'],
     [mod+' + Enter','Save a prompt in Settings'],
-    ['Esc','Close Chat, Scratchpad or Transcript'],
+    ['Tab','Accept a Scratchpad suggestion'],
+    ['Esc','Dismiss a suggestion or close Chat, Scratchpad or Transcript'],
     ...(mac ? [['⌘ + click','Use on Trash to delete without confirmation']] : [])
   ]);
   const browser = group('Browser and YouTube','',[

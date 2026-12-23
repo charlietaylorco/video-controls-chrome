@@ -278,6 +278,23 @@ test('Summaries queue delay defaults to five seconds and saves whole seconds inc
   }
 });
 
+test('Scratchpad lookback defaults to 25 seconds and remembers valid changes including off',()=>{
+  const app = harness('options.js',{summariesNoteLookback:-4});
+  const input = app.input('note-lookback');
+  assert.equal(input.value,'25');
+  for (const value of ['0','60','14']) {
+    input.value = value;
+    input.events.change();
+    assert.equal(harness('options.js',app.data).input('note-lookback').value,value);
+  }
+  for (const value of ['-1','61','1.5','']) {
+    input.value = value;
+    input.events.change();
+    assert.equal(input.value,'14');
+    assert.equal(app.data.summariesNoteLookback,14);
+  }
+});
+
 test('Summaries autoplay defaults on, honours saved queue choices and leaves the countdown alone',()=>{
   const app = harness('options.js',{summariesQueueDelay:0});
   const input = app.input('summaries-autoplay');

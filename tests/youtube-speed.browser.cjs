@@ -4991,6 +4991,204 @@ test('Summaries timestamps Scratchpad from the focused embed, editor and clock, 
   await card(0).locator('iframe[src*="start=12"]').waitFor();
 });
 
+test('Scratchpad previews a local suggestion until Tab, typing or Escape, even on a long note',async t=>{
+  const {page,worker,ids,card,video} = await queueFixture(t,{autoplay:false});
+  const phrase = 'Try a slower shutter speed to capture movement in the background.';
+  await worker.evaluate(([id,content])=>MVSLuna.storage(indexedDB).chat(id,id,{transcript:{content,cues:[[0,5]]}}),[ids[0],phrase]);
+  const saved = ()=>worker.evaluate(async id=>(await MVSLuna.storage(indexedDB).sidebar(id)).text,ids[0]);
+  await card(0).locator('.expand-video').click();
+  const panel = page.locator('#video-panel'), notes = panel.locator('#notes'), ghost = panel.locator('.note-suggestion');
+  await video(0).evaluate(v=>{v.currentTime=8.9; v.tabIndex=0; v.focus();});
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await ghost.waitFor({timeout:3000});
+  assert.equal(await ghost.textContent(),phrase+' Tab');
+  assert.equal(await notes.inputValue(),'0:08 ');
+  await panel.getByText('Saved',{exact:true}).waitFor();
+  assert.equal(await saved(),'0:08 ');
+  if (process.env.MVS_TEST_OUTPUT) await panel.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'suggestion.png')});
+  await page.keyboard.press('Tab');
+  assert.equal(await notes.inputValue(),'0:08 '+phrase);
+  assert.equal(await ghost.count(),0);
+  await page.keyboard.press('Backspace');
+  await panel.getByText('Saved',{exact:true}).waitFor();
+  assert.equal(await saved(),'0:08 '+phrase.slice(0,-1));
+  await panel.locator('#insert-time').click();
+  await ghost.waitFor({timeout:3000});
+  await page.keyboard.press('Escape');
+  assert.equal(await ghost.count(),0);
+  assert.ok(await notes.evaluate(el=>el.matches(':focus')));
+  const long = 'A long note with several lines. '.repeat(100);
+  await notes.fill(long);
+  await notes.press('ControlOrMeta+Enter');
+  await ghost.waitFor({timeout:3000});
+  const box = await notes.boundingBox(), hint = await ghost.locator('kbd').boundingBox();
+  assert.ok(hint.y>=box.y && hint.y+hint.height<=box.y+box.height);
+  await page.keyboard.type('Own idea');
+  assert.equal(await ghost.count(),0);
+  assert.equal(await notes.inputValue(),long+'0:08 Own idea');
+  await notes.press('ControlOrMeta+Enter');
+  await ghost.waitFor({timeout:3000});
+  await notes.press('ArrowLeft');
+  await ghost.waitFor({state:'detached'});
+  await notes.press('ControlOrMeta+Enter');
+  await panel.getByText('Saved',{exact:true}).waitFor();
+  assert.equal(await ghost.count(),0);
+});
+
+test('Scratchpad applies the saved suggestion window to the next timestamp without reloading',async t=>{
+  const {page,worker,ids,card,video} = await queueFixture(t,{autoplay:false});
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesNoteLookback')));
+  await worker.evaluate(id=>MVSLuna.storage(indexedDB).chat(id,id,{transcript:{content:'Look for the light.',cues:[[0,1]]}}),ids[0]);
+  await page.evaluate(()=>{
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    window.offers = [];
+    chrome.runtime.sendMessage = async (msg,...args)=>{
+      const result = await send(msg,...args);
+      if (msg.type==='luna-note-suggestion') window.offers.push(result.suggestion);
+      return result;
+    };
+  });
+  await card(0).locator('.expand-video').click();
+  await video(0).evaluate(v=>v.currentTime=18);
+  await page.keyboard.press('ControlOrMeta+Enter');
+  const ghost = page.locator('.note-suggestion');
+  await ghost.waitFor();
+  const settings = await context.newPage();
+  await settings.goto(new URL('options.html#note-lookback',worker.url()).href);
+  const field = settings.getByRole('spinbutton',{name:'Caption lookback'});
+  assert.equal(await field.inputValue(),'25');
+  if (process.env.MVS_TEST_OUTPUT) await field.locator('../..').screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'note-lookback.png')});
+  async function change(seconds) {
+    await settings.bringToFront();
+    await field.fill(String(seconds));
+    await field.press('Tab');
+    await settings.waitForFunction(async value=>(await chrome.storage.local.get('summariesNoteLookback')).summariesNoteLookback===value,seconds);
+    await page.bringToFront();
+    await page.locator('#insert-time').click();
+  }
+  await change(10);
+  await page.waitForFunction(()=>window.offers.length===2);
+  assert.deepEqual(await page.evaluate(()=>window.offers),['Look for the light.','']);
+  assert.equal(await ghost.count(),0);
+  await change(17);
+  await ghost.waitFor();
+  await change(0);
+  await page.waitForFunction(()=>document.querySelectorAll('.note-times a').length===4);
+  assert.equal(await ghost.count(),0);
+  assert.equal(await page.evaluate(()=>window.offers.length),3);
+  await settings.reload();
+  await settings.waitForFunction(()=>document.querySelector('#note-lookback').value==='0');
+});
+
+test('Scratchpad switches between local and AI suggestions and ignores a late paid reply',async t=>{
+  const {page,worker,ids,card,video} = await queueFixture(t,{autoplay:false});
+  const local = 'The river looks frozen.';
+  const ai = 'A slower shutter captures the river’s movement.';
+  await worker.evaluate(async ([id,content,ai])=>{
+    self.noteNative = chrome.runtime.sendNativeMessage;
+    self.noteCalls = [];
+    const delayed = new Promise(resolve=>self.releaseNote=resolve);
+    chrome.runtime.sendNativeMessage = async (host,data)=>{
+      noteCalls.push(data);
+      if (noteCalls.length===1) return {suggestion:ai};
+      if (noteCalls.length===2) return delayed;
+      return {error:'limit'};
+    };
+    if (chrome.runtime.sendNativeMessage===noteNative) throw Error('No offline note fixture');
+    await MVSLuna.storage(indexedDB).chat(id,id,{transcript:{content:content+' Slow the shutter',cues:[[0,3],[content.length+1,8]]}});
+  },[ids[0],local,ai]);
+  t.after(()=>worker.evaluate(async()=>{
+    self.releaseNote?.({error:'interrupted'});
+    chrome.runtime.sendNativeMessage = noteNative;
+    delete self.noteNative;
+    delete self.noteCalls;
+    delete self.releaseNote;
+    await chrome.storage.local.remove('summariesNoteMode');
+  }));
+  await page.evaluate(()=>{
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    window.aiReplies = 0;
+    chrome.runtime.sendMessage = async (msg,...args)=>{
+      const result = await send(msg,...args);
+      if (msg.type==='luna-note-suggestion' && msg.mode==='ai') window.aiReplies++;
+      return result;
+    };
+  });
+  await card(0).locator('.expand-video').click();
+  await video(0).evaluate(v=>v.currentTime=8);
+  await page.keyboard.press('ControlOrMeta+Enter');
+  const ghost = page.locator('.note-suggestion'), notes = page.locator('#notes');
+  await ghost.waitFor();
+  assert.equal(await ghost.textContent(),local+' Tab');
+  assert.equal(await worker.evaluate(()=>noteCalls.length),0);
+  const settings = await context.newPage();
+  await settings.goto(new URL('options.html#note-mode',worker.url()).href);
+  const mode = settings.getByRole('combobox',{name:'Scratchpad suggestions'});
+  assert.equal(await mode.inputValue(),'local');
+  async function choose(value) {
+    await settings.bringToFront();
+    await mode.selectOption(value);
+    await settings.waitForFunction(async v=>(await chrome.storage.local.get('summariesNoteMode')).summariesNoteMode===v,value);
+    await page.bringToFront();
+  }
+  await choose('ai');
+  await ghost.waitFor({state:'detached'});
+  await page.locator('#insert-time').click();
+  await ghost.waitFor();
+  assert.equal(await ghost.textContent(),ai+' Tab');
+  assert.equal(await notes.inputValue(),'0:08 0:08 ');
+  await page.keyboard.press('Tab');
+  assert.equal(await notes.inputValue(),'0:08 0:08 '+ai);
+  await notes.press('ControlOrMeta+Enter');
+  await page.getByText('Finding the main point…',{exact:true}).waitFor();
+  await page.keyboard.type('My own idea');
+  await worker.evaluate(()=>releaseNote({suggestion:'This response arrived late.'}));
+  await page.waitForFunction(()=>window.aiReplies===2);
+  assert.equal(await ghost.count(),0);
+  assert.ok((await notes.inputValue()).endsWith('My own idea'));
+  await notes.press('ControlOrMeta+Enter');
+  await page.getByText('OpenAI usage limit reached.',{exact:true}).waitFor();
+  assert.equal(await ghost.count(),0);
+  await settings.reload();
+  await settings.waitForFunction(()=>document.querySelector('#note-mode').value==='ai');
+  if (process.env.MVS_TEST_OUTPUT) {
+    await settings.bringToFront();
+    await mode.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    const top = await mode.locator('../..').boundingBox();
+    const bottom = await settings.locator('#note-lookback').locator('../..').boundingBox();
+    await settings.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'note-mode.png'),
+      clip:{...top,height:bottom.y+bottom.height-top.y}});
+  }
+  await choose('local');
+  await page.locator('#insert-time').click();
+  await ghost.waitFor();
+  assert.equal(await ghost.textContent(),local+' Tab');
+  assert.deepEqual(await worker.evaluate(()=>noteCalls.map(c=>c.task)),['note','note','note']);
+});
+
+test('Typing before a suggestion arrives discards it and preserves normal Tab navigation',async t=>{
+  const {page,worker,ids,card,video} = await queueFixture(t,{autoplay:false});
+  await worker.evaluate(id=>MVSLuna.storage(indexedDB).chat(id,id,{transcript:{content:'Hold the camera steady.',cues:[[0,5]]}}),ids[0]);
+  await page.evaluate(()=>{
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+    chrome.runtime.sendMessage = async (msg,...args)=>{
+      const result = await send(msg,...args);
+      if (msg.type==='luna-note-suggestion' && result.suggestion) await new Promise(resolve=>window.releaseSuggestion=resolve);
+      return result;
+    };
+  });
+  await card(0).locator('.theatre-video').click();
+  await video(0).evaluate(v=>v.currentTime=7);
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await page.waitForFunction(()=>window.releaseSuggestion!==undefined,null,{timeout:3000});
+  await page.keyboard.type('x');
+  await page.evaluate(()=>window.releaseSuggestion());
+  assert.equal(await page.locator('.note-suggestion').count(),0);
+  await page.keyboard.press('Tab');
+  assert.equal(await page.inputValue('#notes'),'0:07 x');
+  assert.equal(await page.locator('#notes:focus').count(),0);
+});
+
 test('A timestamp waits for saved notes and is cancelled when the peek closes',async t=>{
   const {page,worker,card,ids,video} = await queueFixture(t,{autoplay:false});
   await worker.evaluate(async id=>{
@@ -5022,7 +5220,8 @@ test('A timestamp waits for saved notes and is cancelled when the peek closes',a
 });
 
 test('Review inserts timestamps only for its own content and keeps long Scratchpad notes editable',async t=>{
-  const {page,card,video} = await queueFixture(t,{autoplay:false});
+  const {page,card,video,worker,ids} = await queueFixture(t,{autoplay:false});
+  await worker.evaluate(id=>MVSLuna.storage(indexedDB).chat(id,id,{transcript:{content:'Frame the shot first.',cues:[[0,0]]}}),ids[0]);
   await card(0).locator('.thumbnail-link').click();
   await video(0).evaluate(v=>v.currentTime=17);
   await page.click('#review');
@@ -5032,6 +5231,10 @@ test('Review inserts timestamps only for its own content and keeps long Scratchp
   await media.evaluate(v=>{v.currentTime=0; v.tabIndex=0; v.focus();});
   await page.keyboard.press('ControlOrMeta+Enter');
   await review.getByRole('link',{name:'0:00'}).waitFor();
+  await review.locator('.note-suggestion').waitFor();
+  await page.keyboard.press('Escape');
+  assert.ok(await notes.isVisible());
+  assert.equal(await review.locator('.note-suggestion').count(),0);
   await media.evaluate(v=>v.closest('#movie_player').classList.add('ad-showing'));
   await review.locator('#insert-time').click();
   await review.getByText('Start this video to insert a timestamp.').waitFor();
@@ -8344,7 +8547,7 @@ test('Summaries modified title click opens a tab with the matching sidebar and s
   const id = ids[1], url = 'https://www.youtube.com/watch?v='+id;
   t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesShowTranscript')));
   await worker.evaluate(async id=>{
-    await MVSLuna.storage(indexedDB).chat(id,id,{transcript:{content:'Opening. Next.',cues:[[0,0],[9,60]]}});
+    await MVSLuna.storage(indexedDB).chat(id,id,{transcript:{content:'Watch the light. Next.',cues:[[0,0],[17,60]]}});
     await chrome.storage.local.set({summariesShowTranscript:true});
   },id);
   const route = handler=>handler.fulfill({contentType:'text/html',body:html.replace('video-id="alpha"','video-id="'+id+'"')});
@@ -8386,8 +8589,9 @@ test('Summaries modified title click opens a tab with the matching sidebar and s
     doc.querySelector('#insert-time').click();
   });
   await page.waitForFunction(()=>watchPanel().document.querySelector('#notes').value==='0:09 ');
+  await page.waitForFunction(()=>watchPanel().document.querySelector('.note-suggestion')?.textContent==='Watch the light. Tab');
   await page.evaluate(()=>watchPanel().document.querySelector('#transcript-toggle').click());
-  await page.waitForFunction(()=>watchPanel().document.querySelector('#transcript [aria-current=time]')?.textContent==='Opening.');
+  await page.waitForFunction(()=>watchPanel().document.querySelector('#transcript [aria-current=time]')?.textContent==='Watch the light.');
   await watch.evaluate(()=>testPlayer.currentTime=15);
   await page.evaluate(()=>watchPanel().document.querySelector('.note-times a').click());
   await watch.waitForFunction(()=>testPlayer.currentTime===9 && !testPlayer.seeking);

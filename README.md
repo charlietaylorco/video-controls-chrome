@@ -48,6 +48,15 @@ In Summaries or Review, press **⌘Enter** on Mac or **Ctrl+Enter** elsewhere to
 
 While writing in Scratchpad, the same shortcut or the **Timestamp** button inserts the time at the cursor. The YouTube sidebar uses the matching watch tab. You can also type times yourself, even without captions. Click a time like **4:29** or **1:02:03** to jump there. Edit the digits like any other text to change where the link goes. Copy keeps the times as plain text.
 
+At the end of your notes, a timestamp can also show a suggestion from nearby saved captions. Press **Tab** to accept it or **Escape** to dismiss it. Typing your own note also dismisses it. Only accepted suggestions are saved.
+
+Choose a mode in **Settings → Summaries → Scratchpad suggestions**. Changes apply to the next timestamp.
+
+- **Local excerpt** (default) picks a short phrase on this device without an API call.
+- **AI main point** asks GPT-6 Luna for one sentence. Each eligible timestamp sends the title and nearby captions to OpenAI through the native helper. Your notes and chat stay private. Requests use API credits even if you dismiss the suggestion. You can keep typing while you wait. If the request fails, the timestamp stays in place and the helper does not retry.
+
+**Caption lookback** sets how far back both modes look (1–60 seconds, default 25). Set it to **0** to turn off suggestions. Both modes can use up to three seconds of following captions to finish a thought. Adding a timestamp never fetches a new transcript. You can leave **Show transcript** off.
+
 This experiment runs in regular Helium windows on macOS. Each browser profile keeps a separate IndexedDB library with no automatic expiry. Deletion affects that entry alone. Clearing extension data or uninstalling can erase the library.
 
 Use the bookmark, cloud or download button on a card or in the sidebar to save the video to Reader, save it to Raindrop or open it in Downie. Those actions omit the local summary and category. A filled bookmark opens the saved video in Reader.
