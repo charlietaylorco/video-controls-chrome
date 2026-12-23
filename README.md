@@ -34,7 +34,7 @@ A highlighted sparkle means the video is in your local library. Hover it for 300
 
 A red slashed sparkle means you previously deleted this video from Summaries. Each deletion leaves a local marker keyed by video ID. Markers have no fixed count limit. They contain no title, summary or notes. Clicking the sparkle again clears the marker and requests a new summary. The Reader bookmark tracks its own history separately.
 
-Choose **Summaries ↗** in the sidebar to open the saved video in the expanded view. It reuses the Summaries tab in that window. When the watch position is available, the player opens at the second you clicked. Press YouTube’s **Play** button to continue. The original tab stays open until the video plays in Summaries. An ad pauses the original audio, and pinned tabs stay open. Switching back to YouTube or leaving the expanded view cancels the automatic close.
+Choose **Summaries ↗** in the sidebar to open the saved video in the expanded view. It reuses the Summaries tab in that window. When the watch position is available, the player opens at the second you clicked. With autoplay off, press YouTube’s **Play** button to continue. The original tab stays open until the video plays in Summaries. An ad pauses the original audio, and pinned tabs stay open. Switching back to YouTube or leaving the expanded view cancels the automatic close.
 
 Press **Escape** to return to your library with the same search, filters and layout. If the video isn’t saved, the link just opens the library.
 
@@ -86,11 +86,15 @@ Summaries, Review, the sidebar and sparkle previews use Cornelius Sans when it�
 
 Click a video title in the Summaries grid or the screen icon at the right of the title to open **Theatre mode**. Cmd-click or Ctrl-click the title to open YouTube in a new tab with the matching sidebar. The title keeps the selected timestamp while the player is open. In Review, a plain title click opens YouTube with the sidebar.
 
-Choose **Watch here** on a thumbnail or click a timestamp, then press **Play** in YouTube’s own player. Once the video is loaded, timestamps in the summary, highlights, Chat and Transcript jump within that same player, including in Review. Playing videos keep playing and paused videos stay paused. Cmd-click or Ctrl-click a timestamp to open YouTube without the sidebar. A signed-in view can appear in [YouTube History](https://support.google.com/youtube/answer/95725) when history is enabled.
+Choose **Watch here** on a thumbnail or click a timestamp to start a video. Autoplay is on by default across the library, expanded view, theatre mode, Review and the queue. If you previously set queue autoplay, Summaries keeps that choice for all these players.
+
+YouTube may leave autoplayed videos out of your [watch history](https://support.google.com/youtube/answer/95725). Turn off **Settings → Reader & Recent saves → Autoplay videos in Summaries** to start each video with YouTube’s **Play** button. This can help YouTube record the view when you’re signed in with history enabled. Summaries tracks its own watch history separately.
+
+Changing autoplay leaves open players alone. Once the video is loaded, timestamps in the summary, highlights, Chat and Transcript jump within that same player, including in Review. Playing videos keep playing and paused videos stay paused. Cmd-click or Ctrl-click a timestamp to open YouTube without the sidebar.
 
 If you pick a timestamp while the player loads, the latest choice takes priority. Moving over YouTube’s timeline leaves playback speed alone. If a jump stalls for eight seconds, **Open at … on YouTube** appears under the title. It opens the requested time in a new tab. You can also keep waiting in the same player. The option disappears when playback recovers.
 
-Choose **Expand video** (four corners) beside the title to load the player at full width with the same saved position. Press **Play** to start. Expanding an open video keeps playback in place. **Close player** appears to the left of **Expand video** and **Theatre mode** so both view controls stay put. The video stays at the top while you scroll through its summary and the other videos in your filtered library. The grid, expanded view and theatre mode load more cards as you scroll. Switching between them keeps the cards you’ve already loaded. You can organise or delete other cards without interrupting playback.
+Choose **Expand video** (four corners) beside the title to load the player at full width with the same saved position. Expanding an open video keeps playback in place. **Close player** appears to the left of **Expand video** and **Theatre mode** so both view controls stay put. The video stays at the top while you scroll through its summary and the other videos in your filtered library. The grid, expanded view and theatre mode load more cards as you scroll. Switching between them keeps the cards you’ve already loaded. You can organise or delete other cards without interrupting playback.
 
 When the page has focus, these shortcuts control the player you most recently opened, expanded, clicked or focused. This includes a second video you play below the expanded player. Closing it returns control to the previous player. Hovering leaves the choice unchanged. Theatre mode and Review take priority while open. The number keys also work inside the video in every layout. In theatre mode all the shortcuts work inside the video. Inputs, editors and menus keep their normal keys.
 
@@ -153,9 +157,9 @@ Each row shows the title, channel, category and any lists, with the time beside 
 
 Click **Now playing** to focus the current video in expanded view. In theatre mode, the video fills the tab again. Playback, pause state and queue order stay unchanged.
 
-Choose **Open first video** or click a title. By default, the queue opens each video and waits for you to press YouTube’s **Play** button. This gives YouTube a chance to record the view in your watch history.
+Choose **Play queue** or click a title. With autoplay off, choose **Open first video** and press YouTube’s **Play** button.
 
-Use the **Autoplay** switch beside **Clear queue** to start queued videos automatically. It stays in sync with **Settings → Reader & Recent saves → Autoplay queued videos**. Switching autoplay off during a countdown leaves the finished video’s actions on screen. Switching it back on restarts the countdown at your chosen delay.
+The **Autoplay** switch beside **Clear queue** controls the same setting for all Summaries videos. Switching autoplay off during a countdown leaves the finished video’s actions on screen. Switching it back on restarts the countdown at your chosen delay.
 
 **Up next** shows up to five videos at a time, or fewer in a short window. Scroll the list to reach the rest. **Now playing** sits above the list. If you skip ahead or choose another title in the queue, the interrupted video goes first in line to resume. **Clear queue** asks for confirmation and leaves the current video playing.
 

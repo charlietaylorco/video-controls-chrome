@@ -278,17 +278,34 @@ test('Summaries queue delay defaults to five seconds and saves whole seconds inc
   }
 });
 
-test('Summaries queue autoplay is opt-in and independent of the countdown',()=>{
+test('Summaries autoplay defaults on, honours saved queue choices and leaves the countdown alone',()=>{
   const app = harness('options.js',{summariesQueueDelay:0});
-  const input = app.input('queue-autoplay');
-  assert.equal(input.checked,false);
-  input.checked = true;
+  const input = app.input('summaries-autoplay');
+  assert.equal(input.checked,true);
+  input.checked = false;
   input.events.change();
-  assert.equal(app.data.summariesQueueAutoplay,true);
-  assert.equal(harness('options.js',app.data).input('queue-autoplay').checked,true);
+  assert.equal(app.data.summariesQueueAutoplay,false);
+  assert.equal(harness('options.js',app.data).input('summaries-autoplay').checked,false);
+  app.change({summariesQueueAutoplay:true});
+  assert.equal(input.checked,true);
   app.change({summariesQueueAutoplay:false});
   assert.equal(input.checked,false);
+  app.change({summariesQueueAutoplay:undefined});
+  assert.equal(input.checked,true);
   assert.equal(app.data.summariesQueueDelay,0);
+});
+
+test('Summaries restores the autoplay switch when Settings cannot save a change',()=>{
+  const app = harness('options.js',{summariesQueueAutoplay:false});
+  const input = app.input('summaries-autoplay');
+  app.context.chrome.storage.local.set = (_,callback)=>{
+    app.context.chrome.runtime.lastError = {message:'Storage unavailable'};
+    callback();
+  };
+  input.checked = true;
+  input.events.change();
+  assert.equal(input.checked,false);
+  assert.equal(app.input('status').dataset.error,'true');
 });
 
 test('Summaries carries existing PiP opt-outs over to window switching and saves each switch separately',()=>{

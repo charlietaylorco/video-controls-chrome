@@ -24,10 +24,12 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   const seconds = value=>Number.isInteger(value) && value >= 0 && value <= 60 ? value : 5;
   let delay = 5, autoplay = false, addFirst = false, pending;
   function setAutoplay(value) {
-    autoplay = value === true;
+    autoplay = value;
     feedback.clearError('queue-autoplay');
     autoplaySwitch.ariaChecked = String(autoplay);
-    autoplaySwitch.title = autoplay ? 'Autoplay on' : 'Autoplay off';
+    autoplaySwitch.title = (autoplay ? 'Autoplay on' : 'Autoplay off') + ' for all Summaries videos';
+    if (pending) setCountdown();
+    if (menu.matches(':popover-open')) draw();
   }
   // Only a saved change should start a countdown or change what Play does.
   autoplaySwitch.onclick = ()=>{
@@ -47,10 +49,9 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   let documentId = crypto.randomUUID();
   const motion = matchMedia('(prefers-reduced-motion: no-preference)');
   let entries = [], items = [], migrate = false, cancelDrag, owner, byId, lists;
-  const ready = chrome.storage.local.get([key,'summariesQueueDelay','summariesQueueAutoplay','summariesQueuePosition']).then(async data=>{
+  const ready = chrome.storage.local.get([key,'summariesQueueDelay','summariesQueuePosition']).then(async data=>{
     addFirst = data.summariesQueuePosition === 'top';
     delay = seconds(data.summariesQueueDelay);
-    setAutoplay(data.summariesQueueAutoplay);
     if (Array.isArray(data[key])) entries = data[key];
     // Upgrade a queue from an existing tab once. An explicitly empty saved
     // queue also takes precedence over an old tab's session.
@@ -82,11 +83,6 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
       refreshButtons();
     }
     if (changes.summariesQueueDelay) delay = seconds(changes.summariesQueueDelay.newValue);
-    if (changes.summariesQueueAutoplay) {
-      setAutoplay(changes.summariesQueueAutoplay.newValue);
-      if (pending) setCountdown();
-      if (menu.matches(':popover-open')) draw();
-    }
     if (!changes[key]) return;
     const saved = Array.isArray(changes[key].newValue) ? changes[key].newValue : [];
     // Ignore our own writes so a reorder keeps keyboard focus.
@@ -430,7 +426,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     const removed = queuedPlayers.has(previous) && !owns(previous);
     if (id && id !== row.id && !removed && cards.get(id)?.player?.started && putFirst(previous)) update();
     // Keep the item in Up next until YouTube reports actual playback.
-    play(row,previous,autoplay);
+    play(row,previous);
   }
   function showTime(element,row,point) {
     const {resumeSeconds,resumeDuration} = point || row;
@@ -614,6 +610,6 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     else items.push(row);
     update();
   }
-  return {ready,sync,attach,playback,stopped,progress,cancelCountdown,waitingOn,beginFinishedAction,queued,enqueue,
+  return {ready,setAutoplay,sync,attach,playback,stopped,progress,cancelCountdown,waitingOn,beginFinishedAction,queued,enqueue,
     get savingFinished() { return !!pending?.saving; }};
 };
