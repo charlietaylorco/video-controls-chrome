@@ -287,7 +287,7 @@ document.querySelectorAll("[data-feed-reveal-delta]").forEach((button) => {
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
-  if (changes.summariesQueueAutoplay) autoplayInput.checked = changes.summariesQueueAutoplay.newValue === true;
+  if (changes.summariesQueueAutoplay) autoplayInput.checked = changes.summariesQueueAutoplay.newValue !== false;
   if (changes.hoverPreviewEnabled) setHoverEnabled(changes.hoverPreviewEnabled.newValue !== false);
   let refreshBands = false;
   for (const [name, input] of Object.entries(numericSettings)) {
@@ -413,17 +413,22 @@ delayInput.addEventListener('change', () => {
     showStatus('Queue countdown saved');
   });
 });
-const autoplayInput = document.getElementById("queue-autoplay");
+const autoplayInput = document.getElementById("summaries-autoplay");
 const autoPipInput = document.getElementById("summaries-auto-pip");
 const windowPipInput = document.getElementById("summaries-window-pip");
 chrome.storage.local.get(["summariesQueueAutoplay", "summariesAutoPip", "summariesWindowPip"], data => {
   const { summariesQueueAutoplay, summariesAutoPip, summariesWindowPip } = data;
-  autoplayInput.checked = summariesQueueAutoplay === true;
+  autoplayInput.checked = summariesQueueAutoplay !== false;
   autoPipInput.checked = summariesAutoPip !== false;
   windowPipInput.checked = summariesWindowPip ?? autoPipInput.checked;
 });
-autoplayInput.addEventListener("change", () =>
-  saveToggle("summariesQueueAutoplay", autoplayInput.checked, "Queue playback preference saved"));
+autoplayInput.addEventListener("change", () => {
+  const enabled = autoplayInput.checked;
+  chrome.storage.local.set({ summariesQueueAutoplay: enabled }, () => {
+    if (chrome.runtime.lastError) autoplayInput.checked = !enabled;
+    showStatus("Autoplay preference saved");
+  });
+});
 // Carry forward an existing PiP opt-out until the user chooses each setting.
 autoPipInput.addEventListener("change", () =>
   chrome.storage.local.set({

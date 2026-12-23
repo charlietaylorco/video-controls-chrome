@@ -82,7 +82,16 @@
     if (playTimeScope !== scope) playTimes.clear();
     playTimeScope = scope;
   }
-  const settingsReady = chrome.storage.local.get({summariesColumns:2,...sortDefaults,summariesCloseOtherPlayers:false,summariesSearchFields:null}).then(settings => {
+  // Keep the original queue key so explicit choices carry over to all players.
+  function setAutoplay(value) {
+    MVSSummaryPlayer.autoplay = value !== false;
+    playQueue.setAutoplay(MVSSummaryPlayer.autoplay);
+  }
+  const settingsReady = chrome.storage.local.get({
+    summariesQueueAutoplay:true, summariesColumns:2, ...sortDefaults,
+    summariesCloseOtherPlayers:false, summariesSearchFields:null
+  }).then(settings => {
+    setAutoplay(settings.summariesQueueAutoplay);
     search.select(settings.summariesSearchFields);
     layout(settings.summariesColumns);
     for (const key of Object.keys(sorts)) sorts[key] = settings[key];
@@ -91,6 +100,7 @@
   }).catch(()=>{});
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
+    if (changes.summariesQueueAutoplay) setAutoplay(changes.summariesQueueAutoplay.newValue);
     if (changes.summariesColumns) layout(changes.summariesColumns.newValue);
     for (const key of Object.keys(sorts)) {
       if (!changes[key]) continue;
@@ -523,7 +533,7 @@
     }
     node.querySelector('.video-media').focus({preventScroll:true});
   }
-  function playQueued(row,previous,autoplay) {
+  function playQueued(row,previous) {
     const focused = grid.querySelector('.focus-video');
     const theatre = document.body.classList.contains('theatre-open');
     // Like a sidebar handoff, a queued video may be outside the current
@@ -536,7 +546,7 @@
     if (previous && previous !== node) cards.get(previous.dataset.video)?.player?.stop();
     if (oldExtra && oldExtra !== row.id) render();
     grid.scrollTop = 0;
-    void player.playQueued(autoplay);
+    void player.playQueued();
     if (theatre && player.theatre.ariaPressed !== 'true') player.theatre.click();
   }
   function watchPick(row) {

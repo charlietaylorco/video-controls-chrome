@@ -271,6 +271,13 @@
           <div class="setting-copy"><label for="watch-timer-default-minutes">Default viewing timer</label><span class="setting-hint">1–180 whole minutes. A one-off timer won’t change this default.</span></div>
           <div class="number-control"><input id="watch-timer-default-minutes" type="number" min="1" max="180" step="1" value="15" inputmode="numeric" aria-label="Default viewing timer minutes"><span aria-hidden="true">min</span></div>
         </div>
+        <label class="toggle-item" for="summaries-autoplay">
+          <span class="setting-copy">
+            <span class="setting-title" id="summaries-autoplay-title">Autoplay videos in Summaries</span>
+            <span class="setting-hint" id="summaries-autoplay-hint">Start videos automatically in the library, Review and queue. YouTube may leave autoplayed videos out of your watch history. Turn this off to start each video with YouTube’s Play button.</span>
+          </span>
+          <input class="toggle-input" id="summaries-autoplay" type="checkbox" checked aria-labelledby="summaries-autoplay-title" aria-describedby="summaries-autoplay-hint">
+        </label>
         <div class="setting-row">
           <div class="setting-copy">
             <label for="queue-position">Add to queue</label>
@@ -281,15 +288,8 @@
             <option value="bottom" selected>Bottom of queue</option>
           </select>
         </div>
-        <label class="toggle-item" for="queue-autoplay">
-          <span class="setting-copy">
-            <span class="setting-title">Autoplay queued videos</span>
-            <span class="setting-hint">Start queued videos automatically. Leave off to keep finished video actions on screen until you choose what to do, then use YouTube’s Play button.</span>
-          </span>
-          <input class="toggle-input" id="queue-autoplay" type="checkbox">
-        </label>
         <div class="setting-row">
-          <div class="setting-copy"><label for="queue-delay">Queue countdown</label><span class="setting-hint">With autoplay on, wait 0–60 seconds before playing the next video. Set 0 to play it immediately.</span></div>
+          <div class="setting-copy"><label for="queue-delay">Queue countdown</label><span class="setting-hint">With autoplay on, wait 0–60 seconds before playing the next video. With it off, the queue waits for you to choose what’s next.</span></div>
           <div class="number-control"><input id="queue-delay" type="number" min="0" max="60" step="1" value="5" inputmode="numeric" aria-label="Queue countdown in seconds"><span aria-hidden="true">sec</span></div>
         </div>
         <label class="toggle-item" for="summaries-auto-pip">

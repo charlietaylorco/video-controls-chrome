@@ -2048,7 +2048,7 @@ test('Summaries keeps the player and notes pinned while browsing and deleting ac
 });
 
 test('Summaries follows individual transcript cues until a manual scroll and resumes on request',async t=>{
-  const {page,worker,ids,card,video} = await queueFixture(t);
+  const {page,worker,ids,card,video} = await queueFixture(t,{autoplay:false});
   t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesShowTranscript')));
   await worker.evaluate(async id=>{
     const transcript = {content:'',cues:[]};
@@ -3864,7 +3864,7 @@ const seekable = seekableMedia(20);
 async function queueFixture(t,{delay=0,autoplay=true}={}) {
   const {page,ids,worker} = await reviewFixture(t,{review:false});
   t.after(()=>worker.evaluate(()=>chrome.storage.local.remove(['summariesQueue','summariesQueueDelay','summariesQueueAutoplay'])));
-  if (autoplay) await worker.evaluate(()=>chrome.storage.local.set({summariesQueueAutoplay:true}));
+  if (!autoplay) await worker.evaluate(()=>chrome.storage.local.set({summariesQueueAutoplay:false}));
   if (delay !== null) await worker.evaluate(value=>chrome.storage.local.set({summariesQueueDelay:value}),delay);
   await page.waitForLoadState('networkidle');
   await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',
@@ -3988,6 +3988,54 @@ test('Summaries upgrades an old tab queue once and never revives a cleared or re
   assert.deepEqual(await saved(),[]);
 });
 
+test('Summaries shares autoplay across new library, theatre and Review players without restarting an open video',async t=>{
+  const {page,worker,card,video,add,menu} = await queueFixture(t);
+  const options = await context.newPage();
+  options.setDefaultTimeout(5000);
+  await options.goto(new URL('options.html#reader',worker.url()).href);
+  const setting = options.getByRole('checkbox',{name:'Autoplay videos in Summaries'});
+  assert.ok(await setting.isChecked());
+  assert.match(await options.innerText('#summaries-autoplay-hint'),/watch history.*Play button/);
+  const player = card(0).locator('iframe');
+  await page.bringToFront();
+  await card(0).locator('.thumbnail-link').click();
+  const running = await video(0).elementHandle();
+  assert.ok(await running.evaluate(v=>!v.paused));
+  assert.ok((await player.getAttribute('allow')).includes('autoplay'));
+  await add(2);
+  await setting.uncheck();
+  await page.locator('.queue-autoplay[aria-checked=false]').waitFor({state:'attached'});
+  assert.ok(await running.evaluate(v=>v.isConnected && !v.paused));
+  await card(0).locator('.player-close').click();
+  await card(1).locator('.verdict a').click();
+  const embed = new URL(await card(1).locator('iframe').getAttribute('src'));
+  assert.equal(embed.searchParams.get('start'),'62');
+  assert.equal(embed.searchParams.has('autoplay'),false);
+  assert.ok(await video(1).evaluate(v=>v.paused));
+  await page.reload();
+  await card(1).locator('.expand-video').click();
+  assert.ok(await video(1).evaluate(v=>v.paused));
+  await page.keyboard.press('Escape');
+  await card(1).locator('.player-close').click();
+  await page.click('#review');
+  await page.click('#reviewer .thumbnail-link');
+  const review = page.frameLocator('#reviewer iframe').locator('video[data-ready]');
+  assert.ok(await review.evaluate(v=>v.paused));
+  await page.click('#reviewer .player-close');
+  await page.keyboard.press('Escape');
+  await page.click('#queue-toggle');
+  await menu.getByRole('switch',{name:'Autoplay videos in Summaries'}).click();
+  await page.keyboard.press('Escape');
+  await options.locator('#summaries-autoplay:checked').waitFor({state:'attached'});
+  await card(1).locator('h2 a').click();
+  assert.ok(await video(1).evaluate(v=>!v.paused));
+  await page.keyboard.press('Escape');
+  await card(1).locator('.player-close').click();
+  await page.click('#review');
+  await page.click('#reviewer .thumbnail-link');
+  assert.ok(await review.evaluate(v=>!v.paused));
+});
+
 test('Summaries queue waits for YouTube Play and keeps finished actions until a choice with autoplay off',async t=>{
   const {page,worker,ids,card,add,menu,order,video} = await queueFixture(t,{delay:1,autoplay:false});
   for (const i of [0,1,2,3]) await add(i);
@@ -4040,11 +4088,11 @@ test('Summaries queue autoplay switch syncs both ways with Settings without chan
   await add(0);
   await add(1);
   await page.click('#queue-toggle');
-  const control = menu.getByRole('switch',{name:'Autoplay queued videos'});
+  const control = menu.getByRole('switch',{name:'Autoplay videos in Summaries'});
   const check = async enabled=>{
     const state = enabled ? 'on' : 'off';
     await menu.locator('[role=switch][aria-checked='+enabled+']').waitFor();
-    assert.equal(await control.getAttribute('title'),'Autoplay '+state);
+    assert.equal(await control.getAttribute('title'),'Autoplay '+state+' for all Summaries videos');
     assert.equal(await menu.locator('.primary').innerText(),enabled ? 'Play queue' : 'Open first video');
     assert.equal(await menu.locator('.run-action').first().getAttribute('aria-label'),
       (enabled ? 'Play ' : 'Open ')+'Photography lesson 1');
@@ -4056,9 +4104,9 @@ test('Summaries queue autoplay switch syncs both ways with Settings without chan
   await control.click();
   await check(true);
   if (process.env.MVS_TEST_OUTPUT) await menu.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'autoplay-on.png')});
-  await options.locator('#queue-autoplay:checked').waitFor({state:'attached'});
+  await options.locator('#summaries-autoplay:checked').waitFor({state:'attached'});
   await options.bringToFront();
-  await options.uncheck('#queue-autoplay');
+  await options.uncheck('#summaries-autoplay');
   await page.bringToFront();
   if (!await menu.isVisible()) await page.click('#queue-toggle');
   await check(false);
@@ -4077,7 +4125,7 @@ test('Summaries queue keeps its playback mode when saving autoplay fails and all
   const {page,add,menu} = await queueFixture(t,{autoplay:false});
   await add(0);
   await page.click('#queue-toggle');
-  const control = menu.getByRole('switch',{name:'Autoplay queued videos'});
+  const control = menu.getByRole('switch',{name:'Autoplay videos in Summaries'});
   await page.evaluate(()=>{
     const storage = chrome.storage.local, set = storage.set.bind(storage);
     storage.set = data=>{
@@ -4105,7 +4153,7 @@ test('Summaries queue stops the countdown when autoplay is switched off and can 
   await video(0).evaluate(v=>{v.currentTime=v.duration;});
   const next = page.locator('#queue-countdown .primary');
   await page.click('#queue-toggle');
-  const control = menu.getByRole('switch',{name:'Autoplay queued videos'});
+  const control = menu.getByRole('switch',{name:'Autoplay videos in Summaries'});
   await next.getByText('Play next · 1s').waitFor();
   await control.click();
   await next.getByText('Open next',{exact:true}).waitFor();
@@ -4824,7 +4872,7 @@ test('Summaries queue countdown keeps the next title and controls when no thumbn
 });
 
 test('Summaries timestamps Scratchpad from the focused embed, editor and clock, then seeks from edited notes and search',async t=>{
-  const {page,card,video} = await queueFixture(t);
+  const {page,card,video} = await queueFixture(t,{autoplay:false});
   await card(0).locator('.expand-video').click();
   const panel = page.locator('#video-panel'), notes = panel.locator('#notes');
   const media = video(0);
@@ -4865,7 +4913,7 @@ test('Summaries timestamps Scratchpad from the focused embed, editor and clock, 
 });
 
 test('A timestamp waits for saved notes and is cancelled when the peek closes',async t=>{
-  const {page,worker,card,ids,video} = await queueFixture(t);
+  const {page,worker,card,ids,video} = await queueFixture(t,{autoplay:false});
   await worker.evaluate(async id=>{
     const db = MVSLuna.storage(indexedDB);
     const {savedAt} = await db(id);
@@ -4895,7 +4943,7 @@ test('A timestamp waits for saved notes and is cancelled when the peek closes',a
 });
 
 test('Review inserts timestamps only for its own content and keeps long Scratchpad notes editable',async t=>{
-  const {page,card,video} = await queueFixture(t);
+  const {page,card,video} = await queueFixture(t,{autoplay:false});
   await card(0).locator('.thumbnail-link').click();
   await video(0).evaluate(v=>v.currentTime=17);
   await page.click('#review');
@@ -5256,6 +5304,8 @@ test('Summaries queue restores a paused last item only when another video starts
   await page.locator('#queue-toggle').waitFor({state:'hidden'});
   await video(1).evaluate(v=>v.pause());
   await card(1).locator('.expand-video').click();
+  await page.evaluate(()=>chrome.storage.local.set({summariesQueueAutoplay:false}));
+  await page.locator('.queue-autoplay[aria-checked=false]').waitFor({state:'attached'});
   await card(3).locator('.thumbnail-link').click();
   await video(3).waitFor();
   assert.ok(await page.isHidden('#queue-toggle'));
@@ -6851,8 +6901,8 @@ test('Summaries grid keeps concurrent native players across updates, with option
   await playing(0);
   assert.equal(await page.locator('iframe').count(),2);
   assert.deepEqual(requests,[
-    'https://www.youtube.com/embed/review00000?playsinline=1&rel=0',
-    'https://www.youtube.com/embed/review00001?playsinline=1&rel=0&start=62'
+    'https://www.youtube.com/embed/review00000?playsinline=1&rel=0&autoplay=1',
+    'https://www.youtube.com/embed/review00001?playsinline=1&rel=0&autoplay=1&start=62'
   ]);
   assert.match(await card(1).locator('h2 a').getAttribute('href'),/review00001&t=62s$/);
   await page.selectOption('#sort','saved-old');
@@ -7680,7 +7730,7 @@ test('Summaries Review loads one native YouTube player on demand and limits iden
   assert.equal(await frame.count(),0);
   assert.equal(await page.locator('#reviewer .moment strong').innerText(),'reflections');
   await page.click('#reviewer .moment');
-  const target = 'https://www.youtube.com/embed/review00001?playsinline=1&rel=0&start=62';
+  const target = 'https://www.youtube.com/embed/review00001?playsinline=1&rel=0&autoplay=1&start=62';
   try {
     await frame.waitFor();
     assert.equal(await frame.getAttribute('src'),target);
@@ -8286,7 +8336,7 @@ test('Summaries modified title click opens a tab with the matching sidebar and s
   assert.equal(embed.pathname,'/embed/'+id);
   const start = Number(embed.searchParams.get('start'));
   assert.ok(start >= before && start <= await watch.evaluate(()=>Math.floor(testPlayer.currentTime)));
-  assert.notEqual(embed.searchParams.get('autoplay'),'1');
+  assert.equal(embed.searchParams.get('autoplay'),'1');
   assert.ok(await watch.evaluate(()=>testPlayer===document.querySelector('#main') && !testPlayer.paused));
   assert.equal(context.pages().length,count);
 
