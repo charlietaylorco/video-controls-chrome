@@ -8,8 +8,6 @@ const hoverOuterWidthInput = document.getElementById("hover-outer-width");
 const hoverOuterSpeedInput = document.getElementById("hover-outer-speed");
 const hoverBandSummary = document.getElementById("hover-band-summary");
 const showHoverSlowZoneHintInput = document.getElementById("show-hover-slow-zone-hint");
-const showDownieInput = document.getElementById("show-downie");
-const showReaderInput = document.getElementById("show-reader");
 const feedRevealDayEndInput = document.getElementById("feed-reveal-day-end");
 const hideFeedVideosInput = document.getElementById("hide-feed-videos");
 const feedRevealDailyLimitInput = document.getElementById("feed-reveal-daily-limit");
@@ -168,8 +166,6 @@ chrome.storage.local.get(
     }
     setHoverEnabled(playback.hoverPreviewEnabled);
     showHoverSlowZoneHintInput.checked = playback.showHoverSlowZoneHint;
-    showDownieInput.checked = playback.showDownie;
-    showReaderInput.checked = playback.showReader;
     feedRevealDayEndInput.value = formatTimeInputValue(
       normalizeMinuteOfDay(
         result[FEED_REVEAL_DAY_END_MINUTES_KEY],
@@ -223,22 +219,6 @@ showHoverSlowZoneHintInput.addEventListener("change", () => {
     "showHoverSlowZoneHint",
     showHoverSlowZoneHintInput.checked,
     showHoverSlowZoneHintInput.checked ? "Slow-hover hint shown" : "Slow-hover hint hidden"
-  );
-});
-
-showDownieInput.addEventListener("change", () => {
-  saveToggle(
-    "showDownie",
-    showDownieInput.checked,
-    showDownieInput.checked ? "Downie button shown" : "Downie button hidden"
-  );
-});
-
-showReaderInput.addEventListener("change", () => {
-  saveToggle(
-    "showReader",
-    showReaderInput.checked,
-    showReaderInput.checked ? "Reader button shown" : "Reader button hidden"
   );
 });
 
@@ -330,13 +310,6 @@ readerTokenInput.addEventListener("keydown", (event) => {
   saveTokenButton.click();
 });
 
-const showRaindropInput = document.getElementById("show-raindrop");
-const showLunaInput = document.getElementById("show-luna");
-chrome.storage.local.get(["showRaindrop", "showLuna"], (result) => {
-  showRaindropInput.checked = result.showRaindrop !== false;
-  showLunaInput.checked = result.showLuna !== false;
-});
-showLunaInput.addEventListener("change", () => saveToggle("showLuna", showLunaInput.checked, "Summaries visibility saved"));
 const queuePosition = document.getElementById('queue-position');
 chrome.storage.local.get(['summariesQueuePosition'], ({summariesQueuePosition}) => {
   queuePosition.value = summariesQueuePosition === 'top' ? 'top' : 'bottom';
@@ -403,7 +376,6 @@ chrome.storage.local.get(["summariesShowTranscript"], ({ summariesShowTranscript
 });
 transcriptInput.addEventListener("change", () =>
   saveToggle("summariesShowTranscript", transcriptInput.checked, "Transcript preference saved"));
-showRaindropInput.addEventListener("change", () => saveToggle("showRaindrop", showRaindropInput.checked, "Raindrop visibility saved"));
 
 const showReaderPanelInput = document.getElementById("show-reader-panel");
 chrome.storage.local.get(["showReaderPanel"], ({ showReaderPanel }) => {

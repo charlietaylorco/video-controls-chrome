@@ -10,17 +10,22 @@
     raindrop: 'Save to Raindrop.io'
   };
   const { order, label, svg } = MVSOverlayIcons;
-  let drag;
+  const switches = { showDownie: 'downie', showLuna: 'luna', showReader: 'reader', showRaindrop: 'raindrop' };
+  let drag, tipOwner;
+  function description(button) {
+    return descriptions[button.dataset.action] + (button.classList.contains('is-off') ? ' · Off' : '');
+  }
   function showTip(button) {
     if (drag) return;
-    tip.textContent = descriptions[button.dataset.action];
+    tipOwner = button;
+    tip.textContent = description(button);
     tip.hidden = false;
     const center = button.offsetLeft + button.offsetWidth / 2;
     const left = Math.max(0, Math.min(center - tip.offsetWidth / 2, tip.offsetParent.clientWidth - tip.offsetWidth));
     tip.style.left = left + 'px';
     tip.style.setProperty('--tip-point', center - left + 'px');
   }
-  function hideTip() { tip.hidden = true; }
+  function hideTip() { tip.hidden = true; tipOwner = null; }
   const buttons = new Map(order().map(action => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -35,12 +40,34 @@
     return [action, button];
   }));
 
+  function describe(button, index) {
+    button.setAttribute('aria-description', `${description(button)}. Position ${index + 1} of ${buttons.size}`);
+  }
+  function setVisibility(action, visible) {
+    const button = buttons.get(action);
+    document.getElementById('show-' + action).checked = visible;
+    button.classList.toggle('is-off', !visible);
+    if (button.parentElement) describe(button, [...bar.children].indexOf(button));
+    if (tipOwner === button) showTip(button);
+  }
+  for (const [key, action] of Object.entries(switches)) {
+    const input = document.getElementById('show-' + action);
+    input.addEventListener('change', () => {
+      const visible = input.checked;
+      setVisibility(action, visible);
+      chrome.storage.local.set({ [key]: visible }, () => {
+        if (chrome.runtime.lastError && input.checked === visible) setVisibility(action, !visible);
+        showStatus(label(action) + (visible ? ' button shown' : ' button hidden'));
+      });
+    });
+  }
+
   function render(value) {
     const focused = bar.contains(document.activeElement) && document.activeElement;
     const actions = order(value);
     actions.forEach((action, i) => {
       const button = buttons.get(action);
-      button.setAttribute('aria-description', `${descriptions[action]}. Position ${i + 1} of ${actions.length}`);
+      describe(button, i);
       if (bar.children[i] !== button) bar.insertBefore(button, bar.children[i] || null);
     });
     if (focused) {
@@ -49,7 +76,15 @@
     }
   }
   function load() {
-    chrome.storage.local.get('iconOrder', ({iconOrder}) => render(iconOrder));
+    chrome.storage.local.get(['iconOrder', ...Object.keys(switches)], values => {
+      if (chrome.runtime.lastError || !values) {
+        showStatus('Could not load overlay settings. Reload this page to try again.');
+        return;
+      }
+      const playback = MVSPlayback.settings(values);
+      for (const [key, action] of Object.entries(switches)) setVisibility(action, playback[key]);
+      render(values.iconOrder);
+    });
   }
   function move(from, to) {
     if (from === to || to < 0 || to >= bar.children.length) return;
@@ -116,7 +151,11 @@
     move(from, from + (event.key === 'ArrowLeft' ? -1 : 1));
   });
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'local' || !changes.iconOrder) return;
+    if (area !== 'local') return;
+    for (const [key, action] of Object.entries(switches)) {
+      if (changes[key]) setVisibility(action, changes[key].newValue !== false);
+    }
+    if (!changes.iconOrder) return;
     finish(false);
     render(changes.iconOrder.newValue);
   });

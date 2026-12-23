@@ -167,6 +167,7 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .speed-preview span:first-child { width: 24px; }
 #icon-order button { cursor: grab; touch-action: none; }
 #icon-order svg { width: 17px; height: 17px; stroke-width: 1.8; }
+#icon-order button.is-off:not(.moving) svg { opacity: .45; }
 #icon-order [class*="-slash"] { display: none; }
 #icon-order button:hover { background: #ffffff29; }
 #icon-order button:focus-visible { outline-color: #bcd2ff; outline-offset: 1px; }
