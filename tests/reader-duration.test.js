@@ -50,7 +50,8 @@ test('live/DVR, ads, unavailable metadata and disconnected/recycled targets do n
   f.video.duration = 80; f.video.readyState = 0; assert.equal(f.capture().durationSeconds, undefined);
   f.video.readyState = 4; f.video.isConnected = false; assert.equal(f.capture().durationSeconds, undefined);
 });
-test('content sends the captured source URL with duration, without changing Reader API fields', () => {
+test('the overlay captures duration for Summaries only', () => {
   const content = fs.readFileSync(require.resolve('../content.js'), 'utf8');
-  assert.match(content, /MVSReaderDuration\?\.capture\(\{ source: getVideoCardContainer\(source\) \|\| source, videoUrl: pageUrl/);
+  assert.match(content, /MVSReaderDuration\?\.capture\(\{ source: card \|\| source, videoUrl: pageUrl/);
+  assert.doesNotMatch(content.slice(content.indexOf('if (action === "reader") {')), /MVSReaderDuration|MVSReaderDescription/);
 });

@@ -155,24 +155,21 @@ function backgroundFixture(state, { granted = true, tabs = [], useWebsite = true
     send: (message, sender) => new Promise(resolve => listener(message, sender, resolve)) };
 }
 
-test('toolbar switches only a completed verified import to its exact permitted hosted route', async () => {
-  const ready = { origin: SITE, phase: 'ready', importComplete: true };
-  for (const [state, granted, expected] of [[ready, true, SITE + '/'], [{ ...ready, phase: 'importing' }, true, 'chrome-extension://extension/watch.html'], [ready, false, 'chrome-extension://extension/watch.html']]) {
-    const f = backgroundFixture(state, { granted }); f.action({ windowId: 4 }); await tick(); assert.equal(f.created[0].url, expected);
-  }
-  const f = backgroundFixture(ready, { tabs: [{ id: 1, url: SITE + '/?lookalike' }, { id: 2, url: SITE + '/', incognito: true }, { id: 3, url: SITE + '/', pendingUrl: 'https://elsewhere.test' }] });
-  f.action({ windowId: 4 }); await tick(); assert.equal(f.created.length, 1); assert.equal(f.activated.length, 0);
-  f.removePermission(); f.action({ windowId: 4 }); await tick(); assert.equal(f.created[1].url, 'chrome-extension://extension/watch.html');
+test('legacy shortcut settings and completed imports cannot redirect Summaries to the hosted site', async () => {
+  const f = backgroundFixture({origin:SITE,phase:'ready',importComplete:true}, {tabs:[{id:1,url:SITE+'/'}]});
+  f.action({windowId:4}); await tick();
+  assert.equal(f.created[0].url,'chrome-extension://extension/summaries.html');
+  assert.equal(f.activated.length,0);
 });
 
-test('cloud setup messages accept only the exact active bundled options page', async () => {
+test('cloud setup messages accept only the standalone sync settings page', async () => {
   const f = backgroundFixture(null), message = { type: 'recent-saves-cloud', action: 'status' };
-  for (const sender of [{ id: 'foreign', url: 'chrome-extension://extension/options.html' }, { id: 'extension', url: SITE + '/' }, { id: 'extension', url: 'chrome-extension://extension/options.html?lookalike' }, { id: 'extension', url: 'chrome-extension://extension/options.html', frameId: 1 }]) assert.equal((await f.send(message, sender)).ok, false);
+  for (const sender of [{ id: 'foreign', url: 'chrome-extension://extension/watch-settings.html' }, { id: 'extension', url: SITE + '/' }, { id: 'extension', url: 'chrome-extension://extension/watch-settings.html?lookalike' }, { id: 'extension', url: 'chrome-extension://extension/watch-settings.html', frameId: 1 }]) assert.equal((await f.send(message, sender)).ok, false);
   assert.equal(f.handled.length, 0);
-  assert.equal((await f.send(message, { id: 'extension', url: 'chrome-extension://extension/options.html', frameId: 0 })).ok, true);
+  assert.equal((await f.send(message, { id: 'extension', url: 'chrome-extension://extension/watch-settings.html', frameId: 0 })).ok, true);
   assert.equal(f.handled.length, 1);
-  assert.equal((await f.send(message, { id: 'extension', url: 'chrome-extension://extension/options.html#connections', frameId: 0, documentLifecycle: 'active' })).ok, true);
-  assert.equal(f.handled.length, 2);
+  assert.equal((await f.send(message, { id: 'extension', url: 'chrome-extension://extension/options.html#connections', frameId: 0, documentLifecycle: 'active' })).ok, false);
+  assert.equal(f.handled.length, 1);
 });
 
 test('Reader credential changes pause an in-flight import without acknowledging another account’s data', async () => {
@@ -197,9 +194,9 @@ test('private Site sign-in failure visibly pauses retries while keeping dirty hi
   assert.equal(await f.sync.destination(), null);
 });
 
-test('local Recent saves stays the default even after a completed cloud import', async () => {
-  const f = backgroundFixture({origin:SITE,phase:'ready',importComplete:true}, {useWebsite:false});
-  f.action({windowId:4});await tick();
-  assert.equal(f.created[0].url,'chrome-extension://extension/watch.html');
-  assert.ok(fs.readFileSync(path.join(__dirname,'../options.html'),'utf8').includes('href="watch.html"'));
+test('history export and pairing live with Recent saves, outside extension Settings', () => {
+  const read = file => fs.readFileSync(path.join(__dirname,'..',file),'utf8');
+  assert.match(read('watch.html'), /href="watch-settings.html"/);
+  assert.match(read('watch-settings.html'), /id="cloud-export"/);
+  assert.doesNotMatch(read('options.html'), /watch.html|feed.html|cloud-|Recent saves|YT Lists/i);
 });

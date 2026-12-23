@@ -43,11 +43,12 @@ top-level navigation links.
 ## Extension migration and automatic sync
 
 Reload the extension after updating it. On the signed-in website, open Settings
-and generate a device token. In Extension Options → Recent saves website, connect
-the exact Site origin and token, grant access only to that origin, then import
-retained history. The extension keeps the original local page as its default, including after import.
-Options always links directly to that page. Opening Watchlater from shortcuts is
-an explicit opt-in; local history is retained, and disconnecting restores the local route.
+and generate a device token. Open the standalone Recent saves page at
+`chrome-extension://<extension-id>/watch.html` and choose **Sync and export**.
+Connect the Site origin and token, grant access to that origin, then import
+retained history. The extension keeps its local copy. The toolbar and YouTube
+shortcut always open Summaries. Reader saves from the overlay, Summaries and its
+sidebar no longer add entries to the history sent to the website.
 
 A durable dirty marker is written atomically with each local history update.
 The extension copies metadata in small idempotent batches, verifies the owner scope
@@ -74,7 +75,7 @@ resuming. Chrome documents content-script requests as made on behalf of the web
 origin: https://developer.chrome.com/docs/extensions/develop/concepts/network-requests
 
 For initial migration or recovery without pairing, export retained local history
-from Extension Options, then select the JSON file in website Settings. Import
+from **Recent saves → Sync and export**, then select the JSON file in website Settings. Import
 validates records before uploading and reports skipped deletion markers. It never
 sends Reader deletion actions. Saved website records work independently once
 imported. This imports retained extension history, not the entire Reader library.

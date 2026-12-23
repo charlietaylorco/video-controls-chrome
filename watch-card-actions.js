@@ -72,7 +72,7 @@
       pending.add(key); renderAll();
       const openExisting = action === 'reader' && isSaved(action,row.url);
       const message = { type: 'watch-card-action', action, pageUrl: row.url };
-      if (action === 'reader') Object.assign(message, { title: row.title, author: row.author, durationSeconds: row.duration, openExisting });
+      if (action === 'reader') Object.assign(message, { title: row.title, author: row.author, openExisting });
       const reply = await send(message);
       let opened = false;
       if (openExisting && reply.ok && reply.url?.startsWith('https://read.readwise.io/')) {
@@ -88,12 +88,12 @@
       if (hadFocus && rows.has(row) && row.group.isConnected && !origin.disabled && !origin.hidden && document.activeElement === document.body) origin.focus({ preventScroll: true });
       if (!reply.ok) return announce(failure(action, reply), true, key, row.title);
       const success = { reader: opened ? 'Opened in Reader.' : 'Saved to Reader.', raindrop: 'Saved to Raindrop.', downie: 'Sent to Downie.' };
-      const warning = openExisting && !opened ? ' Could not open the Reader tab.' : reply.historyWarning ? ' Recent saves could not be updated.' : reply.stateWarning ? ' Local status could not be saved.' : '';
+      const warning = openExisting && !opened ? ' Could not open the Reader tab.' : reply.stateWarning ? ' Local status could not be saved.' : '';
       announce(success[action] + warning, Boolean(warning), key, row.title);
     };
-    const attach = (parent, url, { author, duration } = {}) => {
+    const attach = (parent, url, { author } = {}) => {
       const group = document.createElement('div'); group.className = 'card-destination-actions'; group.setAttribute('role', 'group'); group.setAttribute('aria-label', summaries ? 'Reader, Raindrop and Downie' : 'Raindrop and Downie'); parent.append(group);
-      const row = { group, url, author, duration, title: 'video', enabled: false, buttons: {} }; rows.add(row);
+      const row = { group, url, author, title: 'video', enabled: false, buttons: {} }; rows.add(row);
       for (const [action, spec] of Object.entries(specs)) {
         const button = document.createElement('button'); button.type = 'button'; button.className = 'destination-action card-destination-action'; button.dataset.action = action;
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false');
@@ -101,9 +101,9 @@
         button.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); void activate(row, action); });
       }
       render(row);
-      return { update(title, enabled, {author, duration} = row) {
+      return { update(title, enabled, {author} = row) {
         row.title = title || 'video'; row.enabled = enabled;
-        row.author = author; row.duration = duration;
+        row.author = author;
         render(row);
       }, destroy() {
         row.enabled = false; rows.delete(row);

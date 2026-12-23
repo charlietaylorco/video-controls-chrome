@@ -1,7 +1,14 @@
 (() => {
   document.getElementById('extension-version').textContent = chrome.runtime.getManifest().version;
+  const library = document.querySelector('.library-link');
+  library.addEventListener('click', async event => {
+    if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    event.preventDefault();
+    const result = await chrome.runtime.sendMessage({type: 'open-summaries'}).catch(() => null);
+    if (!result?.ok && result?.code !== 'private_context') location.assign(library.href);
+  });
 
-  // Share the existing Reader / Recent saves preference, including live changes.
+  // Follow the extension’s default appearance, including live changes.
   const media = matchMedia('(prefers-color-scheme: dark)');
   let theme = 'system';
   const normalizeTheme = value => ['light', 'dark'].includes(value) ? value : 'system';

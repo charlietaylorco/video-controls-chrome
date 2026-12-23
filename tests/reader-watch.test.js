@@ -197,11 +197,27 @@ test('failed history writes abort atomically, report storage errors and preserve
   } finally { IDBObjectStore.prototype.put = original; }
 });
 
-test('one background save hook captures successful overlay/Lists saves with metadata and surfaces partial local failure', async () => {
+test('overlay, sidebar and Summaries Reader saves update Reader flags without adding to Recent saves', async () => {
+  for (const source of [A, 'chrome-extension://extension/summaries.html', 'chrome-extension://extension/summary-sidebar.html']) {
+    const a = app({ responder: () => ({ status: 201, id: 'doc-a' }) });
+    await a.record(B,'doc-b');
+    a.loadBackground();
+    const type = source === A ? 'save-to-reader' : 'watch-card-action';
+    const result = await a.message({type,action:'reader',pageUrl:A,title:'Title',author:'Author'},
+      {id:'extension',frameId:0,url:source,tab:{id:1,url:source}});
+    assert.equal(result.ok,true);
+    assert.ok(a.data.readerSavedUrls[A]);
+    assert.equal(await a.store.get(A),null);
+    assert.equal((await a.store.get(B)).readerId,'doc-b');
+    assert.equal(a.requests.filter(r=>r.method==='POST').length,1);
+  }
+});
+
+test('standalone feed captures Reader metadata and surfaces partial local failure', async () => {
   const a = app({ responder: (url, init) => url.endsWith('/save/') ? { status: 201, id: 'doc-a', url: 'https://read.readwise.io/read/doc-a' } : null });
   a.loadBackground();
   const save = { type: 'save-to-reader', pageUrl: A, title: 'Captured title', author: 'Captured channel' };
-  const reply = await a.message(save, { id: 'extension', frameId: 0, url: A, tab: { id: 1, url: A } });
+  const reply = await a.message(save, { id: 'extension', frameId: 0, url: 'chrome-extension://extension/feed.html', tab: { id: 1, url: A } });
   assert.equal(reply.ok, true); assert.equal(reply.historyWarning, false);
   const page = await a.message({ type: 'watch-list-page', filter: 'all' }, { id: 'extension', url: 'chrome-extension://extension/watch.html', documentId: 'owned' });
   assert.equal(page.items.length, 1); assert.equal(page.items[0].title, 'Captured title'); assert.equal(page.items[0].author, 'Captured channel'); assert.equal(page.items[0].readerId, 'doc-a');
@@ -210,7 +226,7 @@ test('one background save hook captures successful overlay/Lists saves with meta
   broken.context.MVSReaderWatchStore.create = () => ({ ready: async () => { throw Error('quota'); }, recordSave: async () => { throw Error('quota'); } });
   broken.loadBackground(); // Restore the injected failing factory after importScripts reloads its definition.
   broken.context.MVSReaderWatchStore.create = () => ({ ready: async () => { throw Error('quota'); }, recordSave: async () => { throw Error('quota'); } });
-  const partial = await broken.message(save, { id: 'extension', url: A, tab: { id: 1, url: A } });
+  const partial = await broken.message(save, { id: 'extension', frameId: 0, url: 'chrome-extension://extension/feed.html', tab: { id: 1, url: A } });
   assert.equal(partial.ok, true); assert.equal(partial.historyWarning, true); assert.equal(broken.requests.filter(r => r.method === 'POST').length, 1);
   assert.ok(broken.data.readerSavedUrls[A]);
 });
@@ -608,7 +624,7 @@ test('background save retains only duration metadata explicitly tied to its capt
   for (const durationVideoUrl of [A, B]) {
     const a = app({responder: url => url.endsWith('/save/') ? {status:201,id:'doc-a'} : null}); a.loadBackground();
     const result = await a.message({type:'save-to-reader',pageUrl:A,title:'Synthetic video',author:'Synthetic channel',durationVideoUrl,durationSeconds:65},
-      {id:'extension',frameId:0,url:A,tab:{id:1,url:A}});
+      {id:'extension',frameId:0,url:'chrome-extension://extension/feed.html',tab:{id:1,url:A}});
     assert.equal(result.ok,true); assert.equal((await a.store.get(A)).durationSeconds,durationVideoUrl===A?65:null);
     const sent = JSON.parse(a.requests.find(request=>request.url.endsWith('/save/')).body);
     assert.equal(sent.durationSeconds,undefined); assert.equal(sent.durationVideoUrl,undefined);
@@ -722,11 +738,11 @@ test('watched failures and ignored updates never report success or retry', async
   assert.equal(limited.requests.length, 0, 'capacity is checked before beginning a write flow');
 });
 
-test('successful Reader responses without an ID retain a usable unlinked history entry', async () => {
+test('standalone feed Reader responses without an ID retain a usable unlinked history entry', async () => {
   const a = app({ responder: () => ({ status: 201 }) });
   a.loadBackground();
   const reply = await a.message({ type: 'save-to-reader', pageUrl: A, title: 'Saved title', author: 'Saved author' },
-    { id: 'extension', frameId: 0, url: A, tab: { id: 1, url: A } });
+    { id: 'extension', frameId: 0, url: 'chrome-extension://extension/feed.html', tab: { id: 1, url: A } });
   assert.equal(reply.ok, true);
   assert.equal(reply.historyWarning, false);
   assert.ok(a.data.readerSavedUrls[A]);

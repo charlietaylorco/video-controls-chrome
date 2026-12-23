@@ -83,7 +83,7 @@ function fixture({ url = liveRoute(A), width = 1100, height = 900, transport = f
         if (message.type === 'reader-panel-save-note') { doc.notes = message.notes; return { ok: true, id: message.id, notes: message.notes }; }
         if (message.type === 'reader-panel-move') { doc.location = message.location; doc.updatedAt = 'v2'; return { ok: true, document: { ...doc } }; }
         if (message.type === 'reader-panel-delete') { docs.delete(message.id); return { ok: true, id: message.id }; }
-        if (['open-options', 'open-watch-list'].includes(message.type)) return { ok: true };
+        if (['open-options', 'open-summaries'].includes(message.type)) return { ok: true };
         throw new Error(`Unexpected action: ${message.type}`);
       };
       Promise.resolve(responder ? responder(message, normal) : normal()).then(callback);
@@ -236,8 +236,8 @@ test('closed-shadow pointer activation also preserves location moves and overflo
   f.pointer(f.byClass('location')); f.pointer(f.button('Shortlist')); await tick();
   assert.equal(f.docs.get('doc-a').location, 'shortlist'); assert.equal(f.value, 'Unchanged draft');
   assert.equal(f.byId('reader-location-menu').hidden, true);
-  f.pointer(f.button('More Reader actions')); f.pointer(f.button('Recent saves')); await tick();
-  assert.equal(f.messages.at(-1).type, 'open-watch-list'); assert.equal(f.byId('reader-more-menu').hidden, true);
+  f.pointer(f.button('More Reader actions')); f.pointer(f.button('Summaries')); await tick();
+  assert.equal(f.messages.at(-1).type, 'open-summaries'); assert.equal(f.byId('reader-more-menu').hidden, true);
   assert.equal(f.byClass('body').hidden, false);
 });
 
@@ -460,8 +460,8 @@ test('location control follows Note and precedes tags; overflow contains readabl
   assert.equal(f.button('Extension options').textContent, 'Options');
   f.button('Extension options').click(); await tick();
   assert.equal(f.messages.at(-1).type, 'open-options'); assert.equal(f.byId('reader-more-menu').hidden, true);
-  f.button('More Reader actions').click(); f.button('Recent saves').click(); await tick();
-  assert.equal(f.messages.at(-1).type, 'open-watch-list'); assert.equal(f.byId('reader-more-menu').hidden, true);
+  f.button('More Reader actions').click(); f.button('Summaries').click(); await tick();
+  assert.equal(f.messages.at(-1).type, 'open-summaries'); assert.equal(f.byId('reader-more-menu').hidden, true);
 });
 
 test('location and overflow menus support arrow/Home/End, Escape, Tab and outside dismissal', async () => {
@@ -476,7 +476,7 @@ test('location and overflow menus support arrow/Home/End, Escape, Tab and outsid
   f.byClass('location').click(); menu.fire('keydown', { key: 'Tab' });
   assert.equal(menu.hidden, true); assert.equal(f.active, f.button('Refresh'));
   f.button('More Reader actions').fire('keydown', { key: 'ArrowUp' });
-  assert.equal(f.active, f.button('Recent saves'));
+  assert.equal(f.active, f.button('Summaries'));
   f.event('pointerdown'); assert.equal(f.byId('reader-more-menu').hidden, true);
   assert.equal(f.byClass('body').hidden, true);
 });

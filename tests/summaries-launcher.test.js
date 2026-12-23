@@ -30,10 +30,10 @@ function fixture({ saved = {}, deferred = false, pathname = '/', hostname = 'www
     onChanged: { addListener(fn) { storageEvents.add(fn); }, removeListener(fn) { storageEvents.delete(fn); } },
   } };
   const context = vm.createContext({ document, window, chrome, location });
-  const source = fs.readFileSync(path.join(__dirname, '..', 'reader-launcher.js'), 'utf8'); vm.runInContext(source, context);
+  const source = fs.readFileSync(path.join(__dirname, '..', 'summaries-launcher.js'), 'utf8'); vm.runInContext(source, context);
   const flush = () => { for (const [id, fn] of [...timers]) { timers.delete(id); fn(); } };
   return { context, source, nodes, messages, readKeys, document, body, header, native, legacy, legacyStyle, events, docEvents, observers, timers, storageEvents, media, location, flush,
-    get host() { return nodes.find(node => node.id === 'mvs-recent-saves-launcher'); },
+    get host() { return nodes.find(node => node.id === 'mvs-summaries-launcher'); },
     get button() { return nodes.find(node => node.tag === 'shadow')?.children.find(node => node.tag === 'button'); },
     change(patch, area = 'local') { storageEvents.forEach(fn => fn(Object.fromEntries(Object.entries(patch).map(([key,newValue]) => [key,{newValue}])), area)); },
     fullscreen(value, webkit = false) { document[webkit ? 'webkitFullscreenElement' : 'fullscreenElement'] = value; docEvents.get(webkit ? 'webkitfullscreenchange' : 'fullscreenchange')(); },
@@ -48,8 +48,8 @@ test('floating launcher defaults bottom-left in a closed isolated root, cleans l
   const f = fixture(); assert.equal(f.host.parentElement, f.document.documentElement); assert.equal(f.host.shadowMode,'closed');
   assert.equal(f.host.attributes['data-position'],'bottom-left'); assert.equal(f.host.attributes['data-theme'],'light');
   assert.deepEqual(f.header.children,[f.native]); assert.equal(f.legacy.isConnected,false); assert.equal(f.legacyStyle.isConnected,false);
-  assert.equal(f.button.attributes['aria-label'],'Recent saves'); assert.equal(f.button.title,'Recent saves'); assert.equal(f.button.type,'button');
-  f.button.events.get('click')({preventDefault(){},stopPropagation(){}}); assert.equal(f.messages.length,1); assert.equal(f.messages[0].type,'open-watch-list');
+  assert.equal(f.button.attributes['aria-label'],'Summaries'); assert.equal(f.button.title,'Summaries'); assert.equal(f.button.type,'button');
+  f.button.events.get('click')({preventDefault(){},stopPropagation(){}}); assert.equal(f.messages.length,1); assert.equal(f.messages[0].type,'open-summaries');
   for (const type of ['keydown','keyup','keypress']) { let stopped = false; f.button.events.get(type)({stopPropagation(){stopped=true;}}); assert.equal(stopped,true); }
 });
 
@@ -79,7 +79,7 @@ test('SPA/removal/root remount/repeated injection never duplicates or integrates
   const f = fixture(), host = f.host; f.navigate(); f.navigate(); f.host.remove(); f.mutate(); assert.equal(host.isConnected,true);
   const previousRoot = f.document.documentElement;
   f.document.documentElement = f.document.createElement('html'); f.mutate(); assert.equal(host.parentElement,f.document.documentElement); assert.equal(previousRoot.children.includes(host),false);
-  vm.runInContext(f.source,f.context); assert.equal(f.nodes.filter(n=>n.id==='mvs-recent-saves-launcher').length,1);
+  vm.runInContext(f.source,f.context); assert.equal(f.nodes.filter(n=>n.id==='mvs-summaries-launcher').length,1);
   assert.ok(f.observers[0].targets.every(row=>!row.options.subtree));
   f.observers[0].callback(); assert.equal(f.timers.size,0);
   f.navigate('/embed/video'); assert.equal(host.isConnected,false); f.navigate('/results'); assert.equal(host.isConnected,true);
@@ -93,28 +93,28 @@ test('themes update without reading credentials; a late initial settings read ca
   const delayed = fixture({deferred:true}); assert.equal(delayed.host.isConnected,false);
   delayed.change({showRecentSavesLauncher:false,recentSavesLauncherPosition:'top-left'}); delayed.resolveRead(); assert.equal(delayed.host.isConnected,false);
   delayed.change({showRecentSavesLauncher:true}); assert.equal(delayed.host.attributes['data-position'],'top-left');
-  const controller = f.context.__mvsRecentLauncher; controller.destroy(); assert.equal(f.host.isConnected,false); assert.equal(f.storageEvents.size,0); assert.equal(f.events.size,0); assert.equal(f.docEvents.size,0);
+  const controller = f.context.__mvsSummariesLauncher; controller.destroy(); assert.equal(f.host.isConnected,false); assert.equal(f.storageEvents.size,0); assert.equal(f.events.size,0); assert.equal(f.docEvents.size,0);
   for (const observer of f.observers) assert.equal(observer.targets.length,0);
   f.change({showRecentSavesLauncher:true}); assert.equal(f.host.isConnected,false);
-  const cancelled = fixture({deferred:true}); cancelled.context.__mvsRecentLauncher.destroy(); cancelled.resolveRead(); assert.equal(cancelled.host.isConnected,false);
+  const cancelled = fixture({deferred:true}); cancelled.context.__mvsSummariesLauncher.destroy(); cancelled.resolveRead(); assert.equal(cancelled.host.isConnected,false);
 });
 
-test('standalone embed and music pages do not auto-mount the Recent saves shortcut', () => {
+test('standalone embed and music pages do not auto-mount the Summaries shortcut', () => {
   assert.equal(fixture({pathname:'/embed/video'}).host,undefined);
   assert.equal(fixture({hostname:'music.youtube.com'}).host,undefined);
 });
 
 
-test('direct watch/live routes keep only Recent saves hidden and browsing SPA navigation reuses the same host', () => {
+test('direct watch/live routes keep only Summaries hidden and browsing SPA navigation reuses the same host', () => {
   for (const pathname of ['/watch','/watch/','/live','/live/','/live/video']) {
     const f = fixture({pathname,saved:{showReaderPanel:true,recentSavesLauncherPosition:'top-right'}}), host=f.host;
     const panel=f.document.createElement('reader-panel');f.document.documentElement.append(panel);
-    assert.equal(host.isConnected,false);assert.ok(f.context.__mvsRecentLauncher);f.mutate();assert.equal(host.isConnected,false);
+    assert.equal(host.isConnected,false);assert.ok(f.context.__mvsSummariesLauncher);f.mutate();assert.equal(host.isConnected,false);
     for (const route of ['/','/results','/feed/subscriptions','/@channel','/watching','/live_chat']) {
       f.navigate(route);assert.equal(host.isConnected,true);assert.equal(host.attributes['data-position'],'top-right');assert.equal(panel.isConnected,true);
       f.location.pathname=pathname;f.events.get('yt-navigate-finish')();assert.equal(host.isConnected,false);assert.equal(panel.isConnected,true);
     }
-    f.navigate('/');vm.runInContext(f.source,f.context);assert.equal(f.nodes.filter(n=>n.id==='mvs-recent-saves-launcher').length,1);assert.equal(f.messages.length,0);assert.equal(f.timers.size,0);
+    f.navigate('/');vm.runInContext(f.source,f.context);assert.equal(f.nodes.filter(n=>n.id==='mvs-summaries-launcher').length,1);assert.equal(f.messages.length,0);assert.equal(f.timers.size,0);
   }
 });
 

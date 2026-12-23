@@ -473,37 +473,22 @@
         <button class="adjust speed-control" data-action="decrease" type="button" aria-label="Decrease speed">-</button>
         <button class="adjust speed-control" data-action="increase" type="button" aria-label="Increase speed">+</button>
         <button class="icon-button" data-action="pip" type="button" aria-label="Enter picture-in-picture" title="Enter picture-in-picture">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="3.5" y="5.5" width="17" height="13" rx="2"></rect>
-            <path d="M12.5 12.5h5v4h-5z"></path>
-          </svg>
+          ${MVSOverlayIcons.svg("pip")}
         </button>
         <button class="icon-button" data-action="download-x" type="button" aria-label="Download highest-quality X video with audio" title="Download highest-quality X video with audio" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M4 4h4l12 16h-4L4 4ZM20 4 4 20"></path>
-          </svg>
+          ${MVSOverlayIcons.svg("download-x")}
         </button>
         <button class="icon-button" data-action="downie" type="button" aria-label="Open in Downie" title="Open in Downie">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 4v9"></path>
-            <path d="m8.5 10.5 3.5 3.5 3.5-3.5"></path>
-            <path d="M5 18h14"></path>
-          </svg>
+          ${MVSOverlayIcons.svg("downie")}
         </button>
         <button class="icon-button" data-action="luna" type="button" aria-label="Summarise in Watchlater" title="Summarise in Watchlater" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path class="luna-sparkle" d="M10 4c1 6 2 7 8 8-6 1-7 2-8 8-1-6-2-7-8-8 6-1 7-2 8-8ZM19 2v6m-3-3h6"/>
-            <path class="luna-slash-gap" d="M3 3 21 21"/><path class="luna-slash" d="M3 3 21 21"/>
-          </svg>
+          ${MVSOverlayIcons.svg("luna")}
         </button>
         <button class="icon-button" data-action="reader" type="button" aria-label="Save page to Reader" title="Save page to Reader">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path class="reader-bookmark" d="M7 3h10a2 2 0 0 1 2 2v16l-7-4-7 4V5a2 2 0 0 1 2-2Z"></path>
-            <path class="reader-slash-gap" d="M3 3 21 21"></path><path class="reader-slash" d="M3 3 21 21"></path>
-          </svg>
+          ${MVSOverlayIcons.svg("reader")}
         </button>
         <button class="icon-button" data-action="raindrop" type="button" aria-label="Save video to Raindrop" title="Save video to Raindrop" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19h12a4 4 0 0 0 .7-7.94A7 7 0 0 0 5.2 9.1 5 5 0 0 0 6 19Z"></path></svg>
+          ${MVSOverlayIcons.svg("raindrop")}
         </button>
       </div>
       <span class="preview-speed"></span>
@@ -533,10 +518,8 @@
   const readerButton = shadowRoot.querySelector('[data-action="reader"]');
   const lunaButton = shadowRoot.querySelector('[data-action="luna"]');
   const raindropButton = shadowRoot.querySelector('[data-action="raindrop"]');
-  const defaultIconOrder = ["pip", "download-x", "downie", "luna", "reader", "raindrop"];
   const applyIconOrder = (value) => {
-    const order = [...new Set([...(Array.isArray(value) ? value : []), ...defaultIconOrder])]
-      .filter((action) => defaultIconOrder.includes(action));
+    const order = MVSOverlayIcons.order(value);
     const controls = shadowRoot.querySelector(".controls");
     order.forEach((action) => controls.appendChild(shadowRoot.querySelector(`[data-action="${action}"]`)));
   };
@@ -2119,8 +2102,8 @@
 
   const getReaderFeedback = (response, error) => {
     if (response?.ok && !error) {
-      if (response.historyWarning || response.stateWarning) return {
-        kind: "error", message: response.historyWarning ? "Saved to Reader. Recent saves could not update." : "Saved to Reader. Local status unavailable.",
+      if (response.stateWarning) return {
+        kind: "error", message: "Saved to Reader. Local status unavailable.",
         linkUrl: response.url
       };
       if (response.alreadyExists) {
@@ -2839,9 +2822,6 @@
         pageUrl,
         title,
         author,
-        ...(globalThis.MVSReaderDescription?.capture({ videoUrl: pageUrl }) || {}),
-        ...(globalThis.MVSReaderDuration?.capture({ source: getVideoCardContainer(source) || source, videoUrl: pageUrl,
-          card: Boolean(getVideoCardContainer(source)) }) || {}),
         openExisting: shouldOpenExisting
       });
 

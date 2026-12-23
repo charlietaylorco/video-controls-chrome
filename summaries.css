@@ -125,6 +125,14 @@ time, .channel, .privacy { color: var(--muted); font-size: 12px }
   --width: 262px; padding: 10px; max-height: min(100dvh - 24px,max(180px,100dvh - 150px));
   overscroll-behavior: contain; scrollbar-width: thin;
 }
+#themes .settings-link {
+  display: flex; align-items: center; gap: 9px; padding: 8px 12px; margin-bottom: 6px;
+  font-size: 13px; font-weight: 550; color: var(--text); text-decoration: none;
+  border: 1px solid var(--line); border-radius: 9px;
+}
+#themes .settings-link:hover { background: var(--chip) }
+#themes .settings-link svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round }
+#themes .settings-link svg:last-child { margin-left: auto; color: var(--muted) }
 #themes fieldset { padding: 0; border: 0; margin: 0; min-width: 0 }
 #themes fieldset + fieldset { margin-top: 14px }
 #themes legend { font-weight: 600; padding: 0 7px; margin: 4px 0 6px }
@@ -867,16 +875,7 @@ summary { color: var(--accent); font-weight: 550; cursor: pointer }
 #answer details summary { font-weight: normal }
 #answer details p { margin: 4px 0 }
 #ideas:not(:empty) { margin-top: 10px }
-#ideas, #upload-results { max-height: 48vh; overflow: auto }
-#upload-groups { margin-right: auto; max-width: 100% }
-#choose-channels { padding: 6px 10px; color: var(--accent) }
-#feed-channels { font-size: 13px; overflow-wrap: anywhere }
-#feed-channels p { color: var(--muted) }
-#feed-channels .library-input { width: 100%; margin-top: 10px }
-#feed-channels #feed-error { color: var(--error) }
-#feed-channels #feed-error:empty { display: none }
-#feed-destination { width: fit-content }
-#feed-channels label:has(:disabled) { color: var(--muted); cursor: default }
+#ideas { max-height: 48vh; overflow: auto }
 .library-item { display: flex; gap: 12px; align-items: baseline; border-top: 1px solid var(--line); padding: 12px 0; font-size: 14px }
 .library-item > div { flex: 1; min-width: 0 }
 .library-item:last-child { padding-bottom: 0 }
