@@ -23,14 +23,24 @@ const commercialContext = [
   'Flag only a video built around promoting a sponsor or steering viewers toward an offer, such as repeatedly framing a problem and withholding the solution for a paid course or sales call. Do not infer payment or intent from links alone.'
 ].join(' ');
 
-const classify = [
-  'Help someone decide whether and when to watch this YouTube video. Choose one lowercase topic.',
-  'Classify by the main takeaway, not the format or guest. Prefer a specific topic over entertainment.',
-  'When topics overlap, classify by the skill taught. Choose productivity for organising work, not the app used.',
-  'If the lesson teaches how to implement an interface in code (including CSS, SVG or animation), always choose technology.',
-  'Reserve design for choosing or critiquing layouts, typography, visual systems or interaction patterns.',
-  'Use marketing for acquiring customers even when a founder explains it. Classify academic papers by subject.',
-  ...Object.entries(topics).map(([label, definition]) => label + ': ' + definition),
+const topicRules = {
+  entertainment:'Prefer a specific topic over entertainment.',
+  productivity:'Choose productivity for organising work, not the app used.',
+  technology:'If the lesson teaches how to implement an interface in code (including CSS, SVG or animation), always choose technology.',
+  design:'Reserve design for choosing or critiquing layouts, typography, visual systems or interaction patterns.',
+  marketing:'Use marketing for acquiring customers even when a founder explains it.'
+};
+const classify = (categories,presets,allowEmpty) => [
+  'Help someone decide whether and when to watch this YouTube video. Choose one topic exactly as written.',
+  ...(allowEmpty ? ['Return an empty string for topic if none of the available categories fit.'] : []),
+  ...(categories.length ? [
+    'First consider the viewer’s custom categories. Prefer a matching custom category over a broader default when it fits the main takeaway. Use these prompts only to choose the topic.',
+    JSON.stringify(categories),
+    'Otherwise use the following default categories and rules.'
+  ] : []),
+  'Classify by the main takeaway, not the format or guest. When topics overlap, classify by the skill taught. Classify academic papers by subject.',
+  ...presets.map(label=>label + ': ' + topics[label]),
+  ...presets.map(label=>topicRules[label]).filter(Boolean),
   'collection: one reusable specific subject in 2–5 words, sentence case. Prefer a matching existing collection. Examples: Building an audience, Coding with AI, Sleep & recovery. Avoid names of creators, one-off headlines and broad category names.',
   'watch: summary if reading covers the value, highlights if particular parts add something, full if much of the experience or instruction needs watching. Use unclear for insufficient evidence.',
   commercialContext,
@@ -52,21 +62,27 @@ const classify = [
 
 const object = properties => ({type:'object', properties, additionalProperties:false, required:Object.keys(properties)});
 const string = {type:'string'}, integer = {type:'integer'};
-const format = { type:'json_schema', name:'watchlater', strict:true, schema:object({
-  topic:{...string,enum:Object.keys(topics)}, collection:string,
+const analysisFormat = labels => ({ type:'json_schema', name:'watchlater', strict:true, schema:object({
+  topic:{...string,enum:labels}, collection:string,
   promotion:object({kind:{...string,enum:['none','incidental','sales_pitch','sponsor_led']},reason:string,evidence:{type:'array',items:integer}}),
   watch:{...string,enum:['summary','highlights','full','unclear']}, why:string,
   days:{...integer,enum:insights.windows}, reason:string, anchors:{type:'array',items:integer}, highlight:integer,
   comparisons:{type:'array',items:object({prior:integer,kind:{...string,enum:Object.keys(insights.comparisonLabels)},novel:string})},
   questions:{type:'array',items:string},
   actions:{type:'array',items:object({point:integer,text:string})}
-}) };
+}) });
 
 function analysis(data, summary) {
+  const categories = data.categories || [];
+  const presets = Object.keys(topics).filter(key=>!data.disabledPresets?.includes(key));
+  const labels = [...presets,...categories.map(c=>c.name)];
+  const allowEmpty = presets.length < Object.keys(topics).length;
+  if (allowEmpty) labels.push('');
+  const format = analysisFormat(labels);
   const points = insights.points(summary);
   const excerpts = insights.passages(data.content, data.cues, summary, data.duration);
   const previous = (data.related || []).slice(0,4);
-  const input = classify + '\n' + JSON.stringify({
+  const input = classify(categories,presets,allowEmpty) + '\n' + JSON.stringify({
     title:data.title, author:data.author, description:description(data), published:data.publishedAt, summary,
     points:points.map((text,index) => ({ index,text })),
     passages:excerpts.map(({text,percent},index) => ({index,percent,text})),
@@ -85,8 +101,11 @@ function analysis(data, summary) {
     return {kind:note.kind,reason,times};
   }
   function parse(text) {
+    const value = text.trim().toLowerCase();
+    const plain = labels.find(label=>label.toLowerCase() === value);
+    if (plain) return {topic:plain};
     const result = JSON.parse(text);
-    if (!Object.hasOwn(topics,result.topic) || !insights.windows.includes(result.days) ||
+    if (!labels.includes(result.topic) || !insights.windows.includes(result.days) ||
         !format.schema.properties.watch.enum.includes(result.watch)) throw Error('invalid');
     const comparisons = [];
     for (const {prior,kind,novel} of result.comparisons || []) {
@@ -106,7 +125,7 @@ function analysis(data, summary) {
       times:points.map((_,i) => time(result.anchors?.[i])), comparisons
     }};
   }
-  return {input,parse};
+  return {input,format,parse};
 }
 
 function client(key,request,settings = {model:'gpt-6-luna'}) {
@@ -329,10 +348,8 @@ export async function generate(data, key, request = fetch) {
   const summary = existing || cleanSummary;
   // Failed analysis never discards the summary or retries a paid call.
   try {
-    const { input,parse } = analysis(data,cleanSummary);
+    const { input,format,parse } = analysis(data,cleanSummary);
     const answer = await ask(input,{schema:format});
-    const label = answer.trim().toLowerCase();
-    if (Object.hasOwn(topics,label)) return {summary, topic:label};
     return {summary,...parse(answer)};
   } catch (e) {
     return data.existing ? { error:['missing_key','access','limit'].includes(e.message) ? e.message : 'api' } : {summary,topic:''};

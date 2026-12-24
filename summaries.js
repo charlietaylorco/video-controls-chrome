@@ -1,6 +1,5 @@
 (() => {
   const $ = selector => document.querySelector(selector);
-  const topics = Object.keys(LunaTopics).sort();
   const label = key => key ? key[0].toUpperCase() + key.slice(1) : 'Uncategorised';
   const {errors, progress, send} = MVSSummaryClient;
   let rows = [], revision = 0, selected, creator;
@@ -163,6 +162,7 @@
   let collection, comparisons = new Map(), totals = {read:0,saved:0};
   let lists = [], listId;
   const manager = MVSSummaryLists.create({send,load,chooseList,feedback,showScrollArrows});
+  const categoryMenu = MVSSummaryCategories.create({send,load,feedback,label,change});
   const library = MVSSummaryLibrary.create({send,feedback,errors});
   const videoTools = MVSSummaryTools.library(id=>cards.get(id)?.player,
     feedback,updateFeed,id=>rows.find(item=>item.id===id));
@@ -435,10 +435,8 @@
     byline(find('.channels'), creators(row));
     showDate(find('.published'), row.publishedAt, 'Published');
     const topic = find('select');
-    for (const key of ['', ...topics]) topic.add(new Option(label(key), key));
-    topic.value = row.topic;
+    categoryMenu.attach(topic,row);
     topic.disabled = busy;
-    topic.onchange = () => change('topic', row, { topic: topic.value });
     const status = find('.progress');
     status.textContent = progress[row.status] || (row.status === 'failed' ? errors[row.error] || errors.api : '');
     if (row.status === 'failed') status.classList.add('failed');
@@ -709,6 +707,7 @@
     const inScope = row => !row.archived && (selectedList ? row.lists?.includes(listId) : !row.lists?.some(id => hidden.has(id)));
     const filtered = results(ages,inScope);
     if (countsOnly) return;
+    categoryMenu.bindFilter(categories,filter);
     syncToolbar();
     found = order(filtered,ages);
     // Broadening a local search doesn't opt hidden videos into AI tools.
@@ -827,19 +826,14 @@
     playQueue.sync(rows,lists);
     videoTools.sync(rows);
     if (!lists.some(l => l.id === listId)) listId = null;
-    manager.update(rows,lists);
+    const topics = categoryMenu.update(categories,rows,result.categories || [],result.disabledTopics || []);
+    manager.update(rows,lists,topics);
     totals = result.totals || {read:0,saved:0};
     comparisons = I.compare(rows);
     const active = tabs.find(tab => tab.getAttribute('aria-expanded') === 'true');
     if (active && active.getAttribute('aria-controls') !== 'ask') panel(active);
     if ($('#takeaways').open) library.open('takeaways');
     if ($('#insights').open) showInsights(rows,totals,channelLink);
-    const current = categories.options.length ? categories.value : '*';
-    const used = new Set(rows.map(row => row.topic));
-    categories.options.length = 0;
-    categories.add(new Option('All categories', '*'));
-    for (const key of [...topics, '']) if (used.has(key)) categories.add(new Option(label(key), key));
-    categories.value = used.has(current) ? current : '*';
     render();
     expandRequestedVideo();
   }
@@ -923,7 +917,7 @@
     filter();
     (categories.parentElement.hidden ? $('#view-toggle') : categories).focus({preventScroll:true});
   };
-  categories.onchange = query.oninput = filter;
+  query.oninput = filter;
   $('#clear').onclick = () => { reset(); query.focus(); };
   $('#add').onclick = () => { $('#invalid').textContent = ''; $('#new-video').showModal(); };
   $('#cancel').onclick = () => $('#new-video').close();

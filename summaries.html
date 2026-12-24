@@ -601,6 +601,44 @@
     <small id="quick-error" role="alert"></small>
   </div>
 </div>
+<dialog id="category-manager" aria-labelledby="categories-heading">
+  <h2 id="categories-heading">Manage categories</h2>
+  <p>Turn a category off to hide it from menus and pause its list rules. Luna will stop assigning it. Videos keep their labels.</p>
+  <div class="category-section"><h3>Your categories</h3><button id="add-category" class="minor">New category</button></div>
+  <div id="custom-categories"></div>
+  <h3>Presets</h3>
+  <div id="preset-categories"></div>
+  <p id="categories-error" role="alert"></p>
+  <div class="dialog-actions"><button class="primary" id="categories-done">Done</button></div>
+</dialog>
+<dialog id="delete-category" aria-labelledby="delete-category-heading">
+  <form method="dialog">
+    <h2 id="delete-category-heading"></h2>
+    <p>Videos in this category will become Uncategorised. Its prompt and list rules will be deleted. Videos will stay in their lists.</p>
+    <div class="dialog-actions">
+      <button value="cancel" autofocus>Cancel</button>
+      <button value="delete" class="destructive">Delete category</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="category-editor" aria-labelledby="category-heading">
+  <form>
+    <h2 id="category-heading">New category</h2>
+    <label>Category name<input class="library-input" id="category-name" maxlength="60" autocomplete="off" placeholder="e.g. Photography" required></label>
+    <div class="prompt-heading">
+      <label for="category-prompt">Classification prompt</label>
+      <button type="button" class="minor" id="suggest-category">Use suggestion</button>
+    </div>
+    <textarea class="library-input" id="category-prompt" rows="4" maxlength="600" required
+      placeholder="Enter a name for a suggested prompt, or write your own." aria-describedby="category-hint"></textarea>
+    <p id="category-hint">When this category is on, Luna uses the prompt to classify new or regenerated summaries. Your manual choices take priority.</p>
+    <p id="category-error" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" id="cancel-category">Cancel</button>
+      <button class="primary">Create category</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="list-editor" aria-labelledby="editor-heading">
   <form>
     <h2 id="editor-heading">New list</h2>
@@ -643,7 +681,7 @@
 <script src="reader-core.js"></script><script src="watch-thumbnail.js"></script><script src="luna-topics.js"></script>
 <script src="luna-insights.js"></script><script src="luna-points.js"></script><script src="summary-views.js"></script>
 <script src="summary-shortcuts.js"></script><script src="summary-floating.js"></script><script src="summary-player.js"></script><script src="summary-review.js"></script>
-<script src="summary-lists.js"></script><script src="summary-ask.js"></script><script src="summary-library.js"></script>
+<script src="summary-categories.js"></script><script src="summary-lists.js"></script><script src="summary-ask.js"></script><script src="summary-library.js"></script>
 <script src="summary-picks.js"></script><script src="summary-split.js"></script><script src="summary-chat-picker.js"></script><script src="summary-chat.js"></script><script src="summary-tools.js"></script>
 <script src="summary-history-core.js"></script><script src="summary-history.js"></script>
 <script src="summary-actions.js"></script><script src="summary-toolbar.js"></script><script src="summary-queue.js"></script><script src="summary-search.js"></script><script src="summaries.js"></script>

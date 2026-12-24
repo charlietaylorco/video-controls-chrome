@@ -3,7 +3,7 @@
     const $ = s => document.querySelector(s);
     const editor = $('#list-editor'), picker = $('#membership'), search = $('#find-channel');
     const choices = $('#membership .choices'), quick = $('#new-list'), create = $('#create-list');
-    let lists = [], rows = [], video, trigger, editing, saving = false;
+    let lists = [], rows = [], topics = [], video, trigger, editing, saving = false;
     function add(parent,tag,text,cls) {
       const el = document.createElement(tag);
       el.textContent = text;
@@ -207,7 +207,7 @@
       $('#tag-rules').open = false;
       const tags = $('#tag-rules .choices');
       tags.replaceChildren();
-      for (const tag of Object.keys(LunaTopics).sort()) checkbox(tags,tag[0].toUpperCase()+tag.slice(1),tag,list?.tags?.includes(tag) || false);
+      for (const tag of topics) checkbox(tags,tag[0].toUpperCase()+tag.slice(1),tag,list?.tags?.includes(tag) || false);
       function updateLabel() {
         const n = tags.querySelectorAll(':checked').length;
         $('#tag-rules summary').textContent = n ? 'Categories · ' + n + ' selected' : 'Categories';
@@ -277,8 +277,8 @@
       }
     };
     $('#cancel-list').onclick = () => editor.close();
-    return {render,addPicker,reviewPicker,refreshPicker,leave() { managing = false; },update(items,configs) {
-      rows = items; lists = configs;
+    return {render,addPicker,reviewPicker,refreshPicker,leave() { managing = false; },update(items,configs,categoryNames) {
+      rows = items; lists = configs; topics = categoryNames;
     }};
   }
   globalThis.MVSSummaryLists = {create};
