@@ -256,6 +256,14 @@ The **Sort videos** icon beside search stays visible inside lists and collection
 
 On a card, open the category or list menu and type the first letters of a name to jump to it. Enter selects a category. Space toggles a list and saves the change immediately. **New list** creates a list and adds this video. Click outside or press Escape to close the popover.
 
+Choose **Category → New category** in the toolbar, or choose **New category** on a card to assign it to that video too. Type a name to get a suggested classification prompt. You can edit it, add examples of what to include or exclude, or choose **Use suggestion** to start over. Custom categories work in filters and automatic list rules.
+
+Open **Category → Manage categories** to edit a custom prompt or switch any category off. This hides it in menus, pauses its list rules and stops Luna from assigning it. Videos keep their labels and list memberships. Switch it back on to restore the choices and rules. If all categories are off, Luna still produces summaries and insights.
+
+Only custom categories have **Delete**. Confirming deletion removes the prompt and matching list rules. Affected videos become **Uncategorised** and stay in their lists. Watch history keeps its original labels.
+
+Summaries stores custom categories in this browser. The suggestion is generated locally from the name. Luna receives enabled category names and prompts in the existing analysis request, including when you regenerate a summary or add insights. Saving a prompt makes no API request and leaves existing assignments alone. Manual choices survive regeneration.
+
 Click a collection name to see related videos. Open **More** to keep an idea, mark a summary as read instead of watched, rate it or change its relevance window. Older summaries can also get insights here.
 
 - Hover a channel for its handle, click to filter or Cmd-click to open YouTube. Hover or activate **+N** for more collaborators. Search includes every captured name and handle. The byline shows publication and the footer shows when you saved it. Hover for local time when available. A date without a time keeps its calendar day. Missing bylines or dates on older cards are looked up one at a time from public YouTube pages as you browse, without cookies or a paid generation.

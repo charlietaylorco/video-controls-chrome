@@ -220,6 +220,8 @@ time, .channel, .privacy { color: var(--muted); font-size: 12px }
     }
     option:enabled:is(:hover,:focus-visible) { background: var(--chip) }
     option:checked::after { content: '✓'; color: var(--accent) }
+    option.category-action { color: var(--accent); font-weight: 550 }
+    :is(#category,.organize-scroll select) option { white-space: normal; overflow-wrap: anywhere; max-width: min(320px,100vw - 28px) }
   }
 }
 .filter-tools .select-wrap { color: var(--muted); min-width: 0; flex-shrink: 1 }
@@ -883,7 +885,29 @@ summary { color: var(--accent); font-weight: 550; cursor: pointer }
 .library-item button { font-size: 12px }
 .library-item input:checked + div span { text-decoration: line-through; color: var(--muted) }
 #ideas span { white-space: pre-line }
-#keep { width: min(520px,calc(100vw - 24px)); overflow-wrap: anywhere }
+#category-manager, #delete-category, #category-editor, #keep { width: min(520px,calc(100vw - 24px)); overflow-wrap: anywhere }
+#category-manager h2 { margin-bottom: 8px }
+#category-manager p, #delete-category p { font-size: 13px; color: var(--muted); margin-top: 0 }
+#category-manager h3 { font-size: 13px; margin: 12px 0 6px }
+#category-manager .category-section, #custom-categories > div { display: flex; gap: 12px; align-items: center; justify-content: space-between }
+#category-manager .minor { color: var(--accent) }
+#category-manager .remove-category, #category-manager #categories-error { color: var(--error) }
+#preset-categories { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(180px,100%),1fr)); column-gap: 18px }
+#category-manager label { display: flex; align-items: center; gap: 9px; font-size: 13px; cursor: pointer; flex: 1; padding-block: 7px }
+#category-manager label:has(input:not(:checked)) { color: var(--muted) }
+#category-manager input { appearance: none; margin: 0; flex: none; width: 28px; padding: 3px; background: var(--line); border-radius: 12px; cursor: pointer }
+#category-manager input::before { content: ''; display: block; height: 12px; width: 12px; border-radius: 50%; background: var(--surface) }
+#category-manager input:checked { background: var(--accent) }
+#category-manager input:checked::before { transform: translateX(10px); background: var(--accent-text) }
+#category-manager input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px }
+@media (forced-colors: active) { #category-manager input { appearance: auto } #category-manager input::before { display: none } }
+#category-editor label { font-size: 13px; font-weight: 550 }
+#category-editor .library-input { display: block; width: 100%; margin-top: 6px; font: inherit; font-size: 14px; font-weight: 400 }
+#category-editor .prompt-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px }
+#category-editor .minor { color: var(--accent) }
+#category-prompt { resize: vertical; line-height: 1.5 }
+#category-hint { color: var(--muted); font-size: 12px; margin: 8px 0 18px }
+#category-error { color: var(--error); font-size: 13px }
 #suggestions { max-height: 32vh; overflow: auto; margin-bottom: 12px }
 #suggestions details { margin: 8px 0 }
 .suggestion { display: block; width: 100%; text-align: left; font-size: 13px; margin: 6px 0; background: var(--chip); overflow-wrap: anywhere }

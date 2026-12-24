@@ -1163,6 +1163,143 @@ test('only sustained promotion with separated caption evidence gets a warning',a
   assert.ok(passages.length<=27);
 });
 
+test('custom categories reach only analysis and match list rules on automatic and manual assignment',async()=>{
+  const {generate} = await import('../scripts/luna-host.mjs');
+  const calls = [], name = 'Film & TV', prompt = 'Use for cinematography and film criticism.';
+  const f = fixture({generate:data=>generate(data,'mock',async (_,init)=>{
+    const body = JSON.parse(init.body);
+    calls.push(body);
+    const text = body.text ? JSON.stringify({topic:name,watch:'summary',days:0}) : 'Lighting changes the scene.';
+    return Response.json({status:'completed',output:[{content:[{type:'output_text',text}]}]});
+  })});
+  assert.ok((await f.call('manage-category',{name,prompt})).ok);
+  const list = await f.call('manage-list',{name:'Cinema',tags:[name,'fictional']});
+  assert.deepEqual((await f.call('list')).lists.at(-1).tags,[name]);
+  await f.call('add');
+  const row = await f.wait('ready');
+  assert.equal(row.topic,name);
+  assert.deepEqual(row.lists,[list.id]);
+  assert.equal(calls.length,2);
+  assert.ok(!JSON.stringify(calls[0]).includes(prompt));
+  assert.ok(calls[1].input.includes(prompt));
+  const labels = calls[1].text.format.schema.properties.topic.enum;
+  assert.ok(labels.includes(name) && labels.includes('technology'));
+  await f.call('topic',{job:row.job,topic:'culture'});
+  await f.call('membership',{job:row.job,listId:list.id,add:false});
+  assert.ok((await f.call('topic',{job:row.job,topic:name})).ok);
+  assert.deepEqual((await f.db(row.id)).lists,[list.id]);
+  const revised = 'Use for film criticism only.';
+  assert.ok((await f.call('manage-category',{name,previous:prompt,prompt:revised})).ok);
+  await f.call('analyse',{job:row.job});
+  await f.wait('ready');
+  assert.equal(calls.length,3);
+  assert.ok(calls[2].input.includes(revised) && !calls[2].input.includes(prompt));
+});
+
+test('category creation validates names, protects drafts and files a card in one transaction',async()=>{
+  const idb = new IDBFactory();
+  const f = fixture({db:MVSLuna.storage(idb)});
+  await f.call('add',{saveOnly:true});
+  const {id,job} = await f.wait('saved');
+  const category = {name:'Night sky',prompt:'Astronomy after dark.'};
+  const save = (fields,from)=>f.call('manage-category',{...category,...fields},from);
+  for (const from of [source,panel]) assert.equal((await save({},from)).error,'forbidden');
+  for (const name of [' ', ' TECHNOLOGY ', 'Uncategorised','All categories','*','a'.repeat(61)])
+    assert.equal((await save({name})).error,'category_name');
+  for (const prompt of [' ', 'x'.repeat(601)]) assert.equal((await save({prompt})).error,'category_prompt');
+  assert.equal((await save({video:{id,job:'stale'}})).error,'changed');
+  assert.deepEqual((await f.call('list')).categories,[]);
+  assert.ok((await save({video:{id,job}})).ok);
+  assert.equal((await save({name:'night  SKY'})).error,'category_name');
+  assert.equal((await save({previous:'stale'})).error,'changed');
+  const reloaded = await MVSLuna.storage(idb).library();
+  assert.deepEqual(reloaded.categories,[category]);
+  assert.equal(reloaded.items[0].topic,category.name);
+  assert.equal(reloaded.items[0].manual,true);
+  assert.ok(!JSON.stringify(await f.call('peek',{},source)).includes(category.prompt));
+  await f.call('retry',{job});
+  assert.equal((await f.wait('ready')).topic,category.name);
+});
+
+test('turning off categories omits prompts, allows no match and keeps analysis when all are off',async()=>{
+  const {generate} = await import('../scripts/luna-host.mjs');
+  const calls = [];
+  const f = fixture({generate:data=>generate(data,'mock',async (_,init)=>{
+    const body = JSON.parse(init.body);
+    if (body.text) calls.push(body);
+    const text = body.text ? JSON.stringify({topic:'',watch:'summary',days:0}) : 'Lighting changes the scene.';
+    return Response.json({status:'completed',output:[{content:[{type:'output_text',text}]}]});
+  })});
+  const toggle = name=>f.call('manage-category',{name,enabled:false});
+  await f.call('manage-category',{name:'Film',prompt:'Camera placement.'});
+  await toggle('Film');
+  await toggle('technology');
+  await f.call('add');
+  const row = await f.wait('ready');
+  assert.equal(row.topic,'');
+  assert.equal(row.insights.watch,'summary');
+  assert.doesNotMatch(calls[0].input,/Camera placement|always choose technology|cybersecurity/);
+  const keys = calls[0].text.format.schema.properties.topic.enum;
+  assert.ok(!keys.includes('technology') && !keys.includes('Film') && keys.includes('design'));
+  for (const key of Object.keys(LunaTopics)) await toggle(key);
+  await f.call('retry',{job:row.job});
+  assert.equal((await f.wait('ready')).insights.watch,'summary');
+  assert.deepEqual(calls[1].text.format.schema.properties.topic.enum,['']);
+});
+
+test('off categories retain assignments and pause rules, deletion only clears custom labels and rules',async()=>{
+  const f = fixture();
+  const name = 'Film', prompt = 'Cinematography.';
+  const manage = fields=>f.call('manage-category',{name,...fields});
+  assert.ok((await manage({prompt})).ok);
+  await f.call('add');
+  const {id,job} = await f.wait('ready');
+  const {id:listId} = await f.call('manage-list',{name:'Study',tags:[name,'design']});
+  await f.call('topic',{job,topic:name});
+  assert.equal((await manage({name:'design',remove:true,previous:LunaTopics.design})).error,'changed');
+  assert.ok((await manage({enabled:false})).ok);
+  assert.equal((await f.db(id)).topic,name);
+  assert.equal((await f.call('topic',{job,topic:name})).error,'changed');
+  await f.call('membership',{job,listId,add:false});
+  const list = async ()=>(await f.call('list')).lists.find(l=>l.id === listId);
+  await f.call('manage-list',{...await list(),tags:['design'],includeExisting:true});
+  assert.ok((await list()).tags.includes(name));
+  assert.deepEqual((await f.db(id)).lists,[]);
+  await manage({enabled:true});
+  await f.call('topic',{job,topic:''});
+  await f.call('topic',{job,topic:name});
+  assert.deepEqual((await f.db(id)).lists,[listId]);
+  await manage({enabled:false});
+  assert.equal((await manage({remove:true,previous:'stale'})).error,'changed');
+  const before = await list();
+  assert.ok((await manage({remove:true,previous:prompt})).ok);
+  assert.deepEqual((await list()).tags,['design']);
+  assert.equal((await f.call('manage-list',before)).error,'changed');
+  const row = await f.db(id);
+  assert.equal(row.topic,'');
+  assert.equal(row.manual,false);
+  assert.deepEqual(row.lists,[listId]);
+  assert.deepEqual((await f.call('list')).disabledTopics,[]);
+  assert.ok((await manage({prompt})).ok);
+  assert.ok((await f.call('topic',{job,topic:name})).ok);
+});
+
+test('a delayed analysis cannot restore a deleted category or assign a disabled preset',async()=>{
+  for (const remove of [true,false]) {
+    const name = remove ? 'Film' : 'technology';
+    const started = Promise.withResolvers(), finish = Promise.withResolvers();
+    const f = fixture({generate:()=>{ started.resolve(); return finish.promise; }});
+    await f.call('add',{saveOnly:true});
+    const {id,job} = await f.wait('saved');
+    if (remove) await f.call('manage-category',{name,prompt:'Camera work.',video:{id,job}});
+    await f.call('retry',{job});
+    await started.promise;
+    await f.call('manage-category',remove ? {name,remove,previous:'Camera work.'} : {name,enabled:false});
+    finish.resolve({summary:'Saved.',topic:name});
+    assert.equal((await f.wait('ready')).topic,'');
+  }
+});
+
 test('structured analysis reuses the second call, binds only real cues and never transmits private list data',async()=>{
   const {generate,prompt} = await import('../scripts/luna-host.mjs');
   const summary = 'Start with a prototype.\n- Test the prototype\n- Ask for feedback\n- Repeat';

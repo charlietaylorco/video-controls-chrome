@@ -20,6 +20,11 @@
   ];
   const matches = (row, list) => list.channels.some(c => row.channels?.some(ch => ch.id === c.id));
   const tagMatch = (row, list) => row.topic && list.tags?.includes(row.topic);
+  const categorySettings = value => Array.isArray(value) ? {categories:value,disabledTopics:[]} :
+    value || {categories:[],disabledTopics:[]};
+  const knownTopic = (topic,settings) => typeof topic === 'string' &&
+    (Object.hasOwn(LunaTopics,topic) || settings.categories.some(c=>c.name === topic));
+  const enabledTopic = (topic,settings) => knownTopic(topic,settings) && !settings.disabledTopics.includes(topic);
   const validPoint = (row,point) => point === -1 || Number.isInteger(point) && Boolean(I.points(row.summary)[point]);
   function citation(row,point) {
     const seconds = row.insights?.times?.[point];
@@ -196,18 +201,19 @@
       });
     }
     // Compare and write in one transaction. A deleted/replaced generation cannot reappear.
-    async function transact(id, change) {
+    async function transact(id, change, withTopics = false) {
       const db = await open();
       return new Promise((resolve, reject) => {
         const tx = db.transaction(change ? ['videos','library'] : 'videos', change ? 'readwrite' : 'readonly');
         const store = tx.objectStore('videos');
         const settings = change && tx.objectStore('library').get('lists');
+        const topics = withTopics && tx.objectStore('library').get('categories');
         const request = id ? store.get(id) : store.getAll();
         let result;
         request.onsuccess = () => {
           if (!change) { result = request.result; return; }
           const lists = settings.result || defaults();
-          result = change(request.result,lists);
+          result = change(request.result,lists,topics && categorySettings(topics.result));
           if (result === null) {
             const old = request.result;
             forgetTranscript(id);
@@ -385,6 +391,77 @@
         tx.onabort = () => reject(tx.error);
       });
     };
+    transact.categories = async message => {
+      const db = await open();
+      return new Promise((resolve,reject) => {
+        const removing = message?.remove === true;
+        const tx = db.transaction(message?.video || removing ? ['library','videos'] : 'library',message ? 'readwrite' : 'readonly');
+        const library = tx.objectStore('library');
+        const target = message?.video && tx.objectStore('videos').get(message.video.id);
+        const configs = removing && library.get('lists');
+        const request = library.get('categories');
+        let result = {error:'changed'};
+        request.onsuccess = () => {
+          const settings = categorySettings(request.result);
+          if (!message) { result = settings; return; }
+          const {categories,disabledTopics} = settings;
+          const name = typeof message.name === 'string' ? message.name.trim().normalize().replace(/\s+/g,' ') : '';
+          if (message.enabled !== undefined || removing) {
+            if (target || !knownTopic(name,settings)) return;
+            if (removing) {
+              const index = categories.findIndex(c=>c.name === name);
+              if (index < 0 || categories[index].prompt !== message.previous) return;
+              categories.splice(index,1);
+              // Remove the rule, never its existing memberships. Stale list editors
+              // must not be able to reinstate a rule for a reused category name.
+              const lists = configs.result || [];
+              for (const list of lists) if (list.tags?.includes(name)) {
+                list.tags = list.tags.filter(tag=>tag !== name);
+                list.revision = crypto.randomUUID();
+              }
+              if (lists.length) library.put(lists,'lists');
+              const cursor = tx.objectStore('videos').openCursor();
+              cursor.onsuccess = () => {
+                const entry = cursor.result;
+                if (!entry) return;
+                if (entry.value.topic === name) entry.update({...entry.value,topic:'',manual:false});
+                entry.continue();
+              };
+            } else if (typeof message.enabled !== 'boolean') return;
+            settings.disabledTopics = disabledTopics.filter(tag=>tag !== name);
+            if (!removing && !message.enabled) settings.disabledTopics.push(name);
+            library.put(settings,'categories');
+            result = {ok:true,name};
+            return;
+          }
+          const prompt = clean(message.prompt,601);
+          const key = name.toLowerCase();
+          if (!/[\p{L}\p{N}]/u.test(name) || name.length > 60 || Object.hasOwn(LunaTopics,key) ||
+              ['all categories','uncategorised','new category…','manage categories…'].includes(key)) {
+            result = {error:'category_name'}; return;
+          }
+          if (!prompt || prompt.length > 600) { result = {error:'category_prompt'}; return; }
+          const current = categories.find(c=>c.name.toLowerCase() === key);
+          if (message.previous !== undefined) {
+            if (target || current?.name !== name || current.prompt !== message.previous) return;
+            current.prompt = prompt;
+          } else {
+            if (current) { result = {error:'category_name'}; return; }
+            // A newly created category cannot have any list rules yet.
+            if (target) {
+              const row = target.result;
+              if (!row || row.job !== message.video.job || pending(row)) return;
+              tx.objectStore('videos').put({...row,topic:name,manual:true});
+            }
+            categories.push({name,prompt});
+          }
+          library.put(settings,'categories');
+          result = {ok:true,name};
+        };
+        tx.oncomplete = () => resolve(result);
+        tx.onabort = () => reject(tx.error);
+      });
+    };
     transact.library = async message => {
       const db = await open();
       return new Promise((resolve,reject) => {
@@ -409,11 +486,12 @@
           return;
         }
         const totals = library.get('removed');
+        const custom = library.get('categories');
         const ideas = !message && library.get('takeaways'), all = videos.getAll();
         all.onsuccess = () => {
-          const lists = configs.result || defaults(), items = all.result;
+          const lists = configs.result || defaults(), items = all.result, settings = categorySettings(custom.result);
           if (!message) {
-            result = {lists, items:items.sort((a,b) => b.savedAt-a.savedAt).map(displayRow), takeaways:ideas.result || [], totals:totals.result || {read:0,saved:0}};
+            result = {lists, ...settings, items:items.sort((a,b) => b.savedAt-a.savedAt).map(displayRow), takeaways:ideas.result || [], totals:totals.result || {read:0,saved:0}};
             return;
           }
           const existing = lists.find(l => l.id === message.id);
@@ -435,12 +513,14 @@
             const known = new Map([...(existing?.channels || []),...items.flatMap(row => row.channels || [])]
               .filter(c => c.id).map(c => [c.id,c]));
             const channels = [...new Set(message.channels || [])].map(key => known.get(key)).filter(Boolean);
-            const tags = [...new Set(message.tags || [])].filter(t => Object.hasOwn(LunaTopics,t));
+            const paused = existing?.tags?.filter(t=>settings.disabledTopics.includes(t)) || [];
+            const tags = [...new Set(message.tags || [])].filter(t => enabledTopic(t,settings)).concat(paused);
             const list = {id,name,channels,tags,hidden:message.hidden === true,revision:crypto.randomUUID()};
             if (existing) lists[lists.indexOf(existing)] = list;
             else lists.push(list);
             if (target || message.includeExisting) for (const row of items) {
-              const include = target === row || message.includeExisting && (matches(row,list) || tagMatch(row,list));
+              const include = target === row || message.includeExisting && (matches(row,list) ||
+                tagMatch(row,list) && !settings.disabledTopics.includes(row.topic));
               if (include && !row.lists?.includes(id)) videos.put({...row,lists:[...(row.lists || []),id]});
             }
           }
@@ -678,7 +758,17 @@
       } catch { return false; }
     }
     const update = async (row, fields) => {
-      const next = await db(row.id, old => old?.job === row.job ? { ...old, ...fields } : undefined);
+      const assigning = Object.hasOwn(fields,'topic');
+      const next = await db(row.id, (old,lists,settings) => {
+        if (old?.job !== row.job) return;
+        const next = {...old,...fields};
+        // Apply the current rules even if a category changed during analysis.
+        if (assigning) {
+          if (old.manual || old.analyseOnly && old.topic) next.topic = old.topic;
+          else if (!enabledTopic(next.topic,settings)) next.topic = '';
+        }
+        return next;
+      },assigning);
       if (next) notify();
       return next;
     };
@@ -731,10 +821,14 @@
       const runtime = row.duration || transcript.duration || null;
       if (!await update(row, { title, ...fields, duration:runtime,
         durationFloor: !runtime && lastCue > 0 ? lastCue : null, status: 'generating' })) return;
-      const rows = await db();
+      const [rows,settings] = await Promise.all([db(),db.categories()]);
       const related = I.related(rows, { ...row, title, ...fields }, transcript.content);
       const collections = I.stats(rows).collections.slice(0, 30).map(c => c.name);
       const data = { title, author: fields.author, content: transcript.content };
+      const categories = settings.categories.filter(c=>!settings.disabledTopics.includes(c.name));
+      if (categories.length) data.categories = categories;
+      if (settings.disabledTopics.length)
+        data.disabledPresets = settings.disabledTopics.filter(key=>Object.hasOwn(LunaTopics,key));
       // Creator copy is context for analysis only. Keep it out of the
       // caption cache, chat, library rows and timestamp offsets.
       const description = clean(transcript.description,5000)
@@ -768,7 +862,7 @@
         related[prior] ? [{ version:I.version(related[prior]), kind, novel }] : []);
       await update(row, { status: 'ready', summary, insights, analyseOnly:false,
         summaryVersion: row.analyseOnly ? I.version(row) : row.job,
-        topic: row.manual || row.analyseOnly && row.topic ? row.topic : result.topic || '' });
+        topic: result.topic || '' });
     }
     async function drain() {
       if (running) return;
@@ -962,8 +1056,8 @@
         if (result.ok && !result.exists) notify();
         return result;
       }
-      if (msg.type === 'luna-manage-list') {
-        const result = await db.library(msg);
+      if (msg.type === 'luna-manage-list' || msg.type === 'luna-manage-category') {
+        const result = msg.type === 'luna-manage-list' ? await db.library(msg) : await db.categories(msg);
         if (result.ok) notify();
         return result;
       }
@@ -1049,7 +1143,7 @@
           times:insights.times, watch:insights.watch, why:insights.why, dated:I.relevance(row).dated
         } : {}) } };
       }
-      const next = await db(id, (old,lists) => {
+      const next = await db(id, (old,lists,settings) => {
         if (msg.type === 'luna-add') {
           if (old) return;
           let playback;
@@ -1078,15 +1172,15 @@
         if (msg.type === 'luna-reviewed' && typeof msg.value === 'boolean')
           return {...old, reviewedVersion:msg.value ? I.version(old) : null};
         if (msg.type === 'luna-delete-dated' && I.relevance(old).dated) return null;
-        if (msg.type === 'luna-topic' && (!msg.topic || Object.hasOwn(LunaTopics, msg.topic)))
-          return { ...old, topic: msg.topic || '', manual: true };
+        if (msg.type === 'luna-topic' && (msg.topic === '' || enabledTopic(msg.topic,settings)))
+          return { ...old, topic: msg.topic, manual: true };
         if (msg.type === 'luna-window' && (msg.days === null || I.windows.includes(msg.days))) return {...old, windowDays:msg.days};
         if (msg.type === 'luna-rating' && ['', 'useful', 'familiar'].includes(msg.rating)) return {...old, rating:msg.rating};
         if (msg.type === 'luna-read-instead' && old.summary && typeof msg.value === 'boolean') return {...old, readInstead:msg.value};
         if (msg.type === 'luna-retry' || msg.type === 'luna-analyse' && old.summary)
           return { ...old, summaryVersion:I.version(old), analyseOnly:msg.type === 'luna-analyse',
             job: crypto.randomUUID(), status: 'queued', error: '' };
-      });
+      },msg.type === 'luna-topic');
       if (next === undefined) {
         if (msg.type !== 'luna-add') return {error:'changed'};
         return selectVideo({ok:true, exists:true});
