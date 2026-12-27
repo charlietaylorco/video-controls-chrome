@@ -2,16 +2,23 @@
 globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,label,change,requestDelete,destinations}) {
   const toggle = document.querySelector('#queue-toggle');
   const menu = document.querySelector('#play-queue');
-  const list = menu.querySelector('ol');
+  const tabs = [...menu.querySelectorAll('[role=tab]')];
+  const upNext = menu.querySelector('#up-next');
+  const inProgress = menu.querySelector('#in-progress');
+  const list = upNext.querySelector('ol');
+  const resumeList = inProgress.querySelector('ol');
+  const includeHidden = inProgress.querySelector('#queue-include-hidden');
+  const hiddenKey = 'summariesQueueIncludeHidden';
+  const resumeTemplate = document.querySelector('#queue-resume');
+  const primary = menu.querySelector('.primary');
   const template = document.querySelector('#queue-item');
   const control = document.querySelector('#queue-control');
   const controlRows = new WeakMap();
   const now = menu.querySelector('.queue-current');
   const remaining = menu.querySelector('.queue-remaining');
-  const header = menu.querySelector('header');
   const confirm = menu.querySelector('.queue-confirm');
-  const autoplaySwitch = header.querySelector('.queue-autoplay');
-  const clear = header.querySelector('.clear-queue');
+  const autoplaySwitch = menu.querySelector('.queue-autoplay');
+  const clear = menu.querySelector('.clear-queue');
   const cancel = confirm.querySelector('.cancel');
   const details = document.querySelector('#queue-details');
   const key = 'summariesQueue';
@@ -48,8 +55,10 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   }
   let documentId = crypto.randomUUID();
   const motion = matchMedia('(prefers-reduced-motion: no-preference)');
-  let entries = [], items = [], migrate = false, cancelDrag, owner, byId, lists;
-  const ready = chrome.storage.local.get([key,'summariesQueueDelay','summariesQueuePosition']).then(async data=>{
+  let entries = [], items = [], unfinished = [], migrate = false, cancelDrag, owner, byId, lists;
+  let hasUnfinished = false;
+  const ready = chrome.storage.local.get([key,hiddenKey,'summariesQueueDelay','summariesQueuePosition']).then(async data=>{
+    includeHidden.checked = data[hiddenKey] === true;
     addFirst = data.summariesQueuePosition === 'top';
     delay = seconds(data.summariesQueueDelay);
     if (Array.isArray(data[key])) entries = data[key];
@@ -76,8 +85,20 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
       }
     }
   }).catch(()=>feedback.show('Couldn’t load the saved queue.',true));
+  includeHidden.onclick = event=>{
+    // Wait for the saved preference before showing hidden videos in any tab.
+    event.preventDefault();
+    chrome.storage.local.set({[hiddenKey]:includeHidden.checked}).catch(()=>{
+      feedback.show('Couldn’t save the hidden lists setting.',true,hiddenKey);
+    });
+  };
   chrome.storage.onChanged.addListener((changes,area)=>{
     if (area !== 'local') return;
+    if (changes[hiddenKey]) {
+      feedback.clearError(hiddenKey);
+      includeHidden.checked = changes[hiddenKey].newValue === true;
+      if (byId) refreshProgress();
+    }
     if (changes.summariesQueuePosition) {
       addFirst = changes.summariesQueuePosition.newValue === 'top';
       refreshButtons();
@@ -96,12 +117,28 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   function sync(rows,libraryLists) {
     lists = libraryLists;
     byId = new Map(rows.map(row=>[row.id,row]));
+    refreshProgress();
     // Check ownership before pruning the deleted save. Advance only after the
     // queue is up to date, while the old player still holds the viewing mode.
     const node = current();
     const deleted = owns(node) && !byId.has(node.dataset.video);
     reconcile(true);
     if (deleted) start();
+  }
+  // Derive this view from the same saves as Status → In progress. It never
+  // participates in queue persistence, remaining time or automatic advancement.
+  function refreshProgress() {
+    unfinished = [...byId.values()].filter(row=>!row.archived && MVSLunaInsights.playback(row) === 'watching');
+    // Keep the preference reachable even when every unfinished save is hidden.
+    hasUnfinished = unfinished.length > 0;
+    if (!includeHidden.checked) {
+      const hidden = new Set(lists.filter(list=>list.hidden).map(list=>list.id));
+      unfinished = unfinished.filter(row=>!row.lists?.some(id=>hidden.has(id)));
+    }
+    // The library already supplies newest saves first for ties and old saves.
+    unfinished.sort((a,b)=>(b.lastPlayedAt ?? 0)-(a.lastPlayedAt ?? 0));
+    updateToggle();
+    if (!inProgress.hidden && menu.matches(':popover-open')) drawProgress();
   }
   function reconcile(prune) {
     const valid = [];
@@ -159,18 +196,24 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   function persist() {
     save().catch(()=>feedback.show('Couldn’t save the queue. Changes are only in this tab.',true));
   }
+  function updateToggle() {
+    toggle.hidden = !items.length && !hasUnfinished;
+    if (toggle.hidden) menu.hidePopover();
+    toggle.querySelector('span').textContent = items.length || '';
+    toggle.title = items.length ? 'Up next · ' + items[0].title : 'Queue · In progress';
+    tabs[0].querySelector('span').textContent = items.length;
+    tabs[1].querySelector('span').textContent = unfinished.length;
+  }
   function update(shouldSave = true) {
     if (!confirm.hidden) setConfirm(false);
     if (shouldSave) persist();
     if (!items.length) {
       cancelCountdown();
-      menu.hidePopover();
+      if (!upNext.hidden) menu.hidePopover();
     } else if (pending) showCountdown();
-    toggle.hidden = !items.length;
-    toggle.querySelector('span').textContent = items.length;
-    toggle.title = items.length ? 'Up next · ' + items[0].title : '';
+    updateToggle();
     refreshButtons();
-    if (menu.matches(':popover-open')) draw();
+    if (!upNext.hidden && menu.matches(':popover-open')) draw();
   }
   function take(id) {
     const index = items.findIndex(row=>row.id === id);
@@ -467,7 +510,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     const element = menu.querySelector('.queue-details[data-video="'+id+'"]');
     if (element) {
       showTime(element,byId.get(id),point || cards.get(id)?.player?.position);
-      showRemaining(nowPlaying());
+      if (!upNext.hidden) showRemaining(nowPlaying());
     }
   }
   function previewRow(element,row) {
@@ -517,13 +560,17 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     parent.append(element);
   }
   function showCurrent() {
+    if (upNext.hidden) return;
     const playing = nowPlaying();
     now.querySelector('.queue-details')?.remove();
     now.hidden = !playing;
     if (playing) describe(now,playing);
-    showRemaining(playing);
+    remaining.hidden = !playing && !items.length;
+    if (!remaining.hidden) showRemaining(playing);
+    primary.hidden = !items.length;
+    clear.hidden = !items.length;
     const first = now.hidden && !pending;
-    menu.querySelector('.primary').textContent = autoplay ? (first ? 'Play queue' : 'Play next') :
+    primary.textContent = autoplay ? (first ? 'Play queue' : 'Play next') :
       (first ? 'Open first video' : 'Open next');
   }
   now.onclick = ()=>{
@@ -539,8 +586,38 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     update();
     list.children[index].querySelector('.move-action').focus();
   }
+  function drawProgress() {
+    const active = document.activeElement;
+    const key = active.closest('.queue-resume')?.dataset.key;
+    resumeList.replaceChildren();
+    inProgress.querySelector('.queue-empty').textContent = hasUnfinished ?
+      'Your unfinished videos are on hidden lists.' :
+      'Videos appear here from 5% watched until you reach 95%.';
+    for (const row of unfinished) {
+      const entry = resumeTemplate.content.firstElementChild.cloneNode(true);
+      entry.dataset.key = row.id;
+      const run = entry.querySelector('.run-action');
+      run.ariaLabel = (cards.get(row.id)?.player?.started ? 'Focus ' : autoplay ? 'Resume ' : 'Open ') + row.title;
+      describe(run,row);
+      run.onclick = ()=>{
+        menu.hidePopover();
+        const card = cards.get(row.id);
+        if (card?.player?.started) return focus(card.node);
+        const previous = current();
+        cancelCountdown();
+        // Stopping a queued player returns it to Up next. Browsing unfinished
+        // videos should never add an unqueued player to the manual queue.
+        play(row,previous);
+      };
+      attach(entry.lastElementChild,row);
+      resumeList.append(entry);
+      if (key === row.id) (active.matches('.run-action') ? run : entry.querySelector('.queue-video')).focus();
+    }
+    if (key && !resumeList.contains(document.activeElement)) tabs[1].focus();
+  }
   function draw() {
     cancelDrag?.();
+    if (!inProgress.hidden) return drawProgress();
     showCurrent();
     list.replaceChildren();
     for (const [index,row] of items.entries()) {
@@ -576,18 +653,40 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     }
     cancelDrag = MVSSummaryActions.reorder(list,move,{scroller:list.parentElement});
   }
+  function resetPanel() {
+    setConfirm(false);
+    list.replaceChildren();
+    resumeList.replaceChildren();
+    now.querySelector('.queue-details')?.remove();
+  }
+  function selectTab(tab) {
+    resetPanel();
+    for (const button of tabs) {
+      const selected = button === tab;
+      button.ariaSelected = String(selected);
+      button.tabIndex = selected ? 0 : -1;
+      document.getElementById(button.getAttribute('aria-controls')).hidden = !selected;
+    }
+    draw();
+  }
+  for (const tab of tabs) {
+    tab.onclick = ()=>selectTab(tab);
+    tab.onkeydown = event=>{
+      if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+      event.preventDefault();
+      const target = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs[1] : tabs.find(button=>button !== tab);
+      selectTab(target);
+      target.focus();
+    };
+  }
   // Clicking inside a YouTube iframe bypasses native popover light dismissal.
   window.addEventListener('blur',()=>menu.hidePopover());
   menu.addEventListener('beforetoggle',event=>{
-    if (event.newState === 'open') draw();
-    else {
-      setConfirm(false);
-      list.replaceChildren();
-      now.querySelector('.queue-details')?.remove();
-    }
+    if (event.newState === 'open') selectTab(items.length ? tabs[0] : tabs[1]);
+    else resetPanel();
   });
   function setConfirm(open) {
-    header.hidden = open;
+    remaining.parentElement.hidden = open;
     confirm.hidden = !open;
   }
   clear.onclick = ()=>{ setConfirm(true); cancel.focus(); };
@@ -599,7 +698,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     }
   });
   confirm.querySelector('.destructive').onclick = ()=>{ inFlight.clear(); items = []; update(); };
-  menu.querySelector('.primary').onclick = ()=>start();
+  primary.onclick = ()=>start();
   function queued(id) { return inFlight.has(id) || items.some(item=>item.id===id); }
   function enqueue({id,savedAt},first=addFirst) {
     const row = byId.get(id);
@@ -610,6 +709,6 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     else items.push(row);
     update();
   }
-  return {ready,setAutoplay,sync,attach,playback,stopped,progress,cancelCountdown,waitingOn,beginFinishedAction,queued,enqueue,
+  return {ready,setAutoplay,sync,attach,playback,stopped,progress,refreshProgress,cancelCountdown,waitingOn,beginFinishedAction,queued,enqueue,
     get savingFinished() { return !!pending?.saving; }};
 };

@@ -335,27 +335,53 @@
   <strong>Queue</strong><span></span>
 </button>
 <section id="play-queue" class="flyout" popover aria-label="Playback queue">
-  <div class="queue-body">
-    <button type="button" class="queue-current" aria-description="Focus this video" hidden><strong>Now playing</strong></button>
-    <header>
-      <strong>Up next</strong>
-      <button type="button" class="minor queue-history" aria-label="Watch history" title="Watch history" aria-haspopup="dialog">
-        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2"/></svg>
-      </button>
-      <button type="button" class="queue-autoplay" role="switch" aria-label="Autoplay videos in Summaries" aria-checked="false">
-        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4.5v7L12 8z"/></svg>
-      </button>
+  <header>
+    <div role="tablist" aria-label="Queue">
+      <button role="tab" id="up-next-tab" aria-controls="up-next" aria-selected="true">Up next <span></span></button>
+      <button role="tab" id="in-progress-tab" aria-controls="in-progress" aria-selected="false" tabindex="-1">In progress <span></span></button>
+    </div>
+    <button type="button" class="minor queue-history" aria-label="Watch history" title="Watch history" aria-haspopup="dialog">
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2"/></svg>
+    </button>
+    <button type="button" class="queue-autoplay" role="switch" aria-label="Autoplay videos in Summaries" aria-checked="false">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4.5v7L12 8z"/></svg>
+    </button>
+  </header>
+  <div id="up-next" role="tabpanel" aria-labelledby="up-next-tab">
+    <div class="queue-body">
+      <button type="button" class="queue-current" aria-description="Focus this video" hidden><strong>Now playing</strong></button>
+      <div class="queue-scroll">
+        <ol></ol>
+        <p class="queue-empty">Add a video to choose what plays next.</p>
+      </div>
+    </div>
+    <div class="queue-footer">
+      <span class="queue-remaining"></span>
       <button class="minor clear-queue">Clear queue</button>
-    </header>
+    </div>
     <div class="queue-confirm" role="group" aria-labelledby="clear-queue-question" hidden>
       <strong id="clear-queue-question">Clear queue?</strong>
       <button class="destructive">Clear</button><button class="cancel">Cancel</button>
     </div>
-    <div class="queue-scroll"><ol></ol></div>
+    <button class="primary">Open first video</button>
   </div>
-  <div class="queue-remaining"></div>
-  <button class="primary">Open first video</button>
+  <div id="in-progress" role="tabpanel" aria-labelledby="in-progress-tab" hidden>
+    <div class="queue-scroll">
+      <ol></ol>
+      <p class="queue-empty"></p>
+    </div>
+    <div class="queue-footer">
+      <span>Most recently played first</span>
+      <label><input type="checkbox" id="queue-include-hidden"> Include hidden lists</label>
+    </div>
+  </div>
 </section>
+<template id="queue-resume">
+  <li class="queue-resume">
+    <button class="run-action"></button>
+    <div></div>
+  </li>
+</template>
 <template id="queue-control">
   <button class="queue-video" type="button" popovertarget="play-queue" popovertargetaction="show" aria-label="Add to queue">
     <svg viewBox="0 0 24 24" width="17" aria-hidden="true"><path d="M3 5h13M3 10h10M3 15h7M17 12v9m-4.5-4.5h9"/></svg>
