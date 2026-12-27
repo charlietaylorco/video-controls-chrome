@@ -5035,7 +5035,7 @@ test('Scratchpad previews a local suggestion until Tab, typing or Escape, even o
   assert.equal(await ghost.count(),0);
 });
 
-test('Scratchpad applies the saved suggestion window to the next timestamp without reloading',async t=>{
+test('Scratchpad explains automatic AI context and applies the saved timestamp focus without reloading',async t=>{
   const {page,worker,ids,card,video} = await queueFixture(t,{autoplay:false});
   t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesNoteLookback')));
   await worker.evaluate(id=>MVSLuna.storage(indexedDB).chat(id,id,{transcript:{content:'Look for the light.',cues:[[0,1]]}}),ids[0]);
@@ -5055,8 +5055,11 @@ test('Scratchpad applies the saved suggestion window to the next timestamp witho
   await ghost.waitFor();
   const settings = await context.newPage();
   await settings.goto(new URL('options.html#note-lookback',worker.url()).href);
-  const field = settings.getByRole('spinbutton',{name:'Caption lookback'});
+  const field = settings.getByRole('spinbutton',{name:'Timestamp focus',exact:true});
   assert.equal(await field.inputValue(),'25');
+  const description = await field.evaluate(el=>el.ariaDescribedByElements.map(hint=>hint.innerText).join(' '));
+  assert.match(description,/25 seconds before your timestamp/);
+  assert.match(description,/AI context is automatic.*8 minutes before and 2 minutes after/);
   if (process.env.MVS_TEST_OUTPUT) await field.locator('../..').screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'note-lookback.png')});
   async function change(seconds) {
     await settings.bringToFront();

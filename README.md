@@ -55,9 +55,11 @@ Choose a mode in **Settings → Summaries → Scratchpad suggestions**. Changes 
 - **Local excerpt** (default) picks a short phrase on this device without an API call.
 - **AI main point** asks GPT-6 Luna for one sentence about the idea you marked. Luna starts with the caption at your timestamp and what you just heard. It can draw on several minutes of the same discussion to name what “it” refers to, explain a reason or capture a qualification. It should stop at a change of subject and skip the suggestion if there’s no clear point.
 
-**Caption lookback** sets how much recent speech both modes use to find the point (1–60 seconds, default 25). Set it to **0** to turn off suggestions. Both modes can use up to three seconds of following captions to finish a thought. Adding a timestamp never fetches a new transcript. You can leave **Show transcript** off.
+**Timestamp focus** sets how much recent speech both modes use to identify the point you marked. The default is **25 seconds** before your timestamp. Choose 1–60 seconds, or **0** to turn suggestions off. Both modes can use up to three seconds of following captions to finish a thought. Adding a timestamp never fetches a new transcript. You can leave **Show transcript** off.
 
-In AI mode, each eligible timestamp makes one request through the native helper. It sends OpenAI the title, timestamp and saved captions from up to eight minutes before and two minutes after that moment. Captions outside the lookback provide context only. Dense transcripts keep the closest captions first. Your notes and chat stay private. More context can use more API credits, even if you dismiss the suggestion. You can keep typing while you wait. If the request fails, the timestamp stays in place and the helper does not retry.
+**AI context is automatic.** You can keep the 25-second focus and still get up to eight minutes of context before your timestamp and two minutes after. Changing the focus length leaves that range unchanged. Luna uses the surrounding captions only to clarify the point you marked. Dense transcripts keep the closest captions first.
+
+In AI mode, each eligible timestamp makes one request through the native helper. It sends OpenAI the title, timestamp and surrounding saved captions. Your notes and chat stay private. More context can use more API credits, even if you dismiss the suggestion. You can keep typing while you wait. If the request fails, the timestamp stays in place and the helper does not retry.
 
 This experiment runs in regular Helium windows on macOS. Each browser profile keeps a separate IndexedDB library with no automatic expiry. Deletion affects that entry alone. Clearing extension data or uninstalling can erase the library.
 
