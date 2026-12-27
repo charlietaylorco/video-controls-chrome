@@ -69,8 +69,8 @@
       return hit;
     };
   }
-  // Both modes use the same saved cue range. Keep offsets in the original
-  // text until we've identified the boundaries around the playhead.
+  // Only the short window around the playhead can trigger a suggestion.
+  // Keep offsets in the original text until we've identified the boundaries.
   function noteWindow({content,cues} = {},seconds,lookback) {
     if (!Number.isInteger(lookback) || lookback < 0 || lookback > 60) lookback = 25;
     if (!lookback || typeof content !== 'string' || !Array.isArray(cues) || !cues.length ||
@@ -88,7 +88,7 @@
     if (first >= end || end-first > 100 || cues[first]?.[1] > seconds) return;
     const start = cues[first]?.[0], stop = end === cues.length ? content.length : cues[end]?.[0];
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(stop) || start < 0 ||
-        stop > content.length || stop <= start || stop-start > 4000) return;
+        stop > content.length || stop <= start || stop-start > I.noteLimits.focus) return;
     for (let i=first; i<end; i++) {
       if (!Array.isArray(cues[i])) return;
       const [at,time] = cues[i];
@@ -96,6 +96,46 @@
           (i > first && (at <= cues[i-1][0] || time < cues[i-1][1]))) return;
     }
     return {first,end,start,stop};
+  }
+  function noteContext(source,seconds,lookback) {
+    const range = noteWindow(source,seconds,lookback);
+    if (!range) return;
+    const {content,cues} = source;
+    const {first,end,start,stop} = range;
+    let next = first;
+    while (next < end && cues[next][1] <= seconds) next++;
+    const split = next < end ? cues[next][0] : stop;
+
+    // Several caption fragments can start in the same second.
+    let current = next-1;
+    while (current > first && cues[current-1][1] === cues[current][1]) current--;
+    const at = cues[current][0];
+    const before = content.slice(start,at).trim(), atTimestamp = content.slice(at,split).trim();
+    if (!atTimestamp || !/\p{L}/u.test((before+' '+atTimestamp).replace(/\[[^\]]*\]/g,''))) return;
+
+    // Walk outwards from the focus. Keep the nearest complete cues on each
+    // side, stopping at a bad boundary instead of losing the timestamp.
+    function valid(i,min,max) {
+      if (!Array.isArray(cues[i])) return false;
+      const [offset,time] = cues[i];
+      return Number.isSafeInteger(offset) && offset >= 0 && offset < content.length &&
+        Number.isSafeInteger(time) && time >= 0 && time >= min && time <= max;
+    }
+    let left = start, right = stop;
+    for (let i=first-1; i>=0 && valid(i,seconds-8*60,cues[i+1][1]); i--) {
+      const offset = cues[i][0];
+      if (offset >= left || start-offset > I.noteLimits.earlier) break;
+      left = offset;
+    }
+    for (let i=end; i<cues.length && valid(i,cues[i-1][1],seconds+2*60); i++) {
+      const until = i+1 === cues.length ? content.length : cues[i+1]?.[0];
+      if (!Number.isSafeInteger(until) || until > content.length || until <= right || until-stop > I.noteLimits.later) break;
+      right = until;
+    }
+    return {
+      seconds, earlier:content.slice(left,start).trim(), before, atTimestamp,
+      after:content.slice(split,stop).trim(), later:content.slice(stop,right).trim()
+    };
   }
   function suggestNote(source,seconds,lookback) {
     const range = noteWindow(source,seconds,lookback);
@@ -955,22 +995,14 @@
       return {picks:picks.map(({sources,reason}) => ({ids:sources.map(i=>refs[i].id),reason}))};
     }
     async function noteMainPoint(id,msg,source) {
-      // Verify opt-in in the worker before the paid call. The sender cannot
-      // supply arbitrary captions or expand the user's selected window.
+      // Only the worker chooses the saved focus window and surrounding captions.
       const prefs = await api.storage.local.get(['summariesNoteMode','summariesNoteLookback']);
       if (prefs.summariesNoteMode !== 'ai') return {suggestion:''};
-      const range = noteWindow(source,msg.seconds,prefs.summariesNoteLookback);
-      if (!range) return {suggestion:''};
-      const {first,end,start,stop} = range;
-      let next = first;
-      while (next < end && source.cues[next][1] <= msg.seconds) next++;
-      const split = next < end ? source.cues[next][0] : stop;
-      const before = source.content.slice(start,split).trim();
-      const after = source.content.slice(split,stop).trim();
-      if (!/\p{L}/u.test(before.replace(/\[[^\]]*\]/g,''))) return {suggestion:''};
+      const context = noteContext(source,msg.seconds,prefs.summariesNoteLookback);
+      if (!context) return {suggestion:''};
       const row = await db(id);
       if (!row || row.job !== msg.job) return {error:'changed'};
-      const result = await generate({task:'note',title:clean(row.title,500),before,after}).catch(()=>({error:'helper'}));
+      const result = await generate({task:'note',title:clean(row.title,500),...context}).catch(()=>({error:'helper'}));
       if (result?.error) return {error:result.error};
       if (typeof result?.suggestion !== 'string' || result.suggestion.length > 180) return {error:'api'};
       if ((await db(id))?.job !== msg.job) return {error:'changed'};
