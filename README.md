@@ -53,9 +53,11 @@ At the end of your notes, a timestamp can also show a suggestion from nearby sav
 Choose a mode in **Settings → Summaries → Scratchpad suggestions**. Changes apply to the next timestamp.
 
 - **Local excerpt** (default) picks a short phrase on this device without an API call.
-- **AI main point** asks GPT-6 Luna for one sentence. Each eligible timestamp sends the title and nearby captions to OpenAI through the native helper. Your notes and chat stay private. Requests use API credits even if you dismiss the suggestion. You can keep typing while you wait. If the request fails, the timestamp stays in place and the helper does not retry.
+- **AI main point** asks GPT-6 Luna for one sentence about the idea you marked. Luna starts with the caption at your timestamp and what you just heard. It can draw on several minutes of the same discussion to name what “it” refers to, explain a reason or capture a qualification. It should stop at a change of subject and skip the suggestion if there’s no clear point.
 
-**Caption lookback** sets how far back both modes look (1–60 seconds, default 25). Set it to **0** to turn off suggestions. Both modes can use up to three seconds of following captions to finish a thought. Adding a timestamp never fetches a new transcript. You can leave **Show transcript** off.
+**Caption lookback** sets how much recent speech both modes use to find the point (1–60 seconds, default 25). Set it to **0** to turn off suggestions. Both modes can use up to three seconds of following captions to finish a thought. Adding a timestamp never fetches a new transcript. You can leave **Show transcript** off.
+
+In AI mode, each eligible timestamp makes one request through the native helper. It sends OpenAI the title, timestamp and saved captions from up to eight minutes before and two minutes after that moment. Captions outside the lookback provide context only. Dense transcripts keep the closest captions first. Your notes and chat stay private. More context can use more API credits, even if you dismiss the suggestion. You can keep typing while you wait. If the request fails, the timestamp stays in place and the helper does not retry.
 
 This experiment runs in regular Helium windows on macOS. Each browser profile keeps a separate IndexedDB library with no automatic expiry. Deletion affects that entry alone. Clearing extension data or uninstalling can erase the library.
 

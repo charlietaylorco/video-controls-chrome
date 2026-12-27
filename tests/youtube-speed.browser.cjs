@@ -5082,9 +5082,10 @@ test('Scratchpad applies the saved suggestion window to the next timestamp witho
 
 test('Scratchpad switches between local and AI suggestions and ignores a late paid reply',async t=>{
   const {page,worker,ids,card,video} = await queueFixture(t,{autoplay:false});
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:seekableMedia(360)}));
   const local = 'The river looks frozen.';
   const ai = 'A slower shutter captures the river’s movement.';
-  await worker.evaluate(async ([id,content,ai])=>{
+  await worker.evaluate(async ([id,local,ai])=>{
     self.noteNative = chrome.runtime.sendNativeMessage;
     self.noteCalls = [];
     const delayed = new Promise(resolve=>self.releaseNote=resolve);
@@ -5095,7 +5096,9 @@ test('Scratchpad switches between local and AI suggestions and ignores a late pa
       return {error:'limit'};
     };
     if (chrome.runtime.sendNativeMessage===noteNative) throw Error('No offline note fixture');
-    await MVSLuna.storage(indexedDB).chat(id,id,{transcript:{content:content+' Slow the shutter',cues:[[0,3],[content.length+1,8]]}});
+    const lines = ['We want to show movement.',local,'Slow the shutter','to capture it.','Now for portraits.'];
+    const cues = [8,305,308,311,330].map((time,i)=>[lines.slice(0,i).join(' ').length+(i?1:0),time]);
+    await MVSLuna.storage(indexedDB).chat(id,id,{transcript:{content:lines.join(' '),cues}});
   },[ids[0],local,ai]);
   t.after(()=>worker.evaluate(async()=>{
     self.releaseNote?.({error:'interrupted'});
@@ -5115,7 +5118,7 @@ test('Scratchpad switches between local and AI suggestions and ignores a late pa
     };
   });
   await card(0).locator('.expand-video').click();
-  await video(0).evaluate(v=>v.currentTime=8);
+  await video(0).evaluate(v=>v.currentTime=308);
   await page.keyboard.press('ControlOrMeta+Enter');
   const ghost = page.locator('.note-suggestion'), notes = page.locator('#notes');
   await ghost.waitFor();
@@ -5135,10 +5138,14 @@ test('Scratchpad switches between local and AI suggestions and ignores a late pa
   await ghost.waitFor({state:'detached'});
   await page.locator('#insert-time').click();
   await ghost.waitFor();
+  assert.deepEqual(await worker.evaluate(()=>noteCalls[0]),{
+    task:'note',title:'Photography lesson 1',seconds:308,earlier:'We want to show movement.',
+    before:local,atTimestamp:'Slow the shutter',after:'to capture it.',later:'Now for portraits.'
+  });
   assert.equal(await ghost.textContent(),ai+' Tab');
-  assert.equal(await notes.inputValue(),'0:08 0:08 ');
+  assert.equal(await notes.inputValue(),'5:08 5:08 ');
   await page.keyboard.press('Tab');
-  assert.equal(await notes.inputValue(),'0:08 0:08 '+ai);
+  assert.equal(await notes.inputValue(),'5:08 5:08 '+ai);
   await notes.press('ControlOrMeta+Enter');
   await page.getByText('Finding the main point…',{exact:true}).waitFor();
   await page.keyboard.type('My own idea');

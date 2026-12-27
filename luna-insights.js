@@ -128,6 +128,8 @@
   const defaultChatEffort = 'low';
   const validChatEffort = value => typeof value === 'string' && Object.hasOwn(chatEfforts,value);
   const validChatModel = id => typeof id === 'string' && Object.hasOwn(chatModels,id);
+  // Reserve room for the timestamp even when the surrounding captions are dense.
+  const noteLimits = {earlier:8000,focus:4000,later:2000};
   const askLimit = 8;
   const askable = row => row.summary && ['ready','failed'].includes(row.status);
   const questionWords = terms('agree disagree across common between both compare comparison differences similar ' +
@@ -283,7 +285,7 @@
     note?.kind === 'sponsor_led' ? 'Likely sponsor-led' : '';
   const customPrompt = value => typeof value === 'string' && value.length <= 6000 ? value.trim() : '';
   const api = { promotionLabel, customPrompt, chatModels, defaultChatModel, validChatModel, chatEfforts, defaultChatEffort, validChatEffort, bullet, withoutChapters, points, related, rank, askLimit, askable, subject, passages, collection, version, compare,
-    comparisonLabels, kept, playback, windows, relevance, reading, savings, creators, stats, pickLimit, pickSpeeds, pickBudget, pickable, pickSources, validPicks };
+    noteLimits, comparisonLabels, kept, playback, windows, relevance, reading, savings, creators, stats, pickLimit, pickSpeeds, pickBudget, pickable, pickSources, validPicks };
   if (typeof module !== 'undefined') module.exports = api;
   else globalThis.MVSLunaInsights = api;
 })();

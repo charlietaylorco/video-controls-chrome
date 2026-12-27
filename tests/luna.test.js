@@ -35,10 +35,29 @@ function fixture({ read = async () => sample, generate = async () => ({ summary:
   }};
 }
 
+function timedCaptions(lines) {
+  let content = '';
+  const cues = lines.map(([time,text])=>{
+    if (content) content += ' ';
+    const offset = content.length;
+    content += text;
+    return [offset,time];
+  });
+  return {content,cues};
+}
+
+async function noteFixture(generate,prefs={summariesNoteMode:'ai'}) {
+  const browser = {...api,storage:{...api.storage,local:{get:async()=>prefs,set:async()=>{}}}};
+  const f = fixture({browser,generate});
+  await f.call('add',{saveOnly:true});
+  const {id,job} = await f.wait('saved');
+  return {id,job,db:f.db,call:f.call};
+}
+
 test('Note suggestions join timed cues and favor a recent complete thought over upcoming speech',()=>{
   const lines = ['Ignore this older thought.', 'Um, use a slower', 'shutter speed to capture movement.',
     'Now try a', 'different camera.', 'Do not show future lines.'];
-  const transcript = {content:lines.join(' '),cues:lines.map((_,i)=>[lines.slice(0,i).join(' ').length+(i?1:0),i*3])};
+  const transcript = timedCaptions(lines.map((line,i)=>[i*3,line]));
   assert.equal(MVSLuna.suggestNote(transcript,9),'use a slower shutter speed to capture movement.');
   assert.equal(MVSLuna.suggestNote(transcript,12),'Now try a different camera.');
   assert.equal(MVSLuna.suggestNote(transcript,26,10),'');
@@ -82,24 +101,22 @@ test('Note suggestions only read saved captions for the requested video generati
   assert.equal(calls,0);
 });
 
-test('AI notes require opt-in and use only the saved title and captions around the playhead',async()=>{
+test('AI notes require opt-in and use only the timestamp, saved title and captions around the playhead',async()=>{
   const prefs = {summariesNoteLookback:5};
-  const browser = {...api,storage:{...api.storage,local:{get:async()=>prefs,set:async()=>{}}}};
   const payloads = [];
   let respond = ()=>({suggestion:'Slow the shutter to show the motion of water.'});
-  const f = fixture({browser,generate:async data=>{payloads.push(data);return respond();}});
-  await f.call('add',{saveOnly:true});
-  const {id,job} = await f.wait('saved');
-  await f.db(id,row=>({...row,title:'Photographing rivers',summary:'Private summary'}));
-  const suggest = (from=panel,extra={})=>f.call('note-suggestion',{job,mode:'ai',seconds:30,
+  const {id,job,db,call} = await noteFixture(async data=>{payloads.push(data);return respond();},prefs);
+  await db(id,row=>({...row,title:'Photographing rivers',summary:'Private summary'}));
+  const suggest = (from=panel,extra={})=>call('note-suggestion',{job,mode:'ai',seconds:30,
     title:'Injected',before:'Injected',lookback:60,...extra},from);
   prefs.summariesNoteMode = 'ai';
   assert.deepEqual(await suggest(),{suggestion:''});
-  await f.db.chat(id,job,{transcript:{content:'An untimed speech.'}});
+  await db.chat(id,job,{transcript:{content:'An untimed speech.'}});
   assert.deepEqual(await suggest(),{suggestion:''});
-  const lines = ['Too early.', 'The river looks frozen.', 'Slowing the shutter', 'makes it flow.', 'Too late.'];
-  const cues = [24,25,30,33,34].map((time,i)=>[lines.slice(0,i).join(' ').length+(i?1:0),time]);
-  await f.db.chat(id,job,{transcript:{content:lines.join(' '),cues}});
+  await db.chat(id,job,{transcript:timedCaptions([
+    [24,'Choosing a lens.'], [25,'The river looks frozen.'], [30,'Slowing the shutter'],
+    [33,'makes it flow.'], [34,'Now the sky.']
+  ])});
   assert.equal((await suggest(source)).error,'forbidden');
   assert.equal((await suggest(sender,{job:'old'})).error,'changed');
   prefs.summariesNoteMode = 'local';
@@ -108,14 +125,85 @@ test('AI notes require opt-in and use only the saved title and captions around t
   prefs.summariesNoteLookback = 0;
   assert.deepEqual(await suggest(),{suggestion:''});
   prefs.summariesNoteLookback = 5;
-  assert.deepEqual(await suggest(),respond());
-  assert.deepEqual(payloads,[{task:'note',title:'Photographing rivers',
-    before:'The river looks frozen. Slowing the shutter',after:'makes it flow.'}]);
+  assert.deepEqual(await suggest(panel,{earlier:'Injected',atTimestamp:'Injected',later:'Injected'}),respond());
+  assert.deepEqual(payloads,[{task:'note',title:'Photographing rivers',seconds:30,
+    earlier:'Choosing a lens.',before:'The river looks frozen.',atTimestamp:'Slowing the shutter',
+    after:'makes it flow.',later:'Now the sky.'}]);
   respond = ()=>{throw Error('offline');};
   assert.deepEqual(await suggest(sender),{error:'helper'});
-  respond = async()=>{await f.db(id,()=>null);return {suggestion:'Too late.'};};
+  respond = async()=>{await db(id,()=>null);return {suggestion:'Too late.'};};
   assert.deepEqual(await suggest(),{error:'changed'});
   assert.equal(payloads.length,3);
+});
+
+test('AI notes keep the current idea separate from minutes of setup and a change of topic',async()=>{
+  const {generate} = await import('../scripts/luna-host.mjs');
+  const requests = [];
+  const {id,job,db,call} = await noteFixture(data=>generate(data,'mock',async(_,init)=>{
+    requests.push(JSON.parse(init.body));
+    return Response.json({status:'completed',output:[{content:[{type:'output_text',text:'SKIP'}]}]});
+  }));
+  const suggest = seconds=>call('note-suggestion',{job,mode:'ai',seconds});
+  await db(id,row=>({...row,title:'Camera basics',topic:'design',summary:'Unrelated summary'}));
+  await db.chat(id,job,{transcript:timedCaptions([
+    [119,'Outside the window.'], [120,'The filter blocks six stops of light.'],
+    [290,'It lets us keep the shutter open in daylight.'], [574,'Watch the river.'],
+    [575,'Without it the highlights clip.'], [599,'So we can blur'], [599,'the water'],
+    [603,'without losing detail.'], [604,'Next, portrait lighting.'],
+    [720,'Position the flash.'], [721,'Outside the window.']
+  ])});
+  await suggest(600);
+  assert.equal(requests.length,1);
+  const request = requests[0];
+  assert.deepEqual(JSON.parse(request.input),{
+    title:'Camera basics',seconds:600,
+    earlier:'The filter blocks six stops of light. It lets us keep the shutter open in daylight. Watch the river.',
+    before:'Without it the highlights clip.',atTimestamp:'So we can blur the water',
+    after:'without losing detail.',later:'Next, portrait lighting. Position the flash.'
+  });
+  assert.match(request.instructions,/atTimestamp/);
+  assert.match(request.instructions,/topic change/i);
+  assert.match(request.instructions,/SKIP/);
+  await suggest(604);
+  const next = JSON.parse(requests[1].input);
+  assert.equal(next.atTimestamp,'Next, portrait lighting.');
+  assert.equal(next.before,'So we can blur the water without losing detail.');
+  assert.equal(next.after,'');
+  assert.equal(next.later,'Position the flash. Outside the window.');
+  await suggest(450); // Background speech alone cannot trigger a paid call.
+  await db.chat(id,job,{transcript:timedCaptions([[300,'An older point.'],[600,'[Music]'],[601,'A future point.']])});
+  await suggest(600);
+  assert.equal(requests.length,2);
+});
+
+test('AI notes keep the nearest whole captions within each budget without crowding out the timestamp',async()=>{
+  const calls = [];
+  const {db,call,id,job} = await noteFixture(async data=>{calls.push(data);return {suggestion:''};});
+  const suggest = async (transcript,seconds)=>{
+    await db.chat(id,job,{transcript});
+    assert.deepEqual(await call('note-suggestion',{job,mode:'ai',seconds}),{suggestion:''});
+    return calls.pop();
+  };
+  const lines = Array.from({length:601},(_,i)=>[i,'Caption '+String(i).padStart(3,'0')+' here now']);
+  const context = await suggest(timedCaptions(lines),480);
+  const width = lines[0][1].length+1;
+  const text = (first,end)=>lines.slice(first,end).map(([,line])=>line).join(' ');
+  assert.equal(context.atTimestamp,lines[480][1]);
+  assert.equal(context.before,text(455,480));
+  assert.equal(context.after,text(481,484));
+  assert.equal(context.earlier,text(455-Math.floor(8000/width),455));
+  assert.equal(context.later,text(484,484+Math.floor(2000/width)));
+  const only = await suggest(timedCaptions([[0,'First words.']]),0);
+  assert.equal(only.atTimestamp,'First words.');
+  for (const field of ['earlier','before','after','later']) assert.equal(only[field],'');
+  const damaged = timedCaptions([[1,'Old.'],[35,'Setup.'],[80,'Current point.'],[90,'Next.'],[96,'Unusable.']]);
+  damaged.cues[0][0] = -1;
+  damaged.cues[4][1] = 96.5;
+  const partial = await suggest(damaged,80);
+  assert.equal(partial.earlier,'Setup.');
+  assert.equal(partial.atTimestamp,'Current point.');
+  assert.equal(partial.later,'Next.');
+  assert.equal(await suggest(timedCaptions([[75,'A previous line.'],[80,'  ']]),80),undefined);
 });
 
 test('AI note helper requests one short main point and never retries or falls through to a summary',async()=>{
@@ -143,6 +231,10 @@ test('AI note helper requests one short main point and never retries or falls th
   const fail = async()=>{calls++;return new Response('',{status:429});};
   assert.deepEqual(await generate(data,'',fail),{error:'missing_key'});
   assert.deepEqual(await generate({...data,before:'x'.repeat(4001)},'mock',fail),{error:'invalid'});
+  const timed = {...data,seconds:15,earlier:'',before:'',atTimestamp:'Closing the aperture',later:''};
+  for (const change of [{seconds:-1},{seconds:1.5},{atTimestamp:' '},{earlier:[]},{later:null},
+      {earlier:'x'.repeat(8001)},{later:'x'.repeat(2001)},{before:'x'.repeat(3980)}])
+    assert.deepEqual(await generate({...timed,...change},'mock',fail),{error:'invalid'});
   assert.deepEqual(await generate(data,'mock',fail),{error:'limit'});
   assert.equal(calls,1);
 });
