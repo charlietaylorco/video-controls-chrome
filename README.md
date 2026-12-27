@@ -162,7 +162,11 @@ For a one-off choice, hover over **Add to queue** for 400 ms or focus it and pre
 
 The button shows the video’s position in **Up next**, then a play symbol while it’s the active queue item. Click the number or play symbol to remove the video from the queue. Adding a video that’s already playing keeps it for later if you interrupt it. Adding or removing the current video leaves playback running.
 
-Open the queue with the icon and count at the bottom right. Hover or focus it to see **Queue**. You can add or remove videos from cards while the queue stays open. In theatre mode, scroll down until the video pins to reveal the queue below the picture.
+Open **Queue** at the bottom right. Its badge counts only **Up next**. When **Up next** is empty and you have unfinished videos, the icon opens **In progress** directly. You can add or remove videos from cards while the queue stays open. In theatre mode, scroll down until the video pins to reveal the queue below the picture.
+
+**In progress** shows saved videos from 5% watched until they reach 95%, most recently played first. It ignores grid filters and excludes Archive. Turn on **Include hidden lists** to see unfinished videos on those lists too. This starts off and is remembered across Summaries tabs in this browser.
+
+Click a title to pick up where you left off, or use **Add to queue** beside it to play it later. Selecting a video already open for playback brings its player into focus. Only **Up next** plays automatically after a video ends. **Clear queue** leaves **In progress** intact.
 
 The remaining time includes **Now playing** and **Up next**. It accounts for saved resume points and assumes you’ll keep the current playback speed for the rest of the queue. It uses 1× before playback starts and ignores temporary hover speeds and countdowns. **At least** means some runtimes are missing and only the known footage is counted. **Duration unknown** means there’s too little information to estimate a time.
 
@@ -172,7 +176,7 @@ Click **Now playing** to focus the current video in expanded view. In theatre mo
 
 Choose **Play queue** or click a title. With autoplay off, choose **Open first video** and press YouTube’s **Play** button.
 
-The **Autoplay** switch beside **Clear queue** controls the same setting for all Summaries videos. Switching autoplay off during a countdown leaves the finished video’s actions on screen. Switching it back on restarts the countdown at your chosen delay.
+The **Autoplay** switch beside the history clock controls the same setting for all Summaries videos. Switching autoplay off during a countdown leaves the finished video’s actions on screen. Switching it back on restarts the countdown at your chosen delay.
 
 **Up next** shows up to five videos at a time, or fewer in a short window. Scroll the list to reach the rest. **Now playing** sits above the list. If you skip ahead or choose another title in the queue, the interrupted video goes first in line to resume. **Clear queue** asks for confirmation and leaves the current video playing.
 

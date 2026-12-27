@@ -4010,6 +4010,121 @@ test('Summaries filtering keeps the playing frame and advances its queue outside
   assert.equal(await page.locator('.video').count(),0);
 });
 
+test('Summaries queue keeps In progress sorted by actual play, separately from Up next and the grid',async t=>{
+  const {page,worker,ids,menu,card,order,video} = await queueFixture(t,{autoplay:false});
+  await worker.evaluate(async ids=>{
+    const db = MVSLuna.storage(indexedDB);
+    for (const [i,id] of ids.entries()) await db(id,row=>({...row,watching:true,
+      resumeSeconds:i===4 ? 4 : 8+i,resumeDuration:100,lastPlayedAt:i<2 ? undefined : i,
+      watched:i===5,archived:i===6}));
+  },ids.slice(0,7));
+  await page.reload();
+  await page.fill('#query','dusk');
+  await page.click('#queue-toggle');
+  const progress = menu.locator('#in-progress');
+  const rows = progress.locator('li');
+  const recent = ()=>rows.evaluateAll(nodes=>nodes.map(n=>n.dataset.key));
+  const initial = [ids[3],ids[2],ids[0],ids[1]];
+  assert.deepEqual(await recent(),initial);
+  assert.equal(await rows.first().locator('.queue-time').innerText(),'0:11 / 1:40');
+  assert.equal(await menu.locator('.move-action').count(),0);
+  assert.ok(await menu.locator('.clear-queue').isHidden());
+  if (process.env.MVS_TEST_OUTPUT) await menu.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'queue-progress.png')});
+  await rows.first().getByRole('button',{name:'Add to queue'}).click();
+  assert.equal(await page.innerText('#queue-toggle span'),'1');
+  assert.deepEqual(await recent(),initial);
+  await menu.locator('#in-progress-tab').press('ArrowLeft');
+  assert.deepEqual(await order(),[ids[3]]);
+  assert.match(await menu.locator('.queue-remaining').innerText(),/^1 video · /);
+  await menu.locator('#up-next-tab').press('ArrowRight');
+  assert.equal(await rows.first().locator('.queue-video').innerText(),'1');
+  const playback = fields=>page.evaluate(async ({id,fields})=>{
+    const row = (await MVSSummaryClient.send('list')).items.find(row=>row.id===id);
+    return MVSSummaryClient.send('playback',{pageUrl:row.videoUrl,savedAt:row.savedAt,...fields});
+  },{id:ids[0],fields});
+  await playback({watching:true});
+  await progress.locator('li:first-child[data-key="'+ids[0]+'"]').waitFor();
+  await playback({resumeSeconds:95,resumeDuration:100,nearEnd:true});
+  await progress.locator('[data-key="'+ids[0]+'"]').waitFor({state:'detached'});
+  assert.deepEqual(await recent(),[ids[3],ids[2],ids[1]]);
+  await rows.nth(1).locator('.run-action').click();
+  await video(2).waitFor();
+  assert.equal(new URL(await card(2).locator('iframe').getAttribute('src')).searchParams.get('start'),'10');
+  assert.ok(await video(2).evaluate(v=>v.paused));
+  assert.equal(await page.inputValue('#query'),'dusk');
+  await page.click('#queue-toggle');
+  assert.deepEqual(await order(),[ids[3]]);
+  await menu.locator('.clear-queue').click();
+  await menu.locator('.destructive').click();
+  await page.click('#queue-toggle');
+  assert.deepEqual(await recent(),[ids[3],ids[2],ids[1]]);
+});
+
+test('Summaries queue can include hidden lists even with no visible unfinished videos',async t=>{
+  const {page,worker,ids,menu} = await queueFixture(t);
+  const hidden = await hiddenList(t,worker,'Later');
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesQueueIncludeHidden')));
+  await worker.evaluate(async ({hidden,id})=>{
+    await MVSLuna.storage(indexedDB)(id,row=>({...row,watching:true,resumeSeconds:5,resumeDuration:100,
+      lists:['shortlist',hidden]}));
+  },{hidden,id:ids[1]});
+  await page.reload();
+  await page.setViewportSize({width:320,height:420});
+  await page.click('#queue-toggle');
+  const control = menu.getByRole('checkbox',{name:'Include hidden lists'});
+  const row = menu.locator('.queue-resume');
+  assert.ok(!await control.isChecked());
+  assert.equal(await row.count(),0);
+  await page.evaluate(()=>{
+    const storage = chrome.storage.local, set = storage.set.bind(storage);
+    storage.set = data=>{
+      if (!('summariesQueueIncludeHidden' in data)) return set(data);
+      storage.set = set;
+      return Promise.reject(new Error('Storage unavailable'));
+    };
+  });
+  await control.click();
+  await page.locator('#error-toast').getByText('Couldn’t save the hidden lists setting.').waitFor();
+  assert.ok(!await control.isChecked());
+  assert.equal(await row.count(),0);
+  await control.click();
+  await row.waitFor();
+  assert.ok(await page.locator('#error-toast').isHidden());
+  assert.equal(await row.getAttribute('data-key'),ids[1]);
+  assert.ok(await menu.evaluate(el=>el.scrollWidth<=el.clientWidth && el.getBoundingClientRect().right<=innerWidth));
+  if (process.env.MVS_TEST_OUTPUT) await menu.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'queue-progress-narrow.png')});
+  await page.reload();
+  await page.click('#queue-toggle');
+  assert.ok(await control.isChecked());
+  assert.equal(await row.count(),1);
+  await worker.evaluate(()=>chrome.storage.local.set({summariesQueueIncludeHidden:false}));
+  await row.waitFor({state:'detached'});
+  assert.ok(!await control.isChecked());
+  assert.equal(await page.innerText('#total'),'7 of 8');
+});
+
+test('Summaries queue lets you switch unfinished videos without building an autoplay queue',async t=>{
+  const {page,ids,video,card,menu,worker} = await queueFixture(t);
+  await worker.evaluate(async id=>{
+    await MVSLuna.storage(indexedDB)(id,row=>({...row,watching:true,resumeSeconds:7,resumeDuration:20}));
+  },ids[1]);
+  await page.reload();
+  await card(0).locator('.thumbnail-link').click();
+  await video(0).evaluate(async v=>{await v.play();v.pause();v.currentTime=6;});
+  await page.waitForFunction(()=>document.querySelector('#in-progress-tab span').textContent==='2');
+  await page.click('#queue-toggle');
+  await menu.locator('.queue-resume .run-action').last().click();
+  await video(1).waitFor();
+  assert.equal(new URL(await card(1).locator('iframe').getAttribute('src')).searchParams.get('start'),'7');
+  assert.equal(await card(0).locator('iframe').count(),0);
+  await video(1).evaluate(async v=>{await v.play();v.currentTime=v.duration;});
+  await card(1).locator('progress[aria-valuetext=Watched]').waitFor();
+  await page.click('#queue-toggle');
+  assert.equal(await menu.locator('.queue-resume').getAttribute('data-key'),ids[0]);
+  assert.equal(await page.textContent('#queue-toggle span'),'');
+  assert.equal(await card(0).locator('iframe').count(),0);
+});
+
 test('Summaries restores the queue after closing the tab and shares changes across open tabs',async t=>{
   const {page,ids,add,menu} = await queueFixture(t);
   const url = page.url();
@@ -4192,7 +4307,7 @@ test('Summaries queue autoplay switch syncs both ways with Settings without chan
   await page.setViewportSize({width:320,height:600});
   const rect = await control.boundingBox();
   const clear = await menu.getByRole('button',{name:'Clear queue'}).boundingBox();
-  assert.ok(rect.x+rect.width<=clear.x && clear.x+clear.width<=320);
+  assert.ok(rect.x+rect.width<=320 && rect.y+rect.height<=clear.y && clear.x+clear.width<=320);
   await control.press('Space');
   await check(true);
   await page.reload();
@@ -4404,7 +4519,7 @@ test('Summaries queue previews the whole hovered row without moving the queue or
   await page.emulateMedia({reducedMotion:'reduce'});
   await titles.last().hover();
   await preview.waitFor();
-  assert.ok(await menu.locator('.queue-scroll').evaluate(el=>el.scrollTop > 0));
+  assert.ok(await menu.locator('#up-next .queue-scroll').evaluate(el=>el.scrollTop > 0));
   assert.ok((await preview.getAttribute('src')).includes('/'+ids[1]+'/'));
   const narrow = await preview.boundingBox(), title = await titles.last().boundingBox();
   assert.ok(narrow.x >= 0 && narrow.x+narrow.width <= 320 && narrow.y >= 0 && narrow.y+narrow.height <= 420);
@@ -5501,7 +5616,7 @@ test('Summaries queue caps Up next at five rows and keeps Now playing and the pl
   const {page,ids,add,menu,order} = await queueFixture(t);
   for (const i of [0,1,2,3,4,5,6]) await add(i);
   await page.click('#queue-toggle');
-  const scroll = menu.locator('.queue-scroll'), rows = menu.locator('.action-choice');
+  const scroll = menu.locator('#up-next .queue-scroll'), rows = menu.locator('.action-choice');
   const now = menu.locator('.queue-current'), play = menu.locator('.primary');
   const height = (await rows.first().boundingBox()).height;
   assert.equal((await scroll.boundingBox()).height,5*height);
@@ -5580,12 +5695,18 @@ test('Summaries queue restores closed autoplay ahead of the remaining videos whe
   await video(3).evaluate(v=>{v.currentTime=v.duration;});
   await video(1).waitFor();
   assert.equal(new URL(await card(1).locator('iframe').getAttribute('src')).searchParams.get('start'),'8');
+  // The offline player doesn't interpret YouTube's start parameter.
+  await video(1).evaluate(v=>{v.pause();v.currentTime=8;});
+  await card(1).locator('progress[aria-valuetext="0:08 of 0:20"]').waitFor();
   await page.click('#queue-toggle');
   assert.deepEqual(await order(),[ids[2]]);
   await menu.getByRole('button',{name:'Clear queue'}).click();
   await menu.getByRole('button',{name:'Clear',exact:true}).click();
   await card(1).locator('.player-close').click();
-  assert.ok(await page.isHidden('#queue-toggle'));
+  assert.equal(await page.textContent('#queue-toggle span'),'');
+  await page.click('#queue-toggle');
+  assert.deepEqual(await order(),[]);
+  assert.equal(await menu.locator('#in-progress .queue-details').getAttribute('data-video'),ids[1]);
 });
 
 test('Summaries queue restores a paused last item only when another video starts',async t=>{

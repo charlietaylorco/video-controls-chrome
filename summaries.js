@@ -951,6 +951,7 @@
       const item = rows.find(row => row.id === msg.id && row.savedAt === msg.savedAt);
       if (!item) return;
       const previous = I.playback(item);
+      const lastPlayed = item.lastPlayedAt;
       item.resumeSeconds = msg.resumeSeconds;
       item.resumeDuration = msg.resumeDuration;
       item.inProgress = msg.inProgress;
@@ -961,6 +962,7 @@
       MVSSummaryPlayer.syncProgress(item);
       playQueue.progress(item.id);
       const playback = I.playback(item);
+      if (previous !== playback || lastPlayed !== item.lastPlayedAt) playQueue.refreshProgress();
       if (previous === playback) return;
       const card = cards.get(item.id);
       if (card) shortcuts.syncWatched(card.node,playback==='watched');
