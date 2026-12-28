@@ -4330,6 +4330,19 @@ test('Summaries queue autoplay carries the selected speed past a hover preview, 
   assert.equal(await video(1).evaluate(v=>v.playbackRate),1);
 });
 
+test('Summaries queue keeps the speed when an Up next timeline reuses a loaded poster',async t=>{
+  const {page,card,add,video,menu} = await queueFixture(t,{autoplay:false});
+  await card(1).locator('.thumbnail-link').click();
+  const waiting = await video(1).elementHandle();
+  await card(0).locator('.thumbnail-link').click();
+  await video(0).evaluate(async v=>{await v.play(); v.playbackRate=1.75;});
+  await add(1);
+  await page.click('#queue-toggle');
+  await menu.locator('.action-choice .timeline-track').click();
+  await card(1).locator('.queue-video[aria-description="Playing from queue"]').waitFor();
+  assert.deepEqual(await waiting.evaluate(v=>[v.isConnected,v.paused,v.playbackRate]),[true,false,1.75]);
+});
+
 test('Summaries queue waits through a late player and pre-roll, then leaves later rate changes alone',async t=>{
   const {page,card,add,menu,video} = await queueFixture(t,{autoplay:false});
   await add(0);

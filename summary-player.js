@@ -4,6 +4,9 @@
   const youtube = 'https://www.youtube.com';
   const playing = new Set(), inPip = new Set();
   const tell = (frame,action,digit) => frame.contentWindow?.postMessage({type:'summary-pip',action,digit},youtube);
+  function sendQueueRate(frame,rate) {
+    if (rate !== undefined) frame.contentWindow.postMessage({type:'summary-queue-rate',rate},youtube);
+  }
   const sources = new WeakMap();
   // Watch the space reserved by the card, never the floating iframe itself.
   // Moving the frame to a different parent would restart YouTube.
@@ -146,10 +149,8 @@
       attempt.rate = rate;
       player.onPosition?.(attempt.position);
     }
-    // The embed announces itself at document_start, before it needs to have
-    // a video element. Send the starting speed only to this player.
-    if (!player.instance && attempt.queueRate !== undefined)
-      frame.contentWindow.postMessage({type:'summary-queue-rate',rate:attempt.queueRate},youtube);
+    // The embed announces itself at document_start, before it has to create a video.
+    if (!player.instance) sendQueueRate(frame,attempt.queueRate);
     player.instance = event.data.instance;
     if (event.data.paused) attempt.paused = true;
     if (event.data.started && attempt?.transfer) void transferPlayback(attempt);
@@ -505,6 +506,8 @@
           current.onReady = ()=>openPlayer(anchor,seconds,{transfer,queued,play,queueRate});
           return;
         }
+        // An Up next timeline click can reuse a player that is already loaded.
+        sendQueueRate(frame,queueRate);
         const request = current.seek = requestPlayer(frame,play ? 'play-at' : 'seek',seconds);
         const result = await request;
         // Closing, switching videos or selecting a later time supersedes this request.

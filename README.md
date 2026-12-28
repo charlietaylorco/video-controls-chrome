@@ -174,7 +174,7 @@ Open **Queue** at the bottom right. Its badge counts only **Up next**. When **Up
 
 Click a title to pick up where you left off, or use **Add to queue** beside it to play it later. Selecting a video already open for playback brings its player into focus. Only **Up next** plays automatically after a video ends. **Clear queue** leaves **In progress** intact.
 
-The next video in **Up next** keeps the speed you were using, including after **Archive**, **Restore** or **Delete**. With autoplay off, it still waits for **Play**. Change speed at any point and the next video uses that speed. Temporary hover previews don’t count. Closing the player or reloading Summaries clears the speed.
+Each video in **Up next** starts at the last speed you used, including after **Archive**, **Restore** or **Delete**. With autoplay off, the video still waits for **Play**. If you switch from 2× to 1.5× while watching, the next video starts at 1.5×. Temporary hover previews don’t count. Closing the player or reloading Summaries clears the speed.
 
 The remaining time includes **Now playing** and **Up next**. It accounts for saved resume points and uses the current playback speed, including while the next video waits for **Play**. A fresh queue uses 1× for the estimate. Countdowns are excluded. **At least** means some runtimes are missing and only the known footage is counted. **Duration unknown** means there’s too little information to estimate a time.
 
