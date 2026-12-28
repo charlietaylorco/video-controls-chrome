@@ -146,6 +146,10 @@
       attempt.rate = rate;
       player.onPosition?.(attempt.position);
     }
+    // The embed announces itself at document_start, before it needs to have
+    // a video element. Send the starting speed only to this player.
+    if (!player.instance && attempt.queueRate !== undefined)
+      frame.contentWindow.postMessage({type:'summary-queue-rate',rate:attempt.queueRate},youtube);
     player.instance = event.data.instance;
     if (event.data.paused) attempt.paused = true;
     if (event.data.started && attempt?.transfer) void transferPlayback(attempt);
@@ -480,11 +484,11 @@
       afterStop?.();
     }
     close.onclick = () => { stop(); thumb.focus({preventScroll:true}); };
-    function playAt(seconds,queued = false) {
+    function playAt(seconds,options) {
       if (pinned && pinned === current?.frame) unpin();
-      return openPlayer(null,seconds,{play:true,queued});
+      return openPlayer(null,seconds,{...options,play:true});
     }
-    async function openPlayer(anchor, seconds, {transfer,queued=false,play=false} = {}) {
+    async function openPlayer(anchor, seconds, {transfer,queued=false,play=false,queueRate} = {}) {
       if (anchor === thumb && row.watching && !row.watched && Number.isSafeInteger(row.resumeSeconds) && row.resumeSeconds > 0)
         seconds = row.resumeSeconds;
       // A sidebar position or a timeline click has no timestamp link.
@@ -498,7 +502,7 @@
         // Keep only the last choice, scoped to this player load.
         if (media.hasAttribute('aria-busy')) {
           if (play) watchStart(seconds);
-          current.onReady = ()=>openPlayer(anchor,seconds,{transfer,queued,play});
+          current.onReady = ()=>openPlayer(anchor,seconds,{transfer,queued,play,queueRate});
           return;
         }
         const request = current.seek = requestPlayer(frame,play ? 'play-at' : 'seek',seconds);
@@ -524,10 +528,11 @@
         }
         // A timestamp chosen before Play can replace the untouched poster.
         transfer ??= current.transfer;
+        if (current.started === undefined) queueRate ??= current.queueRate;
       }
       beforeOpen?.();
       stop();
-      const attempt = {href,transfer,origin:queued ? 'Queue' : expand ? 'Library' : 'Review'};
+      const attempt = {href,transfer,queueRate,origin:queued ? 'Queue' : expand ? 'Library' : 'Review'};
       current = attempt;
       syncHeading();
       media.setAttribute('aria-busy', 'true');
@@ -642,7 +647,10 @@
       if (current) current.transfer = null;
     }
     return {stop,update,watch,seek,playAt,cancelTransfer,theatre,
-      playQueued:seconds=>seconds === undefined ? openPlayer(thumb,0,{queued:true}) : playAt(seconds,true),
+      playQueued(seconds,queueRate) {
+        const options = {queued:true,queueRate};
+        return seconds === undefined ? openPlayer(thumb,0,options) : playAt(seconds,options);
+      },
       get duration() { return duration(); },
       async readTime() {
         const frame = current?.frame;
@@ -653,7 +661,7 @@
       get open() { return !!current && current.started !== false && !error.isConnected; },
       get started() { return current?.started === true; },
       get paused() { return current?.paused === true; },
-      get rate() { return current?.rate || 1; },
+      get rate() { return current?.rate ?? current?.queueRate; },
       get position() { return current?.position; }
     };
   }

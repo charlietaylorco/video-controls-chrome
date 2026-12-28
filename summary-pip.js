@@ -19,6 +19,21 @@
   window.MVSWatchSession(contentVideo,(part,flush)=>window.parent.postMessage({type:'summary-viewed',part,flush},origin));
   const jumps = {rewind:-5, forward:5, 'rewind-ten':-10, 'forward-ten':10};
   let away = false, automatic, pending;
+  const baseRate = video=>window.MVSYouTubeSpeedKeys.baseRate?.(video) ?? video.playbackRate;
+  // A poster may load or replace its media on Play. Keep the speed through
+  // that first content start, without changing the media element's default.
+  let queueRate;
+  function applyQueueRate(video,started) {
+    if (queueRate === undefined || !video?.readyState || video.error || video.ended) return;
+    const rate = queueRate;
+    if (started) queueRate = undefined;
+    if (baseRate(video) === rate) return;
+    try { video.playbackRate = rate; }
+    catch (error) {
+      if (error.name !== 'NotSupportedError') throw error;
+      queueRate = undefined;
+    }
+  }
   function playing() {
     return [...document.querySelectorAll('video')].find(video =>
       !video.paused && !video.ended && !video.error && video.videoWidth && video.readyState >= 2);
@@ -32,7 +47,11 @@
       ['playing','ended'].includes(event.type) ? event.type === 'playing' : undefined;
     const paused = main && event.type === 'pause' && video.paused && !video.ended;
     const content = main && video === contentVideo();
-    const rate = content ? window.MVSYouTubeSpeedKeys.baseRate?.(video) ?? video.playbackRate : undefined;
+    if (content && (event.type === 'loadedmetadata' || started)) applyQueueRate(video,started);
+    const rate = content ? baseRate(video) : undefined;
+    // Respect a new selection made before Play. A source reset has no metadata.
+    if (queueRate !== undefined && content && event.type === 'ratechange' && video.readyState)
+      queueRate = rate;
     const duration = content && !video.closest('.ytp-live') ? video.duration : undefined;
     window.parent.postMessage({type:'summary-playback',instance,playing:!!playing(),pip:!!document.pictureInPictureElement,watching,started,paused,rate,duration},origin);
   }
@@ -208,6 +227,14 @@
 
   window.addEventListener('message',event=>{
     if (!event.isTrusted || event.source !== window.parent || event.origin !== origin) return;
+    if (event.data?.type === 'summary-queue-rate') {
+      const {rate} = event.data;
+      if (!Number.isFinite(rate) || rate < .01 || rate > 16) return;
+      queueRate = rate;
+      const video = contentVideo();
+      if (video) applyQueueRate(video,!video.paused);
+      return;
+    }
     if (event.data?.type === 'summary-player-mode') {
       theatre = event.data.theatre === true;
       expanded = event.data.expanded === true;
