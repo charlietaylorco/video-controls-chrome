@@ -2,6 +2,16 @@
 // validates the parent and observes completion on the actual media element.
 (() => {
   if (parent !== top || !location.ancestorOrigins[0]?.startsWith('chrome-extension://')) return;
+  document.addEventListener('mvs-summary-storyboard',event=>{
+    const video = event.target;
+    const player = video instanceof HTMLVideoElement && video.closest('#movie_player');
+    try {
+      const response = player?.getPlayerResponse?.();
+      if (response?.videoDetails?.videoId !== location.pathname.split('/')[2]) return;
+      const spec = response.storyboards?.playerStoryboardSpecRenderer?.spec;
+      if (typeof spec === 'string') video.dispatchEvent(new CustomEvent('mvs-summary-frames',{detail:spec}));
+    } catch { /* Player metadata isn't always available. */ }
+  },true);
   document.addEventListener('mvs-summary-seek',event=>{
     const video = event.target;
     const player = video instanceof HTMLVideoElement && video.closest('#movie_player');

@@ -1,0 +1,34 @@
+/* The preview follows the pointer but never receives clicks or takes focus. */
+.mvs-timeline-preview {
+  --frame-width: min(160px, 100% - 16px);
+  position: absolute; bottom: 14px; z-index: 2; pointer-events: none;
+  left: clamp(8px + var(--frame-width)/2,var(--preview-x),100% - 8px - var(--frame-width)/2);
+  transform: translateX(-50%); width: var(--frame-width);
+  display: grid; justify-items: center; gap: 5px;
+}
+.mvs-timeline-preview canvas:not([hidden]) {
+  display: block; width: 100%; height: auto; aspect-ratio: 16/9; object-fit: contain; border-radius: 8px; background: #111;
+  box-shadow: 0 0 0 2px #fffe, 0 3px 14px #0006;
+}
+.mvs-timeline-preview time {
+  background: #101010e8; color: white; padding: 2px 7px; border-radius: 6px;
+  font: 600 12px/16px "Cornelius Sans", Roboto, Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.video-media:has(.thumbnail-link:not([hidden])) .mvs-timeline-preview { bottom: 44px }
+.mvs-timeline-preview.in-player {
+  position: fixed; z-index: 2147483000;
+  bottom: calc(100vh - var(--bar-top) + 6px);
+  --frame-width: min(160px,100vw - 16px,max(54px,(var(--bar-top) - 40px)*16/9));
+}
+.mvs-pointer-away :is(.ytPlayerStoryboardHost,.ytp-storyboard-framepreview-img,.ytp-tooltip:has(.ytp-tooltip-bg)) { display: none !important }
+.queue-preview .mvs-timeline-preview {
+  inset: 0; width: 100%; transform: none; align-items: end;
+}
+.queue-preview .mvs-timeline-preview canvas:not([hidden]) {
+  grid-area: 1/1; width: 100%; height: 100%; object-fit: contain; border-radius: 0; box-shadow: none;
+}
+.queue-preview .mvs-timeline-preview time { grid-area: 1/1; z-index: 1; margin-bottom: 7px }
+.queue-preview:has(img[hidden]):has(canvas[hidden]) {
+  background: transparent; border-color: transparent; box-shadow: none;
+}

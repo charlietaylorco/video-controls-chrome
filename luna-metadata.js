@@ -34,10 +34,14 @@
     if (english && Number.isFinite(Date.parse(english[1] + ' UTC'))) return new Date(english[1] + ' UTC').toISOString().slice(0, 10);
     return '';
   }
-  function extract(source, videoId, dom = {}) {
+  function playerResponse(source, videoId) {
     const player = json(source, /(?:\bytInitialPlayerResponse|window\["ytInitialPlayerResponse"\])\s*=\s*\{/);
+    if (player?.videoDetails?.videoId === videoId) return player;
+  }
+  function extract(source, videoId, dom = {}) {
+    const player = playerResponse(source,videoId);
     const initial = json(source, /(?:\bytInitialData|window\["ytInitialData"\])\s*=\s*\{/);
-    const details = player?.videoDetails?.videoId === videoId ? player.videoDetails : null;
+    const details = player?.videoDetails;
     const micro = details && player.microformat?.playerMicroformatRenderer;
     const current = initial?.currentVideoEndpoint?.watchEndpoint?.videoId;
     const rows = current === videoId ? initial.contents?.twoColumnWatchNextResults?.results?.results?.contents : null;
@@ -91,5 +95,5 @@
     return { channels, publishedAt, ...(duration ? {duration} : {}),
       ...(description ? {description:description.trim().slice(0,5000)} : {}) };
   }
-  globalThis.MVSLunaMetadata = { extract };
+  globalThis.MVSLunaMetadata = { extract, playerResponse };
 })();

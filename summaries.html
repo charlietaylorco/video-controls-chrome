@@ -4,6 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Summaries · Watchlater</title>
   <link rel="stylesheet" href="watch.css"><link rel="stylesheet" href="summaries.css"><link rel="stylesheet" href="summary-review.css">
+  <link rel="stylesheet" href="summary-timeline.css">
   <link rel="stylesheet" href="summary-chat.css">
   <link rel="stylesheet" href="summary-history.css">
   <link rel="stylesheet" href="keyboard-shortcuts.css">
@@ -285,7 +286,7 @@
   <div class="video-media">
     <a class="thumbnail-link" tabindex="-1" target="_blank" rel="noreferrer"><img class="thumbnail" alt=""></a>
     <span class="duration-badge" hidden></span>
-    <progress aria-label="Video progress" value="0"></progress>
+    <div class="timeline-track" title=""><progress aria-label="Video progress" value="0"></progress></div>
   </div>
 </template>
 <div class="queue-stage">
@@ -417,7 +418,7 @@
   <span class="queue-details">
     <span class="queue-title"><span></span></span>
     <span class="queue-meta"></span>
-    <span class="queue-progress"><progress max="1" value="0" aria-label="Playback progress"></progress><span class="queue-time"></span></span>
+    <span class="queue-progress"><span class="timeline-track"><progress max="1" value="0" aria-label="Playback progress"></progress></span><span class="queue-time"></span></span>
   </span>
 </template>
 <template id="player-controls">
@@ -706,6 +707,7 @@
 <script src="summary-client.js"></script>
 <script src="reader-core.js"></script><script src="watch-thumbnail.js"></script><script src="luna-topics.js"></script>
 <script src="luna-insights.js"></script><script src="luna-points.js"></script><script src="summary-views.js"></script>
+<script src="luna-metadata.js"></script><script src="summary-timeline.js"></script>
 <script src="summary-shortcuts.js"></script><script src="summary-floating.js"></script><script src="summary-player.js"></script><script src="summary-review.js"></script>
 <script src="summary-categories.js"></script><script src="summary-lists.js"></script><script src="summary-ask.js"></script><script src="summary-library.js"></script>
 <script src="summary-picks.js"></script><script src="summary-split.js"></script><script src="summary-chat-picker.js"></script><script src="summary-chat.js"></script><script src="summary-tools.js"></script>

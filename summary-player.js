@@ -99,9 +99,10 @@
     for (const frame of recent) flushViewing(sources.get(frame));
   });
   window.addEventListener('message', event=>{
-    if (event.origin !== youtube || !['summary-viewed','summary-playback','summary-player-focus','summary-buffering','summary-position','summary-theatre'].includes(event.data?.type)) return;
+    if (event.origin !== youtube || !['summary-viewed','summary-playback','summary-player-focus','summary-player-enter','summary-buffering','summary-position','summary-theatre'].includes(event.data?.type)) return;
     const frame = [...document.querySelectorAll('.video-media iframe')].find(f=>f.contentWindow === event.source);
     if (!frame) return;
+    if (event.data.type === 'summary-player-enter') return MVSSummaryTimeline.close();
     if (event.data.type === 'summary-player-focus') return remember(frame);
     if (event.data.type === 'summary-theatre') {
       if (frame !== document.activeElement || document.querySelector('dialog[open]:not(#reviewer),:popover-open') || document.fullscreenElement) return;
@@ -139,7 +140,8 @@
       return;
     }
     if (event.data.type === 'summary-buffering') return showFallback?.(event.data.seconds);
-    const {playing:active,pip,watching,rate} = event.data;
+    const {playing:active,pip,watching,rate,duration} = event.data;
+    if (Number.isFinite(duration) && duration > 0) attempt.duration = duration;
     if (Number.isFinite(rate) && rate > 0 && rate !== attempt.rate) {
       attempt.rate = rate;
       player.onPosition?.(attempt.position);
@@ -395,6 +397,7 @@
     const media = parent.querySelector('.video-media'), thumb = media.querySelector('a');
     const badge = media.querySelector('.duration-badge');
     const bar = media.querySelector('progress');
+    const track = bar.parentElement;
     bar.dataset.video = row.id;
     const draw = point=>showProgress(bar,row,point);
     const controls = document.getElementById('player-controls').content.cloneNode(true);
@@ -425,13 +428,21 @@
       };
     }
     const actions = parent.querySelector('.thumbnail-actions');
-    let current;
+    let current, startTimer;
+    const duration = ()=>current?.duration || current?.position?.resumeDuration || row.resumeDuration || row.duration;
+    MVSSummaryTimeline.attach(track,{id,duration,play:playAt,feedback});
 
     function showFallback(seconds) {
+      clearTimeout(startTimer);
       if (!current || !Number.isSafeInteger(seconds) || seconds < 0) return fallback.remove();
       fallback.textContent = 'Open at ' + MVSLunaPoints.timestamp(seconds) + ' on YouTube ↗';
       fallback.onclick = ()=>openOnYouTube(thumb,current.frame,seconds);
       parent.querySelector('.player-heading').append(fallback);
+    }
+    function watchStart(seconds) {
+      // The initial start can stall before YouTube emits a seek event.
+      // The embed takes over reporting once it starts seeking or playing.
+      startTimer = setTimeout(()=>showFallback(seconds),8000);
     }
 
     function syncHeading() {
@@ -462,30 +473,35 @@
       current = null;
       syncHeading();
       error.remove();
-      fallback.remove();
+      showFallback(null);
       syncThumbnail();
       badge.hidden = !badge.textContent;
       media.removeAttribute('aria-busy');
       afterStop?.();
     }
     close.onclick = () => { stop(); thumb.focus({preventScroll:true}); };
-    async function openPlayer(anchor, seconds, transfer, queued = false) {
+    function playAt(seconds,queued = false) {
+      if (pinned && pinned === current?.frame) unpin();
+      return openPlayer(null,seconds,{play:true,queued});
+    }
+    async function openPlayer(anchor, seconds, {transfer,queued=false,play=false} = {}) {
       if (anchor === thumb && row.watching && !row.watched && Number.isSafeInteger(row.resumeSeconds) && row.resumeSeconds > 0)
         seconds = row.resumeSeconds;
-      // A sidebar position has no clicked timestamp link.
+      // A sidebar position or a timeline click has no timestamp link.
       const href = anchor?.href ?? url + '&t=' + seconds + 's';
       if (anchor !== thumb && current?.frame?.isConnected) {
         const {frame} = current;
-        fallback.remove();
+        showFallback(null);
         remember(frame);
         media.focus({preventScroll:true});
         // A message sent to the initial about:blank document would be lost.
         // Keep only the last choice, scoped to this player load.
         if (media.hasAttribute('aria-busy')) {
-          current.onReady = ()=>openPlayer(anchor,seconds,transfer);
+          if (play) watchStart(seconds);
+          current.onReady = ()=>openPlayer(anchor,seconds,{transfer,queued,play});
           return;
         }
-        const request = current.seek = requestPlayer(frame,'seek',seconds);
+        const request = current.seek = requestPlayer(frame,play ? 'play-at' : 'seek',seconds);
         const result = await request;
         // Closing, switching videos or selecting a later time supersedes this request.
         if (current?.seek !== request || !frame.isConnected || result === 'cancelled') return;
@@ -494,13 +510,13 @@
             current.transfer = transfer;
             if (playing.has(frame)) void transferPlayback(current);
           }
-          fallback.remove();
+          showFallback(null);
           current.href = href;
           syncHeading();
           if (!parent.classList.contains('focus-video')) media.scrollIntoView({block:'nearest'});
           return;
         }
-        if (result === 'stalled') return showFallback(seconds);
+        if (result === 'stalled' || result === 'blocked' || play && !result) return showFallback(seconds);
         // Only replace an unstarted or failed embed. Leave active playback intact.
         if (result !== 'unloaded') {
           feedback.show('Couldn’t jump to that time. Try again or ⌘-click to open on YouTube.');
@@ -516,7 +532,7 @@
       syncHeading();
       media.setAttribute('aria-busy', 'true');
       // Capture one choice for both the navigation and the iframe permission.
-      const {autoplay} = MVSSummaryPlayer;
+      const autoplay = play || MVSSummaryPlayer.autoplay;
       const src = 'https://www.youtube.com/embed/' + id + '?playsinline=1&rel=0' +
         (autoplay ? '&autoplay=1' : '') + (seconds ? '&start=' + seconds : '');
       try {
@@ -535,6 +551,10 @@
         const frame = document.createElement('iframe');
         sources.set(frame,{source:{pageUrl:url,savedAt:row.savedAt},showFallback,attempt,draw,theatre,expand,onPlayback,onPosition,onTimestamp,syncThumbnail});
         attempt.frame = frame;
+        // Crossing directly between the iframe and the progress strip can
+        // skip pointerleave in the document the pointer is leaving.
+        frame.onpointerover = MVSSummaryTimeline.close;
+        frame.onpointerout = ()=>frame.contentWindow?.postMessage({type:'summary-panel-enter'},youtube);
         frame.title = 'YouTube player · ' + row.title;
         frame.referrerPolicy = 'strict-origin-when-cross-origin';
         frame.allow = (autoplay ? 'autoplay; ' : '') + 'encrypted-media; fullscreen; picture-in-picture';
@@ -548,8 +568,10 @@
           void onReady?.();
         };
         frame.src = src;
-        thumb.hidden = badge.hidden = true;
+        syncThumbnail();
+        badge.hidden = true;
         media.append(frame);
+        if (play) watchStart(seconds);
         remember(frame);
         if (anchor !== thumb && !parent.classList.contains('focus-video')) media.scrollIntoView({block:'nearest'});
         media.tabIndex = -1;
@@ -558,7 +580,8 @@
         attempt.release?.();
         if (current !== attempt) return;
         media.removeAttribute('aria-busy');
-        thumb.hidden = badge.hidden = true;
+        syncThumbnail();
+        badge.hidden = true;
         media.append(error);
         close.focus({preventScroll:true});
       }
@@ -570,6 +593,9 @@
     function syncThumbnail() {
       const floating = pinned && pinned === current?.frame;
       thumb.hidden = !!current && !floating;
+      // Modified clicks on the bar still follow the thumbnail's link.
+      const host = thumb.hidden ? media : thumb;
+      if (track.parentElement !== host) host.append(track);
       playLabel.textContent = floating ? 'Return video here' : '▶  Watch here';
       thumb.ariaLabel = (floating ? 'Return video here' : 'Watch here')+' · '+row.title;
       thumb.title = (floating ? 'Return video here' : 'Load YouTube player')+' · ⌘-click to open on YouTube';
@@ -609,13 +635,15 @@
     }
     function seek(link,seconds,transfer) {
       if (media.clientWidth < 200) return false;
-      void openPlayer(link,seconds,transfer);
+      void openPlayer(link,seconds,{transfer});
       return true;
     }
     function cancelTransfer() {
       if (current) current.transfer = null;
     }
-    return {stop,update,watch,seek,cancelTransfer,theatre,playQueued:()=>openPlayer(thumb,0,null,true),
+    return {stop,update,watch,seek,playAt,cancelTransfer,theatre,
+      playQueued:seconds=>seconds === undefined ? openPlayer(thumb,0,{queued:true}) : playAt(seconds,true),
+      get duration() { return duration(); },
       async readTime() {
         const frame = current?.frame;
         if (!frame?.isConnected) return;
