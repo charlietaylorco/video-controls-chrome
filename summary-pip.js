@@ -11,6 +11,7 @@
     if (video && !video.closest('.ad-showing, .ad-interrupting')) return video;
   }
   window.MVSYouTubeSpeedKeys = window.MVSBindSpeedKeys(contentVideo);
+  window.MVSSummaryHover = {preview:(event,track)=>MVSSummaryTimeline.player(event,track,contentVideo)};
   window.MVSSummaryPosition(contentVideo,(point,flush)=>window.parent.postMessage({type:'summary-position',...point,flush},origin),true);
   window.MVSWatchSession(contentVideo,(part,flush)=>window.parent.postMessage({type:'summary-viewed',part,flush},origin));
   const jumps = {rewind:-5, forward:5, 'rewind-ten':-10, 'forward-ten':10};
@@ -204,6 +205,8 @@
       return;
     }
     if (event.data?.type === 'summary-panel-enter') {
+      MVSSummaryTimeline.leavePlayer();
+      MVSSummaryHover.leave?.();
       window.addEventListener('pointermove',pointerBack,{capture:true,once:true});
       return;
     }

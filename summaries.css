@@ -527,7 +527,7 @@ body:not(.focus-open):has(.floating-video) {
 .queue-preview {
   position-anchor: --queue-row;
   --size: min(256px, 100vw - 24px, 75dvh);
-  width: var(--size); height: auto; aspect-ratio: 16/9; object-fit: cover;
+  width: var(--size); height: auto; aspect-ratio: 16/9; overflow: hidden; background: #111;
   border: 1px solid var(--line); border-radius: 10px; padding: 0; margin: 0;
   box-shadow: 0 6px 24px #0003; pointer-events: none;
   inset: auto;
@@ -535,6 +535,7 @@ body:not(.focus-open):has(.floating-video) {
   top: clamp(8px, anchor(center) - var(--size)*9/32, 100dvh - var(--size)*9/16 - 8px);
   position-try-fallbacks: flip-inline, --queue-above, --queue-below;
 }
+.queue-preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover }
 @position-try --queue-above {
   inset: auto 0 calc(anchor(top) + 8px); margin-inline: auto;
 }
@@ -543,6 +544,7 @@ body:not(.focus-open):has(.floating-video) {
 }
 .queue-meta, .queue-progress { font-size: 11px; color: var(--muted) }
 .queue-progress { display: flex; align-items: center; gap: 10px }
+.queue-progress .timeline-track { flex: 1; min-width: 0; height: 12px; position: relative; display: flex; align-items: center }
 .queue-time { white-space: nowrap; font-variant-numeric: tabular-nums }
 .queue-details progress { appearance: none; flex: 1; min-width: 0; height: 3px; border-radius: 2px; overflow: hidden }
 .queue-details progress::-webkit-progress-bar { background: var(--line) }
@@ -595,10 +597,15 @@ body:not(.focus-open) .floating-video .floating-controls {
 .return-video:hover { color: var(--accent) }
 .return-video svg { flex: none }
 .return-video span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
-.video-media progress {
-  appearance: none; position: absolute; inset: auto 0 0; z-index: 1;
-  width: 100%; height: 3px; border: 0; pointer-events: none;
+.video-media .timeline-track {
+  position: absolute; inset: auto 0 0; height: 10px; z-index: 1; display: flex; align-items: end;
 }
+.video-media progress { appearance: none; width: 100%; height: 3px; border: 0 }
+.timeline-track.previewing::after {
+  content: ""; position: absolute; pointer-events: none; width: 3px; height: 9px; border-radius: 2px;
+  left: clamp(0px,var(--preview-x) - 1.5px,100% - 3px); background: var(--text); box-shadow: 0 0 0 1px var(--surface);
+}
+.video-media .timeline-track::after { background: white; box-shadow: 0 0 3px #0009 }
 .video-media progress::-webkit-progress-bar { background: var(--line) }
 .video-media progress::-webkit-progress-value { background: var(--accent) }
 .player-heading { position: relative; padding-inline-end: 30px }
@@ -640,13 +647,15 @@ body:not(.focus-open) .floating-video .floating-controls {
 .video-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; padding-top: 0 }
 .summary-heading { display: none; margin: 0; font-size: 16px; letter-spacing: -.015em }
 .videos[data-columns="1"] { grid-template-columns: minmax(0,1fr) }
+/* Keep the resize target in the summary gutter so the end of the video
+   timeline is reachable in both the single-column layout and Review. */
 .video-splitter {
   display: none; position: absolute; z-index: 1; inset-block: 0;
-  left: var(--video-width,46%); width: 16px; transform: translateX(-50%);
+  left: var(--video-width,46%); width: 16px; transform: translateX(-1px);
   cursor: col-resize; touch-action: none; user-select: none; outline: none;
 }
 .video-splitter:is(:focus-visible,:active)::before {
-  content: ""; position: absolute; inset-block: 0; left: 50%; transform: translateX(-50%);
+  content: ""; position: absolute; inset-block: 0; left: 0;
   width: 2px; background: var(--accent);
 }
 .resizing { user-select: none; overflow-anchor: none; cursor: col-resize }

@@ -4400,7 +4400,11 @@ test('Summaries queue keeps its order across reload and search, and only consume
   assert.equal(await video(2).evaluate(v=>v.paused),false);
   await page.reload();
   await page.locator('.video').first().waitFor();
-  assert.ok(await page.isHidden('#queue-toggle'));
+  // The playing clip can cross 5% during the confirmation steps. That
+  // keeps In progress available even though the saved queue is empty.
+  assert.deepEqual(await page.evaluate(async ()=>(await chrome.storage.local.get('summariesQueue')).summariesQueue),[]);
+  assert.equal(await page.textContent('#up-next-tab span'),'0');
+  assert.equal(await page.isHidden('#queue-toggle'),await page.textContent('#in-progress-tab span')==='0');
 });
 
 test('Summaries queue ignores an unrelated ending, keeps blocked playback and drops deleted saves',async t=>{
@@ -4497,7 +4501,7 @@ test('Summaries queue previews the whole hovered row without moving the queue or
   const panel = await menu.boundingBox();
   await menu.locator('.move-action').first().hover();
   await preview.waitFor();
-  assert.ok((await preview.getAttribute('src')).includes('/'+ids[0]+'/'));
+  assert.ok((await preview.locator('img').getAttribute('src')).includes('/'+ids[0]+'/'));
   const box = await preview.boundingBox();
   assert.ok(box.x >= 0 && box.x + box.width < panel.x);
   const first = await menu.locator('.action-choice').first().boundingBox();
@@ -4520,7 +4524,7 @@ test('Summaries queue previews the whole hovered row without moving the queue or
   await titles.last().hover();
   await preview.waitFor();
   assert.ok(await menu.locator('#up-next .queue-scroll').evaluate(el=>el.scrollTop > 0));
-  assert.ok((await preview.getAttribute('src')).includes('/'+ids[1]+'/'));
+  assert.ok((await preview.locator('img').getAttribute('src')).includes('/'+ids[1]+'/'));
   const narrow = await preview.boundingBox(), title = await titles.last().boundingBox();
   assert.ok(narrow.x >= 0 && narrow.x+narrow.width <= 320 && narrow.y >= 0 && narrow.y+narrow.height <= 420);
   assert.ok(narrow.y+narrow.height <= title.y || narrow.y >= title.y+title.height);
@@ -4530,7 +4534,7 @@ test('Summaries queue previews the whole hovered row without moving the queue or
   await page.click('#queue-toggle');
   await menu.locator('.queue-current strong').hover();
   await preview.waitFor();
-  assert.ok((await preview.getAttribute('src')).includes('/'+ids[1]+'/'));
+  assert.ok((await preview.locator('img').getAttribute('src')).includes('/'+ids[1]+'/'));
   const current = await menu.locator('.queue-current').boundingBox();
   const below = await preview.boundingBox();
   assert.ok(below.y >= current.y+current.height && below.y+below.height <= 420);
@@ -6022,7 +6026,8 @@ test('Summaries floating controls open expanded and theatre views without reload
 });
 
 test('Summaries pins the most recently playing grid video through scrolling, pause and close',async t=>{
-  const {page,ids} = await reviewFixture(t,{review:false,extra:18});
+  const {page,ids,worker} = await reviewFixture(t,{review:false,extra:18});
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesColumns')));
   await page.waitForLoadState('networkidle');
   let loads = 0;
   await page.route('https://www.youtube.com/embed/**',route=>{
@@ -6382,6 +6387,247 @@ test('Summaries offers the requested timestamp when YouTube stalls and clears it
   await video.evaluate(v=>v.currentTime=62);
   await fallback.waitFor({state:'detached'});
   assert.equal(loads,1);
+});
+
+function storyboard(id) {
+  return {videoDetails:{videoId:id,lengthSeconds:'20'},storyboards:{playerStoryboardSpecRenderer:{
+    spec:'https://i.ytimg.com/sb/'+id+'/storyboard3_L$L/$N.jpg?sqp=example|160#90#4#2#1#5000#M$M#rs$example'
+  }}};
+}
+async function serveTimeline(page) {
+  const requests = [];
+  await page.route('https://www.youtube.com/watch?**',route=>{
+    const id = new URL(route.request().url()).searchParams.get('v');
+    requests.push(id);
+    return route.fulfill({contentType:'text/html',body:'<script>var ytInitialPlayerResponse = '+JSON.stringify(storyboard(id))+';</script>'});
+  });
+  await page.route('https://i.ytimg.com/sb/**',route=>{
+    const url = new URL(route.request().url());
+    const second = url.pathname.endsWith('/M1.jpg');
+    requests.push(url.pathname);
+    return route.fulfill({contentType:'image/svg+xml',headers:{'access-control-allow-origin':'*'},
+      body:'<svg xmlns="http://www.w3.org/2000/svg" width="320" height="90">'+
+        '<rect width="160" height="90" fill="'+(second?'blue':'red')+'"/>'+
+        '<rect x="160" width="160" height="90" fill="'+(second?'yellow':'lime')+'"/></svg>'});
+  });
+  return requests;
+}
+async function hoverFraction(page,bar,fraction) {
+  await bar.scrollIntoViewIfNeeded();
+  const {x,y,width,height} = await bar.boundingBox();
+  // Move along the bar too. Chromium can deliver the first move across a
+  // frame boundary to the iframe element in the parent document.
+  await page.mouse.move(x+width*fraction-2,y+height/2);
+  await page.mouse.move(x+width*fraction,y+height/2,{steps:2});
+}
+async function expectPreview(preview,time,color) {
+  await preview.locator('time').filter({hasText:time}).waitFor();
+  const canvas = preview.locator('canvas');
+  // Sample the rendered pixels. A canvas containing a cross-origin image
+  // can't be read back from JavaScript in the page.
+  const png = await canvas.screenshot();
+  const pixel = await preview.page().evaluate(async data=>{
+    const img = new Image();
+    img.src = 'data:image/png;base64,'+data;
+    await img.decode();
+    const ctx = document.createElement('canvas').getContext('2d');
+    ctx.drawImage(img,0,0);
+    return [...ctx.getImageData(14,14,1,1).data];
+  },png.toString('base64'));
+  // Chromium can round by one when compositing a color-managed screenshot.
+  assert.ok(pixel[3]===255 && color.every((value,i)=>Math.abs(value-pixel[i])<=2),
+    'Expected '+color+' in the thumbnail, got '+pixel);
+}
+
+test('Summaries timeline previews track the pointer across library, player and queue bars without seeking',async t=>{
+  const {page,worker,ids,card,add,menu,video} = await queueFixture(t,{autoplay:false});
+  // Include the end of the bar beside the resizable summary column.
+  t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesColumns')));
+  await chooseLayout(page,1);
+  const requests = await serveTimeline(page);
+  const media = card(0).locator('.video-media'), bar = media.locator('progress');
+  const preview = page.locator('.mvs-timeline-preview');
+  await media.hover();
+  await page.waitForTimeout(200);
+  assert.deepEqual(requests,[]);
+  const bounds = await media.boundingBox();
+  await hoverFraction(page,bar,.02);
+  await expectPreview(preview,'0:00',[255,0,0]);
+  assert.ok((await preview.boundingBox()).x >= bounds.x);
+  await hoverFraction(page,bar,.37);
+  await expectPreview(preview,'0:07',[0,255,0]);
+  await hoverFraction(page,bar,.99);
+  await expectPreview(preview,'0:19',[255,255,0]);
+  const end = await preview.boundingBox();
+  assert.ok(end.x+end.width <= bounds.x+bounds.width);
+  assert.equal(await page.locator('iframe').count(),0);
+  assert.equal(await bar.evaluate(el=>el.value),0);
+  await media.hover();
+  await preview.waitFor({state:'hidden'});
+  await add(0);
+  await page.click('#queue-toggle');
+  const item = menu.locator('.action-choice').first();
+  const queueBar = item.locator('progress');
+  await item.locator('.queue-title').hover();
+  await item.locator('.queue-preview:popover-open').waitFor();
+  await hoverFraction(page,queueBar,.62);
+  await expectPreview(preview,'0:12',[0,0,255]);
+  await item.locator('.queue-meta').hover();
+  await preview.waitFor({state:'hidden'});
+  assert.ok(await item.locator('.queue-preview:popover-open').isVisible());
+  assert.equal(await page.locator('iframe').count(),0);
+  await page.keyboard.press('Escape');
+  await card(0).locator('.thumbnail-link').click();
+  await video(0).evaluate(v=>{v.currentTime=3;v.playbackRate=1.75;});
+  await hoverFraction(page,bar,.38);
+  await expectPreview(preview,'0:07',[0,255,0]);
+  await card(0).locator('.expand-video').click();
+  await hoverFraction(page,bar,.51);
+  await expectPreview(preview,'0:10',[0,0,255]);
+  assert.deepEqual(await video(0).evaluate(v=>[v.currentTime,v.playbackRate,v.paused]),[3,1.75,true]);
+  assert.deepEqual(requests,[ids[0],'/sb/'+ids[0]+'/storyboard3_L0/M0.jpg','/sb/'+ids[0]+'/storyboard3_L0/M1.jpg']);
+});
+
+test('Summaries timeline fills missing player previews, yields to native thumbnails and ignores drags and ads',async t=>{
+  const {page,ids} = await reviewFixture(t,{review:false});
+  await page.waitForLoadState('networkidle');
+  const requests = await serveTimeline(page);
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:seekable+`
+    <style>body{margin:0}video{width:100%;height:100%}.ytPlayerProgressBarHost{position:absolute;inset:78% 5% 12%}</style>
+    <div class="ytPlayerProgressBarHost"><div role="slider" style="height:100%"></div></div>
+    <script>document.getElementById('movie_player').getPlayerResponse=()=>(${JSON.stringify(storyboard(ids[0]))})</script>`}));
+  const card = page.locator('.video').first();
+  await card.locator('.thumbnail-link').click();
+  const frame = card.frameLocator('iframe'), video = frame.locator('video[data-ready]');
+  const bar = frame.getByRole('slider'), preview = frame.locator('.mvs-timeline-preview');
+  await frame.locator('#minimal-video-speed-root').waitFor({state:'attached'});
+  await video.evaluate(v=>{v.currentTime=3; v.playbackRate=1.75;});
+  await video.hover();
+  await hoverFraction(page,bar,.37);
+  await expectPreview(preview,'0:07',[0,255,0]);
+  assert.deepEqual(requests,['/sb/'+ids[0]+'/storyboard3_L0/M0.jpg']);
+  assert.deepEqual(await video.evaluate(v=>[v.currentTime,v.playbackRate,v.paused]),[3,1.75,true]);
+  assert.ok(await frame.locator('#minimal-video-speed-root .panel').isHidden());
+  // Moving directly between an out-of-process frame and the bottom strip
+  // can skip pointerleave inside the frame (and on the strip on return).
+  const strip = card.locator('.video-media progress'), bottom = card.locator('.mvs-timeline-preview');
+  await hoverFraction(page,strip,.87);
+  await expectPreview(bottom,'0:17',[255,255,0]);
+  await preview.waitFor({state:'hidden'});
+  await hoverFraction(page,bar,.38);
+  await expectPreview(preview,'0:07',[0,255,0]);
+  await bottom.waitFor({state:'hidden'});
+  await video.evaluate(async v=>{
+    await v.play();
+    for (const type of ['pause','seeking','ratechange']) v.addEventListener(type,()=>v.dataset.interrupted=type);
+  });
+  await hoverFraction(page,bar,.09);
+  await expectPreview(preview,'0:01',[255,0,0]);
+  assert.deepEqual(await video.evaluate(v=>[v.currentTime>3,v.playbackRate,v.paused,v.dataset.interrupted]),
+    [true,1.75,false,undefined]);
+  await video.evaluate(v=>v.pause());
+  await page.mouse.down();
+  try {
+    await hoverFraction(page,bar,.60);
+    await preview.waitFor({state:'hidden'});
+  } finally { await page.mouse.up(); }
+  await video.evaluate(v=>v.parentElement.classList.add('ad-showing'));
+  await hoverFraction(page,bar,.67);
+  await page.waitForTimeout(240);
+  assert.ok(await preview.isHidden());
+  await video.evaluate(v=>v.parentElement.classList.remove('ad-showing'));
+  await hoverFraction(page,bar,.25);
+  await preview.locator('canvas').waitFor();
+  await video.evaluate(()=>{
+    document.body.insertAdjacentHTML('beforeend','<div class="ytPlayerStoryboardHost" style="position:absolute;top:15%"><canvas class="ytPlayerStoryboardStoryboardImage"></canvas></div>');
+  });
+  await preview.waitFor({state:'hidden'});
+  await hoverFraction(page,bar,.74);
+  await page.waitForTimeout(240);
+  assert.ok(await preview.isHidden());
+  const native = frame.locator('.ytPlayerStoryboardHost');
+  assert.ok(await native.isVisible());
+  await hoverFraction(page,strip,.87);
+  await native.waitFor({state:'hidden'});
+  await hoverFraction(page,bar,.37);
+  await native.waitFor();
+  await bottom.waitFor({state:'hidden'});
+  assert.equal(requests.length,3);
+});
+
+test('Summaries timeline ignores late images, uses the latest pointer and never guesses a duration from captions',async t=>{
+  const {page,ids} = await reviewFixture(t,{review:false});
+  const requests = await serveTimeline(page);
+  const first = page.locator('.video-media progress').first();
+  const second = page.locator('.video-media progress').nth(1);
+  const preview = page.locator('.mvs-timeline-preview');
+  const pending = Promise.withResolvers();
+  await page.route('https://i.ytimg.com/sb/**/M0.jpg*',route=>pending.resolve(route),{times:1});
+  const started = page.waitForRequest('https://i.ytimg.com/sb/**/M0.jpg*');
+  await hoverFraction(page,first,.12);
+  await started;
+  await hoverFraction(page,first,.87);
+  assert.equal(await preview.locator('time').innerText(),'0:17');
+  await (await pending.promise).fallback();
+  await expectPreview(preview,'0:17',[255,255,0]);
+  const late = Promise.withResolvers();
+  await page.route('https://www.youtube.com/watch?**',route=>late.resolve(route),{times:1});
+  const loading = page.waitForRequest('https://www.youtube.com/watch?**');
+  await hoverFraction(page,second,.25);
+  await loading;
+  await page.mouse.move(0,0);
+  await (await late.promise).fallback();
+  await page.waitForLoadState('networkidle');
+  assert.ok(await preview.isHidden());
+  assert.ok(!requests.some(url=>url.startsWith('/sb/'+ids[1]+'/')));
+
+  // Review reuses the first video's sheets. Without an exact duration the
+  // original card only has a lower bound from the last caption (9:53+).
+  await page.click('#review');
+  const review = page.locator('#review-body .video-media');
+  await hoverFraction(page,review.locator('progress'),.12);
+  await expectPreview(preview,'0:02',[255,0,0]);
+  await hoverFraction(page,review.locator('progress'),.99);
+  await expectPreview(preview,'0:19',[255,255,0]);
+  assert.equal(requests.filter(value=>value===ids[0]).length,1);
+  assert.equal(await review.locator('iframe').count(),0);
+});
+
+test('Summaries timeline shows time without images, retries on return and keeps resume clicks in a narrow queue',async t=>{
+  const {page,ids,worker,menu,video} = await queueFixture(t,{autoplay:false});
+  await worker.evaluate(async id=>{
+    await MVSLuna.storage(indexedDB)(id,row=>({...row,watching:true,resumeSeconds:5,resumeDuration:20}));
+  },ids[0]);
+  await page.route('https://i.ytimg.com/vi/**',route=>route.abort());
+  await page.reload();
+  await page.setViewportSize({width:320,height:450});
+  const requests = await serveTimeline(page);
+  await page.route('https://i.ytimg.com/sb/**',route=>route.abort(),{times:1});
+  await page.click('#queue-toggle');
+  const row = menu.locator('.queue-resume');
+  const bar = row.locator('progress');
+  const preview = row.locator('.mvs-timeline-preview');
+  const failed = page.waitForEvent('requestfailed',request=>request.url().includes('/sb/'));
+  await hoverFraction(page,bar,.74);
+  await failed;
+  await preview.locator('time').waitFor();
+  assert.equal(await preview.locator('time').textContent(),'0:14');
+  assert.ok(await preview.locator('canvas').isHidden());
+  assert.equal(await bar.evaluate(el=>el.value),.25);
+  const bounds = await preview.boundingBox();
+  assert.ok(bounds.x>=0 && bounds.y>=0 && bounds.x+bounds.width<=320 && bounds.y+bounds.height<=450);
+  await row.locator('.queue-meta').hover();
+  await preview.waitFor({state:'hidden'});
+  await hoverFraction(page,bar,.79);
+  await expectPreview(preview,'0:15',[255,255,0]);
+  assert.deepEqual(requests,[ids[0],'/sb/'+ids[0]+'/storyboard3_L0/M1.jpg']);
+  // Click at the previewed moment. The row should still resume at 0:05.
+  await page.mouse.down();
+  await page.mouse.up();
+  await video(0).waitFor();
+  assert.equal(new URL(await page.locator('.video-media iframe').getAttribute('src')).searchParams.get('start'),'5');
+  assert.ok(await video(0).evaluate(v=>v.paused));
+  assert.ok(await preview.isHidden());
 });
 
 test('Summaries leaves the playback speed alone on the YouTube timeline and during a drag',async t=>{

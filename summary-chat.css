@@ -360,10 +360,11 @@ body.chat-open > #video-panel {
 body.resizing-tools { cursor: ns-resize }
 body.resizing-tools iframe { pointer-events: none }
 .tool-resize.video-height {
-  position: fixed; top: var(--stage-height); left: calc(var(--stage-width) / 2);
+  /* Keep the grip just below the player's progress bar, including its hit area. */
+  position: fixed; top: var(--stage-height); left: calc(var(--stage-width) / 2); margin-top: 0;
   z-index: 7; width: 76px; transform: translateX(-50%);
 }
-.video-height::before { width: 44px; box-shadow: 0 0 0 1px var(--surface); background: var(--muted) }
+.video-height::before { align-self: start; width: 44px; box-shadow: 0 0 0 1px var(--surface); background: var(--muted) }
 .tool-resize.theatre-width { display: none }
 #video-panel.overlay .theatre-width {
   display: grid; position: absolute; inset: 0 auto 0 0; width: 12px; height: auto; margin: 0; cursor: ew-resize;

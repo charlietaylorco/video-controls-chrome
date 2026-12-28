@@ -99,9 +99,10 @@
     for (const frame of recent) flushViewing(sources.get(frame));
   });
   window.addEventListener('message', event=>{
-    if (event.origin !== youtube || !['summary-viewed','summary-playback','summary-player-focus','summary-buffering','summary-position','summary-theatre'].includes(event.data?.type)) return;
+    if (event.origin !== youtube || !['summary-viewed','summary-playback','summary-player-focus','summary-player-enter','summary-buffering','summary-position','summary-theatre'].includes(event.data?.type)) return;
     const frame = [...document.querySelectorAll('.video-media iframe')].find(f=>f.contentWindow === event.source);
     if (!frame) return;
+    if (event.data.type === 'summary-player-enter') return MVSSummaryTimeline.close();
     if (event.data.type === 'summary-player-focus') return remember(frame);
     if (event.data.type === 'summary-theatre') {
       if (frame !== document.activeElement || document.querySelector('dialog[open]:not(#reviewer),:popover-open') || document.fullscreenElement) return;
@@ -395,6 +396,7 @@
     const media = parent.querySelector('.video-media'), thumb = media.querySelector('a');
     const badge = media.querySelector('.duration-badge');
     const bar = media.querySelector('progress');
+    const track = bar.parentElement;
     bar.dataset.video = row.id;
     const draw = point=>showProgress(bar,row,point);
     const controls = document.getElementById('player-controls').content.cloneNode(true);
@@ -426,6 +428,7 @@
     }
     const actions = parent.querySelector('.thumbnail-actions');
     let current;
+    MVSSummaryTimeline.attach(track,id,()=>current?.position?.resumeDuration || row.resumeDuration || row.duration);
 
     function showFallback(seconds) {
       if (!current || !Number.isSafeInteger(seconds) || seconds < 0) return fallback.remove();
@@ -535,6 +538,10 @@
         const frame = document.createElement('iframe');
         sources.set(frame,{source:{pageUrl:url,savedAt:row.savedAt},showFallback,attempt,draw,theatre,expand,onPlayback,onPosition,onTimestamp,syncThumbnail});
         attempt.frame = frame;
+        // Crossing directly between the iframe and the progress strip can
+        // skip pointerleave in the document the pointer is leaving.
+        frame.onpointerover = MVSSummaryTimeline.close;
+        frame.onpointerout = ()=>frame.contentWindow?.postMessage({type:'summary-panel-enter'},youtube);
         frame.title = 'YouTube player · ' + row.title;
         frame.referrerPolicy = 'strict-origin-when-cross-origin';
         frame.allow = (autoplay ? 'autoplay; ' : '') + 'encrypted-media; fullscreen; picture-in-picture';
@@ -548,7 +555,8 @@
           void onReady?.();
         };
         frame.src = src;
-        thumb.hidden = badge.hidden = true;
+        syncThumbnail();
+        badge.hidden = true;
         media.append(frame);
         remember(frame);
         if (anchor !== thumb && !parent.classList.contains('focus-video')) media.scrollIntoView({block:'nearest'});
@@ -558,7 +566,8 @@
         attempt.release?.();
         if (current !== attempt) return;
         media.removeAttribute('aria-busy');
-        thumb.hidden = badge.hidden = true;
+        syncThumbnail();
+        badge.hidden = true;
         media.append(error);
         close.focus({preventScroll:true});
       }
@@ -570,6 +579,9 @@
     function syncThumbnail() {
       const floating = pinned && pinned === current?.frame;
       thumb.hidden = !!current && !floating;
+      // The bottom edge keeps the thumbnail's normal click and modifier keys.
+      const host = thumb.hidden ? media : thumb;
+      if (track.parentElement !== host) host.append(track);
       playLabel.textContent = floating ? 'Return video here' : '▶  Watch here';
       thumb.ariaLabel = (floating ? 'Return video here' : 'Watch here')+' · '+row.title;
       thumb.title = (floating ? 'Return video here' : 'Load YouTube player')+' · ⌘-click to open on YouTube';

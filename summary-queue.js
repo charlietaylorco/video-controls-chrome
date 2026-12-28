@@ -482,7 +482,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     element.querySelector('.queue-time').textContent = text;
     const bar = element.querySelector('progress');
     bar.value = watched ? 1 : duration && resumeSeconds ? resumeSeconds/duration : 0;
-    bar.title = bar.ariaValueText = elapsed ? text : 'Unwatched';
+    bar.ariaValueText = elapsed ? text : 'Unwatched';
   }
   function nowPlaying() {
     const id = current()?.dataset.video;
@@ -515,17 +515,23 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   }
   function previewRow(element,row) {
     // Keep the popover inside the details so a redraw or dismissal removes it too.
+    const preview = document.createElement('span');
+    preview.className = 'queue-preview';
+    preview.popover = 'manual';
     const image = new Image();
-    image.className = 'queue-preview';
-    image.popover = 'manual';
-    element.append(image);
+    image.hidden = true;
+    preview.append(image);
+    element.append(preview);
     const thumbnail = MVSWatchThumbnail.attach(image,row.videoUrl,{
       loading:'eager',
-      onReady:()=>{ if (image.isConnected) image.showPopover(); }
+      onReady:()=>{
+        image.hidden = false;
+        if (preview.isConnected && !preview.matches(':popover-open')) preview.showPopover();
+      }
     });
     return ()=>{
       thumbnail.destroy();
-      image.remove();
+      preview.remove();
     };
   }
   function describe(parent,row) {
@@ -557,6 +563,8 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     meta.textContent = [MVSLunaInsights.creators(row)[0]?.name,label(row.topic),...names].filter(Boolean).join(' · ');
     meta.title = meta.textContent;
     showTime(element,row,cards.get(row.id)?.player?.position);
+    MVSSummaryTimeline.attach(element.querySelector('.timeline-track'),row.id,
+      ()=>cards.get(row.id)?.player?.position?.resumeDuration || row.resumeDuration || row.duration);
     parent.append(element);
   }
   function showCurrent() {

@@ -1382,6 +1382,7 @@
   };
 
   const youtubePage = ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"].includes(location.hostname);
+  const youtubeTimeline = ".ytp-progress-bar-container,.ytp-progress-bar,.ytPlayerProgressBarHost";
   // Our own Summaries and Review players already have summary controls.
   const summaryEmbed = window !== window.top && /^https?:\/\//.test(location.ancestorOrigins[location.ancestorOrigins.length - 1]) &&
     MVSReaderCore.youtubeEmbed(location.href);
@@ -3050,14 +3051,25 @@
       hoverPointerClientX = event.clientX;
       hoverPointerClientY = event.clientY;
 
+      // A small Summaries player needs the room above its timeline for the
+      // thumbnail. Let YouTube continue receiving the original pointer events.
+      const slider = youtubePage && path.find(node => node instanceof Element &&
+        node.matches(youtubeTimeline + ',[role="slider"]'));
+      const timeline = slider && window.MVSSummaryHover && slider.closest(youtubeTimeline);
+      if (timeline) {
+        hoveredVideo = hoveredTarget = null;
+        stopPreview();
+        hidePanelForIdle();
+        window.MVSSummaryHover.preview(event,timeline);
+        return;
+      }
       const nextContext = getHoverContext(event, path);
       const nextVideo = nextContext?.video || null;
       const nextTarget = nextContext?.target || null;
       const nextSource = nextContext?.metadataTarget || nextTarget || nextVideo || null;
       // YouTube draws its scrubber over the video. Crossing speed bands
       // while choosing a time must not change the player's playback rate.
-      const scrubbing = youtubePage && (event.buttons || path.some(node => node instanceof Element &&
-        node.matches('.ytp-progress-bar-container,.ytp-progress-bar,.ytPlayerProgressBarHost,[role="slider"]')));
+      const scrubbing = youtubePage && (event.buttons || slider);
       const nextPreviewRate = scrubbing ? null : getHoverPreviewRateAtPoint(nextVideo, event.clientX, event.clientY);
 
       if (buttonStatusTarget && buttonStatusTarget !== nextSource) {
@@ -3121,6 +3133,7 @@
 
   // Capturing pointerleave also fires for every descendant crossed inside
   // the same video. Only leaving the document ends the pointer session.
+  if (window.MVSSummaryHover) window.MVSSummaryHover.leave = leavePlayer;
   document.addEventListener("pointerleave", leavePlayer);
   document.addEventListener("pointercancel", leavePlayer);
   window.addEventListener("blur", leavePlayer);
