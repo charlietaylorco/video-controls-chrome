@@ -458,7 +458,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   }
   countdown.querySelector('.cancel').onclick = cancelCountdown;
   next.onclick = ()=>start();
-  function start(row = items[0]) {
+  function start(row = items[0],seconds) {
     if (!row) return;
     menu.hidePopover();
     const previous = current();
@@ -469,7 +469,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     const removed = queuedPlayers.has(previous) && !owns(previous);
     if (id && id !== row.id && !removed && cards.get(id)?.player?.started && putFirst(previous)) update();
     // Keep the item in Up next until YouTube reports actual playback.
-    play(row,previous);
+    play(row,previous,seconds);
   }
   function showTime(element,row,point) {
     const {resumeSeconds,resumeDuration} = point || row;
@@ -534,7 +534,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
       preview.remove();
     };
   }
-  function describe(parent,row) {
+  function describe(parent,row,select) {
     const element = details.content.firstElementChild.cloneNode(true);
     element.dataset.video = row.id;
     const title = element.querySelector('.queue-title');
@@ -563,8 +563,11 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     meta.textContent = [MVSLunaInsights.creators(row)[0]?.name,label(row.topic),...names].filter(Boolean).join(' · ');
     meta.title = meta.textContent;
     showTime(element,row,cards.get(row.id)?.player?.position);
-    MVSSummaryTimeline.attach(element.querySelector('.timeline-track'),row.id,
-      ()=>cards.get(row.id)?.player?.position?.resumeDuration || row.resumeDuration || row.duration);
+    parent.onclick = ()=>select();
+    MVSSummaryTimeline.attach(element.querySelector('.timeline-track'),{
+      id:row.id,play:select,feedback,
+      duration:()=>cards.get(row.id)?.player?.duration || row.resumeDuration || row.duration
+    });
     parent.append(element);
   }
   function showCurrent() {
@@ -572,7 +575,9 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     const playing = nowPlaying();
     now.querySelector('.queue-details')?.remove();
     now.hidden = !playing;
-    if (playing) describe(now,playing);
+    if (playing) describe(now,playing,seconds=>{
+      if (current()?.dataset.video === playing.id) resume(playing,seconds);
+    });
     remaining.hidden = !playing && !items.length;
     if (!remaining.hidden) showRemaining(playing);
     primary.hidden = !items.length;
@@ -581,12 +586,19 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     primary.textContent = autoplay ? (first ? 'Play queue' : 'Play next') :
       (first ? 'Open first video' : 'Open next');
   }
-  now.onclick = ()=>{
-    const node = current();
-    if (!node || node.dataset.video !== now.querySelector('.queue-details')?.dataset.video) return;
+  function resume(row,seconds) {
     menu.hidePopover();
-    focus(node);
-  };
+    const card = cards.get(row.id);
+    if (card?.player?.started) {
+      focus(card.node);
+      if (seconds !== undefined) void card.player.playAt(seconds);
+      return;
+    }
+    const previous = current();
+    cancelCountdown();
+    // Browsing unfinished videos should never enqueue an unqueued player.
+    play(row,previous,seconds);
+  }
   function move(id,index) {
     const from = items.findIndex(row=>row.id === id);
     if (from < 0 || index === from || index < 0 || index >= items.length) return;
@@ -606,17 +618,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
       entry.dataset.key = row.id;
       const run = entry.querySelector('.run-action');
       run.ariaLabel = (cards.get(row.id)?.player?.started ? 'Focus ' : autoplay ? 'Resume ' : 'Open ') + row.title;
-      describe(run,row);
-      run.onclick = ()=>{
-        menu.hidePopover();
-        const card = cards.get(row.id);
-        if (card?.player?.started) return focus(card.node);
-        const previous = current();
-        cancelCountdown();
-        // Stopping a queued player returns it to Up next. Browsing unfinished
-        // videos should never add an unqueued player to the manual queue.
-        play(row,previous);
-      };
+      describe(run,row,seconds=>resume(row,seconds));
       attach(entry.lastElementChild,row);
       resumeList.append(entry);
       if (key === row.id) (active.matches('.run-action') ? run : entry.querySelector('.queue-video')).focus();
@@ -647,8 +649,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
       }
       const run = entry.querySelector('.run-action');
       run.ariaLabel = (autoplay ? 'Play ' : 'Open ') + row.title;
-      describe(run,row);
-      run.onclick = ()=>start(row);
+      describe(run,row,seconds=>start(row,seconds));
       const drop = entry.querySelector('.remove-queued');
       drop.title = 'Remove from queue';
       drop.ariaLabel = 'Remove ' + row.title + ' from queue';

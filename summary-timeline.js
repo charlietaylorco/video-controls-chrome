@@ -100,10 +100,15 @@
     close();
     return false;
   }
+  function fraction(clientX,rect) {
+    return Math.max(0,Math.min(1,(clientX-rect.left)/rect.width));
+  }
+  function secondAt(position,duration) {
+    return Math.min(Math.ceil(duration)-1,Math.floor(position*duration));
+  }
   function draw(s) {
     if (!current(s) || !Number.isFinite(s.duration) || s.duration <= 0) return;
-    const seconds = s.fraction*s.duration;
-    const label = MVSLunaPoints.timestamp(Math.floor(seconds));
+    const label = MVSLunaPoints.timestamp(secondAt(s.fraction,s.duration));
     if (s.time.textContent !== label) s.time.textContent = label;
     if (!s.box.isConnected) {
       s.owner.append(s.box);
@@ -112,7 +117,7 @@
     const level = s.levels?.[s.level];
     if (!level) return;
     const {width,height} = level;
-    const {url,x,y} = tile(level,seconds,s.duration);
+    const {url,x,y} = tile(level,s.fraction*s.duration,s.duration);
     if (s.url !== url) {
       s.canvas.hidden = true;
       // Coalesce fast movement while decoding. Always draw the latest time.
@@ -190,22 +195,83 @@
       s.timer = setTimeout(()=>load(s),120);
     }
     const s = active;
-    s.fraction = Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width));
+    if (duration) s.duration = duration;
+    s.fraction = fraction(event.clientX,rect);
     const x = s.fraction*100+'%';
     if (!video) track.style.setProperty('--preview-x',x);
     s.box.style.setProperty('--preview-x',video ? event.clientX+'px' : x);
     if (!video || s.box.isConnected) draw(s);
   }
-  function attach(track,id,duration) {
+  function plainClick(event) {
+    return event.isTrusted && !event.button && event.detail && !event.metaKey &&
+      !event.ctrlKey && !event.altKey && !event.shiftKey;
+  }
+  const moved = (event,down)=>Math.abs(down.x-event.clientX)>5 || Math.abs(down.y-event.clientY)>5;
+  function attach(track,{id,duration,play,feedback}) {
     track.addEventListener('pointermove',event=>{
       const owner = track.closest('.video-media') || track.closest('.queue-details')?.querySelector('.queue-preview');
       hover(event,track,{owner,id,duration:duration()});
     });
+    // Capture the same subpixel position as the preview. A click event alone
+    // can round the coordinate down by a whole pixel on a long video.
+    let press;
+    track.addEventListener('pointerdown',event=>{ press = {x:event.clientX,y:event.clientY}; });
+    track.addEventListener('click',async event=>{
+      if (!plainClick(event) || event.defaultPrevented) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const down = press;
+      press = null;
+      if (!down || moved(event,down)) return;
+      const rect = track.getBoundingClientRect();
+      if (!rect.width) return;
+      const position = fraction(down.x,rect);
+      let length = duration();
+      if (!length) {
+        // A quick click can precede the hover lookup. Ignore late answers
+        // after a new choice, dismissal or a card being replaced.
+        const controller = new AbortController(), {signal} = controller;
+        for (const type of ['pointerdown','keydown','pagehide'])
+          window.addEventListener(type,()=>controller.abort(),{capture:true,signal});
+        const data = await details(id);
+        if (signal.aborted) return;
+        controller.abort();
+        if (!track.isConnected || !track.checkVisibility()) return;
+        length = duration() || data?.duration;
+      }
+      if (!Number.isFinite(length) || length <= 0)
+        return feedback.show('Couldn’t find the duration. Open the video and try again.',true);
+      play(secondAt(position,length));
+    });
+  }
+  function seekable(video,track) {
+    return video && !video.error && Number.isFinite(video.duration) && video.duration > 0 &&
+      !video.closest('.ytp-live') && !track.closest('[aria-disabled=true]');
+  }
+  function playerClicks(selector,contentVideo) {
+    // YouTube owns its timeline, including chapter spacing and drag gestures.
+    // Only resume a paused video after the native click has been handled.
+    let press;
+    window.addEventListener('pointerdown',event=>{
+      press = null;
+      const bar = event.target.closest?.(selector);
+      const video = bar && contentVideo();
+      if (video?.paused && seekable(video,bar))
+        press = {bar,video,x:event.clientX,y:event.clientY};
+    },true);
+    window.addEventListener('click',event=>{
+      const down = press;
+      press = null;
+      if (!down || !plainClick(event) || !down.bar.contains(event.target) || moved(event,down)) return;
+      setTimeout(()=>{
+        const {video} = down;
+        if (video === contentVideo() && video.paused && !video.ended) void video.play().catch(()=>{});
+      },0);
+    },true);
   }
   function player(event,track,contentVideo) {
     const video = contentVideo();
-    if (!video || video.error || !Number.isFinite(video.duration) || video.duration <= 0 ||
-        video.closest('.ytp-live') || track.closest('[aria-disabled=true]')) return close();
+    if (!seekable(video,track)) return close();
     hover(event,track,{owner:document.fullscreenElement || document.body,id:location.pathname.split('/')[2],
       duration:video.duration,video,contentVideo});
   }
@@ -218,5 +284,5 @@
     root.classList.add('mvs-pointer-away');
     window.addEventListener('pointermove',()=>root.classList.remove('mvs-pointer-away'),{capture:true,once:true});
   }
-  globalThis.MVSSummaryTimeline = {attach,player,leavePlayer,close,parse,tile};
+  globalThis.MVSSummaryTimeline = {attach,player,playerClicks,leavePlayer,close,parse,tile};
 })();

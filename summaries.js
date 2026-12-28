@@ -531,7 +531,7 @@
     }
     node.querySelector('.video-media').focus({preventScroll:true});
   }
-  function playQueued(row,previous) {
+  function playQueued(row,previous,seconds) {
     const focused = grid.querySelector('.focus-video');
     const theatre = document.body.classList.contains('theatre-open');
     // Like a sidebar handoff, a queued video may be outside the current
@@ -544,7 +544,7 @@
     if (previous && previous !== node) cards.get(previous.dataset.video)?.player?.stop();
     if (oldExtra && oldExtra !== row.id) render();
     grid.scrollTop = 0;
-    void player.playQueued();
+    void player.playQueued(seconds);
     if (theatre && player.theatre.ariaPressed !== 'true') player.theatre.click();
   }
   function watchPick(row) {

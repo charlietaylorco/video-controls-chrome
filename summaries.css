@@ -601,6 +601,13 @@ body:not(.focus-open) .floating-video .floating-controls {
   position: absolute; inset: auto 0 0; height: 10px; z-index: 1; display: flex; align-items: end;
 }
 .video-media progress { appearance: none; width: 100%; height: 3px; border: 0 }
+.timeline-track { cursor: pointer; user-select: none }
+/* Acquire the thin bar first. A transparent extension then follows small
+   vertical slips without moving the pointer or changing the row height. */
+@media (hover: hover) {
+  .timeline-track:hover::before { content: ""; position: absolute; inset: -14px 0 -10px }
+  .queue-progress .timeline-track:hover::before { inset: -8px 0 -6px }
+}
 .timeline-track.previewing::after {
   content: ""; position: absolute; pointer-events: none; width: 3px; height: 9px; border-radius: 2px;
   left: clamp(0px,var(--preview-x) - 1.5px,100% - 3px); background: var(--text); box-shadow: 0 0 0 1px var(--surface);

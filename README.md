@@ -105,11 +105,13 @@ YouTube may leave autoplayed videos out of your [watch history](https://support.
 
 Changing autoplay leaves open players alone. Once the video is loaded, timestamps in the summary, highlights, Chat and Transcript jump within that same player, including in Review. Playing videos keep playing and paused videos stay paused. Cmd-click or Ctrl-click a timestamp to open YouTube without the sidebar.
 
-**Hover over the timeline** in the player or move along the thin bar at the bottom of a thumbnail in Summaries or Review. You’ll see the time and a nearby frame without clicking, dragging or changing playback. The speed controls move out of the way on YouTube’s timeline. Clicking a thumbnail still opens the video at its usual starting point.
+**Hover over the timeline** in the player or move along the thin bar at the bottom of a thumbnail in Summaries or Review. You’ll see the time and a nearby frame without changing playback. Once you reach a thin bar, you can drift a little above or below it as you move sideways. No key is needed. The speed controls move out of the way on YouTube’s timeline.
+
+**Click the bar to play from that point.** This works even with autoplay off and leaves your setting unchanged. Clicking elsewhere on the thumbnail still opens the video at its usual starting point.
 
 Previews use YouTube’s own images. When needed, the extension looks up the public watch page without signing in and loads the relevant thumbnail sheet on hover. If images are unavailable, you’ll still see the time when the exact duration is known. Hovering doesn’t start another player, change your saved position or use AI credits.
 
-If you pick a timestamp while the player loads, the latest choice takes priority. If a jump stalls for eight seconds, **Open at … on YouTube** appears under the title. It opens the requested time in a new tab. You can also keep waiting in the same player. The option disappears when playback recovers.
+If you pick a timestamp while the player loads, the latest choice takes priority. If a jump or a start from the bar stalls for eight seconds, **Open at … on YouTube** appears under the title. It opens the requested time in a new tab. You can also keep waiting in the same player. The option disappears when playback recovers.
 
 Choose **Expand video** (four corners) beside the title to load the player at full width with the same saved position. Expanding an open video keeps playback in place. **Close player** appears to the left of **Expand video** and **Theatre mode** so both view controls stay put. The video stays at the top while you scroll through its summary and the other videos in your filtered library. The grid, expanded view and theatre mode load more cards as you scroll. Switching between them keeps the cards you’ve already loaded. You can organise or delete other cards without interrupting playback.
 
@@ -174,11 +176,11 @@ Click a title to pick up where you left off, or use **Add to queue** beside it t
 
 The remaining time includes **Now playing** and **Up next**. It accounts for saved resume points and assumes you’ll keep the current playback speed for the rest of the queue. It uses 1× before playback starts and ignores temporary hover speeds and countdowns. **At least** means some runtimes are missing and only the known footage is counted. **Duration unknown** means there’s too little information to estimate a time.
 
-Each row shows the title, channel, category and any lists, with the time beside the progress bar. Hover over **Now playing**, **Up next** or **In progress** to see the video thumbnail. Move along the progress bar to preview different moments. Move back to the title to restore the thumbnail.
+Each row shows the title, channel, category and any lists, with the time beside the progress bar. Hover over **Now playing**, **Up next** or **In progress** to see the video thumbnail. Move along the progress bar to preview different moments and click the bar to play from the time shown. Move back to the title to restore the thumbnail.
 
 Long titles scroll to reveal the rest. Drag an **Up next** handle or focus it and press **↑** or **↓** to reorder. Hover or focus a row to reveal **Move to top** above the handle and **Move to bottom** below it. With the handle focused, **Home** and **End** do the same.
 
-Click **Now playing** to focus the current video in expanded view. In theatre mode, the video fills the tab again. Playback, pause state and queue order stay unchanged.
+Click the **Now playing** title to focus the current video in expanded view. In theatre mode, the video fills the tab again. Playback, pause state and queue order stay unchanged.
 
 Choose **Play queue** or click a title. With autoplay off, choose **Open first video** and press YouTube’s **Play** button.
 

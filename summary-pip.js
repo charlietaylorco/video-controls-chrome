@@ -11,7 +11,10 @@
     if (video && !video.closest('.ad-showing, .ad-interrupting')) return video;
   }
   window.MVSYouTubeSpeedKeys = window.MVSBindSpeedKeys(contentVideo);
-  window.MVSSummaryHover = {preview:(event,track)=>MVSSummaryTimeline.player(event,track,contentVideo)};
+  window.MVSSummaryHover = {
+    preview:(event,track)=>MVSSummaryTimeline.player(event,track,contentVideo),
+    enableClicks:selector=>MVSSummaryTimeline.playerClicks(selector,contentVideo)
+  };
   window.MVSSummaryPosition(contentVideo,(point,flush)=>window.parent.postMessage({type:'summary-position',...point,flush},origin),true);
   window.MVSWatchSession(contentVideo,(part,flush)=>window.parent.postMessage({type:'summary-viewed',part,flush},origin));
   const jumps = {rewind:-5, forward:5, 'rewind-ten':-10, 'forward-ten':10};
@@ -28,8 +31,10 @@
     const watching = main && !video.closest('.ad-showing, .ad-interrupting') &&
       ['playing','ended'].includes(event.type) ? event.type === 'playing' : undefined;
     const paused = main && event.type === 'pause' && video.paused && !video.ended;
-    const rate = main && video === contentVideo() ? window.MVSYouTubeSpeedKeys.baseRate?.(video) ?? video.playbackRate : undefined;
-    window.parent.postMessage({type:'summary-playback',instance,playing:!!playing(),pip:!!document.pictureInPictureElement,watching,started,paused,rate},origin);
+    const content = main && video === contentVideo();
+    const rate = content ? window.MVSYouTubeSpeedKeys.baseRate?.(video) ?? video.playbackRate : undefined;
+    const duration = content && !video.closest('.ytp-live') ? video.duration : undefined;
+    window.parent.postMessage({type:'summary-playback',instance,playing:!!playing(),pip:!!document.pictureInPictureElement,watching,started,paused,rate,duration},origin);
   }
   function restore() {
     if (automatic && document.pictureInPictureElement === automatic)
@@ -57,7 +62,7 @@
     finally { pending = false; }
   }
   // Listen before the embed finishes loading so an early Play click counts.
-  for (const type of ['playing','pause','ended','emptied','error','ratechange','enterpictureinpicture'])
+  for (const type of ['loadedmetadata','playing','pause','ended','emptied','error','ratechange','enterpictureinpicture'])
     document.addEventListener(type,report,true);
   document.addEventListener('leavepictureinpicture',()=>{ automatic = null; report(); },true);
   report();
@@ -135,7 +140,7 @@
     if (video.dispatchEvent(request)) video.currentTime = seconds;
   }
 
-  function seek(video,seconds,port) {
+  function seek(video,seconds,port,play) {
     cancelSeek?.();
     const reply = result=>port?.postMessage(result);
     if (!Number.isSafeInteger(seconds) || seconds < 0 ||
@@ -163,7 +168,7 @@
       if (video !== playerVideo() || video.closest('.ad-showing, .ad-interrupting') ||
           seconds >= video.duration) return finish('unavailable');
       // currentTime can report the target while the decoder is still stuck.
-      const paused = video.paused;
+      const paused = video.paused && !play;
       function check() {
         if (video !== playerVideo() || video.closest('.ad-showing, .ad-interrupting')) return finish('unavailable');
         if (video.seeking || video.readyState < 2) return;
@@ -172,8 +177,12 @@
           finish('sought');
       }
       for (const type of ['seeked','playing','timeupdate','loadeddata']) video.addEventListener(type,check,{signal});
-      try { jump(video,seconds); }
-      catch { return finish('unavailable'); }
+      try {
+        jump(video,seconds);
+        if (play && video.paused) video.play().catch(()=>{
+          if (!signal.aborted) finish('blocked');
+        });
+      } catch { return finish('unavailable'); }
       if (paused) check();
     }
     if (video.readyState) start();
@@ -220,8 +229,8 @@
     const ready = video?.readyState && !ad;
     if (action === 'position') {
       port?.postMessage(ready ? Math.floor(video.currentTime) : null);
-    } else if (action === 'seek') {
-      seek(video,seconds,port);
+    } else if (action === 'seek' || action === 'play-at') {
+      seek(video,seconds,port,action === 'play-at');
     } else if (action === 'pause') {
       video?.pause();
     } else if (action === 'toggle-mute') {

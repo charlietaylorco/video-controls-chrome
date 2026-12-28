@@ -3131,9 +3131,12 @@
     scheduleHide();
   };
 
+  if (window.MVSSummaryHover) {
+    window.MVSSummaryHover.leave = leavePlayer;
+    window.MVSSummaryHover.enableClicks(youtubeTimeline);
+  }
   // Capturing pointerleave also fires for every descendant crossed inside
   // the same video. Only leaving the document ends the pointer session.
-  if (window.MVSSummaryHover) window.MVSSummaryHover.leave = leavePlayer;
   document.addEventListener("pointerleave", leavePlayer);
   document.addEventListener("pointercancel", leavePlayer);
   window.addEventListener("blur", leavePlayer);
