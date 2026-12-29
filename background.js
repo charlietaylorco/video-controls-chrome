@@ -1,13 +1,22 @@
 importScripts("x-video-download.js", "reader-core.js", "reader-watch-core.js", "reader-watch-store.js", "recent-saves-cloud.js", "sites-sync-bridge.js", "reader-service.js", "reader-watch-service.js", "reader-summary-service.js", "watch-timer-core.js", "watch-timer-service.js");
 
 importScripts("luna-topics.js", "luna-metadata.js", "luna-insights.js", "luna-points.js", "luna-chat.js", "luna-history.js", "luna-service.js");
-const luna = globalThis.MVSLuna?.create(chrome, MVSLuna.storage(indexedDB, activity => {
+importScripts("backup.js");
+const lunaStore = globalThis.MVSLuna?.storage(indexedDB, activity => {
   void chrome.runtime.sendMessage({type:'summary-activity', ...activity}).catch(() => {});
-}));
+});
+const luna = globalThis.MVSLuna?.create(chrome, lunaStore);
 
+let restoring = false, activeRequests = 0;
 let readerPanelService, readerWatchStore, readerWatchService, watchRevision = 0, watchAuthRevision = 0;
 chrome.storage?.onChanged?.addListener((changes, area) => {
-  if (area === 'local' && changes.readerToken) { watchAuthRevision++; void readerPanelService?.invalidateAuth(); void recentSavesCloud?.invalidateSource(); }
+  // A restore replaces the account and its corresponding jobs together.
+  if (!restoring && area === 'local' && changes.readerToken) {
+    watchAuthRevision++;
+    activeRequests++;
+    void Promise.allSettled([readerPanelService?.invalidateAuth(), recentSavesCloud?.invalidateSource()])
+      .finally(() => activeRequests--);
+  }
 });
 const getReaderWatchStore = () => readerWatchStore ||= MVSReaderWatchStore.create({ storage: chrome.storage.local,
   notify: async videoUrl => {
@@ -17,12 +26,12 @@ const getReaderWatchStore = () => readerWatchStore ||= MVSReaderWatchStore.creat
 const getReaderPanelService = () => readerPanelService ||= MVSReaderSummaryService.create({ storage: chrome.storage.local, alarms: chrome.alarms,
   cachedSummary: (url, id) => getReaderWatchStore().cachedSummary(url, id),
   reader: MVSReaderService.create({ storage: chrome.storage.local, fetch, history: getReaderWatchStore() }) });
-chrome.alarms?.onAlarm?.addListener(alarm => { if (alarm.name === 'reader-summary') void getReaderPanelService().resume(); });
+chrome.alarms?.onAlarm?.addListener(alarm => { if (!restoring && alarm.name === 'reader-summary') void getReaderPanelService().resume(); });
 if (chrome.alarms) void getReaderPanelService().resume();
 const getReaderWatchService = () => readerWatchService ||= MVSReaderWatchService.create({ store: getReaderWatchStore(), reader: getReaderPanelService() });
 
 chrome.alarms?.onAlarm?.addListener(alarm => {
-  if (alarm.name === 'reader-delete-queue') void getReaderWatchService().resume();
+  if (!restoring && alarm.name === 'reader-delete-queue') void getReaderWatchService().resume();
 });
 if (chrome.alarms && globalThis.MVSReaderWatchService) void getReaderWatchService().resume();
 
@@ -39,7 +48,7 @@ const SUMMARIES_URL = chrome.runtime.getURL("summaries.html");
 const SUMMARY_SIDEBAR_URL = chrome.runtime.getURL("summary-sidebar.html");
 let viewingTimerService;
 const getViewingTimerService = () => viewingTimerService ||= MVSWatchTimerService.create({ storage: chrome.storage.local, alarms: chrome.alarms });
-chrome.alarms?.onAlarm?.addListener(alarm => { if (alarm.name === 'watch-viewing-timer') void getViewingTimerService().handle({ action: 'get' }); });
+chrome.alarms?.onAlarm?.addListener(alarm => { if (!restoring && alarm.name === 'watch-viewing-timer') void getViewingTimerService().handle({ action: 'get' }); });
 if (chrome.alarms && globalThis.MVSWatchTimerService) void getViewingTimerService().handle({ action: 'get' });
 let recentSavesCloud, sitesSyncBridge;
 const getSitesSyncBridge = () => sitesSyncBridge ||= globalThis.MVSSitesSyncBridge?.create({ chrome });
@@ -47,7 +56,7 @@ const getRecentSavesCloud = () => recentSavesCloud ||= globalThis.MVSRecentSaves
   store: getReaderWatchStore(), fetch: globalThis.MVSSitesSyncBridge ? getSitesSyncBridge().request : async () => { throw Object.assign(new Error('sign_in_required'), { code: 'sign_in_required' }); }, permissions: chrome.permissions, alarms: chrome.alarms });
 if (globalThis.MVSRecentSavesCloud && chrome.storage?.local) {
   void getRecentSavesCloud().resume();
-  chrome.alarms?.onAlarm?.addListener(alarm => { if (alarm.name === MVSRecentSavesCloud.ALARM) void getRecentSavesCloud().resume(); });
+  chrome.alarms?.onAlarm?.addListener(alarm => { if (!restoring && alarm.name === MVSRecentSavesCloud.ALARM) void getRecentSavesCloud().resume(); });
 }
 let openingSummaries;
 const openSummaries = sourceTab => {
@@ -459,7 +468,7 @@ const pickTargetUrl = (message, sender) => {
   return null;
 };
 
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+function handleRequest(message, sender, sendResponse) {
   if (message?.type?.startsWith('luna-') && message.type !== 'luna-changed') {
     luna.handle(message, sender).then(sendResponse, () => sendResponse({ error: 'storage' }));
     return true;
@@ -800,6 +809,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   });
 
   return true;
+}
+
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (restoring) {
+    respond({ ok:false, error:'storage', code:'restoring' });
+    return;
+  }
+  let waiting = true, keepChannelOpen;
+  activeRequests++;
+  const finish = () => {
+    if (waiting) activeRequests--;
+    waiting = false;
+  };
+  try {
+    keepChannelOpen = handleRequest(message, sender, reply => { finish(); respond(reply); });
+    return keepChannelOpen;
+  } finally {
+    if (!keepChannelOpen) finish();
+  }
 });
 
 chrome.action?.onClicked?.addListener(tab => {
@@ -808,3 +836,67 @@ chrome.action?.onClicked?.addListener(tab => {
 chrome.commands?.onCommand.addListener((command, tab) => {
   if (command === 'open-summaries') void openSummaries(tab);
 });
+
+// Transfer files directly between Settings and this worker. No backup payload,
+// password or database handle travels on the content-script message channel.
+let backupRunning = false;
+globalThis.addEventListener?.('message', event => {
+  const port = event.ports[0];
+  if (!port || event.data?.type !== 'profile-backup' || event.source?.frameType !== 'top-level' ||
+      event.source.url.split('#')[0] !== chrome.runtime.getURL('options.html')) return;
+  if (backupRunning) { port.postMessage({code:'busy'}); port.close(); return; }
+  backupRunning = true;
+  event.waitUntil(runBackup(event.data).then(result => port.postMessage({ok:true, ...result}),
+    error => port.postMessage({code:typeof error?.code === 'string' ? error.code : 'storage'}))
+    .finally(() => { backupRunning = false; port.close(); }));
+});
+
+async function runBackup({action, file, password, withTokens, confirmed}) {
+  const { capture, describe, restore, encrypt, decrypt } = MVSBackup;
+  if (action === 'preview') return {info:describe(await decrypt(file, password))};
+  if (action !== 'export' && action !== 'restore') throw Error('invalid action');
+  const profile = async () => ({
+    storage:chrome.storage, version:chrome.runtime.getManifest().version,
+    luna:await lunaStore.open(), reader:await getReaderWatchStore().open()
+  });
+  if (action === 'export') {
+    const data = await capture(await profile(), withTokens === true);
+    return {file:await encrypt(data, password), info:describe(data)};
+  }
+  const data = await decrypt(file, password);
+  const info = describe(data);
+  if (JSON.stringify(info) !== JSON.stringify(confirmed)) throw {code:'invalid_backup'};
+  // Other extension views can flush old notes, playback and queue state on
+  // close. Let the user finish those edits before replacing the profile.
+  if (!await luna.ready) throw {code:'storage'};
+  const views = await chrome.runtime.getContexts({contextTypes:['TAB','SIDE_PANEL']});
+  if (views.length > 1) throw {code:'open_views'};
+  if (activeRequests || luna.busy || readerPanelService?.busy || readerWatchService?.busy ||
+      recentSavesCloud?.busy) throw {code:'busy'};
+  restoring = true;
+  let restored = false, restart = false;
+  try {
+    readerPanelService?.pause();
+    readerWatchService?.pause();
+    await restore(await profile(), data);
+    restored = true;
+  } finally {
+    try {
+      watchAuthRevision++;
+      lunaStore.clearTranscriptCache();
+      readerWatchStore?.resetMigration();
+      const {readerSummaryJobs, readerDeleteQueue} = await chrome.storage.local.get(['readerSummaryJobs','readerDeleteQueue']);
+      readerPanelService?.reload(readerSummaryJobs || {});
+      readerWatchService?.reload(readerDeleteQueue || {});
+      await getViewingTimerService().handle({action:'get'});
+      await recentSavesCloud?.dirty();
+      if (restored) await luna.resumeJobs();
+    } catch {
+      // Failure to resume background work must not mask the restore result.
+      restart = true;
+    } finally {
+      restoring = false;
+    }
+  }
+  return {info, restart};
+}

@@ -253,7 +253,12 @@
         throw error('invalid_request');
       } catch (e) { return { ok: false, code: e.code || 'watch_storage_error' }; }
     };
-    return { handle, resume };
+    return {
+      handle, resume,
+      get busy() { return draining || active.size > 0 || refreshing.size > 0; },
+      pause: () => globalThis.clearTimeout?.(timer),
+      reload(jobs) { tickets.clear(); arm(jobs); }
+    };
   };
   globalThis.MVSReaderWatchService = { create };
 })();

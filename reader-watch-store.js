@@ -242,7 +242,7 @@
         }
       });
     };
-    return { ready, recordSave, verify, mark, get, cachedSummary, page,
+    return { open, ready, resetMigration: () => { initializing = null; }, recordSave, verify, mark, get, cachedSummary, page,
       exportPage: (cursor = null, limit = 25) => exportRows({ cursor, limit }),
       dirtyPage: (limit = 25) => exportRows({ limit, dirty: true }), acknowledge };
 

@@ -193,7 +193,14 @@
           ? reply : { ok: false, code: 'invalid_sender' };
       } finally { shared.consumers.delete(consumer); }
     };
-    return { recordSave, resume, invalidateAuth, summaryStates: async () => (await read({ [KEY]: {} }))[KEY], handle: (message, context) => handle(message, context).catch(() => ({ ok: false, code: 'storage_error' })), remember: (...args) => reader.remember(...args), savedState: (...args) => reader.savedState(...args) };
+    return {
+      get busy() { return running || fetching.size > 0; },
+      pause: () => timers.clearTimeout?.(timer),
+      reload(jobs) { cache.clear(); arm(jobs); },
+      recordSave, resume, invalidateAuth, summaryStates: async () => (await read({ [KEY]: {} }))[KEY],
+      handle: (message, context) => handle(message, context).catch(() => ({ ok: false, code: 'storage_error' })),
+      remember: (...args) => reader.remember(...args), savedState: (...args) => reader.savedState(...args)
+    };
   };
   globalThis.MVSReaderSummaryService = { create };
 })();

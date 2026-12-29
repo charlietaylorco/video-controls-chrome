@@ -92,6 +92,30 @@ test('missing optional origin permission prevents any pairing request', async ()
   assert.equal(result.ok, false); assert.equal(result.code, 'permission_required'); assert.equal(f.requests.length, 0);
 });
 
+test('restored pairing keeps its import position and dirty records until this profile grants site access', async () => {
+  for (const phase of ['importing','ready']) {
+    const saved = {origin:SITE, token:TOKEN, scope:'user-a', generation:'saved', phase,
+      importComplete:phase === 'ready', imported:4, cursor:phase === 'ready' ? null : [1004,row(4).videoUrl], syncedAt:100};
+    const f = fixture({count:8, saved, permitted:false});
+    await f.sync.resume();
+    assert.deepEqual(f.data.recentSavesCloud,saved);
+    assert.equal((await f.sync.status()).code,'permission_required');
+    assert.equal(f.requests.length,0);
+    assert.equal(f.dirty.size,8);
+    const wrongAccount = fixture({saved, responder:() => ({ok:true,scope:'different-owner'})});
+    const mismatch = await wrongAccount.sync.handle({action:'connect', origin:SITE, token:''});
+    assert.equal(mismatch.code,'account_changed');
+    assert.deepEqual(wrongAccount.data.recentSavesCloud,saved);
+    assert.equal(wrongAccount.scheduled.length,0);
+    const granted = fixture({count:8, saved});
+    const status = await granted.sync.handle({action:'connect', origin:SITE, token:''});
+    assert.equal(status.phase,phase);
+    assert.deepEqual(granted.data.recentSavesCloud,saved);
+    assert.deepEqual(granted.requests.map(r=>r.body.type),['cloud-ping']);
+    assert.ok(granted.scheduled.some(alarm=>alarm.when));
+  }
+});
+
 test('a newer update during upload remains dirty and is sent again without duplicating an import', async () => {
   let edited = false;
   const f = fixture({ count: 1, responder: (body, context) => {

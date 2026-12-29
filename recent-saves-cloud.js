@@ -31,7 +31,13 @@
     const publicState = state => ({ ok: true, connected: Boolean(origin(state?.origin) && state?.scope && validToken(state?.token)), origin: origin(state?.origin) || '',
       scope: state?.scope || '', phase: state?.phase || 'disconnected', ready: state?.phase === 'ready' && state?.importComplete === true,
       imported: state?.imported || 0, syncedAt: state?.syncedAt || 0, retryAt: state?.retryAt || 0, code: state?.error || '' });
-    const status = async () => publicState(await read());
+    const status = async () => {
+      const state = publicState(await read());
+      if (state.connected && !await allowed(state.origin)) {
+        return { ...state, ready: false, phase: 'paused', code: 'permission_required' };
+      }
+      return state;
+    };
     const patchCurrent = (expected, patch) => locked(async () => {
       const state = await read();
       if (!current(state, expected)) return null;
@@ -87,6 +93,9 @@
       running = (async () => {
         let state = await read();
         if (!state || !['importing', 'ready'].includes(state.phase)) return;
+        // A new profile can have a restored token before it has the browser
+        // permission. Leave the saved cursor and the pending uploads intact.
+        if (!origin(state.origin) || !await allowed(state.origin)) { schedule(null); return; }
         if (state.retryAt > now()) { schedule(state.retryAt); return; }
         try {
           // Five rows keep bounded 64k summaries/20k descriptions below request
@@ -157,6 +166,13 @@
         if (message.action === 'connect') {
           const saved = await read();
           const token = message.token || (saved?.origin === origin(message.origin) ? saved.token : '');
+          if (!message.token && token && ['ready','importing'].includes(saved.phase)) {
+            try { await api(saved, {type:'cloud-ping'}); }
+            catch (error) { return {ok:false, code:error.code || 'network_error'}; }
+            if (!current(await read(), saved)) return {ok:false, code:'connection_changed'};
+            await dirty();
+            return await status();
+          }
           return await connect(message.origin, token);
         }
         if (message.action === 'import') return await startImport();
@@ -164,7 +180,8 @@
         return { ok: false, code: 'invalid_request' };
       } catch { return { ok: false, code: 'storage_error' }; }
     };
-    return { handle, status, connect, disconnect, invalidateSource, startImport, resume, dirty, destination };
+    return { handle, status, connect, disconnect, invalidateSource, startImport, resume, dirty, destination,
+      get busy() { return Boolean(running || controller); } };
   };
   const api = { create, origin, validToken, KEY, ALARM, SITE };
   globalThis.MVSRecentSavesCloud = api;

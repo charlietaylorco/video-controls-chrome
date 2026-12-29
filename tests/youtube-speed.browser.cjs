@@ -2153,6 +2153,9 @@ test('Summaries follows individual transcript cues until a manual scroll and res
   assert.equal(await transcript.locator('[aria-current]').count(),1);
   await transcript.press('Home');
   await follow.waitFor();
+  // Follow appears on the first scroll event. Finish the Home scroll before
+  // checking that a new cue leaves the reader at the top.
+  await page.waitForFunction(()=>document.querySelector('#transcript').scrollTop===0);
   await video(0).evaluate(v=>v.currentTime=19);
   await active(19).waitFor();
   assert.equal(await top(),0);
