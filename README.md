@@ -2,7 +2,7 @@
 
 Control playback speed on HTML5 videos, including embedded players. Hover a video for speed controls, picture-in-picture and save actions. The toolbar button opens **Summaries**. Reader, Raindrop and the hosted Watchlater site are optional.
 
-[Load in Chrome](#load-in-chrome) · [Playback settings](#settings) · [Reader panel](#reader-panel-on-youtube) · [Summaries](#local-youtube-summaries-in-helium) · [Development checks](#development-checks)
+[Load in Chrome](#load-in-chrome) · [Playback settings](#settings) · [Backup and restore](#backup-and-restore) · [Reader panel](#reader-panel-on-youtube) · [Summaries](#local-youtube-summaries-in-helium) · [Development checks](#development-checks)
 
 ## Controls
 
@@ -61,7 +61,7 @@ Choose a mode in **Settings → Summaries → Scratchpad suggestions**. Changes 
 
 In AI mode, each eligible timestamp makes one request through the native helper. It sends OpenAI the title, timestamp and surrounding saved captions. Your notes and chat stay private. More context can use more API credits, even if you dismiss the suggestion. You can keep typing while you wait. If the request fails, the timestamp stays in place and the helper does not retry.
 
-This experiment runs in regular Helium windows on macOS. Each browser profile keeps a separate IndexedDB library with no automatic expiry. Deletion affects that entry alone. Clearing extension data or uninstalling can erase the library.
+This experiment runs in regular Helium windows on macOS. Each browser profile keeps a separate IndexedDB library with no automatic expiry. Deletion affects that entry alone. Clearing extension data or uninstalling can erase the library. [Export a backup](#backup-and-restore) before switching profiles or uninstalling.
 
 Use the bookmark, cloud or download button on a card or in the sidebar to save the video to Reader, save it to Raindrop or open it in Downie. Those actions omit the local summary and category. A filled bookmark opens the saved video in Reader.
 
@@ -385,6 +385,19 @@ The extension reads only that player's available renditions and matching post me
 
 "Highest quality" means the largest complete MP4 rendition X supplies to the current player, not the original uploaded file or a potentially higher streaming-only rendition. Logged-out players may expose one complete MP4 through a download URL, or a rendition list in the selected media's resolved Relay inline fragment even when the download URL is absent. The extension matches that fragment to the player's media ID and uses the largest complete MP4. Matching Relay post metadata supplies the same filename format as signed-in downloads; unavailable post text is omitted. The downloaded MP4 must contain both audio and video tracks. Silent GIFs, live streams, DRM media, HLS-only videos, unavailable/expired media, or files whose tracks cannot be verified produce an error instead of a misleading download. Access depends on the post and its media being available in your current browser session. X's internal player metadata can change; if detection stops working, reload the tab first.
 
+## Backup and restore
+
+1. Finish your edits and wait for any summaries or chats to finish. Open **Extension options → Backup → Export backup**. Leave **Include connection tokens** on for a complete copy.
+2. Enter and confirm a password of at least 12 characters. Choose **Download backup** and keep the `.mvsbackup` file and its password in separate safe places. The extension cannot recover the password.
+3. On a fresh install, open **Extension options → Backup → Restore backup**, select the file, enter the password and choose **Check backup**. Check the date, counts and token setting. You can cancel here to check a file without restoring anything.
+4. Close other extension tabs and side panels. Choose **Restore and replace** and keep Settings open until verification finishes. **Done** reloads Settings. Refresh any open video pages.
+
+Restoring replaces the profile’s extension data. Export your current profile first if you want to keep it. Changes to synced preferences can reach other devices. Only restore files you trust. The preview warns about pending Reader changes and queued summaries that may resume.
+
+The file covers the Summaries library, transcripts, Scratchpads, conversations, takeaways, categories, lists, ratings, review decisions, playback positions, watch history, queue, preferences and prompts. It also includes legacy YT Lists, local Recent saves, cached Reader data, deletion markers and pending sync records. The separate JSON exports for YT Lists and the website remain available for those tools.
+
+Turning off **Include connection tokens** excludes Reader and Raindrop tokens and the website pairing. Restoring that copy removes any existing connections. Even with tokens included, browser permissions, sign-ins, data held only by remote services and the native helper’s OpenAI key need separate setup. For a restored website pairing, sign in and choose **Connect / verify** in **Sync and export** with a blank device token. Active tabs, live requests and unsaved text stay with their original session.
+
 ## Settings
 
 - In Summaries, choose **View settings → Summaries settings** to open Settings in a separate tab. The **Summaries** link in the header returns to your open library. Chrome also offers **Extension options** under `chrome://extensions`.
@@ -457,6 +470,7 @@ The panel currently targets standard desktop/mobile watch and live pages, and hi
 - `manifest.json` defines script order and frame scope. `playback-core.js` owns playback preferences, band geometry and temporary rates. Options and the overlay use the same calculations. The live player owns its normal rate. Only an explicit speed adjustment changes the default rate.
 - `content.js` handles player discovery, pointer interaction and rendering. Resolve card links again when a page reuses a thumbnail. Recheck identity before painting an asynchronous result. Leave unchanged controls alone during pointer motion.
 - `background.js` owns persisted save flags. Other surfaces can give immediate feedback and listen for storage changes. Keep network calls outside the per-destination write queues. Reader flags, document IDs and deletion markers share one storage update in `reader-service.js`. A failed local update after a confirmed save must never cause another remote write.
+- `backup.js` copies both Chrome storage areas and all seven IndexedDB stores. It keeps raw keys and values, including cleared fields, instead of rebuilding them through display or sync APIs. The worker compresses and encrypts the whole file locally. Restore validates the file before replacement, uses one transaction per database and checks every record and preference afterward. On a write or verification error it attempts to roll back and checks the previous state.
 
 ### Development checks
 
@@ -471,6 +485,8 @@ git diff --check
 ```
 
 Run the browser suites with Playwright and Chromium. They use isolated profiles and fixtures, including a real unpacked extension in a disposable profile. They do not access your browser profile or require account tokens. To direct screenshots and generated browser fixtures elsewhere, set `MVS_TEST_OUTPUT`. Set `TMPDIR` separately for temporary Chromium profiles.
+
+Run `node --test tests/backup.browser.cjs` for the Settings round trip alone. It downloads from one profile, restores into a fresh install, compares raw storage independently, restarts Chromium and opens the restored library. It also exercises replacement in a populated profile.
 
 ```sh
 npm install --no-save --package-lock=false playwright

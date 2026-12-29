@@ -602,6 +602,10 @@
         tx.onabort = () => reject(tx.error);
       });
     };
+    // Backup uses the same schema and upgrade path, without rendering or
+    // filtering records through the library UI.
+    transact.open = open;
+    transact.clearTranscriptCache = () => lastTranscripts.delete(indexedDB);
     transact.history = (command,id)=>MVSLunaHistory.run(open,command,id);
     return transact;
   }
@@ -1234,7 +1238,7 @@
       if (msg.type === 'luna-retry') return {ok:true,job:next.job};
       return selectVideo({ok:true});
     }
-    return { handle };
+    return { handle, ready, get busy() { return running || lookups.size > 0; } };
   }
   globalThis.MVSLuna = { create, storage, extract, release, suggestNote };
 })();
