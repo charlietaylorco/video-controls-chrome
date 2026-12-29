@@ -607,12 +607,12 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     // Browsing unfinished videos should never enqueue an unqueued player.
     play(row,previous,seconds);
   }
-  function move(id,index) {
+  function move(id,index,focusOptions) {
     const from = items.findIndex(row=>row.id === id);
     if (from < 0 || index === from || index < 0 || index >= items.length) return;
     items.splice(index,0,...items.splice(from,1));
     update();
-    list.children[index].querySelector('.move-action').focus();
+    list.children[index].querySelector('.move-action').focus(focusOptions);
   }
   function drawProgress() {
     const active = document.activeElement;
@@ -648,7 +648,8 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
         const button = entry.querySelector('.queue-'+side);
         button.ariaLabel = button.title+' · '+row.title;
         button.disabled = index === target;
-        button.onclick = ()=>move(row.id,target);
+        // Keyboard activation has detail 0 and should keep the focused handle visible.
+        button.onclick = event=>move(row.id,target,{preventScroll:event.detail > 0});
         handle.addEventListener('keydown',event=>{
           if (event.key !== key || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
           event.preventDefault();

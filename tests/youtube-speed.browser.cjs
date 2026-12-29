@@ -4672,6 +4672,31 @@ test('Summaries queue moves a video to either end by button or keyboard and pres
   assert.deepEqual(await order(),[ids[0],ids[2],ids[1]]);
 });
 
+test('Summaries queue keeps its scroll position on move clicks and follows keyboard focus',async t=>{
+  const {page,ids,add,menu,order} = await queueFixture(t);
+  for (const i of [0,1,2,3,4,5,6]) await add(i);
+  await page.click('#queue-toggle');
+  const scroll = menu.locator('#up-next .queue-scroll'), middle = menu.locator('.action-choice').nth(3);
+  const offset = ()=>scroll.evaluate(el=>el.scrollTop);
+  // Leave partial rows at both edges, with both destination handles out of view.
+  await scroll.evaluate(el=>{el.scrollTop=90;});
+  await middle.locator('.queue-top').click();
+  assert.equal((await order())[0],ids[3]);
+  assert.equal(await offset(),90);
+  await middle.locator('.queue-bottom').click();
+  assert.equal((await order()).at(-1),ids[2]);
+  assert.equal(await offset(),90);
+
+  await page.keyboard.press('Home');
+  assert.equal((await order())[0],ids[2]);
+  assert.equal(await offset(),0);
+  await page.keyboard.press('End');
+  assert.equal((await order()).at(-1),ids[2]);
+  assert.equal(await offset(),await scroll.evaluate(el=>el.scrollHeight-el.clientHeight));
+  await middle.locator('.queue-top').press('Enter');
+  assert.equal(await offset(),0);
+});
+
 test('Summaries queue offers a delayed one-off placement menu and remembers the click default',async t=>{
   const {page,worker,card,add,ids,menu,order} = await queueFixture(t);
   t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesQueuePosition')));

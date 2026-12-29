@@ -180,7 +180,7 @@ The remaining time includes **Now playing** and **Up next**. It accounts for sav
 
 Each row shows the title, channel, category and any lists, with the time beside the progress bar. Hover over **Now playing**, **Up next** or **In progress** to see the video thumbnail. Move along the progress bar to preview different moments and click the bar to play from the time shown. Move back to the title to restore the thumbnail.
 
-Long titles scroll to reveal the rest. Drag an **Up next** handle or focus it and press **↑** or **↓** to reorder. Hover or focus a row to reveal **Move to top** above the handle and **Move to bottom** below it. With the handle focused, **Home** and **End** do the same.
+Long titles scroll to reveal the rest. Drag an **Up next** handle or focus it and press **↑** or **↓** to reorder. Hover or focus a row to reveal **Move to top** above the handle and **Move to bottom** below it. Clicking either button keeps your scroll position. With the handle focused, **Home** and **End** move the video and scroll it into view.
 
 Click the **Now playing** title to focus the current video in expanded view. In theatre mode, the video fills the tab again. Playback, pause state and queue order stay unchanged.
 
