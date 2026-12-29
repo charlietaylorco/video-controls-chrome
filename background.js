@@ -874,11 +874,12 @@ async function runBackup({action, file, password, withTokens, confirmed}) {
   if (activeRequests || luna.busy || readerPanelService?.busy || readerWatchService?.busy ||
       recentSavesCloud?.busy) throw {code:'busy'};
   restoring = true;
-  let restart = false;
+  let restored = false, restart = false;
   try {
     readerPanelService?.pause();
     readerWatchService?.pause();
     await restore(await profile(), data);
+    restored = true;
   } finally {
     try {
       watchAuthRevision++;
@@ -889,8 +890,9 @@ async function runBackup({action, file, password, withTokens, confirmed}) {
       readerWatchService?.reload(readerDeleteQueue || {});
       await getViewingTimerService().handle({action:'get'});
       await recentSavesCloud?.dirty();
+      if (restored) await luna.resumeJobs();
     } catch {
-      // Failure to rearm a timer must not mask the result of the restore.
+      // Failure to resume background work must not mask the restore result.
       restart = true;
     } finally {
       restoring = false;

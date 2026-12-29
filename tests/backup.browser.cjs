@@ -250,3 +250,52 @@ async function roundTrip(t, dir) {
   for (const key of ['readerToken','raindropToken','recentSavesCloud']) delete expected.local[key];
   assert.deepEqual(await snapshot(options), expected);
 }
+
+test('restoring resumes queued summaries in the current worker without repeating interrupted work', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mvs-backup-'));
+  try {
+    const source = await install(t, path.join(dir,'source'));
+    await source.worker.evaluate(async () => {
+      await luna.ready;
+      const db = MVSLuna.storage(indexedDB);
+      for (const [id,status] of [['abcdefghijk','queued'],['lmnopqrstuv','generating']]) {
+        await db(id, () => ({id, status, job:id, savedAt:1, videoUrl:'https://www.youtube.com/watch?v=' + id}));
+      }
+    });
+    await source.page.getByRole('button',{name:'Export backup',exact:true}).click();
+    await source.page.locator('#backup-password').fill(password);
+    await source.page.locator('#backup-repeat').fill(password);
+    const [download] = await Promise.all([source.page.waitForEvent('download'), succeeds(source.page,'Download backup')]);
+    const filename = path.join(dir,download.suggestedFilename());
+    await download.saveAs(filename);
+    await source.context.close();
+
+    const {worker,page} = await install(t, path.join(dir,'fresh'));
+    await worker.evaluate(() => {
+      // Stop at the first step of caption extraction, before any network or helper call.
+      globalThis.captionAttempts = [];
+      chrome.tabs.create = async () => {
+        const rows = await MVSLuna.storage(indexedDB)();
+        captionAttempts.push(rows.find(row => row.status === 'captions')?.id);
+        throw Error('offline');
+      };
+    });
+    await page.getByRole('button',{name:'Restore backup'}).click();
+    await page.locator('#backup-file').setInputFiles(filename);
+    await page.locator('#backup-password').fill(password);
+    await succeeds(page,'Check backup');
+    assert.match(await page.locator('#backup-notice').innerText(),/Queued summaries.*\(1\)/);
+    assert.deepEqual(await worker.evaluate(() => captionAttempts),[]);
+    await succeeds(page,'Restore and replace');
+    const result = await worker.evaluate(async () => {
+      const db = MVSLuna.storage(indexedDB);
+      for (let i = 0; i < 100 && (await db()).some(row => row.status !== 'failed'); i++) {
+        await new Promise(resolve => setTimeout(resolve,20));
+      }
+      return {attempts:captionAttempts, rows:(await db()).map(row => [row.status,row.error])};
+    });
+    assert.deepEqual(result,{attempts:['abcdefghijk'], rows:[['failed','interrupted'],['failed','interrupted']]});
+  } finally {
+    t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
+  }
+});

@@ -919,14 +919,19 @@
         }
       } finally { running = false; }
     }
-    async function resume() {
-      const record = (await api.storage.session.get(OWNER))[OWNER];
-      if (record) await release(api, record);
+    // After a restore the worker is still running, but its saved jobs have
+    // changed. Only jobs that hadn't started are safe to run automatically.
+    async function resumeJobs() {
       for (const row of (await db()).sort((a,b) => a.savedAt - b.savedAt)) {
         if (row.status === 'queued') queue.push(row);
         else if (pending(row)) await update(row, { status: 'failed', error: 'interrupted' });
       }
       void drain();
+    }
+    async function resume() {
+      const record = (await api.storage.session.get(OWNER))[OWNER];
+      if (record) await release(api, record);
+      await resumeJobs();
     }
     const ready = resume().then(() => true, () => false);
     // Older summaries can acquire bylines without opening tabs or regenerating.
@@ -1238,7 +1243,7 @@
       if (msg.type === 'luna-retry') return {ok:true,job:next.job};
       return selectVideo({ok:true});
     }
-    return { handle, ready, get busy() { return running || lookups.size > 0; } };
+    return { handle, ready, resumeJobs, get busy() { return running || lookups.size > 0; } };
   }
   globalThis.MVSLuna = { create, storage, extract, release, suggestNote };
 })();

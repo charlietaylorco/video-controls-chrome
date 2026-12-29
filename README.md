@@ -392,7 +392,7 @@ The extension reads only that player's available renditions and matching post me
 3. On a fresh install, open **Extension options → Backup → Restore backup**, select the file, enter the password and choose **Check backup**. Check the date, counts and token setting. You can cancel here to check a file without restoring anything.
 4. Close other extension tabs and side panels. Choose **Restore and replace** and keep Settings open until verification finishes. **Done** reloads Settings. Refresh any open video pages.
 
-Restoring replaces the profile’s extension data. Export your current profile first if you want to keep it. Changes to synced preferences can reach other devices. Only restore files you trust. The preview warns about pending Reader changes and queued summaries that may resume.
+Restoring replaces the profile’s extension data. Export your current profile first if you want to keep it. Changes to synced preferences can reach other devices. Only restore files you trust. The preview warns about pending Reader changes and queued summaries that may resume. Queued summaries can use OpenAI credits. If a summary was already running when you exported, it appears as interrupted so you can decide whether to retry it.
 
 The file covers the Summaries library, transcripts, Scratchpads, conversations, takeaways, categories, lists, ratings, review decisions, playback positions, watch history, queue, preferences and prompts. It also includes legacy YT Lists, local Recent saves, cached Reader data, deletion markers and pending sync records. The separate JSON exports for YT Lists and the website remain available for those tools.
 
