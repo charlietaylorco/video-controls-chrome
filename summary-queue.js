@@ -343,10 +343,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
       persist();
     }
     refreshButtons(node.dataset.video);
-    if (current() === node && items.length && !document.querySelector('dialog[open]')) {
-      if (autoplay && !delay) start();
-      else schedule(node);
-    }
+    if (current() === node && items.length && !document.querySelector('dialog[open]')) schedule(node);
     if (owner === node) owner = null;
     if (menu.matches(':popover-open')) showCurrent();
   }
@@ -433,7 +430,10 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   });
   function schedule(node) {
     cancelCountdown();
-    pending = {node,savedAt:byId.get(node.dataset.video)?.savedAt};
+    const id = node.dataset.video;
+    // The finished player can reset its speed while the viewer chooses an action.
+    pending = {node,savedAt:byId.get(id)?.savedAt,rate:cards.get(id)?.player?.rate};
+    if (autoplay && !delay) return start();
     showCountdown();
     setCountdown();
   }
@@ -458,10 +458,18 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   }
   countdown.querySelector('.cancel').onclick = cancelCountdown;
   next.onclick = ()=>start();
+  function nextRate(node = current()) {
+    if (pending) return pending.rate;
+    const player = cards.get(node?.dataset.video)?.player;
+    // Keep the handoff while the next poster waits for Play, but never
+    // inherit from a closed player or a dismissed end screen.
+    if (player?.open) return player.rate;
+  }
   function start(row = items[0],seconds) {
     if (!row) return;
     menu.hidePopover();
     const previous = current();
+    const rate = nextRate(previous);
     cancelCountdown();
     const id = previous?.dataset.video;
     // A manual switch interrupts a video. Natural endings clear started
@@ -469,7 +477,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     const removed = queuedPlayers.has(previous) && !owns(previous);
     if (id && id !== row.id && !removed && cards.get(id)?.player?.started && putFirst(previous)) update();
     // Keep the item in Up next until YouTube reports actual playback.
-    play(row,previous,seconds);
+    play(row,previous,seconds,rate);
   }
   function showTime(element,row,point) {
     const {resumeSeconds,resumeDuration} = point || row;
@@ -489,7 +497,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     if (cards.get(id)?.player?.started) return byId.get(id);
   }
   function showRemaining(playing) {
-    const rate = cards.get(playing?.id)?.player?.rate || 1;
+    const rate = nextRate() ?? 1;
     const videos = playing ? [playing,...items.filter(row=>row.id !== playing.id)] : items;
     let total = 0, partial = false;
     for (const row of videos) {

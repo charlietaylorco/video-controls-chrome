@@ -4271,6 +4271,110 @@ test('Summaries queue waits for YouTube Play and keeps finished actions until a 
   assert.ok(await video(3).evaluate(v=>!v.paused));
 });
 
+test('Summaries queue carries the last speed through Archive and Delete while still waiting for Play',async t=>{
+  const {page,card,add,menu,video} = await queueFixture(t,{autoplay:false});
+  for (const i of [0,1,2,3]) await add(i);
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  const play = async i=>{
+    await card(i).frameLocator('iframe').getByText('Play video').click();
+    await card(i).locator('.queue-video[aria-description="Playing from queue"]').waitFor();
+  };
+  const end = i=>video(i).evaluate(v=>{v.currentTime=v.duration;});
+  const panel = page.locator('#queue-countdown');
+  await play(0);
+  await video(0).evaluate(v=>{v.playbackRate=2;});
+  await end(0);
+  await panel.waitFor();
+  // The finished embed can reset while the viewer decides what to do.
+  await video(0).evaluate(v=>{v.playbackRate=1;});
+  await panel.locator('.queue-archive').click();
+  assert.deepEqual(await video(1).evaluate(v=>[v.paused,v.playbackRate]),[true,2]);
+  await page.click('#queue-toggle');
+  assert.match(await menu.locator('.queue-remaining').innerText(),/remaining at 2×$/);
+  await page.keyboard.press('Escape');
+  // Loading the real stream can reset a preloaded poster's live rate.
+  await video(1).evaluate(v=>v.load());
+  await play(1);
+  assert.equal(await video(1).evaluate(v=>v.playbackRate),2);
+  await page.keyboard.press('Shift+<');
+  assert.equal(await video(1).evaluate(v=>v.playbackRate),1.75);
+  await end(1);
+  await panel.locator('.queue-delete').click();
+  await page.click('#confirm [value=delete]');
+  assert.deepEqual(await video(2).evaluate(v=>[v.paused,v.playbackRate]),[true,1.75]);
+  // A new choice before pressing Play wins, including a return to normal speed.
+  await video(2).evaluate(v=>{v.playbackRate=1;});
+  await play(2);
+  assert.equal(await video(2).evaluate(v=>v.playbackRate),1);
+  await end(2);
+  await panel.locator('.primary').click();
+  assert.deepEqual(await video(3).evaluate(v=>[v.paused,v.playbackRate]),[true,1]);
+});
+
+test('Summaries queue autoplay carries the selected speed past a hover preview, only until the player closes',async t=>{
+  const {page,card,add,video,menu} = await queueFixture(t);
+  await add(0);
+  await add(1);
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  await video(0).evaluate(v=>{v.playbackRate=2.25;});
+  await video(0).hover();
+  assert.equal(await video(0).evaluate(v=>v.playbackRate),1);
+  await video(0).evaluate(v=>{v.currentTime=v.duration;});
+  await card(1).locator('.queue-video[aria-description="Playing from queue"]').waitFor();
+  assert.equal(await video(1).evaluate(v=>v.playbackRate),2.25);
+  await card(1).locator('.player-close').click();
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  assert.equal(await video(1).evaluate(v=>v.playbackRate),1);
+});
+
+test('Summaries queue keeps the speed when an Up next timeline reuses a loaded poster',async t=>{
+  const {page,card,add,video,menu} = await queueFixture(t,{autoplay:false});
+  await card(1).locator('.thumbnail-link').click();
+  const waiting = await video(1).elementHandle();
+  await card(0).locator('.thumbnail-link').click();
+  await video(0).evaluate(async v=>{await v.play(); v.playbackRate=1.75;});
+  await add(1);
+  await page.click('#queue-toggle');
+  await menu.locator('.action-choice .timeline-track').click();
+  await card(1).locator('.queue-video[aria-description="Playing from queue"]').waitFor();
+  assert.deepEqual(await waiting.evaluate(v=>[v.isConnected,v.paused,v.playbackRate]),[true,false,1.75]);
+});
+
+test('Summaries queue waits through a late player and pre-roll, then leaves later rate changes alone',async t=>{
+  const {page,card,add,menu,video} = await queueFixture(t,{autoplay:false});
+  await add(0);
+  await add(1);
+  await page.click('#queue-toggle');
+  await menu.locator('.primary').click();
+  await video(0).evaluate(async v=>{await v.play(); v.playbackRate=1.5;});
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',
+    body:`<button class="ytp-large-play-button">Play</button>
+      <template>${seekable.replace('id="movie_player"','id="movie_player" class="ad-showing"')}</template>
+      <script>
+        document.querySelector('button').onclick = ()=>{
+          document.body.append(document.querySelector('template').content.cloneNode(true));
+          document.querySelector('video').play();
+        };
+      </script>`}));
+  await video(0).evaluate(v=>{v.currentTime=v.duration;});
+  await page.locator('#queue-countdown .primary').click();
+  const embed = card(1).frameLocator('iframe');
+  await embed.getByText('Play').click();
+  assert.equal(await video(1).evaluate(v=>v.playbackRate),1);
+  await video(1).evaluate(async v=>{
+    v.pause();
+    v.closest('#movie_player').classList.remove('ad-showing');
+    await v.play();
+  });
+  await card(1).locator('.queue-video[aria-description="Playing from queue"]').waitFor();
+  assert.deepEqual(await video(1).evaluate(v=>[v.playbackRate,v.defaultPlaybackRate]),[1.5,1]);
+  await video(1).evaluate(async v=>{v.pause(); v.playbackRate=1.25; await v.play();});
+  assert.equal(await video(1).evaluate(v=>v.playbackRate),1.25);
+});
+
 test('Summaries queue autoplay switch syncs both ways with Settings without changing the queue',async t=>{
   const {page,worker,add,menu,order,ids} = await queueFixture(t,{autoplay:false});
   const options = await context.newPage();
@@ -4829,12 +4933,12 @@ test('Summaries queue opens the next video paused after quick deletion with auto
   await add(1);
   await page.click('#queue-toggle');
   await menu.locator('.primary').click();
-  await video(0).evaluate(v=>v.play());
+  await video(0).evaluate(async v=>{await v.play(); v.playbackRate=1.25;});
   await card(0).locator('.queue-video[aria-description="Playing from queue"]').waitFor();
   await card(0).locator('.trash').click({modifiers:['Meta']});
   await card(0).waitFor({state:'detached'});
   assert.ok(await card(1).evaluate(el=>el.matches('body.focus-open:not(.theatre-open) .focus-video')));
-  assert.ok(await video(1).evaluate(v=>v.paused));
+  assert.deepEqual(await video(1).evaluate(v=>[v.paused,v.playbackRate]),[true,1.25]);
   await page.click('#queue-toggle');
   assert.deepEqual(await order(),[ids[1]]);
   await page.keyboard.press('Escape');
@@ -5787,10 +5891,12 @@ test('Summaries queue restores the active item on reload but never substitutes a
   };
   await page.click('#queue-toggle');
   await start();
+  await video(1).evaluate(v=>{v.playbackRate=2;});
   await page.reload();
   await page.click('#queue-toggle');
   assert.deepEqual(await order(),[ids[1],ids[2]]);
   await start();
+  assert.equal(await video(1).evaluate(v=>v.playbackRate),1);
   await worker.evaluate(async id=>{
     await MVSLuna.storage(indexedDB)(id,old=>({...old,savedAt:old.savedAt+1000,title:'Replacement'}));
     await chrome.runtime.sendMessage({type:'luna-changed'});
