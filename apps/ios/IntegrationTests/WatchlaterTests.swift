@@ -90,7 +90,7 @@ final class WatchlaterTests: XCTestCase {
     // A local firewall or offline provider can block the public YouTube
     // player. Only accept the recovery UI when an independent, cookie-free
     // request confirms the network failure. A broken embed still fails.
-    private func playerAPIUnreachable() async throws -> Bool {
+    private static func playerAPIUnreachable() async throws -> Bool {
         let url = try XCTUnwrap(URL(string: "https://www.youtube.com/iframe_api"))
         let client = URLSession(configuration: .ephemeral)
         defer { client.invalidateAndCancel() }
@@ -231,7 +231,7 @@ final class WatchlaterTests: XCTestCase {
         }
         let controls = try await script(page, "return document.querySelector('.focus-video .wl-speeds select')?.value")
         if controls.isEmpty {
-            let blocked = try await playerAPIUnreachable()
+            let blocked = try await Self.playerAPIUnreachable()
             XCTAssertTrue(blocked, "YouTube is reachable but the speed control did not load")
             let retry = try await script(page, """
               const card = document.querySelector('.focus-video')
