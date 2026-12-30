@@ -59,16 +59,17 @@ async function open(t) {
   t.after(()=>browser.close());
   return browser;
 }
-async function device(t,browser,{width=1220,height=850,providers=false,mobile=false,setup,pwa=false}={}) {
+async function device(t,browser,{width=1220,height=850,providers=false,mobile=false,setup,pwa=false,base=origin}={}) {
+  if (base!==origin && !(localTLS && /^https:\/\/127\.0\.0\.1:\d+$/.test(base))) throw Error('Expected loopback TLS.');
   const context=await browser.newContext({viewport:{width,height},isMobile:mobile,hasTouch:mobile,serviceWorkers:pwa?'allow':'block',
-    ignoreHTTPSErrors:localTLS});
+    baseURL:base,ignoreHTTPSErrors:localTLS});
   const errors=[],calls=[];
   // A clean sign-up can include several WebCrypto derivations on a loaded
   // machine. Use the same Playwright timeout for local and hosted sessions.
   context.setDefaultTimeout(30000);
   await context.route('**/*',async route=>{
     const url=new URL(route.request().url());
-    if (url.origin!==origin) return route.fulfill({status:204});
+    if (url.origin!==base) return route.fulfill({status:204});
     const op=url.pathname.replace('/api/','');
     if (url.pathname.startsWith('/api/')) calls.push(op.split('?')[0]);
     if (op==='metadata') return route.fulfill({json:{title:'A northern crossing',author:'Glacial times',duration:578}});
@@ -99,7 +100,7 @@ async function login(page,account,create=false) {
     if (!fixtures.has(account)) throw Error('Only synthetic test accounts may be created.');
     tests.get(page).after(()=>cleanup(account));
   }
-  await page.goto(origin);
+  await page.goto('/');
   if (create) await page.click('#wl-signup');
   await page.fill('[name=username]',account.name);
   await page.fill('[name=password]',account.password);

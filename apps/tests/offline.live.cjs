@@ -1,6 +1,44 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {open,device,login,remove,testAccount,button,synced,screenshot,current,origin}=require('./client.cjs');
+const {open,device,login,remove,testAccount,button,synced,screenshot,current,origin,localTLS}=require('./client.cjs');
+const net=require('node:net');
+const {once}=require('node:events');
+
+// WebKit's inspector offline switch blocks even service-worker responses.
+// Drop only this client's TCP connections to the loopback Worker instead.
+// TLS goes directly to Wrangler. No certificate or request inspection here.
+async function offlineDevice(t,browser) {
+  if (!localTLS || process.env.WATCHLATER_WEBKIT!=='1') {
+    const client=await device(t,browser,{pwa:true});
+    return {...client,base:origin,offline:value=>client.context.setOffline(value)};
+  }
+  let disconnected=false;
+  const sockets=new Set();
+  const server=net.createServer(client=>{
+    if (disconnected) return client.destroy();
+    const host=net.connect(Number(new URL(origin).port),'127.0.0.1');
+    for (const [socket,peer] of [[client,host],[host,client]]) {
+      sockets.add(socket);
+      socket.on('error',()=>socket.destroy());
+      socket.on('close',()=>{sockets.delete(socket);peer.destroy();});
+      socket.pipe(peer);
+    }
+  });
+  server.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  const disconnect=()=>{
+    disconnected=true;
+    for (const socket of sockets) socket.destroy();
+  };
+  t.after(()=>{disconnect();server.close();});
+  const base='https://127.0.0.1:'+server.address().port;
+  const client=await device(t,browser,{pwa:true,base});
+  return {...client,base,async offline(value) {
+    if (value) return disconnect();
+    disconnected=false;
+    await client.page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  }};
+}
 
 const id='abcdefghijk',pageUrl='https://www.youtube.com/watch?v='+id;
 async function pad(page,text) {
@@ -20,11 +58,12 @@ test('offline relaunch, conflict review, sync, and sign out preserve private dat
   if (!origin.startsWith('https://') && !origin.startsWith('http://127.0.0.1:'))
     throw Error('Use HTTPS or a loopback test server for the offline test.');
   const browser=await open(t),account=testAccount();
-  const a=await device(t,browser,{pwa:true});
+  const a=await offlineDevice(t,browser);
   const b=await device(t,browser,{width:390,height:844,mobile:true});
   await login(a.page,account,true);
   await a.page.waitForFunction(()=>!!navigator.serviceWorker.controller,undefined,{timeout:60000});
-  await a.context.setOffline(true);
+  await a.offline(true);
+  assert.equal(await a.page.evaluate(()=>fetch('/api/status',{cache:'no-store'}).then(()=>true,()=>false)),false);
   await a.page.reload();
   await a.page.waitForSelector('body[data-screen=summaries]:not([data-loading])');
   await a.page.locator('.wl-sync[data-phase=offline]').waitFor();
@@ -41,7 +80,7 @@ test('offline relaunch, conflict review, sync, and sign out preserve private dat
   await a.page.locator('#new-video[open]').waitFor();
   assert.equal(await a.page.locator('#url').inputValue(),pageUrl);
   assert.equal(await a.page.getByLabel('Generate a summary').isChecked(),false);
-  assert.equal(a.page.url(),origin+'/summaries.html');
+  assert.equal(a.page.url(),a.base+'/summaries.html');
   assert.equal(await a.page.locator('#videos article').count(),0);
   await a.page.locator('#cancel').click();
   const saved=await a.page.evaluate(pageUrl=>Watchlater.browser.runtime.sendMessage({
@@ -50,7 +89,7 @@ test('offline relaunch, conflict review, sync, and sign out preserve private dat
   assert.ok(saved.ok);
   await a.page.locator('#videos article').waitFor();
   await pad(a.page,'First observation');
-  await a.context.setOffline(false);
+  await a.offline(false);
   await synced(a.page);
   const keys=await a.page.evaluate(async()=>Promise.all((await caches.keys()).map(async key=>
     (await (await caches.open(key)).keys()).map(r=>new URL(r.url).pathname))));
@@ -58,7 +97,7 @@ test('offline relaunch, conflict review, sync, and sign out preserve private dat
   assert.equal(keys.flat().some(path=>/^\/(api|v1|mcp)(?:\/|$)/.test(path)),false);
   await login(b.page,account);
   assert.equal(await pad(b.page),'First observation');
-  await a.context.setOffline(true);
+  await a.offline(true);
   await a.page.reload();
   await a.page.locator('#videos article').waitFor();
   await pad(a.page,'Draft written offline');
@@ -67,7 +106,7 @@ test('offline relaunch, conflict review, sync, and sign out preserve private dat
   assert.equal(await pad(a.page),'Draft written offline');
   await pad(b.page,'A separate field note');
   await synced(b.page);
-  await a.context.setOffline(false);
+  await a.offline(false);
   await a.page.locator('.wl-sync[data-phase=conflict]').click();
   const d=current(a.page);
   await d.locator('details').first().locator('summary').click();
@@ -110,8 +149,8 @@ test('offline relaunch, conflict review, sync, and sign out preserve private dat
   await button(current(a.page),'Sign out').click();
   await a.page.waitForSelector('#wl-login');
   assert.equal(await a.page.evaluate(async()=> (await indexedDB.databases()).some(d=>d.name.startsWith('watchlater-library-'))),false);
-  await a.context.setOffline(true);
-  await a.page.goto(origin+'/summaries.html');
+  await a.offline(true);
+  await a.page.goto('/summaries.html');
   await a.page.locator('#wl-login').waitFor();
   assert.doesNotMatch(await a.page.locator('body').innerText(),/Tundra field notes|Draft written offline/);
   await remove(b.page,account);
