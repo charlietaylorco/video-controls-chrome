@@ -163,6 +163,19 @@ Use a dedicated Cloudflare account configuration with Wrangler credentials in it
 export WATCHLATER_BUILD_DIR=/Volumes/Storage/DevCaches/watchlater/video-speed-chrome/release
 export WATCHLATER_PLAYER_ORIGIN=https://watchlater-player.charlie-36f.workers.dev
 npm run build:cloud
+```
+
+When the offline shell changes, test the handoff between releases. Keep the existing release live and run the following command in a separate terminal with the same build directory and Chromium configuration.
+
+```sh
+WATCHLATER_UPGRADE=1 WATCHLATER_ORIGIN=https://watchlater-library.charlie-36f.workers.dev node --test apps/tests/upgrade.live.cjs
+```
+
+Wait for “Offline note verified” before deploying. The test signs in to a temporary account, edits a note while disconnected and reopens it from the previous release. It waits up to five minutes for the staged version, verifies the note on another device and reopens the updated app offline. It performs no deployment itself.
+
+Deploy the changed Workers and verify the release.
+
+```sh
 (cd "$WATCHLATER_BUILD_DIR/watchlater/apps/player" && wrangler deploy)
 (cd "$WATCHLATER_BUILD_DIR/watchlater/apps/cloud" && wrangler deploy)
 WATCHLATER_ORIGIN=https://watchlater-library.charlie-36f.workers.dev node --test apps/tests/deployment.live.cjs
