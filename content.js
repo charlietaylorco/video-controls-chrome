@@ -1383,8 +1383,14 @@
 
   const youtubePage = ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"].includes(location.hostname);
   const youtubeTimeline = ".ytp-progress-bar-container,.ytp-progress-bar,.ytPlayerProgressBarHost";
-  // Our own Summaries and Review players already have summary controls.
-  const summaryEmbed = window !== window.top && /^https?:\/\//.test(location.ancestorOrigins[location.ancestorOrigins.length - 1]) &&
+  // The hosted library plays YouTube through a separate player origin. It
+  // owns the account's save actions. Keep the extension's playback tools,
+  // without previewing or saving to the unrelated local profile on hover.
+  const frameOrigins = location.ancestorOrigins;
+  const hostedPlayer = frameOrigins?.length === 2 &&
+    frameOrigins[0] === "https://watchlater-player.charlie-36f.workers.dev" &&
+    frameOrigins[1] === "https://watchlater-library.charlie-36f.workers.dev";
+  const summaryEmbed = !hostedPlayer && window !== window.top && /^https?:\/\//.test(frameOrigins?.[frameOrigins.length - 1]) &&
     MVSReaderCore.youtubeEmbed(location.href);
   const opensSummarySidebar = () => Boolean(summaryEmbed) || location.pathname === "/watch";
   const getSummaryUrl = source => summaryEmbed || MVSReaderCore.canonical(getAssociatedPageUrl(source));
@@ -1917,7 +1923,7 @@
   };
 
   const isYouTubeReaderSaveUrl = (value) => {
-    if (!value) {
+    if (hostedPlayer || !value) {
       return false;
     }
 
