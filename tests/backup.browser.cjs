@@ -234,6 +234,12 @@ test('extension Settings, current results and one card export content offline wi
   assert.match(md,/Moraine 🧊/);
   assert.match(md,/Revisit in spring/);
   assert.doesNotMatch(md,/Erosion|Reader summary|Ice and stone/);
+  // A local read failure must still offer the separate encrypted backup.
+  await page.evaluate(() => { MVSBackup.captureContent = async () => { throw Error('read failed'); }; });
+  await page.locator('#export-content').click();
+  await dialog.getByText(/Couldn’t read the local library/).waitFor();
+  await dialog.getByRole('link',{name:'Export backup'}).click();
+  await page.locator('#backup-dialog[open] #backup-cancel').click();
   await page.goto(new URL('summaries.html',worker.url()).href);
   await page.locator('#videos .more-tools').first().click();
   await page.locator('.wl-export-video:visible').click();
@@ -259,6 +265,15 @@ test('extension Settings, current results and one card export content offline wi
   assert.equal(referrer,undefined);
   assert.equal(await online.evaluate(()=>window.opener===null),true);
   await online.close();
+  // After an unpacked update, the running worker may still be the previous
+  // version, which only handles backup messages from Settings.
+  await page.evaluate(() => {
+    const post = ServiceWorker.prototype.postMessage;
+    ServiceWorker.prototype.postMessage = function(message,...args) {
+      if (message?.type === 'profile-backup' && message.action === 'content') return;
+      return post.call(this,message,...args);
+    };
+  });
   await page.locator('[popovertarget=themes]').click();
   await page.locator('#export-content').click();
   assert.equal(await scope.inputValue(),'shown');
@@ -266,6 +281,16 @@ test('extension Settings, current results and one card export content offline wi
   const selection=await download();
   assert.match(selection,/What a glacier leaves behind/);
   assert.doesNotMatch(selection,/Moraine/);
+  await page.locator('[popovertarget=themes]').click();
+  await page.locator('#export-content').click();
+  const [settings]=await Promise.all([context.waitForEvent('page'),dialog.getByRole('link',{name:'Export backup'}).click()]);
+  await settings.waitForURL(new URL('options.html#backup',worker.url()).href);
+  await settings.locator('#backup-export').click();
+  await settings.locator('#backup-password').fill(password);
+  await settings.locator('#backup-repeat').fill(password);
+  const [backup]=await Promise.all([settings.waitForEvent('download'),succeeds(settings,'Download backup')]);
+  assert.match(backup.suggestedFilename(),/\.mvsbackup$/);
+  await settings.close();
   // Content export must not grant Summaries access to the backup transport.
   const responded=await page.evaluate(async()=>{
     const message=new MessageChannel();

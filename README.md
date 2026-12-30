@@ -395,6 +395,8 @@ The extension reads only that player's available renditions and matching post me
 
 ## Backup and restore
 
+To move Summaries to [Watchlater](https://watchlater-library.charlie-36f.workers.dev/), follow steps 1 and 2, then choose **Account → Upload backup** on the web. **Choose videos to add** keeps the existing library. **Restore to account** replaces it. The **Export content** dialog links to the backup settings, and its own downloads are for reading in other tools.
+
 1. Finish your edits and wait for any summaries or chats to finish. Open **Extension options → Backup → Export backup**. Leave **Include connection tokens** on for a complete copy.
 2. Enter and confirm a password of at least 12 characters. Choose **Download backup** and keep the `.mvsbackup` file and its password in separate safe places. The extension cannot recover the password.
 3. On a fresh install, open **Extension options → Backup → Restore backup**, select the file, enter the password and choose **Check backup**. Check the date, counts and token setting. You can cancel here to check a file without restoring anything.

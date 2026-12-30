@@ -1,25 +1,20 @@
 // Extension-only transport. Hosted pages load the same export UI against
 // their open account database, with no extension permissions.
 (() => {
-  // A MessagePort keeps the file between trusted pages and their registered
-  // worker. The worker authenticates the calling page before accessing data.
-  async function request(action, values) {
-    const channel = new MessageChannel();
-    let timeout;
+  // An unpacked update can leave a previous worker running. Read from the
+  // extension origin here so content never needs a worker reply or a second
+  // in-memory copy of every transcript. Use the same schema owners as backup.
+  async function capture() {
+    if (window !== window.top) throw Error('Top-level extension page required');
+    let luna, reader;
     try {
-      const response = new Promise((resolve, reject) => {
-        const fail = () => reject({code:'worker'});
-        channel.port1.onmessage = event => event.data?.ok ? resolve(event.data) : reject(event.data);
-        channel.port1.onmessageerror = fail;
-        timeout = setTimeout(fail, 5 * 60 * 1000);
-        navigator.serviceWorker.ready.then(registration => {
-          registration.active.postMessage({type:'profile-backup', action, ...values}, [channel.port2]);
-        }).catch(fail);
-      });
-      return await response;
+      await Promise.all([import('./backup.js'), import('./luna-service.js'), import('./reader-watch-store.js')]);
+      luna = await MVSLuna.storage(indexedDB).open();
+      reader = await MVSReaderWatchStore.create().open();
+      return await MVSBackup.captureContent({storage:chrome.storage, luna, reader});
     } finally {
-      clearTimeout(timeout);
-      channel.port1.close();
+      luna?.close();
+      reader?.close();
     }
   }
 
@@ -34,13 +29,24 @@
   async function exportContent(id) {
     try {
       const module = await import(chrome.runtime.getURL('apps/web/exports.mjs'));
-      const capture = async () => (await request('content')).content;
-      await module.exportContent({actions:{capture},toast}, id);
+      const backup = document.createElement('a');
+      backup.className = 'wl-link';
+      backup.textContent = 'Export backup';
+      backup.href = chrome.runtime.getURL('options.html#backup');
+      backup.target = '_blank';
+      backup.rel = 'noopener';
+      const button = document.getElementById('backup-export');
+      if (button) backup.onclick = event => {
+        event.preventDefault();
+        backup.closest('dialog').close();
+        button.click();
+      };
+      await module.exportContent({actions:{capture},toast,backupLink:backup}, id);
     } catch {
       toast('Couldn’t open the exporter. Reload this tab and try again.');
     }
   }
-  globalThis.MVSProfile = {request,exportContent};
+  globalThis.MVSProfile = {exportContent};
   document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('export-content').onclick = event => {
       event.currentTarget.closest(':popover-open')?.hidePopover();
