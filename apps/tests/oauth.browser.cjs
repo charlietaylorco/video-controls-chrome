@@ -15,11 +15,13 @@ test('an OAuth client can connect through login, consent, and a restricted list,
     // Never navigate to a real third party with an authorization code.
     await page.route(redirectUrl+'**',route=>route.fulfill({contentType:'text/plain',body:'Return to the test client'}));
     const callback=async decision=>{
-      const [request]=await Promise.all([
-        page.waitForRequest(r=>r.url().startsWith(redirectUrl+'?')),
+      // The client can start a second authorization after denial. Wait for
+      // the intercepted callback to commit before navigating away from it.
+      await Promise.all([
+        page.waitForURL(url=>url.href.startsWith(redirectUrl+'?'),{waitUntil:'load'}),
         button(current(page),decision).click()
       ]);
-      return new URL(request.url());
+      return new URL(page.url());
     };
     await page.goto((await oauth.start()).href);
     await page.fill('[name=username]',account.name);
