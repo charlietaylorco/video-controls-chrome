@@ -81,9 +81,13 @@ export class Sync {
   }
   watch() {
     const wake=()=>{ if (!document.hidden && !this.blocked) this.sync().catch(()=>{}); };
-    const sleep=()=>{ if (document.hidden && !this.blocked) this.sync().catch(()=>{}); };
+    const sleep=()=>{ if (document.hidden && this.timer && !this.blocked) this.sync().catch(()=>{}); };
     const controller=this.listeners=new AbortController();
     const options={signal:controller.signal};
+    // A hidden tab can flush a scheduled edit. After pagehide, the document
+    // can no longer start a reliable request. The next page reads the outbox
+    // on startup, including a back/forward cache return (see app.mjs).
+    window.addEventListener('pagehide',()=>this.stop(),options);
     window.addEventListener('online',wake,options);
     window.addEventListener('offline',()=>this.report({phase:'offline'}),options);
     window.addEventListener('focus',wake,options);

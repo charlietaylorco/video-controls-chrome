@@ -95,6 +95,35 @@ test('actual Luna and Reader services sync incremental changes, cleared fields a
   assert.equal(await a.db(video),undefined);
   assert.deepEqual(await snapshot(b),await snapshot(a));
 });
+test('background sync flushes edits, but leaving the page hands queued writes to the next session',async t=>{
+  const {a,b,cloud,frames}=await devices(t);
+  const win=globalThis.window=new EventTarget(),doc=globalThis.document=new EventTarget();
+  t.after(()=>{a.sync.stop();delete globalThis.window;delete globalThis.document;});
+  a.sync.watch();
+  const visibility=hidden=>{
+    doc.hidden=hidden;
+    doc.dispatchEvent(new Event('visibilitychange'));
+  };
+  await seed(a);
+  a.sync.schedule(60000);
+  visibility(true);
+  await a.sync.active;
+  assert.equal(frames.length,1);
+  visibility(false);
+  await a.sync.active;
+  await a.store.storage.sync.set({firstSpeed:1.75});
+  a.sync.schedule(60000);
+  // WebKit can send pagehide before its final visibilitychange. Starting a
+  // fetch at that point leaves a cancelled request in a dying document.
+  win.dispatchEvent(new Event('pagehide'));
+  visibility(true);
+  await a.sync.active;
+  assert.equal(frames.length,1);
+  assert.ok((await a.store.status()).pending);
+  await new Sync(a.account,a.store,{cloud}).sync();
+  await b.sync.sync();
+  assert.deepEqual(await b.store.storage.sync.get(['firstSpeed']),{firstSpeed:1.75});
+});
 async function review(attempt) {
   let error;
   await assert.rejects(attempt,e=>{error=e;return e.code==='conflict';});
