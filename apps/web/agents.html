@@ -49,10 +49,12 @@
     <pre>node watchlater.mjs operations
 node watchlater.mjs describe search_library
 node watchlater.mjs get_access
+node watchlater.mjs list_channels --all
 node watchlater.mjs search_library --query design --status unwatched
 node watchlater.mjs export_content --include summaries,notes --format md --all --output design.md --query design</pre>
     <p>To export a caption excerpt, use an ID from your results. This example includes lines starting at 1:00 up to, but excluding, 1:30. The file keeps the original playback links and omits all other sections.</p>
     <pre>node watchlater.mjs export_content --ids M7lc1UVf-VE --start 60 --end 90 --format md --output excerpt.md</pre>
+    <p>With <code>--all</code>, the CLI collects each channel, category or list into a single group in library order. REST and MCP group videos on each page. When combining those pages yourself, join lists by ID and channels or categories by name.</p>
     <p><code>--all</code> follows the cursors. <code>--output</code> creates a new file only when the entire request succeeds. Without it, the command writes to standard output as it runs. Pass private inputs as a JSON object via <code>--stdin</code> to keep them out of shell history.</p>
     <h2>REST API</h2>
     <p>Use an agent key with the <a href="/openapi.json">OpenAPI 3.1 description</a>. The OAuth tokens for MCP work only at the MCP endpoint. Start with <code>GET /v1/access</code>, then <code>GET /v1/videos?limit=10&amp;include=summaries</code>. For a Markdown export, set <code>WATCHLATER_TOKEN</code> in your secret environment and run this JavaScript in Node.</p>

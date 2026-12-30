@@ -260,6 +260,8 @@ test('downloaded CLI follows all cursors, writes complete private files and pres
   const tags=[],items=[];
   for (const [i,id] of ['abcdefghijk','lmnopqrstuv','01234567890'].entries()) {
     const text=JSON.stringify({id,url:'https://www.youtube.com/watch?v='+id,title:'Test '+i,
+      author:i===1?'Lee':'Mira',category:'Research',
+      lists:{memberships:[{id:i===1?'notes-b':'notes-a',name:'Field notes'}]},
       ...(i===1?{summaries:{text:'Only middle item'}}:{}),notes:'Never published',
       transcripts:{text:'Soon Later',cues:[[0,5],[5,10]]}});
     const tag=await cipher.tag('body/'+text);
@@ -293,6 +295,16 @@ test('downloaded CLI follows all cursors, writes complete private files and pres
   const results=JSON.parse(await call(['list_videos','--all','--limit','1']));
   assert.equal(results.items.length,3);
   assert.equal(results.next,null);
+  const groups=async name=>JSON.parse(await call([name,'--all','--limit','1'])).items;
+  const ids=results.items.map(video=>video.id);
+  assert.deepEqual(await groups('list_channels'),[
+    {name:'Mira',videoIds:[ids[0],ids[2]]},{name:'Lee',videoIds:[ids[1]]}
+  ]);
+  assert.deepEqual(await groups('list_categories'),[{name:'Research',videoIds:ids}]);
+  assert.deepEqual(await groups('list_lists'),[
+    {id:'notes-a',name:'Field notes',videoIds:[ids[0],ids[2]]},
+    {id:'notes-b',name:'Field notes',videoIds:[ids[1]]}
+  ]);
   assert.equal(JSON.parse(await call(['search_library','--stdin'],0,'{"query":"middle"}')).items[0].id,'lmnopqrstuv');
   assert.match(await call(['get_video','--id',id,'--include','notes'],1),/403/);
   assert.match(await call(['get_access'],1,'',{WATCHLATER_BASE_URL:'https://outside.example'}),/server origin/);

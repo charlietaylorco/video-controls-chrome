@@ -102,6 +102,7 @@ async function request(op,input,token) {
 }
 async function* run(op,params,all,token) {
   const exporting=op.name==='export_content',format=params.format||'md';
+  const groups=['list_lists','list_channels','list_categories'].includes(op.name)?new Map():null;
   let revision,header,previous=false,result;
   const seen=new Set();
   if (exporting && all && format==='json') yield '[';
@@ -135,7 +136,20 @@ async function* run(op,params,all,token) {
     } else {
       const field=op.name==='get_transcript'?'lines':'items';
       result??={...page,next:null,[field]:[]};
-      for (const row of page[field]) result[field].push(row);
+      for (const row of page[field]) {
+        // A server page covers videos. Reassemble each group in library
+        // order across pages, keeping same-named lists distinct by ID.
+        if (groups) {
+          const key=row.id??row.name;
+          const prior=groups.get(key);
+          if (prior) {
+            prior.videoIds.push(...row.videoIds);
+            continue;
+          }
+          groups.set(key,row);
+        }
+        result[field].push(row);
+      }
     }
     if (!page.next) break;
     if (seen.has(page.next)||!/^\d+-\d+$/.test(page.next)) stop('Invalid pagination cursor.');
