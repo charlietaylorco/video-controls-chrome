@@ -126,7 +126,43 @@ test('a failed player preserves the last position and has an accessible fallback
   assert.equal(await link.getAttribute('href'),'https://www.youtube.com/watch?v=abcdefghijk&t=44s');
   assert.match(await page.locator('.player-fallback').textContent(),/0:44/);
   await until(page,r=>r.resumeSeconds===44&&!r.watched);
+  const retry=button(page,'Retry player');
+  assert.equal(await retry.count(),1);
+  await screenshot(page,'phone-playback-retry');
+  await retry.click();
+  await page.locator('.wl-speeds').waitFor();
+  const reloaded=page.frame({url:url=>url.origin===playerOrigin});
+  assert.notEqual(reloaded,frame);
+  await reloaded.waitForFunction(()=>testPlayer.position===44&&testPlayer.speed===2);
+  assert.equal(await page.locator('.player-fallback').count(),0);
+  assert.equal(await retry.count(),0);
+  assert.equal(await page.locator('.video-media iframe').count(),1);
+  assert.equal(await page.locator('.wl-speeds').count(),1);
   await page.locator('.player-close').click();
   assert.equal(await page.locator('.wl-speeds').count(),0);
+  await remove(page,account);
+});
+
+test('retry recovers from a blocked YouTube API without leaving the expanded video',async t=>{
+  let loads=0;
+  const browser=await open(t),account=testAccount();
+  const {page}=await device(t,browser,{setup:async context=>{
+    await context.route(playerOrigin+'/**',route=>route.continue());
+    await context.route('https://www.youtube.com/iframe_api',route=>++loads===1?route.abort():
+      route.fulfill({contentType:'text/javascript',body:youtube}));
+  }});
+  await login(page,account,true);
+  await page.click('#add');
+  await page.fill('#url','https://youtu.be/abcdefghijk');
+  await page.click('#url-form [type=submit]');
+  await page.click('#videos .thumbnail-link');
+  await page.locator('.player-fallback').waitFor();
+  await page.locator('.player-heading .expand-video').click();
+  const card=page.locator('.focus-video');
+  await button(card,'Retry player').click();
+  await card.locator('.wl-speeds').waitFor();
+  assert.equal(await card.getByLabel('Current playback speed').inputValue(),'1');
+  assert.equal(await page.locator('.player-fallback').count(),0);
+  assert.equal(loads,2);
   await remove(page,account);
 });

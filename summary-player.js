@@ -511,12 +511,12 @@
       if (pinned && pinned === current?.frame) unpin();
       return openPlayer(null,seconds,{...options,play:true});
     }
-    async function openPlayer(anchor, seconds, {transfer,queued=false,play=false,queueRate} = {}) {
+    async function openPlayer(anchor, seconds, {transfer,queued=false,play=false,queueRate,reload=false} = {}) {
       if (anchor === thumb && row.watching && !row.watched && Number.isSafeInteger(row.resumeSeconds) && row.resumeSeconds > 0)
         seconds = row.resumeSeconds;
       // A sidebar position or a timeline click has no timestamp link.
       const href = anchor?.href ?? url + '&t=' + seconds + 's';
-      if (anchor !== thumb && current?.frame?.isConnected) {
+      if (!reload && anchor !== thumb && current?.frame?.isConnected) {
         const {frame} = current;
         showFallback(null);
         remember(frame);
@@ -603,7 +603,14 @@
         syncThumbnail();
         badge.hidden = true;
         media.append(frame);
-        if (hosted) attempt.controls = Watchlater.playbackControls?.(parent,rate=>sendQueueRate(frame,rate));
+        if (hosted) attempt.controls = Watchlater.playbackControls?.(parent,rate=>sendQueueRate(frame,rate),()=>{
+          if (current !== attempt) return;
+          // Recreate the frame here so the player still sees its trusted
+          // parent as referrer. The failed frame may never answer a seek.
+          const resume = attempt.position?.resumeSeconds ?? seconds ?? 0;
+          const rate = attempt.position ? attempt.rate : queueRate;
+          void openPlayer(null,resume,{reload:true,queued,play,queueRate:rate});
+        });
         if (play) watchStart(seconds);
         remember(frame);
         if (anchor !== thumb && !parent.classList.contains('focus-video')) media.scrollIntoView({block:'nearest'});

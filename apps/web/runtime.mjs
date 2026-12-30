@@ -111,7 +111,7 @@ export function runtime(app) {
   const videos=app.videos=installVideos(app);
   globalThis.Watchlater={browser,openVideo,documentId:device,playerOrigin,
     openReader:row=>readerDocument(app,row),
-    playbackControls:(card,send)=>playbackControls(card,send,local),
+    playbackControls:(card,send,retry)=>playbackControls(card,send,retry,local),
     importFile:app.actions.importFile,exportContent:app.actions.exportContent,addVideo:videos.add,attachTranscript:videos.attach,
     providerFetch:provider.providerFetch,duration:provider.duration,channelId:provider.channelId,
     addChannel:(list,save)=>addChannel(app,list,save)};

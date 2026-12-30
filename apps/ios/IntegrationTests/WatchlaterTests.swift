@@ -87,6 +87,22 @@ final class WatchlaterTests: XCTestCase {
         add(attachment)
     }
 
+    // A local firewall or offline provider can block the public YouTube
+    // player. Only accept the recovery UI when an independent, cookie-free
+    // request confirms the network failure. A broken embed still fails.
+    private func playerAPIUnreachable() async throws -> Bool {
+        let url = try XCTUnwrap(URL(string: "https://www.youtube.com/iframe_api"))
+        let client = URLSession(configuration: .ephemeral)
+        defer { client.invalidateAndCancel() }
+        do {
+            let (_, response) = try await client.data(for: URLRequest(url: url, timeoutInterval: 10))
+            return (response as? HTTPURLResponse)?.statusCode != 200
+        } catch let error as URLError {
+            return [.cannotConnectToHost, .cannotFindHost, .notConnectedToInternet,
+                    .timedOut, .networkConnectionLost, .dnsLookupFailed].contains(error.code)
+        }
+    }
+
     @MainActor
     func testAccountLibraryAndEdits() async throws {
         try await exerciseLibrary(compact: false)
@@ -214,7 +230,30 @@ final class WatchlaterTests: XCTestCase {
             """) == "ready"
         }
         let controls = try await script(page, "return document.querySelector('.focus-video .wl-speeds select')?.value")
-        XCTAssertEqual(controls, "1")
+        if controls.isEmpty {
+            let blocked = try await playerAPIUnreachable()
+            XCTAssertTrue(blocked, "YouTube is reachable but the speed control did not load")
+            let retry = try await script(page, """
+              const card = document.querySelector('.focus-video')
+              if (!card.querySelector('.wl-speeds[hidden]') || !card.querySelector('.wl-retry-player')?.offsetWidth) return ''
+              const message = card.querySelector('.player-fallback').textContent
+              const oldFrame = card.querySelector('iframe')
+              card.querySelector('.wl-retry-player').click()
+              return oldFrame.isConnected ? '' : message
+            """)
+            XCTAssertEqual(retry, "Open at 0:00 on YouTube ↗")
+            try await wait("the replacement player or another retry") {
+                try await self.script(page, """
+                  const card = document.querySelector('.focus-video')
+                  if (!card.querySelector('.wl-speeds:not([hidden]), .wl-retry-player')) return ''
+                  return new URL(card.querySelector('iframe').src).searchParams.get('video')
+                """) == video.id
+            }
+            print("Watchlater test checked the blocked YouTube API and replaced the failed player.")
+        } else {
+            XCTAssertEqual(controls, "1")
+            print("Watchlater test confirmed the YouTube playback speed.")
+        }
         try await Task.sleep(for: .milliseconds(550))
         try capture(window, name: "Summaries")
         session.closeWeb()

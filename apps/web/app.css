@@ -75,11 +75,13 @@ body:has(.videos[data-columns="3"]) .wl-bar,body[data-screen=feed] .wl-bar { max
 }
 .wl-work { padding:10px 14px; background:var(--surface); border:1px solid var(--line); margin-bottom:12px; border-radius:12px }
 .wl-speeds { display:flex; gap:4px; flex-wrap:wrap; margin:7px 0; align-items:center }
-.wl-speeds :is(button,select) {
+.wl-speeds :is(button,select),.wl-retry-player {
   border:0; font:550 13px/1.2 system-ui,sans-serif; font-variant-numeric:tabular-nums;
   min-height:32px; min-width:34px; border-radius:8px; background:var(--chip); color:var(--text);
   padding:4px 7px; cursor:pointer; text-align:center
 }
+.wl-retry-player { margin:6px 0; min-height:44px; padding-inline:14px }
+.wl-retry-player:hover { box-shadow:inset 0 0 0 1px var(--muted) }
 .wl-speeds button:is(:first-child,:nth-child(3)) { font-size:18px }
 .wl-speeds button[aria-pressed=true] { background:var(--accent); color:var(--accent-text) }
 .wl-speeds button:hover:enabled { box-shadow:inset 0 0 0 1px var(--muted) }

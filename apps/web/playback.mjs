@@ -2,7 +2,7 @@ import {node,action} from './ui.mjs';
 
 // The hosted player runs on a different origin. Keep controls beside it and
 // only offer speeds advertised by the current YouTube video.
-export function playbackControls(card,setRate,storage) {
+export function playbackControls(card,setRate,retryPlayer,storage) {
   const bar=node('div',undefined,'wl-speeds');
   bar.setAttribute('role','group');
   bar.ariaLabel='Playback speed';
@@ -32,11 +32,18 @@ export function playbackControls(card,setRate,storage) {
   bar.append(less,menu,more,...presets);
   bar.hidden=true;
   card.querySelector('.player-heading').after(bar);
+  const retry=action('Retry player',retryPlayer,'wl-retry-player');
+  // The isolated player reports a failed YouTube API after 16 seconds. If
+  // our iframe itself never loaded, it can't send even that message.
+  const timeout=setTimeout(()=>update({unavailable:true}),20000);
   function update(data) {
+    clearTimeout(timeout);
     if (data.unavailable) {
       bar.hidden=true;
+      bar.after(retry);
       return;
     }
+    retry.remove();
     if (Array.isArray(data.rates)) {
       const next=[...new Set(data.rates.slice(0,64).filter(v=>Number.isFinite(v)&&v>=.01&&v<=16))].sort((a,b)=>a-b);
       if (String(available)!==String(next)) {
@@ -54,5 +61,5 @@ export function playbackControls(card,setRate,storage) {
       button.setAttribute('aria-pressed',String(rate===index+1));
     });
   }
-  return {update,remove:()=>bar.remove()};
+  return {update,remove(){clearTimeout(timeout);bar.remove();retry.remove();}};
 }
