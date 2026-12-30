@@ -58,6 +58,7 @@ export async function exportContent(app,singleId) {
   const choices=sectionChoices();
   const search=node('input');
   search.type='search';
+  search.maxLength=300;
   search.placeholder='Search videos, notes, captions…';
   search.ariaLabel='Search export';
   const days=node('input'); days.type='date';

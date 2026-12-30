@@ -125,6 +125,25 @@ export function selectSections(item,selected,{includeSupplemental=false}={}) {
   if (sources) Object.assign(record,sources[selected.find(key=>Object.hasOwn(sources,key))]);
   return record;
 }
+// Match the original text so the resulting offsets still refer to the
+// transcript's UTF-16 cues. Case conversion can change the string length.
+export function literalSearch(query) {
+  return new RegExp(query.trim().replace(/[.*+?^$\x7b\x7d()|[\]\\]/g,'\\$&'),'giu');
+}
+export function searchHit(row,query) {
+  const pattern=literalSearch(query);
+  const fields=[['title',row.title],['author',row.author],['category',row.category],['summaries',row.summaries?.text],
+    ['notes',row.notes],['transcripts',row.transcripts?.text],['reader',row.reader?.title],
+    ['reader',row.reader?.author],['reader',row.reader?.summary],...(row.reader?.tags||[]).map(t=>['reader',t]),
+    ...(row.lists?.memberships||[]).map(l=>['lists',l.name]),
+    ...(row.chats||[]).flatMap(c=>[['chats',c.question],['chats',c.answer],['chats',c.quote]]),
+    ...(row.takeaways||[]).map(t=>['takeaways',t.text]),['id',row.id]];
+  for (const [field,value] of fields) {
+    if (typeof value!=='string') continue;
+    const match=pattern.exec(value);
+    if (match) return {field,match};
+  }
+}
 export function matches(row,filters={}) {
   const {ids,query,list,author,category,after,before,status,has}=filters;
   if (ids && !ids.includes(row.id) || list && !row.lists?.memberships.some(l=>l.id===list) ||
@@ -136,14 +155,7 @@ export function matches(row,filters={}) {
       status==='unwatched'?row.watched||row.archived||row.supplemental:status==='archived'?!row.archived:
       status==='active'?row.archived||row.supplemental:status==='watching'?!row.watching:
       status==='reader'?!row.reader:status && status!==row.status) return false;
-  if (query) {
-    const q=query.trim().toLowerCase();
-    const fields=[row.id,row.title,row.author,row.category,row.summaries?.text,row.notes,row.transcripts?.text,
-      row.reader?.title,row.reader?.summary,...(row.reader?.tags||[]),...(row.lists?.memberships||[]).map(l=>l.name),
-      ...(row.chats||[]).flatMap(c=>[c.question,c.answer]),...(row.takeaways||[]).map(t=>t.text)];
-    if (!fields.some(field=>field?.toLowerCase().includes(q))) return false;
-  }
-  return true;
+  return !query || !!searchHit(row,query);
 }
 export function select(records,selected,filters) {
   return records.map(row=>selectSections(row,selected)).filter(row=>row&&matches(row,filters));

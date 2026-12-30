@@ -1,5 +1,5 @@
 import {operations,validate,sectionFor,fault} from '../web/operations.mjs';
-import {captionExcerpt,matches,selectSections,timedLines} from '../web/records.mjs';
+import {captionExcerpt,literalSearch,matches,searchHit,selectSections,timedLines} from '../web/records.mjs';
 import {formatted,formats} from '../web/formats.mjs';
 import {permittedSections} from '../web/access.mjs';
 import {fail,result,readJSON} from './http.mjs';
@@ -11,35 +11,30 @@ function offset(cursor,rev) {
   return Number(match[2]);
 }
 const cursor=(rev,n)=>n===null?null:rev+'-'+n;
+function context(match) {
+  const {input:text,index:i}=match;
+  let first=Math.max(0,i-60),last=Math.min(text.length,i+match[0].length+120);
+  if (first && /[\uDC00-\uDFFF]/.test(text[first])) first--;
+  if (last<text.length && /[\uD800-\uDBFF]/.test(text[last-1])) last++;
+  return text.slice(first,last);
+}
 function snippet(row,query) {
-  const fields=[['title',row.title],['author',row.author],['category',row.category],['summaries',row.summaries?.text],
-    ['notes',row.notes],['transcripts',row.transcripts?.text],['reader',row.reader?.summary],
-    ...(row.chats||[]).flatMap(c=>[['chats',c.question],['chats',c.answer]]),...(row.takeaways||[]).map(t=>['takeaways',t.text])];
-  for(const [field,value] of fields) {
-    const i=value?.toLowerCase().indexOf(query.trim().toLowerCase())??-1;
-    if (i<0) continue;
-    const hit={field,text:value.slice(Math.max(0,i-60),i+180)};
-    if (field==='transcripts') {
-      const cue=row.transcripts.cues.findLast(([start])=>start<=i);
-      if (cue) {hit.seconds=cue[1];hit.url=row.url+'&t='+cue[1]+'s';}
-    }
-    return hit;
+  const {field,match}=searchHit(row,query);
+  const hit={field,text:context(match)};
+  if (field==='transcripts') {
+    const cue=row.transcripts.cues?.findLast(([start])=>start<=match.index);
+    if (cue) {hit.seconds=cue[1];hit.url=row.url+'&t='+cue[1]+'s';}
   }
+  return hit;
 }
 function quotes(row,query) {
   const {text,cues=[]}=row.transcripts;
-  const needle=query.trim().replace(/[.*+?^$\x7b\x7d()|[\]\\]/g,'\\$&');
   const excerpts=[];
   let more=false;
-  // Match on the original text. Lower-casing the entire transcript can shift
-  // UTF-16 offsets and attach a quote to the wrong cue in some languages.
-  for (const match of text.matchAll(new RegExp(needle,'giu'))) {
+  for (const match of text.matchAll(literalSearch(query))) {
     if (excerpts.length===5) {more=true;break;}
-    const i=match.index,seconds=cues.findLast(([start])=>start<=i)?.[1]??null;
-    let first=Math.max(0,i-64),last=Math.min(text.length,i+match[0].length+120);
-    if (first && /[\uDC00-\uDFFF]/.test(text[first])) first--;
-    if (last<text.length && /[\uD800-\uDBFF]/.test(text[last-1])) last++;
-    excerpts.push({text:text.slice(first,last),match:match[0],seconds,
+    const seconds=cues.findLast(([start])=>start<=match.index)?.[1]??null;
+    excerpts.push({text:context(match),match:match[0],seconds,
       url:seconds===null?row.url:row.url+'&t='+seconds+'s'});
   }
   return {videoId:row.id,title:row.title,url:row.url,excerpts,more};

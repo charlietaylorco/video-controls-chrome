@@ -178,11 +178,26 @@ test('caption search keeps multilingual offsets, limits excerpts and does not in
   assert.equal(data.items[0].excerpts[0].url,item.url+'&t=62s');
   assert.equal(data.items[0].excerpts[0].match,match);
   assert.equal(data.items[0].excerpts[1].seconds,91);
+  const library=(await access('/v1/search?query='+encodeURIComponent(match))).data.items[0];
+  assert.equal(library.match.seconds,62);
+  assert.equal(library.match.url,item.url+'&t=62s');
+  const list=(await rpc('tools/call',{name:'search_library',arguments:{query:'Field notes'}})).data.result;
+  assert.deepEqual(list.structuredContent.items[0].match,{field:'lists',text:'Field notes'});
   assert.deepEqual((await access('/v1/transcripts/search?query=galaxy')).data.items,[]);
   await publish({...item,transcripts:{text:match,cues:[]}});
   const hit=(await rpc('tools/call',{name:'search_transcripts',arguments:{query:match}})).data.result.structuredContent.items[0];
   assert.deepEqual(hit.excerpts,[{text:match,match,seconds:null,url:item.url}]);
   assert.equal(hit.more,false);
+});
+test('library snippets keep long literal matches and Unicode boundaries in every granted section',async t=>{
+  const {access,publish}=await fixture(t,['videos:read','reader:read','transcripts:read']);
+  const match='☀{[.*?]}'.repeat(26);
+  const text='🧊'+'A'.repeat(59)+match+'B'.repeat(119)+'🌄';
+  await publish({...item,transcripts:{text,cues:[]},reader:{title:'Reader title',tags:['astronomy']}});
+  const search=async query=>(await access('/v1/search?query='+encodeURIComponent(query))).data.items[0].match;
+  assert.deepEqual(await search(match),{field:'transcripts',text});
+  assert.deepEqual(await search('astronomy'),{field:'reader',text:'astronomy'});
+  assert.deepEqual(await search(id),{field:'id',text:id});
 });
 test('REST and MCP export only the requested caption window with absolute times',async t=>{
   const {access,publish,rpc}=await fixture(t);
