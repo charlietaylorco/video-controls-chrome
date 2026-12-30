@@ -10,6 +10,7 @@ body[data-loading]::before {
 .wl-stack select:focus-visible { outline:2px solid var(--focus); outline-offset:2px }
 /* Keep the previous account dialog open for Back and focus restoration.
    Only the active dialog and its backdrop should be visible. */
+.wl-dialog { box-sizing:border-box }
 .wl-dialog[open]:has(~ .wl-dialog[open]) { opacity:0 }
 .wl-dialog[open]:has(~ .wl-dialog[open])::backdrop { background:transparent; backdrop-filter:none }
 body[data-screen=account] {

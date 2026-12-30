@@ -32,6 +32,14 @@ test('recovery on a fresh device retains private data, rotates the code and requ
   const d=current(b.page);
   await button(b.page,'Use a recovery code').click();
   assert.equal(await d.getByLabel('Username').inputValue(),account.name);
+  const fits=()=>d.evaluate(el=>{
+    const {left,right,top,bottom}=el.getBoundingClientRect();
+    return left>=0 && top>=0 && right<=innerWidth && bottom<=innerHeight && el.scrollWidth<=el.clientWidth+1;
+  });
+  for (const [width,height] of [[320,568],[390,844],[480,320],[375,812]]) {
+    await b.page.setViewportSize({width,height});
+    assert.ok(await fits(),'Recovery dialog must fit '+width+' × '+height);
+  }
   await d.getByLabel('Recovery code').fill('0'.repeat(32));
   await d.getByLabel('New password',{exact:true}).fill(next);
   await d.getByLabel('Repeat new password').fill(next);
@@ -44,7 +52,7 @@ test('recovery on a fresh device retains private data, rotates the code and requ
   account.password=next;
   const renewal=await d.getByLabel('New recovery code').inputValue();
   assert.ok(renewal&&renewal!==code);
-  assert.ok(await d.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  assert.ok(await fits());
   await button(d,'Done').click();
   assert.equal(await b.page.locator('[name=password]').inputValue(),'');
   await a.page.reload();
