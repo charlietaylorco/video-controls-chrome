@@ -1,0 +1,40 @@
+# Watchlater for iPhone and iPad
+
+The signed development build is for devices covered by its provisioning profile. Use [Xcode’s distribution flow](https://developer.apple.com/documentation/xcode/distributing-your-app-for-beta-testing-and-releases) for a TestFlight or App Store build. Keep the signing team and the Keychain group consistent across the app, Watchlater Share and Watchlater for Safari.
+
+## Suggested store listing
+
+**Watchlater**
+
+Video notes and captions
+
+Save a YouTube video from the share sheet and pick it up when you have time. Put a few videos in your queue, group them into lists and keep a Scratchpad beside each one.
+
+Find a passage by searching your notes, captions or summaries. Tap a timestamp to jump back to the video. Turn a useful idea into a takeaway or export the passage as a Markdown note with a link to the original moment.
+
+Your Watchlater account keeps your library in sync with the web app. Bring an encrypted backup from the Chrome extension, restore your whole library or add just the videos you choose. You can also make a fresh backup in Files.
+
+Add captions from text or a subtitle file. Optional summaries and chat use your own OpenAI API key and may incur charges. Playback and cloud services need an internet connection. Some videos can only play on YouTube.
+
+## Device checks before distribution
+
+Use disposable accounts and original sample notes. Keep passphrases, keys, device identifiers and personal library content out of screenshots and test reports.
+
+| Test | Expected result |
+| --- | --- |
+| Install on a provisioned iPhone and iPad. Create a personal test account. Save a public, embeddable YouTube link. | The title and thumbnail appear. Play, pause, seek, change speed, rotate the device and return to the queue. Check resume position on a second device. |
+| Add a Scratchpad line beginning with a timestamp. Paste timed captions. Search each source. | Tapping a timestamp opens the correct video at that point. Hidden lists stay private to their own list view. |
+| Export a full backup to Files. On a second account, open the file, enter a wrong password, then preview it correctly. | A wrong password makes no changes. Check selected import and full replacement separately. Compare video counts, note text, chats, settings and queue order. |
+| Interrupt an upload, reconnect, retry, then edit the same note on two devices while one is offline. | A partial upload leaves the original library intact. A conflicting edit requires review. Reopen after syncing and compare the chosen text on both devices. |
+| Share a link from Safari and from the YouTube app. Allow the Safari extension on a single video site. | Confirm the account before saving. Open Watchlater and check for a single new entry. Verify speed controls, caption preview where available, and disabling the extension. |
+| Open the Add video, Queue and Search actions in Shortcuts. Export a short caption excerpt, then an encrypted backup. | Each action opens its intended screen. Files and the system share sheet receive two separate documents. Cancel and retry sharing. |
+| Test a narrow phone, landscape, iPad multitasking, VoiceOver, larger text, hardware keyboard, dark mode and Reduce Motion. | Search, prompts, media controls, permission explanations, restore confirmation and account deletion remain reachable and legible. |
+| Revoke a list-scoped agent, remove a device and delete the test account from Account. | The old agent and signed-out device cannot sync again. Check sign-out and offline relaunch on each device that retained a local copy. |
+
+## Review handoff
+
+1. Set the next build number in [project.yml](project.yml), regenerate the project and repeat the [release checks](../README.md#verification). Archive with a new external path. Inspect the bundled provisioning profiles, Keychain entitlements, privacy manifests and signatures for all three targets.
+2. Supply the release owner’s support contact and a support page. Review the public [privacy and recovery guide](https://watchlater-library.charlie-36f.workers.dev/privacy.html) and the account deletion path. Complete [App Privacy](https://developer.apple.com/help/app-store-connect/manage-app-information/manage-app-privacy/) with the actual providers and regions enabled at release. Include the embedded player, optional connections and account-linked data in the assessment.
+3. Review [export compliance](https://developer.apple.com/help/app-store-connect/manage-app-information/overview-of-export-compliance/) for the version being distributed. The app uses HTTPS, the device Keychain and Web Crypto for library and backup encryption. No exemption is assumed here.
+4. Provide Apple with a working, isolated review account through App Store Connect and keep the service available during review. See [Apple’s review guidelines](https://developer.apple.com/app-store/review/guidelines/). Use synthetic notes, timed captions and saved summaries. Keep personal credentials and billable provider keys out of the account. Document the optional provider setup and any features needing special access.
+5. Capture screenshots on the intended device sizes. Show the library, timestamped notes, queue, search results and export preview. Submit only after the release owner approves the build, privacy answers, support details and listing.

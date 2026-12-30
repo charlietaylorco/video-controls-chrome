@@ -1,0 +1,855 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		084BB3F7BB3EBFED085A8F90 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = AEEC6B079C16606E53B09401 /* PrivacyInfo.xcprivacy */; };
+		0A4010CAB3E0F49ECE91E207 /* LibraryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 103813F82C3BF20F9BA93FEB /* LibraryViews.swift */; };
+		185D8218CEC4CE4AF9066D87 /* watchlater-48.png in Resources */ = {isa = PBXBuildFile; fileRef = EB81A04BB50DCE2D2124BBFA /* watchlater-48.png */; };
+		1C8AFAF7BA2B1665000F251A /* SaveToWatchlater.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C4F1E9BF359E505669E774C7 /* SaveToWatchlater.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		23AF3EEF1B6AE325F45CED7E /* Safari.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4769C6776E9EAB68F8F8E72E /* Safari.swift */; };
+		2696BFE49F59849C1A3D1766 /* popup.css in Resources */ = {isa = PBXBuildFile; fileRef = B6C753289C3CA2DE1667512B /* popup.css */; };
+		2BDD0C36F1AB96D78C27359B /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92A465288E3FD9B0A3C58AF5 /* Library.swift */; };
+		300ADD4BC0DD4FE1C60FBCBB /* AddVideoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF4D3BF584E65C12E42E94C4 /* AddVideoView.swift */; };
+		32578E158974A9F0B1609A97 /* Inbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEA1DDD4FC15CC345C4548DB /* Inbox.swift */; };
+		3C90C5EEAF88A7B4201E6868 /* WatchlaterApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03CBA81988AB059DCDE9D3DA /* WatchlaterApp.swift */; };
+		3E85DE84B8929039F7880BD4 /* VideoDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33F8D99898AFB2462E04F549 /* VideoDetailView.swift */; };
+		48A1AC888C4CE6344223DD5A /* Inbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEA1DDD4FC15CC345C4548DB /* Inbox.swift */; };
+		4BDBBA2116BE15620F2BAFF2 /* playback-core.js in Resources */ = {isa = PBXBuildFile; fileRef = B6FC8B394CDD9DFD2794E2BF /* playback-core.js */; };
+		4D094721262ACD1E36B3BE06 /* watchlater-512.png in Resources */ = {isa = PBXBuildFile; fileRef = 41069C2896818CA62255EC1B /* watchlater-512.png */; };
+		4E4B8981443EE0DFE2E16E14 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11B7E8931D170218EBC0039 /* ShareViewController.swift */; };
+		55549FEC505A6556CD2314F5 /* Shortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45059C5E7113ECF475843455 /* Shortcuts.swift */; };
+		58CAB721B828C0CD129391CA /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B200F85E2D1233E3A893789C /* PrivacyInfo.xcprivacy */; };
+		5BC9A78767A63A73C9514413 /* WorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B44C82E2FB7DE9FA5514F08 /* WorkspaceView.swift */; };
+		6ECC3785E4CCCD1DFD2C9B41 /* Safari.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4769C6776E9EAB68F8F8E72E /* Safari.swift */; };
+		7465D8B89D0BBBA225E0B286 /* controls.js in Resources */ = {isa = PBXBuildFile; fileRef = FE79D29EB66CBEDAB8E909B1 /* controls.js */; };
+		757C2E090A0BD4F6DF10C962 /* toolbar.svg in Resources */ = {isa = PBXBuildFile; fileRef = C82CA48534AA54B51AB05AE5 /* toolbar.svg */; };
+		7A28FFB5CD78FC06CB89AE58 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B200F85E2D1233E3A893789C /* PrivacyInfo.xcprivacy */; };
+		81C92CE18B287027F8A27A53 /* Inbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEA1DDD4FC15CC345C4548DB /* Inbox.swift */; };
+		942E9703582AE63B4D933ACF /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = F40602FDF475A1A868D75D77 /* SafariWebExtensionHandler.swift */; };
+		98A5FB3FCBBE353FD1C24680 /* popup.js in Resources */ = {isa = PBXBuildFile; fileRef = A3018285A0056ECF288ACCCF /* popup.js */; };
+		9E30DED5A382C312AF7949C6 /* WatchlaterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3056707DC78861500F669103 /* WatchlaterTests.swift */; };
+		A1BAF1F1840C1CBED8FBC5F0 /* Links.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72A3C076430B379768DC3D52 /* Links.swift */; };
+		C5BE3C672255DEDEEE01BE47 /* Session.swift in Sources */ = {isa = PBXBuildFile; fileRef = A220D29AA383F7FBD5CFBA34 /* Session.swift */; };
+		C6DF3DD97B8555CC381179C0 /* background.js in Resources */ = {isa = PBXBuildFile; fileRef = B45373BCAA22B667A41E3FD8 /* background.js */; };
+		C711FF4CB0F1DE554F509DBD /* Links.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72A3C076430B379768DC3D52 /* Links.swift */; };
+		D1FF337C77DBB890E2FC9D60 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = 98B060766251A2FE07EC7F2D /* manifest.json */; };
+		D431477131307D49209AF3C4 /* popup.html in Resources */ = {isa = PBXBuildFile; fileRef = 02560B067F46DD16B9A683A2 /* popup.html */; };
+		D755748573953400D655D691 /* TranscriptView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D58440CDDF46DF52A5BF9BB8 /* TranscriptView.swift */; };
+		D9BC3A933AEC8DA5BD48C391 /* WatchlaterSafari.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 3CEA1F57952E498EC0D7B1D6 /* WatchlaterSafari.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		DC44597D3AD97A68C48DF401 /* transcript.js in Resources */ = {isa = PBXBuildFile; fileRef = 487931F35968983D96EE3FB5 /* transcript.js */; };
+		DCA98E5C23238D4E7510334A /* watchlater-128.png in Resources */ = {isa = PBXBuildFile; fileRef = 5B723A048563CD18D9EAD408 /* watchlater-128.png */; };
+		E663BCBB0486F8991531BBE6 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1139D7166B55BE4A4AFCF227 /* Assets.xcassets */; };
+		E6FDFDFC41A91EAB3D4F54FF /* reader-core.js in Resources */ = {isa = PBXBuildFile; fileRef = 2EC02C7C7F6E8D32DD629DE0 /* reader-core.js */; };
+		EC106123CDBFD97E41D401BB /* youtube-focus.js in Resources */ = {isa = PBXBuildFile; fileRef = 752D0699E8EEF02E8EA17DA5 /* youtube-focus.js */; };
+		F06F4ACF0606FADF29366AC6 /* Links.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72A3C076430B379768DC3D52 /* Links.swift */; };
+		F79D4F2F74B1A40EFDDE72BB /* Safari.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4769C6776E9EAB68F8F8E72E /* Safari.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		3AEF54995881E42C3E31A7D7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 322C1C84F8862B34CA8E8542 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D8B07C5B4248A75949780BF2;
+			remoteInfo = SaveToWatchlater;
+		};
+		442536B89475026A3A1E0DF0 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 322C1C84F8862B34CA8E8542 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4D7ADEE88D789E3E2F427785;
+			remoteInfo = WatchlaterSafari;
+		};
+		972B85731DAF87AF5240AECD /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 322C1C84F8862B34CA8E8542 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = ADF610E224FE9C251A3C89A7;
+			remoteInfo = Watchlater;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		02C22D3F74E9BD7BF3673DDC /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				1C8AFAF7BA2B1665000F251A /* SaveToWatchlater.appex in Embed Foundation Extensions */,
+				D9BC3A933AEC8DA5BD48C391 /* WatchlaterSafari.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		02560B067F46DD16B9A683A2 /* popup.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = popup.html; sourceTree = "<group>"; };
+		03CBA81988AB059DCDE9D3DA /* WatchlaterApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchlaterApp.swift; sourceTree = "<group>"; };
+		103813F82C3BF20F9BA93FEB /* LibraryViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryViews.swift; sourceTree = "<group>"; };
+		1139D7166B55BE4A4AFCF227 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		2B44C82E2FB7DE9FA5514F08 /* WorkspaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceView.swift; sourceTree = "<group>"; };
+		2EC02C7C7F6E8D32DD629DE0 /* reader-core.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "reader-core.js"; sourceTree = "<group>"; };
+		3056707DC78861500F669103 /* WatchlaterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchlaterTests.swift; sourceTree = "<group>"; };
+		33F8D99898AFB2462E04F549 /* VideoDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoDetailView.swift; sourceTree = "<group>"; };
+		3CEA1F57952E498EC0D7B1D6 /* WatchlaterSafari.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = WatchlaterSafari.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		41069C2896818CA62255EC1B /* watchlater-512.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "watchlater-512.png"; sourceTree = "<group>"; };
+		45059C5E7113ECF475843455 /* Shortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shortcuts.swift; sourceTree = "<group>"; };
+		4769C6776E9EAB68F8F8E72E /* Safari.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Safari.swift; sourceTree = "<group>"; };
+		487931F35968983D96EE3FB5 /* transcript.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = transcript.js; sourceTree = "<group>"; };
+		5B723A048563CD18D9EAD408 /* watchlater-128.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "watchlater-128.png"; sourceTree = "<group>"; };
+		72A3C076430B379768DC3D52 /* Links.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Links.swift; sourceTree = "<group>"; };
+		752D0699E8EEF02E8EA17DA5 /* youtube-focus.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "youtube-focus.js"; sourceTree = "<group>"; };
+		84F474CFE88217DE127A548D /* Development.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Development.xcconfig; sourceTree = "<group>"; };
+		92A465288E3FD9B0A3C58AF5 /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
+		98B060766251A2FE07EC7F2D /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
+		A220D29AA383F7FBD5CFBA34 /* Session.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Session.swift; sourceTree = "<group>"; };
+		A3018285A0056ECF288ACCCF /* popup.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = popup.js; sourceTree = "<group>"; };
+		A905D513653E02DB21ACDB8A /* Watchlater.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Watchlater.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AEA1DDD4FC15CC345C4548DB /* Inbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Inbox.swift; sourceTree = "<group>"; };
+		AEEC6B079C16606E53B09401 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		B200F85E2D1233E3A893789C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		B45373BCAA22B667A41E3FD8 /* background.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = background.js; sourceTree = "<group>"; };
+		B6C753289C3CA2DE1667512B /* popup.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = popup.css; sourceTree = "<group>"; };
+		B6FC8B394CDD9DFD2794E2BF /* playback-core.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "playback-core.js"; sourceTree = "<group>"; };
+		C11B7E8931D170218EBC0039 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
+		C4F1E9BF359E505669E774C7 /* SaveToWatchlater.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = SaveToWatchlater.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		C82CA48534AA54B51AB05AE5 /* toolbar.svg */ = {isa = PBXFileReference; path = toolbar.svg; sourceTree = "<group>"; };
+		CF4D3BF584E65C12E42E94C4 /* AddVideoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddVideoView.swift; sourceTree = "<group>"; };
+		D58440CDDF46DF52A5BF9BB8 /* TranscriptView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptView.swift; sourceTree = "<group>"; };
+		D821BE08B7CD081D43AADE4A /* WatchlaterIntegrationTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = WatchlaterIntegrationTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		EB81A04BB50DCE2D2124BBFA /* watchlater-48.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "watchlater-48.png"; sourceTree = "<group>"; };
+		F40602FDF475A1A868D75D77 /* SafariWebExtensionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariWebExtensionHandler.swift; sourceTree = "<group>"; };
+		FE79D29EB66CBEDAB8E909B1 /* controls.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = controls.js; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		0D6E47AA745D8121D195F3EB /* Share */ = {
+			isa = PBXGroup;
+			children = (
+				C11B7E8931D170218EBC0039 /* ShareViewController.swift */,
+			);
+			path = Share;
+			sourceTree = "<group>";
+		};
+		27986F911ADD157E1C5F372C /* App */ = {
+			isa = PBXGroup;
+			children = (
+				CF4D3BF584E65C12E42E94C4 /* AddVideoView.swift */,
+				1139D7166B55BE4A4AFCF227 /* Assets.xcassets */,
+				103813F82C3BF20F9BA93FEB /* LibraryViews.swift */,
+				A220D29AA383F7FBD5CFBA34 /* Session.swift */,
+				45059C5E7113ECF475843455 /* Shortcuts.swift */,
+				D58440CDDF46DF52A5BF9BB8 /* TranscriptView.swift */,
+				33F8D99898AFB2462E04F549 /* VideoDetailView.swift */,
+				03CBA81988AB059DCDE9D3DA /* WatchlaterApp.swift */,
+				2B44C82E2FB7DE9FA5514F08 /* WorkspaceView.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		2F8200DFBC06A3BAA5D20578 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				84F474CFE88217DE127A548D /* Development.xcconfig */,
+				AEEC6B079C16606E53B09401 /* PrivacyInfo.xcprivacy */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		3396BFBB535F91FF7EEDCBCE = {
+			isa = PBXGroup;
+			children = (
+				27986F911ADD157E1C5F372C /* App */,
+				2F8200DFBC06A3BAA5D20578 /* Config */,
+				400C4265CA9E6A08ABDA4F7B /* icons */,
+				D2ACADAA3FC4E2ECB9D329E6 /* icons */,
+				776491FC092DF5573C7717EB /* IntegrationTests */,
+				6A9D24AECECDC2804D6CBBC7 /* Safari */,
+				0D6E47AA745D8121D195F3EB /* Share */,
+				A95DDB82A23D22B9F3C0BDBF /* Share */,
+				7C3786BE2A9C99479AD46A80 /* Shared */,
+				D7C5F72FB85ECF4044DA5DC8 /* video-speed-chrome */,
+				805FA0B82A583816BF30EBD5 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		400C4265CA9E6A08ABDA4F7B /* icons */ = {
+			isa = PBXGroup;
+			children = (
+				EB81A04BB50DCE2D2124BBFA /* watchlater-48.png */,
+				5B723A048563CD18D9EAD408 /* watchlater-128.png */,
+			);
+			name = icons;
+			path = ../../icons;
+			sourceTree = "<group>";
+		};
+		6A9D24AECECDC2804D6CBBC7 /* Safari */ = {
+			isa = PBXGroup;
+			children = (
+				F40602FDF475A1A868D75D77 /* SafariWebExtensionHandler.swift */,
+				F26C8C25799F18AE68C03492 /* Resources */,
+			);
+			path = Safari;
+			sourceTree = "<group>";
+		};
+		776491FC092DF5573C7717EB /* IntegrationTests */ = {
+			isa = PBXGroup;
+			children = (
+				3056707DC78861500F669103 /* WatchlaterTests.swift */,
+			);
+			path = IntegrationTests;
+			sourceTree = "<group>";
+		};
+		7C3786BE2A9C99479AD46A80 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				AEA1DDD4FC15CC345C4548DB /* Inbox.swift */,
+				92A465288E3FD9B0A3C58AF5 /* Library.swift */,
+				72A3C076430B379768DC3D52 /* Links.swift */,
+				4769C6776E9EAB68F8F8E72E /* Safari.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		805FA0B82A583816BF30EBD5 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				C4F1E9BF359E505669E774C7 /* SaveToWatchlater.appex */,
+				A905D513653E02DB21ACDB8A /* Watchlater.app */,
+				D821BE08B7CD081D43AADE4A /* WatchlaterIntegrationTests.xctest */,
+				3CEA1F57952E498EC0D7B1D6 /* WatchlaterSafari.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A95DDB82A23D22B9F3C0BDBF /* Share */ = {
+			isa = PBXGroup;
+			children = (
+				B200F85E2D1233E3A893789C /* PrivacyInfo.xcprivacy */,
+			);
+			name = Share;
+			path = Config/Share;
+			sourceTree = "<group>";
+		};
+		D2ACADAA3FC4E2ECB9D329E6 /* icons */ = {
+			isa = PBXGroup;
+			children = (
+				41069C2896818CA62255EC1B /* watchlater-512.png */,
+			);
+			name = icons;
+			path = ../icons;
+			sourceTree = "<group>";
+		};
+		D7C5F72FB85ECF4044DA5DC8 /* video-speed-chrome */ = {
+			isa = PBXGroup;
+			children = (
+				B6FC8B394CDD9DFD2794E2BF /* playback-core.js */,
+				2EC02C7C7F6E8D32DD629DE0 /* reader-core.js */,
+				752D0699E8EEF02E8EA17DA5 /* youtube-focus.js */,
+			);
+			name = "video-speed-chrome";
+			path = ../..;
+			sourceTree = "<group>";
+		};
+		F26C8C25799F18AE68C03492 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				B45373BCAA22B667A41E3FD8 /* background.js */,
+				FE79D29EB66CBEDAB8E909B1 /* controls.js */,
+				98B060766251A2FE07EC7F2D /* manifest.json */,
+				B6C753289C3CA2DE1667512B /* popup.css */,
+				02560B067F46DD16B9A683A2 /* popup.html */,
+				A3018285A0056ECF288ACCCF /* popup.js */,
+				C82CA48534AA54B51AB05AE5 /* toolbar.svg */,
+				487931F35968983D96EE3FB5 /* transcript.js */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		4D7ADEE88D789E3E2F427785 /* WatchlaterSafari */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CB36FDE625955B24A0A371B9 /* Build configuration list for PBXNativeTarget "WatchlaterSafari" */;
+			buildPhases = (
+				491C60353EF4E4BCE9825D86 /* Sources */,
+				C482026A64D2E8963E887433 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = WatchlaterSafari;
+			packageProductDependencies = (
+			);
+			productName = WatchlaterSafari;
+			productReference = 3CEA1F57952E498EC0D7B1D6 /* WatchlaterSafari.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		64354859D2145587D06DA194 /* WatchlaterIntegrationTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 90C7BF732F7D46475128291A /* Build configuration list for PBXNativeTarget "WatchlaterIntegrationTests" */;
+			buildPhases = (
+				907D9859B6112B4E7268EAED /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				DBC7613EA1DAB59CA1D8FD1E /* PBXTargetDependency */,
+			);
+			name = WatchlaterIntegrationTests;
+			packageProductDependencies = (
+			);
+			productName = WatchlaterIntegrationTests;
+			productReference = D821BE08B7CD081D43AADE4A /* WatchlaterIntegrationTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		ADF610E224FE9C251A3C89A7 /* Watchlater */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 8DD2B84C508B39545556F1D9 /* Build configuration list for PBXNativeTarget "Watchlater" */;
+			buildPhases = (
+				0F9CBACF1FC25302C6EAAEAB /* Sources */,
+				79D3C03734EEBC3CC6B86D3E /* Resources */,
+				02C22D3F74E9BD7BF3673DDC /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				406BB79F18418C4E05A4B55E /* PBXTargetDependency */,
+				01E337ABF8A946D8A7A81DEE /* PBXTargetDependency */,
+			);
+			name = Watchlater;
+			packageProductDependencies = (
+			);
+			productName = Watchlater;
+			productReference = A905D513653E02DB21ACDB8A /* Watchlater.app */;
+			productType = "com.apple.product-type.application";
+		};
+		D8B07C5B4248A75949780BF2 /* SaveToWatchlater */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 763702EC316037BEFFCD995F /* Build configuration list for PBXNativeTarget "SaveToWatchlater" */;
+			buildPhases = (
+				D17C62EB9CB4EE3EDBD5F4D1 /* Sources */,
+				798DE2A60F38CDD52CCF71C4 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SaveToWatchlater;
+			packageProductDependencies = (
+			);
+			productName = SaveToWatchlater;
+			productReference = C4F1E9BF359E505669E774C7 /* SaveToWatchlater.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		322C1C84F8862B34CA8E8542 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					4D7ADEE88D789E3E2F427785 = {
+						ProvisioningStyle = Automatic;
+					};
+					64354859D2145587D06DA194 = {
+						ProvisioningStyle = Automatic;
+					};
+					ADF610E224FE9C251A3C89A7 = {
+						ProvisioningStyle = Automatic;
+					};
+					D8B07C5B4248A75949780BF2 = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 198A28CD46BD9608630A590F /* Build configuration list for PBXProject "Watchlater" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 3396BFBB535F91FF7EEDCBCE;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 805FA0B82A583816BF30EBD5 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				ADF610E224FE9C251A3C89A7 /* Watchlater */,
+				D8B07C5B4248A75949780BF2 /* SaveToWatchlater */,
+				4D7ADEE88D789E3E2F427785 /* WatchlaterSafari */,
+				64354859D2145587D06DA194 /* WatchlaterIntegrationTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		798DE2A60F38CDD52CCF71C4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7A28FFB5CD78FC06CB89AE58 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		79D3C03734EEBC3CC6B86D3E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E663BCBB0486F8991531BBE6 /* Assets.xcassets in Resources */,
+				084BB3F7BB3EBFED085A8F90 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C482026A64D2E8963E887433 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				58CAB721B828C0CD129391CA /* PrivacyInfo.xcprivacy in Resources */,
+				C6DF3DD97B8555CC381179C0 /* background.js in Resources */,
+				7465D8B89D0BBBA225E0B286 /* controls.js in Resources */,
+				D1FF337C77DBB890E2FC9D60 /* manifest.json in Resources */,
+				4BDBBA2116BE15620F2BAFF2 /* playback-core.js in Resources */,
+				2696BFE49F59849C1A3D1766 /* popup.css in Resources */,
+				D431477131307D49209AF3C4 /* popup.html in Resources */,
+				98A5FB3FCBBE353FD1C24680 /* popup.js in Resources */,
+				E6FDFDFC41A91EAB3D4F54FF /* reader-core.js in Resources */,
+				757C2E090A0BD4F6DF10C962 /* toolbar.svg in Resources */,
+				DC44597D3AD97A68C48DF401 /* transcript.js in Resources */,
+				DCA98E5C23238D4E7510334A /* watchlater-128.png in Resources */,
+				185D8218CEC4CE4AF9066D87 /* watchlater-48.png in Resources */,
+				4D094721262ACD1E36B3BE06 /* watchlater-512.png in Resources */,
+				EC106123CDBFD97E41D401BB /* youtube-focus.js in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		0F9CBACF1FC25302C6EAAEAB /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				300ADD4BC0DD4FE1C60FBCBB /* AddVideoView.swift in Sources */,
+				81C92CE18B287027F8A27A53 /* Inbox.swift in Sources */,
+				2BDD0C36F1AB96D78C27359B /* Library.swift in Sources */,
+				0A4010CAB3E0F49ECE91E207 /* LibraryViews.swift in Sources */,
+				F06F4ACF0606FADF29366AC6 /* Links.swift in Sources */,
+				23AF3EEF1B6AE325F45CED7E /* Safari.swift in Sources */,
+				C5BE3C672255DEDEEE01BE47 /* Session.swift in Sources */,
+				55549FEC505A6556CD2314F5 /* Shortcuts.swift in Sources */,
+				D755748573953400D655D691 /* TranscriptView.swift in Sources */,
+				3E85DE84B8929039F7880BD4 /* VideoDetailView.swift in Sources */,
+				3C90C5EEAF88A7B4201E6868 /* WatchlaterApp.swift in Sources */,
+				5BC9A78767A63A73C9514413 /* WorkspaceView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		491C60353EF4E4BCE9825D86 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				48A1AC888C4CE6344223DD5A /* Inbox.swift in Sources */,
+				A1BAF1F1840C1CBED8FBC5F0 /* Links.swift in Sources */,
+				F79D4F2F74B1A40EFDDE72BB /* Safari.swift in Sources */,
+				942E9703582AE63B4D933ACF /* SafariWebExtensionHandler.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		907D9859B6112B4E7268EAED /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9E30DED5A382C312AF7949C6 /* WatchlaterTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D17C62EB9CB4EE3EDBD5F4D1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				32578E158974A9F0B1609A97 /* Inbox.swift in Sources */,
+				C711FF4CB0F1DE554F509DBD /* Links.swift in Sources */,
+				6ECC3785E4CCCD1DFD2C9B41 /* Safari.swift in Sources */,
+				4E4B8981443EE0DFE2E16E14 /* ShareViewController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		01E337ABF8A946D8A7A81DEE /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			platformFilter = ios;
+			target = 4D7ADEE88D789E3E2F427785 /* WatchlaterSafari */;
+			targetProxy = 442536B89475026A3A1E0DF0 /* PBXContainerItemProxy */;
+		};
+		406BB79F18418C4E05A4B55E /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D8B07C5B4248A75949780BF2 /* SaveToWatchlater */;
+			targetProxy = 3AEF54995881E42C3E31A7D7 /* PBXContainerItemProxy */;
+		};
+		DBC7613EA1DAB59CA1D8FD1E /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = ADF610E224FE9C251A3C89A7 /* Watchlater */;
+			targetProxy = 972B85731DAF87AF5240AECD /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		13D95D47E147D6EB5461F648 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				INFOPLIST_FILE = Config/Share/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = co.charlietaylor.watchlater.share;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		1CC305342D11634B4EE1DB8C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				INFOPLIST_FILE = Config/Safari/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = co.charlietaylor.watchlater.safari;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		47A9F652D9EFBDC6F7E78943 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_ENTITLEMENTS = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = co.charlietaylor.watchlater.integration;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Watchlater.app/Watchlater";
+				"TEST_HOST[sdk=macosx*]" = "$(BUILT_PRODUCTS_DIR)/Watchlater.app/Contents/MacOS/Watchlater";
+			};
+			name = Debug;
+		};
+		5E15C003DD7E96281FFDBCEE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				INFOPLIST_FILE = Config/Safari/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = co.charlietaylor.watchlater.safari;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		66083B3454CFF999AD3EEAAC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 84F474CFE88217DE127A548D /* Development.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/Watchlater.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO;
+				DEVELOPMENT_LANGUAGE = en;
+				ENABLE_MODULE_VERIFIER = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = YES;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A19AD2C414DD99E7ECEC1298 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = Config/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = co.charlietaylor.watchlater;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		A3E4E5C8694686CFB38AC6F3 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				INFOPLIST_FILE = Config/Share/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = co.charlietaylor.watchlater.share;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		B58D899858BBB28128593E7B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = Config/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = co.charlietaylor.watchlater;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		EC598FDBA3F7A6999B44D62E /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 84F474CFE88217DE127A548D /* Development.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/Watchlater.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO;
+				DEVELOPMENT_LANGUAGE = en;
+				ENABLE_MODULE_VERIFIER = YES;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = YES;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		F319EF04F58315E2A3763ABF /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_ENTITLEMENTS = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = co.charlietaylor.watchlater.integration;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Watchlater.app/Watchlater";
+				"TEST_HOST[sdk=macosx*]" = "$(BUILT_PRODUCTS_DIR)/Watchlater.app/Contents/MacOS/Watchlater";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		198A28CD46BD9608630A590F /* Build configuration list for PBXProject "Watchlater" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				66083B3454CFF999AD3EEAAC /* Debug */,
+				EC598FDBA3F7A6999B44D62E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		763702EC316037BEFFCD995F /* Build configuration list for PBXNativeTarget "SaveToWatchlater" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				13D95D47E147D6EB5461F648 /* Debug */,
+				A3E4E5C8694686CFB38AC6F3 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		8DD2B84C508B39545556F1D9 /* Build configuration list for PBXNativeTarget "Watchlater" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B58D899858BBB28128593E7B /* Debug */,
+				A19AD2C414DD99E7ECEC1298 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		90C7BF732F7D46475128291A /* Build configuration list for PBXNativeTarget "WatchlaterIntegrationTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				47A9F652D9EFBDC6F7E78943 /* Debug */,
+				F319EF04F58315E2A3763ABF /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		CB36FDE625955B24A0A371B9 /* Build configuration list for PBXNativeTarget "WatchlaterSafari" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5E15C003DD7E96281FFDBCEE /* Debug */,
+				1CC305342D11634B4EE1DB8C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 322C1C84F8862B34CA8E8542 /* Project object */;
+}

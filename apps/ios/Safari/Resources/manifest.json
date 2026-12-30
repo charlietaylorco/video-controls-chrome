@@ -1,0 +1,57 @@
+{
+  "manifest_version": 3,
+  "name": "Watchlater for Safari",
+  "version": "1.0.0",
+  "description": "Control video playback, focus your YouTube feed and save a video to your Watchlater library.",
+  "icons": {
+    "48": "watchlater-48.png",
+    "128": "watchlater-128.png",
+    "512": "watchlater-512.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Watchlater",
+    "default_icon": "toolbar.svg"
+  },
+  "permissions": [
+    "storage",
+    "activeTab",
+    "nativeMessaging"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*",
+        "https://youtube.com/*"
+      ],
+      "js": [
+        "reader-core.js",
+        "transcript.js",
+        "youtube-focus.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://*/*",
+        "http://*/*"
+      ],
+      "exclude_matches": [
+        "https://watchlater-library.charlie-36f.workers.dev/*",
+        "https://watchlater-player.charlie-36f.workers.dev/*",
+        "https://*.youtube.com/embed/*",
+        "https://*.youtube-nocookie.com/embed/*"
+      ],
+      "all_frames": true,
+      "js": [
+        "playback-core.js",
+        "controls.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+* { box-sizing:border-box }
+:root { color-scheme:light dark; --bg:light-dark(#f4f5f7,#151619); --surface:light-dark(#fff,#222429);
+  --muted:light-dark(#545c68,#b8bcc8); --text:light-dark(#1a1d24,#f4f5f7); --chip:light-dark(#ebeef3,#383b44);
+  --accent:light-dark(#333944,#e3e5ee); --back:light-dark(white,#131418) }
+[hidden] { display:none!important }
+body { margin:0 auto; width:clamp(280px,100vw,420px); font:14px/1.35 system-ui,sans-serif;
+  padding:14px; background:var(--bg); color:var(--text) }
+header, label, div[role=group] { display:flex; align-items:center; gap:7px }
+h1 { margin:0; font-size:17px; letter-spacing:-.5px }
+a { margin-left:auto; color:var(--muted); font-weight:550; font-size:13px; text-decoration:none }
+h2 { font-size:15px; margin:0 0 8px; overflow-wrap:anywhere }
+#title { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden }
+header, section { margin-bottom:12px }
+section { background:var(--surface); border-radius:15px; padding:13px 15px }
+label { justify-content:space-between; min-height:39px; font-size:13px; font-weight:510 }
+button,input { font:inherit; color:inherit; background:var(--chip); border:none; border-radius:9px;
+  min-height:35px; padding:5px 9px; margin:0; font-variant-numeric:tabular-nums }
+input { max-width:104px; text-align:right; font-size:16px; accent-color:var(--accent) }
+input[type=number] { max-width:74px }
+input[type=checkbox] { height:22px; width:22px }
+button { min-height:39px; width:100%; cursor:pointer; font-weight:580 }
+button:disabled { opacity:.58; cursor:default }
+#save, button[aria-pressed=true] { color:var(--back); background:var(--accent) }
+button:is(:hover,:focus-visible) { box-shadow:inset 0 0 0 1.5px var(--muted) }
+p, output { display:block; color:var(--muted); margin:7px 0 0; font-size:12px }
+output,#message { text-align:center }
+#message { min-height:2.7em }
+#message[data-error=true] { color:light-dark(#a83528,#ffb2a7) }
+details { margin-top:12px; border-top:1px solid var(--chip); padding-top:10px }
+summary { font-size:13px; font-weight:560; cursor:pointer }
+#preview { width:100%; margin:8px 0; padding:8px; color:var(--text); font:16px/1.35 system-ui;
+  border:1px solid var(--chip); border-radius:9px; background:var(--bg); resize:vertical }

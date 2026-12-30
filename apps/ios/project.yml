@@ -1,0 +1,116 @@
+name: Watchlater
+options:
+  minimumXcodeGenVersion: 2.42.0
+  bundleIdPrefix: co.charlietaylor
+  deploymentTarget:
+    iOS: "18.0"
+  generateEmptyDirectories: false
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    TARGETED_DEVICE_FAMILY: "1,2"
+    CODE_SIGN_STYLE: Automatic
+    MARKETING_VERSION: 1.0.0
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_LANGUAGE: en
+    SUPPORTS_MACCATALYST: YES
+    MACOSX_DEPLOYMENT_TARGET: "15.0"
+    DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+    ENABLE_MODULE_VERIFIER: YES
+    GENERATE_INFOPLIST_FILE: NO
+    CODE_SIGN_ENTITLEMENTS: Config/Watchlater.entitlements
+configFiles:
+  Debug: Config/Development.xcconfig
+  Release: Config/Development.xcconfig
+targets:
+  Watchlater:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - Shared
+      - Config/PrivacyInfo.xcprivacy
+    dependencies:
+      - target: SaveToWatchlater
+        embed: true
+      - target: WatchlaterSafari
+        platformFilter: iOS
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: co.charlietaylor.watchlater
+        INFOPLIST_FILE: Config/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+  SaveToWatchlater:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Share
+      - path: Shared
+        excludes:
+          - Library.swift
+      - Config/Share/PrivacyInfo.xcprivacy
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: co.charlietaylor.watchlater.share
+        INFOPLIST_FILE: Config/Share/Info.plist
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+  WatchlaterSafari:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Safari
+      - path: Shared
+        excludes: [Library.swift]
+      - Config/Share/PrivacyInfo.xcprivacy
+      - path: ../../playback-core.js
+        buildPhase: resources
+      - path: ../../reader-core.js
+        buildPhase: resources
+      - path: ../../youtube-focus.js
+        buildPhase: resources
+      - path: ../../icons/watchlater-48.png
+        buildPhase: resources
+      - path: ../../icons/watchlater-128.png
+        buildPhase: resources
+      - path: ../icons/watchlater-512.png
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: co.charlietaylor.watchlater.safari
+        INFOPLIST_FILE: Config/Safari/Info.plist
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SUPPORTS_MACCATALYST: NO
+        SKIP_INSTALL: YES
+  WatchlaterIntegrationTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [IntegrationTests]
+    dependencies:
+      - target: Watchlater
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: co.charlietaylor.watchlater.integration
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_ENTITLEMENTS: ""
+        "TEST_HOST[sdk=macosx*]": "$(BUILT_PRODUCTS_DIR)/Watchlater.app/Contents/MacOS/Watchlater"
+schemes:
+  Watchlater:
+    build:
+      targets:
+        Watchlater: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      environmentVariables:
+        WATCHLATER_TESTING: "1"
+      targets:
+        - WatchlaterIntegrationTests
+    archive:
+      config: Release
