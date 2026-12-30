@@ -90,7 +90,7 @@
     ['Esc','Dismiss a suggestion or close Chat, Scratchpad or Transcript'],
     ...(mac ? [['⌘ + click','Use on Trash to delete without confirmation']] : [])
   ]);
-  const browser = group('Browser and YouTube','',[
+  const browser = chrome.commands && group('Browser and YouTube','',[
     [mod+' + Shift + Y','Open Summaries or return to its tab'],
     ['Shift + , / Shift + .','Change YouTube playback speed by 0.25×'],
     ['↓','Open a preview on a saved sparkle or Reader button'],
@@ -139,7 +139,7 @@
     search();
     dialog.showModal();
     // Chrome can override or unassign the extension's suggested command.
-    chrome.commands.getAll().then(commands=>{
+    chrome.commands?.getAll().then(commands=>{
       const command = commands.find(item=>item.name==='open-summaries');
       if (command) browser.querySelector('kbd').textContent = command.shortcut || 'Unassigned';
     }).catch(()=>{});

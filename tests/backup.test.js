@@ -93,6 +93,22 @@ test('all stores, inline and external keys, sync and local settings round-trip i
   assert.deepEqual([info.videos, info.chats, info.notes, info.visits, info.saves, info.withTokens], [1,1,1,2,2,true]);
 });
 
+test('web recovery keys stay in the encrypted envelope and never enter Chrome storage', async () => {
+  const source = await fixture(), data = await backup.capture(source);
+  data.web = {translateCaptions:true, keys:{openai:'WEB_AI_PRIVATE', youtube:'WEB_VIDEO_PRIVATE', creator:'WEB_CAPTION_PRIVATE'}};
+  const file = await backup.encrypt(data, password);
+  assert.doesNotMatch(await file.text(), /WEB_\w+_PRIVATE/);
+  const decoded = await backup.decrypt(file, password);
+  assert.deepEqual(decoded, data);
+  assert.equal(backup.describe(decoded).webConnections, true);
+  const target = await profile();
+  await backup.restore(target, decoded);
+  assert.deepEqual(await contents(target), await contents(source));
+  for (const keys of [{'agent:key':'bad'}, {openai:{}}, {session:'untrusted'}]) {
+    assert.throws(() => backup.validate({...data,web:{translateCaptions:true,keys}}), {code:'invalid_backup'});
+  }
+});
+
 test('a backup without credentials excludes all three connection tokens without modifying the source', async () => {
   const source = await fixture(), all = await contents(source);
   const file = await backup.encrypt(await backup.capture(source, false), password);

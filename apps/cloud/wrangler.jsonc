@@ -1,0 +1,28 @@
+{
+  "name": "watchlater-library",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-01-15",
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "run_worker_first": ["/api/*", "/v1/*", "/mcp", "/.well-known/*", "/authorize", "/oauth/*", "/share"]
+  },
+  "kv_namespaces": [
+    { "binding": "OAUTH_KV", "id": "fcf5e1e5ce304cb99d504982b9cea697" }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "LIBRARIES", "class_name": "Library" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Library"] }],
+  "ratelimits": [
+    { "name": "AUTH_LIMIT", "namespace_id": "107401", "simple": { "limit": 24, "period": 60 } },
+    { "name": "AGENT_LIMIT", "namespace_id": "107403", "simple": { "limit": 120, "period": 60 } },
+    { "name": "OAUTH_LIMIT", "namespace_id": "107404", "simple": { "limit": 30, "period": 60 } },
+    { "name": "AI_LIMIT", "namespace_id": "107402", "simple": { "limit": 20, "period": 60 } }
+  ],
+  "observability": { "enabled": false }
+}

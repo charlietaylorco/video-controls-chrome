@@ -2,7 +2,15 @@
 
 Control playback speed on HTML5 videos, including embedded players. Hover a video for speed controls, picture-in-picture and save actions. The toolbar button opens **Summaries**. Reader, Raindrop and the hosted Watchlater site are optional.
 
-[Load in Chrome](#load-in-chrome) · [Playback settings](#settings) · [Backup and restore](#backup-and-restore) · [Reader panel](#reader-panel-on-youtube) · [Summaries](#local-youtube-summaries-in-helium) · [Development checks](#development-checks)
+[Load in Chrome](#load-in-chrome) · [Watchlater on the web and iOS](#watchlater-on-the-web-and-ios) · [Backups](#backup-and-restore) · [Exports](#export-selected-content) · [API and MCP](apps/README.md#connecting-an-agent) · [Development checks](#development-checks)
+
+## Watchlater on the web and iOS
+
+[Open Watchlater](https://watchlater-library.charlie-36f.workers.dev/) to create an account. Open **Account → Upload backup** to bring your encrypted `.mvsbackup` file across. Use its own password, review the counts and choose a complete restore or just the missing videos you want. On iPhone or iPad, the same actions are in **More**.
+
+The web and iOS apps share an encrypted library. The Chrome and Helium extension keeps its existing local profile. You choose when to transfer it. Restoring a web backup into Chrome works in the other direction too. The older Recent saves website and its pairing are separate.
+
+See the [product, setup and release guide](apps/README.md), [privacy and recovery help](https://watchlater-library.charlie-36f.workers.dev/privacy.html) and [agent guide](https://watchlater-library.charlie-36f.workers.dev/agents.html).
 
 ## Controls
 
@@ -398,6 +406,12 @@ The file covers the Summaries library, transcripts, Scratchpads, conversations, 
 
 Turning off **Include connection tokens** excludes Reader and Raindrop tokens and the website pairing. Restoring that copy removes any existing connections. Even with tokens included, browser permissions, sign-ins, data held only by remote services and the native helper’s OpenAI key need separate setup. For a restored website pairing, sign in and choose **Connect / verify** in **Sync and export** with a blank device token. Active tabs, live requests and unsaved text stay with their original session.
 
+## Export selected content
+
+Open **View settings → Export content** in Summaries, **Extension options → Backup** or **Account → Export content** on the web. A video's menu also has an export action. Choose the current results, a list or one video. Narrow the selection by search, channel, category or date and check the sections to include.
+
+Markdown can be one document or a ZIP with a linked index and one file per video. Plain text, CSV, JSON and JSON Lines work with other tools. Select one video with timed captions for WebVTT or SRT. **Export only a caption excerpt** works in any format and preserves the original timestamps. Exports are readable by anyone with the file. Use **Export backup** for a password-protected, restorable copy.
+
 ## Settings
 
 - In Summaries, choose **View settings → Summaries settings** to open Settings in a separate tab. The **Summaries** link in the header returns to your open library. Chrome also offers **Extension options** under `chrome://extensions`.
@@ -429,6 +443,8 @@ Turning off **Include connection tokens** excludes Reader and Raindrop tokens an
 2. Enable **Developer mode**
 3. Click **Load unpacked**
 4. Select the extension folder you cloned or downloaded locally
+
+To build an installable folder without development files, run `npm run build:extension` with Node 24 and unzip the resulting package. Set `MVS_PACKAGE_DIR` to choose the destination. Keep the same unpacked path when updating an existing installation. A different directory can create a fresh extension profile. For the optional local Helium helper, use the source checkout and instructions above.
 
 ## Reader panel on YouTube
 
@@ -476,7 +492,7 @@ The panel currently targets standard desktop/mobile watch and live pages, and hi
 
 Increase `version` in `manifest.json` once per PR that changes the extension. Use a minor bump for features and a patch bump for fixes. The Settings footer shows the running version. With a local Git checkout, `npm run check` compares it to `origin/main` or the local `main` branch. Changes limited to documentation, tests or the hosted site can keep the current version.
 
-The unpacked extension runs directly from this folder. Use Node.js 24 and the locked test dependency. `npm run check` checks script references, load order and syntax, then runs the offline Node suite. Use `npm test` to run just the suite.
+The unpacked extension runs directly from this folder. Use Node.js 24 and the locked dependencies. `npm run check` checks script references, load order and syntax, then runs the offline Node suite. Use `npm test` to run just the suite. [Cloud and iOS checks](apps/README.md#verification) exercise the shared library and account workflows.
 
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund

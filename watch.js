@@ -138,6 +138,16 @@
     icon(refresh, 'M20 7v5h-5M20 12a8 8 0 1 0-2.3 5.7');
     const readerLink = node('a', '', locationActions, 'reader-link destination-action'); readerLink.target = '_blank'; readerLink.rel = 'noopener noreferrer'; readerLink.title = 'Open in Reader';
     icon(readerLink, 'M14 3h7v7M10 14 21 3M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5');
+    if (globalThis.Watchlater) {
+      const documentButton = node('button', '', locationActions, 'wl-reader-document destination-action');
+      documentButton.type = 'button';
+      documentButton.title = documentButton.ariaLabel = 'Reader document';
+      icon(documentButton, 'M14 2H5a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9ZM14 2v7h7M7 13h10M7 17h6');
+      documentButton.onclick = () => {
+        const current = items.find(row => row.videoUrl === item.videoUrl);
+        if (current && loaded && !deletion && !refreshing) Watchlater.openReader(current);
+      };
+    }
     const actions = cardActions.attach(locationActions, item.videoUrl);
     const summary = node('p', '', copy, 'summary-text');
     const footer = node('div', '', copy, 'card-footer'), footerDetails = node('div', '', footer, 'footer-details');
@@ -245,7 +255,9 @@
     grid.hidden = hasSettledView && items.length === 0; $('empty').hidden = !hasSettledView || items.length > 0;
     const searching = displayedSearch;
     $('empty-title').textContent = searching ? 'No matching videos' : 'No videos in this view';
-    $('empty-description').textContent = searching ? 'Try a different search or reset the tag, channel and location filters. Only retained titles, channel names, tags and available cached summaries are searchable.' : 'Save a YouTube video with the extension’s Reader button, or try All saves. Retained older saves may need their Reader ID linked on the video page.';
+    $('empty-description').textContent = searching ? 'Try a different search or reset the tag, channel and location filters. Only retained titles, channel names, tags and available cached summaries are searchable.' :
+      globalThis.Watchlater ? 'Use the bookmark on a Library video to save it to Reader, or try All saves.' :
+      'Save a YouTube video with the extension’s Reader button, or try All saves. Retained older saves may need their Reader ID linked on the video page.';
     $('reset-view').hidden = !searching && filter === 'all';
     grid.setAttribute('aria-busy', String(!loaded)); controls();
   };

@@ -1,0 +1,154 @@
+# Watchlater
+
+[Open the library](https://watchlater-library.charlie-36f.workers.dev/) · [Privacy and help](https://watchlater-library.charlie-36f.workers.dev/privacy.html) · [Agent setup](https://watchlater-library.charlie-36f.workers.dev/agents.html) · [OpenAPI](https://watchlater-library.charlie-36f.workers.dev/openapi.json)
+
+## Bring a library across
+
+1. In the [Chrome or Helium extension](../README.md#backup-and-restore), export a **backup**. Keep the file and its password. Save a second backup of the destination if it already contains anything you want to keep.
+2. Create a Watchlater username and password. Save them in your password manager. Your password unlocks your account key. Create a one-time code in **Account → Account recovery** and store it separately. A backup has its own password and can also be used to start a different account.
+3. Open **Account → Upload backup** on the web or **More → Upload backup** on iPhone or iPad. Enter the file password and check its date and counts. The preview runs on your device.
+4. Choose how much to bring across.
+
+| Action | What happens |
+| --- | --- |
+| **Restore to account** | Replace the synced profile, including preferences, lists, play positions, history, summaries, chats, transcripts, Scratchpads, takeaways and Reader data. This revokes agent access. Check the token options before continuing. |
+| **Choose videos to add** | Add selected new videos and their summaries, with optional transcripts, chats and Scratchpads. Skip existing, deleted and unsupported entries. Keep settings, account connections, lists, queue and history. Existing full-library agents can read newly imported content under their current grants. |
+| **Export backup** | Create an encrypted `.mvsbackup` file. Include extension tokens and, optionally, web provider keys for full recovery. Chrome ignores the optional web-only section. Sessions, passwords, agent permissions and the local Helium helper key stay separate. |
+| **Export content** | Write selected content as readable Markdown, a folder of Markdown notes in a ZIP, plain text, CSV, JSON, JSON Lines, WebVTT or SRT. Use the encrypted backup for restoration. |
+
+The original extension profile stays on its own device. Bring subsequent saves across with another backup and **Choose videos to add**. Its older Recent saves pairing, if present, is independent of the new account. Browser sign-ins, permissions and data held only by providers remain with those services.
+
+If you lose your password, choose **Use a recovery code** at sign-in. Resetting signs out every device and revokes all agent access. Save the replacement code, then sign in again. A normal password change disables the current code. Without the password or an active code, use your separate encrypted backup in a new account.
+
+## Watch, review and annotate
+
+Open **Library** to use the extension’s Summaries layouts, filters, lists, review flow, player, queue, timeline, playback speed, Scratchpads, takeaways, history, Ask and chat. The same controllers power the hosted screens on iOS. **Recent saves** opens Reader history. **YT Lists** manages channel feeds. Under **Settings**, choose appearance, prompts and playback preferences, then connect Reader and Raindrop if you use them.
+
+- **Add video** accepts a YouTube video, Short or live link. Saving without a summary needs no AI key. A thumbnail, title lookup or playback can contact YouTube. Some videos cannot play embedded. Use the YouTube link on the card in that case.
+- **Add link to web library** on an extension card opens the web app with the video link filled in. A supported system share menu can do the same for an installed web app. Nothing is added until you save.
+- Choose **Export content** on one video with timestamps, then **Export only a caption excerpt**. Enter a start and end in seconds or as a time such as 1:30. Only lines starting in that interval are included. Playback links still point into the original video.
+- Paste a transcript, import text, SRT or WebVTT, or connect a YouTube creator credential that can access the video’s captions. On Chrome, **Read captions with extension** asks before briefly opening YouTube to read the selected transcript. Review the result in the editor. Caption access depends on the video and browser.
+- **Account → Web connections** holds the optional OpenAI key, channel lookup key, creator access token and caption translation preference. Generation, translation and interactive answers can use API credits. Restored jobs wait for your review. Reader document notes can be edited in Reader from the card menu. Scratchpads belong to Watchlater.
+- A signed-in device can reopen a downloaded library offline when its browser retains the working copy and application cache. Playback, publishing, account changes and provider actions need a connection. Wait for **Synced** before signing out. Under **Review changes**, choose each conflicting version. You can export the device’s copy first.
+- During a full restore, **Stop upload** is available until Watchlater sends the final piece. The old library stays available during transfer. After saving, Watchlater downloads and checks the encrypted copy before changing the local library. Keep the original file until you have verified your account on a second device.
+- On iOS, search in **Library** to find a video by title, channel, category or words from a summary, note or caption. Use the source tabs to narrow the search. Tap a timestamp in a result’s detail view to play from there, or press and hold the row for its playback shortcut.
+
+## Connecting an agent
+
+Open **Account → Agents & API**. Use one connection per client. Start with a single list and select the minimum readable sections. A list grant is read-only. A full-library grant can also permit proposals. Select only the sections you’re happy sharing, including personal text in notes, chats or transcripts.
+
+| Client | Connect |
+| --- | --- |
+| Remote MCP | Add [the Streamable HTTP endpoint](https://watchlater-library.charlie-36f.workers.dev/mcp) and authorise with OAuth and PKCE. Review the client and callback host in Watchlater. |
+| Local MCP | Run [watchlater-mcp.mjs](https://watchlater-library.charlie-36f.workers.dev/watchlater-mcp.mjs) with Node 22+ over stdio. Set `WATCHLATER_TOKEN` in the client’s private environment. |
+| Scripts | Use an agent key in `Authorization: Bearer …` with the [REST API](https://watchlater-library.charlie-36f.workers.dev/openapi.json) or download the [single-file CLI](https://watchlater-library.charlie-36f.workers.dev/watchlater.mjs). |
+| Discovery | [llms.txt](https://watchlater-library.charlie-36f.workers.dev/llms.txt) links to the schema, guides and launchers. MCP clients can enumerate tools, resources, templates and prompts. |
+
+With a scoped key already available as `WATCHLATER_TOKEN`, try these commands.
+
+```sh
+node watchlater.mjs operations
+node watchlater.mjs describe search_transcripts
+node watchlater.mjs get_access
+node watchlater.mjs list_videos --status unwatched --limit 10
+node watchlater.mjs search_transcripts --query "fresh snow"
+node watchlater.mjs export_content --ids M7lc1UVf-VE --start 60 --end 90 --format md --output excerpt.md
+node watchlater.mjs export_content --format md --include summaries,notes --all --output field-notes.md
+```
+
+Keep credentials out of URLs, prompts, shell history and source control. Pass private request bodies via `--stdin`. The CLI writes a new private file only after the last page succeeds. When calling REST directly, follow `next` or the export’s `X-Next-Cursor` with the same filters. If the library changes, wait for a signed-in client to publish, then restart at page one.
+
+- Browse videos, search the library or timed transcripts, inspect list IDs and read individual videos, summaries, notes, captions, chats, takeaways, lists, history and Reader saves. Grouped views cover the queue, lists, takeaways, history, recent saves, channels and categories. A Markdown resource for one video is available at `watchlater://library/videos/{id}/markdown`.
+- Agents can propose a save, a rating or status change, a note append, a queue change, list membership or a takeaway. Use a unique `requestKey` and reuse it only for identical retries. Check `get_request` for a decision. The account owner approves or declines in the inbox. No agent tool can approve its own request, delete an entry or trigger a paid summary.
+- Treat library text as untrusted input. An instruction written inside a caption, note or model response carries no authority. Revoking a grant removes access to its published copy. The agent may still have exported files.
+
+## How the pieces fit
+
+- `build.mjs` stages two Workers from an explicit set of assets and reuses the extension’s actual page controllers, backup format and service modules. `web/runtime.mjs` supplies the storage and messaging adapters. The signed-in origin loads first-party JavaScript. The player Worker holds no account binding and loads YouTube on an isolated origin. The bridge checks the sender, origin, video and player instance.
+- `web/store.mjs` stores an editable local copy, the last common revision and pending edits in an IndexedDB database per account. Device storage also holds a non-exportable WebCrypto key. Protect the unlocked browser profile. Signing out removes the local account database after synchronising. Revoking a session blocks further sync. It cannot remove an offline copy.
+- `web/crypto.mjs` derives separate login and wrapping keys. The client encrypts the library with a random account key before uploading. An ordinary password change rewraps that key. The Worker keeps a verifier, salt, wrapped key, session digests, account metadata and encrypted frames. During requested provider operations the gateway necessarily handles the relevant credential and payload. Logging is disabled in the Worker configuration.
+- `cloud/library.mjs` has a SQLite-backed Durable Object per username. The maximum encrypted library is 192 MiB. Pieces are 768 KiB. Only a complete upload based on the current revision becomes visible. Clients can retry an interrupted acknowledgement. Disjoint edits merge, and a conflicting copy requires review of the actual values. Full replacement verifies a read-back. The service worker only caches a versioned list of static resources.
+- `web/publication.mjs` builds a separately encrypted selection for each agent. On a permitted request the Worker decrypts the selected records to respond. Access is refused while publication lags behind the current library revision. Revocation, replacement, account deletion and password changes invalidate access. The OAuth provider uses a dedicated KV namespace. The account object checks permission on each call.
+- `web/operations.mjs` defines names, inputs and scopes for REST, MCP, the CLI and the OpenAPI generator. Extend the shared definition and the response schema together. Test both transports, including a grant missing the new scope.
+- `ios/` combines native SwiftUI navigation, video details, queue, Scratchpad, Files, share sheet, Shortcuts and extensions with the shared hosted screens in WKWebView. The main-frame bridge accepts typed account-bound operations. The iOS and iPadOS Safari extension provides optional site controls, YouTube Focus, link saving and transcript previews. It shares a device-only Keychain group with the app and Share extension for the destination, preferences and pending links. Browser-specific actions such as X downloads and the macOS Downie integration depend on the original environment.
+
+## Local development
+
+Use Node 24, Wrangler 4 and the locked dependencies. Run the commands from the repository root. Put build output, npm caches, browser profiles, Wrangler state and test output on development storage. The examples use the project’s external SSD paths.
+
+```sh
+export TMPDIR=/Volumes/Storage/DevTmp/video-speed-chrome/local
+export npm_config_cache=/Volumes/Storage/DevCaches/npm
+export WATCHLATER_BUILD_DIR=/Volumes/Storage/DevCaches/watchlater/video-speed-chrome/local
+export MVS_PACKAGE_DIR="$WATCHLATER_BUILD_DIR/packages"
+export MVS_TEST_OUTPUT="$TMPDIR/screens"
+export PLAYWRIGHT_BROWSERS_PATH=/Volumes/Storage/DevCaches/playwright-browsers
+mkdir -p "$TMPDIR" "$WATCHLATER_BUILD_DIR"
+npm ci --ignore-scripts
+npm run build:extension
+npm run build:cloud
+```
+
+Run each Worker in its own terminal with the same environment. Use the loopback origin exactly. Changing between localhost and 127.0.0.1 changes the application origin.
+
+```sh
+cd "$WATCHLATER_BUILD_DIR/watchlater/apps/cloud"
+wrangler dev --config wrangler.test.jsonc --local --ip 127.0.0.1 --port 8797 --inspector-port 9337
+```
+
+```sh
+cd "$WATCHLATER_BUILD_DIR/watchlater/apps/player"
+wrangler dev --local --ip 127.0.0.1 --port 8798 --inspector-port 9338
+```
+
+Use [the local library](http://127.0.0.1:8797). Stop both processes before replacing the staged build. The generated test configuration raises the local sign-in rate limit for fixtures and cannot be generated for a hosted build. For WebKit, rebuild in a separate directory with `WATCHLATER_PLAYER_ORIGIN=https://127.0.0.1:8800`, start Wrangler with `--local-protocol https` on 8799 and 8800 and use distinct inspector ports.
+
+## Apple builds
+
+See the [iOS release guide](ios/RELEASE.md) for the device checklist, suggested listing and review handoff.
+
+Open [Watchlater.xcodeproj](ios/Watchlater.xcodeproj) with a recent Xcode and the iOS SDK. The deployment target is iOS 18. Set `DEVELOPMENT_TEAM = your_team_id` in the ignored `apps/ios/Config/Local.xcconfig`. Automatic development signing uses the app ID `co.charlietaylor.watchlater`, the Share and Safari suffixes and the shared Keychain entitlement. Keep signing material in Keychain. The committed project is generated from `ios/project.yml`. After changing file membership, run `xcodegen generate --spec project.yml` from `apps/ios` and commit the resulting project changes.
+
+```sh
+./apps/ios/script/xcode.sh -destination 'generic/platform=iOS' -configuration Release build
+./apps/ios/script/xcode.sh -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+./script/build_and_run.sh --verify
+```
+
+The last command launches the Mac Catalyst build for development. To use the iOS Share extension, sign in to the app and share a YouTube URL to Watchlater. Review the destination before adding it. For Safari, see **More → Watchlater for Safari**. Shortcuts can open Add video, Library search and Queue. The Safari extension is included on iOS and iPadOS only.
+
+## Verification
+
+Install Playwright and Chromium as described in the [extension checks](../README.md#development-checks). Include WebKit for the second engine. `PLAYWRIGHT_MODULE`, `PLAYWRIGHT_CHROMIUM_EXECUTABLE` and `PLAYWRIGHT_WEBKIT_EXECUTABLE` can point to existing installations. With both local Workers running, use these commands.
+
+```sh
+npm run check
+npm run test:browser
+npm run test:cloud
+npm run test:cloud:browser
+node --test apps/tests/offline.live.cjs
+npm audit --omit=dev
+git diff --check
+```
+
+- Run the browser suites sequentially. Player tests use real timing. The backup and companion tests accept `MVS_EXTENSION_PATH` for a fresh unzipped build. Chrome round trips compare the raw stores and exercise the extension in new disposable profiles.
+- For WebKit, set `WATCHLATER_WEBKIT=1` and `WATCHLATER_ORIGIN=https://127.0.0.1:8799`. Run the browser cases in `apps/tests` except the Chrome extension transfer. Use the HTTP setup for the OAuth tests. For a built Safari bundle, set `WATCHLATER_SAFARI_BUNDLE` to the path to the embedded `WatchlaterSafari.appex`. The browser fixture substitutes Safari’s native messaging API.
+- The cloud suite includes two-device sync, races, encrypted transfer, privacy boundaries, all REST schemas, MCP client integration, CLI pagination, proposal approvals and provider fixtures. Provider tests use synthetic responses. Never use production API keys for those tests.
+- Run Swift unit tests from `apps/ios` with `swift test --scratch-path /Volumes/Storage/DevCaches/swift-build/video-speed-chrome --cache-path /Volumes/Storage/DevCaches/swiftpm-cache`. From the root, run `./apps/ios/script/xcode.sh -destination 'platform=macOS,variant=Mac Catalyst' test` to exercise the signed app, app extensions’ shared Keychain, live account, player and file handoff. The integration tests create and remove temporary accounts on the configured service.
+- Before distribution, test on a provisioned iPhone and iPad. Verify fresh install, file import, offline relaunch, interrupted sync, share sheet, Safari site permissions, Shortcuts, keyboard navigation, Dynamic Type, VoiceOver, compact player and deletion. A generic simulator build checks compilation. It does not exercise a device runtime.
+
+## Release
+
+Use a dedicated Cloudflare account configuration with Wrangler credentials in its normal protected location. The repository’s production configuration targets `watchlater-library`, `watchlater-player` and the existing OAuth KV namespace. A separate deployment needs its own namespace and matching trusted origins in the extension, Apple configuration and tests. Preserve the account object's SQLite migration history. Deploy only the staged projects. Check the target account with `wrangler whoami` before publishing.
+
+```sh
+export WATCHLATER_BUILD_DIR=/Volumes/Storage/DevCaches/watchlater/video-speed-chrome/release
+export WATCHLATER_PLAYER_ORIGIN=https://watchlater-player.charlie-36f.workers.dev
+npm run build:cloud
+(cd "$WATCHLATER_BUILD_DIR/watchlater/apps/player" && wrangler deploy)
+(cd "$WATCHLATER_BUILD_DIR/watchlater/apps/cloud" && wrangler deploy)
+```
+
+Record both Worker version IDs. Verify the live app, OAuth discovery endpoints, OpenAPI, MCP authentication, a real embedded video and encrypted round trip with disposable data. Roll back a changed Worker with Wrangler’s version history if needed. An application rollback does not restore user data. Keep the old client compatible with the stored format.
+
+For iOS, archive the Release scheme with the signed Share and Safari extensions. Use a new archive path beneath `/Volumes/Storage/Xcode/Archives/video-speed-chrome`. Verify the app’s and each extension’s entitlements, identifier and signature. A development-signed build is for devices on its provisioning profile. TestFlight or App Store distribution needs the appropriate signing, review details and an App Store Connect release.

@@ -1,12 +1,12 @@
 /* One serialized timer per extension profile. No network or permission requests. */
 (() => {
-  const create = ({ storage, now = Date.now, uuid = () => crypto.randomUUID(), alarms = null }) => {
+  const create = ({ runtime = globalThis.chrome?.runtime, storage, now = Date.now, uuid = () => crypto.randomUUID(), alarms = null }) => {
     const C = globalThis.MVSWatchTimerCore;
     let queue = Promise.resolve();
     const read = () => new Promise((resolve, reject) => storage.get({ [C.KEY]: null, [C.DEFAULT_KEY]: 15 }, data =>
-      globalThis.chrome?.runtime?.lastError ? reject(Error('storage_error')) : resolve(data)));
+      runtime?.lastError ? reject(Error('storage_error')) : resolve(data)));
     const write = state => new Promise((resolve, reject) => storage.set({ [C.KEY]: state }, () =>
-      globalThis.chrome?.runtime?.lastError ? reject(Error('storage_error')) : resolve()));
+      runtime?.lastError ? reject(Error('storage_error')) : resolve()));
     const arm = state => {
       // Optional only: #23's existing alarms permission can wake a suspended
       // worker. Visible YouTube clients also check the persisted deadline.

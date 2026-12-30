@@ -1,0 +1,26 @@
+{
+  "name": "Watchlater",
+  "short_name": "Watchlater",
+  "description": "A private library of videos, summaries, transcripts and notes.",
+  "id": "/",
+  "scope": "/",
+  "start_url": "/summaries.html",
+  "display": "standalone",
+  "share_target": {
+    "action": "/share",
+    "method": "POST",
+    "enctype": "application/x-www-form-urlencoded",
+    "params": {"url": "url", "text": "text"}
+  },
+  "shortcuts": [
+    {"name":"Add video","url":"/summaries.html?add"},
+    {"name":"Recent saves","url":"/watch.html"},
+    {"name":"YT Lists","url":"/feed.html"}
+  ],
+  "background_color": "#f5f6f8",
+  "theme_color": "#202125",
+  "icons": [
+    {"src":"/icons/watchlater-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"/icons/watchlater-512.png","sizes":"512x512","type":"image/png"}
+  ]
+}

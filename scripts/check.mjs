@@ -5,6 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { Script } from 'node:vm';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
+import { extensionModules } from './build-extension.mjs';
 
 const read = file => readFileSync(file, 'utf8');
 const manifest = JSON.parse(read('manifest.json'));
@@ -18,8 +19,9 @@ if (existsSync('.git')) {
   if (base) {
     const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
     const changes = git('diff', '--name-only', git('merge-base', base, 'HEAD'), '--',
-      'manifest.json', ':(glob)*.js', ':(glob)*.css', ':(glob)*.html', 'icons/',
-      'scripts/luna-host.mjs', 'scripts/luna-chat.mjs', 'scripts/install-luna-host.mjs', 'scripts/youtube-summary.txt', 'scripts/youtube-chat.txt');
+      'manifest.json', ':(glob)*.js', ':(glob)*.css', ':(glob)*.html', 'icons/', ...extensionModules,
+      'scripts/luna-host.mjs', 'scripts/luna-chat.mjs', 'scripts/luna-generation.mjs', 'scripts/luna-stream.mjs',
+      'scripts/install-luna-host.mjs', 'scripts/youtube-summary.txt', 'scripts/youtube-chat.txt');
     const previous = JSON.parse(git('show', base + ':manifest.json')).version;
     if (changes) assert(manifest.version.localeCompare(previous, 'en', {numeric:true}) > 0,
       `Increase manifest.json version above ${previous} for this extension change.`);
@@ -56,6 +58,7 @@ for (const match of read(manifest.background.service_worker).matchAll(/importScr
   for (const [, file] of match[1].matchAll(/["']([^"']+)["']/g)) files.add(file);
 }
 for (const file of files) read(file);
+for (const file of extensionModules) await import('../' + file);
 for (const directory of ['.', 'tests', 'scripts']) {
   for (const name of readdirSync(directory).filter(name => /\.[cm]?js$/.test(name))) {
     if (!name.endsWith('.mjs')) {

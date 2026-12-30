@@ -53,7 +53,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     queuedPlayers.add(node);
     inFlight.set(row.id,{id:row.id,savedAt:row.savedAt,playingIn:documentId});
   }
-  let documentId = crypto.randomUUID();
+  let documentId = globalThis.Watchlater?.documentId || crypto.randomUUID();
   const motion = matchMedia('(prefers-reduced-motion: no-preference)');
   let entries = [], items = [], unfinished = [], migrate = false, cancelDrag, owner, byId, lists;
   let hasUnfinished = false;
@@ -419,12 +419,14 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   actions.onpointerenter = actions.onpointermove = event=>{
     if (!pending || pending.hovering || event.pointerType === 'touch') return;
     pending.hovering = true;
+    if (globalThis.Watchlater?.playerOrigin) return;
     for (const frame of document.querySelectorAll('.videos .video-media iframe'))
       frame.contentWindow.postMessage({type:'summary-panel-enter'},'https://www.youtube.com');
   };
   actions.onpointerleave = ()=>{ if (pending) pending.hovering = false; };
   window.addEventListener('message',event=>{
-    if (!pending?.hovering || event.origin !== 'https://www.youtube.com' || event.data?.type !== 'summary-player-enter') return;
+    if (!pending?.hovering || event.origin !== (globalThis.Watchlater?.playerOrigin || 'https://www.youtube.com') ||
+        event.data?.type !== 'summary-player-enter') return;
     if ([...document.querySelectorAll('.videos .video-media iframe')].some(frame=>frame.contentWindow === event.source))
       pending.hovering = false;
   });

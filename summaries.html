@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="summary-chat.css">
   <link rel="stylesheet" href="summary-history.css">
   <link rel="stylesheet" href="keyboard-shortcuts.css">
+  <link rel="stylesheet" href="profile-dialog.css">
+  <script src="profile-export.js"></script>
   <script src="keyboard-shortcuts.js" defer></script>
 </head>
 <body>
@@ -161,6 +163,10 @@
           Summaries settings
           <svg viewBox="0 0 20 20" width="14" aria-hidden="true"><path d="M5 15 15 5M6 5h9v9"/></svg>
         </a>
+        <button id="export-content" type="button" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" width="18" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+          <span>Export content…</span>
+        </button>
       </div>
     </div>
   </section>

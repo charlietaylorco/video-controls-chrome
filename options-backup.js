@@ -21,27 +21,7 @@
     worker:'Lost contact with the extension. Reopen Settings and check your data before trying again.'
   };
 
-  // A MessagePort keeps the file between Settings and its own registered
-  // worker. The worker authenticates the calling page before accessing data.
-  async function request(action, values) {
-    const channel = new MessageChannel();
-    let timeout;
-    try {
-      const response = new Promise((resolve, reject) => {
-        const fail = () => reject({code:'worker'});
-        channel.port1.onmessage = event => event.data?.ok ? resolve(event.data) : reject(event.data);
-        channel.port1.onmessageerror = fail;
-        timeout = setTimeout(fail, 5 * 60 * 1000);
-        navigator.serviceWorker.ready.then(registration => {
-          registration.active.postMessage({type:'profile-backup', action, ...values}, [channel.port2]);
-        }).catch(fail);
-      });
-      return await response;
-    } finally {
-      clearTimeout(timeout);
-      channel.port1.close();
-    }
-  }
+  const { request } = MVSProfile;
 
   function show(text, error = false) {
     message.toggleAttribute('data-error', error);
@@ -97,6 +77,7 @@
       counts.append(term, detail);
     }
     const notes = [];
+    if (info.webConnections) notes.push('Web-only provider keys stay in the backup file and won’t be added to this extension.');
     if (!info.withTokens) notes.push('Restoring this copy removes current connection tokens. Reconnect your services afterward.');
     if (info.pendingChanges) notes.push('Pending Reader moves or deletions may resume (' + info.pendingChanges + ').');
     if (info.queued) notes.push('Queued summaries may use OpenAI credits (' + info.queued + ').');

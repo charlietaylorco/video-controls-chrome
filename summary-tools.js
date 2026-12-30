@@ -1,6 +1,7 @@
 // Shared video tools for the native sidebar, Summaries and Review.
 (() => {
   const {send,errors} = MVSSummaryClient;
+  const noteLocation = globalThis.Watchlater ? 'Syncs with your library' : 'Only in this browser';
   // Group short caption cues for reading. Retain the untimed text before
   // the first cue and use only actual saved times for links.
   function showTranscript(container,row,{content,cues,error}) {
@@ -148,7 +149,7 @@
           <div class="note-times" dir="auto"></div>
         </div>
         <div class="pad-actions">
-          <span id="pad-hint" role="status">Only in this browser</span>
+          <span id="pad-hint" role="status">${noteLocation}</span>
           <button id="reload" class="minor" hidden>Reload notes</button>
           <button id="save" class="minor" hidden>Retry save</button>
           <button id="insert-time" class="minor">
@@ -234,7 +235,7 @@
       offer = null;
       ghost.remove();
       notes.style.removeProperty('--suggestion-space');
-      if (hint && draft && !draft.error) $('#pad-hint').textContent = 'Only in this browser';
+      if (hint && draft && !draft.error) $('#pad-hint').textContent = noteLocation;
       return Boolean(text || hint);
     }
     function atEnd() {
@@ -438,7 +439,7 @@
       $('#pad-hint').textContent = temporary && draft.hasNotes ? 'Saved notes exist. Copy your text before switching.'
         : temporary ? 'Not saved. Clears when you leave this video or close the sidebar.'
         : conflict ? 'Changed elsewhere. Copy your draft before reloading.'
-        : error ? 'Couldn’t save in this browser.' : offer?.hint || 'Only in this browser';
+        : error ? 'Couldn’t save in this browser.' : offer?.hint || noteLocation;
       $('#copy').textContent = 'Copy';
       $('#copy').disabled = !text;
       $('#reload').hidden = temporary ? !row || (!draft.hasNotes && !!text) : !conflict;
@@ -897,7 +898,7 @@
     // The iframe can receive the next move without the page seeing pointerleave.
     // Start watching at the edge, even if the panel opens without animation.
     function watchPlayer() {
-      focused?.card.querySelector('iframe')?.contentWindow.postMessage(
+      if (!globalThis.Watchlater?.playerOrigin) focused?.card.querySelector('.video-media iframe')?.contentWindow?.postMessage(
         {type:'summary-panel-enter'},'https://www.youtube.com');
     }
     function cancelPeek() {
@@ -928,10 +929,21 @@
     });
     panel.addEventListener('pointerleave',leavePanel);
     panel.addEventListener('focusout',hidePeek);
+    // Releasing the resize grip can move the pointer straight into another
+    // document. Use the parent frame boundary even before its player loads.
+    grid.addEventListener('pointerover',event=>{
+      if (!overPanel || event.buttons || event.pointerType !== 'mouse') return;
+      if (event.target === focused?.card.querySelector('.video-media iframe')) leavePanel();
+    });
+    widthGrip.addEventListener('lostpointercapture',event=>{
+      if (event.pointerType !== 'mouse' || panelMode() !== 'overlay') return;
+      if (panel.matches(':hover')) watchPlayer();
+      else leavePanel();
+    });
     window.addEventListener('message',event=>{
-      if (!focused || event.origin !== 'https://www.youtube.com' ||
+      if (!focused || event.origin !== (globalThis.Watchlater?.playerOrigin || 'https://www.youtube.com') ||
           event.data?.type !== 'summary-player-enter') return;
-      if (focused.card.querySelector('iframe')?.contentWindow !== event.source) return;
+      if (focused.card.querySelector('.video-media iframe')?.contentWindow !== event.source) return;
       cancelPeek();
       leavePanel();
     });

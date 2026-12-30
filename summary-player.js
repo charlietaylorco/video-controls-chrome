@@ -1,9 +1,22 @@
 (() => {
   // Only the active Summaries tab chooses a player. Other windows, paused
   // cards and manually opened PiP windows must not be disturbed.
-  const youtube = 'https://www.youtube.com';
+  const hosted = globalThis.Watchlater?.playerOrigin;
+  const youtube = hosted || 'https://www.youtube.com';
   const playing = new Set(), inPip = new Set();
-  const tell = (frame,action,digit) => frame.contentWindow?.postMessage({type:'summary-pip',action,digit},youtube);
+  function tell(frame,action,digit) {
+    const source = sources.get(frame);
+    // A newly inserted frame starts on the library origin. Keep the last
+    // play/pause choice until the isolated player announces it is ready.
+    if (hosted && !source?.instance) {
+      if (source && (action === 'play' || action === 'pause')) source.pending = action;
+      return;
+    }
+    frame.contentWindow?.postMessage({type:'summary-pip',action,digit},youtube);
+  }
+  function pauseAll() {
+    for (const frame of document.querySelectorAll('.video-media iframe')) tell(frame,'pause');
+  }
   function sendQueueRate(frame,rate) {
     if (rate !== undefined) frame.contentWindow.postMessage({type:'summary-queue-rate',rate},youtube);
   }
@@ -143,6 +156,7 @@
       return;
     }
     if (event.data.type === 'summary-buffering') return showFallback?.(event.data.seconds);
+    attempt.controls?.update(event.data);
     const {playing:active,pip,watching,rate,duration} = event.data;
     if (Number.isFinite(duration) && duration > 0) attempt.duration = duration;
     if (Number.isFinite(rate) && rate > 0 && rate !== attempt.rate) {
@@ -152,6 +166,10 @@
     // The embed announces itself at document_start, before it has to create a video.
     if (!player.instance) sendQueueRate(frame,attempt.queueRate);
     player.instance = event.data.instance;
+    if (player.instance && player.pending) {
+      tell(frame,player.pending);
+      delete player.pending;
+    }
     if (event.data.paused) attempt.paused = true;
     if (event.data.started && attempt?.transfer) void transferPlayback(attempt);
     if (watching === false) player.point = undefined;
@@ -198,6 +216,7 @@
     } catch { /* The original watch tab may have closed or navigated. */ }
   }
   async function requestPlayer(frame,action,seconds) {
+    if (hosted && frame.closest('.video-media')?.hasAttribute('aria-busy')) return action === 'position' ? null : 'unloaded';
     const {port1,port2} = new MessageChannel();
     try {
       return await new Promise(resolve=>{
@@ -234,6 +253,7 @@
     }
   }
   function syncMode(card) {
+    if (hosted) return;
     const frame = card.querySelector('iframe');
     if (frame) frame.contentWindow?.postMessage({
       type:'summary-player-mode',theatre:sources.get(frame)?.theatre?.ariaPressed === 'true',
@@ -454,7 +474,8 @@
       const heading = parent.querySelector('.player-heading');
       const title = heading.querySelector('a');
       title.href = current?.href || url;
-      title.title = theatre ? 'Open in Theatre mode · ⌘-click or Ctrl-click for YouTube with the sidebar' :
+      title.title = hosted ? (theatre ? 'Open in Theatre mode · ⌘-click or Ctrl-click for YouTube' : 'Open on YouTube') :
+        theatre ? 'Open in Theatre mode · ⌘-click or Ctrl-click for YouTube with the sidebar' :
         'Open YouTube in a new tab with the sidebar · ⌘-click or Ctrl-click for just the video';
       if (current) heading.append(close);
       else close.remove();
@@ -473,6 +494,7 @@
       if (!current) return;
       flushPosition(sources.get(current.frame));
       forget(current.frame);
+      current.controls?.remove();
       current.frame?.remove();
       current.release?.();
       current = null;
@@ -541,33 +563,35 @@
       media.setAttribute('aria-busy', 'true');
       // Capture one choice for both the navigation and the iframe permission.
       const autoplay = play || MVSSummaryPlayer.autoplay;
-      const src = 'https://www.youtube.com/embed/' + id + '?playsinline=1&rel=0' +
+      const src = (hosted ? hosted + '/?video=' + id : youtube + '/embed/' + id + '?playsinline=1&rel=0') +
         (autoplay ? '&autoplay=1' : '') + (seconds ? '&start=' + seconds : '');
       try {
-        const tab = await chrome.tabs.getCurrent();
-        if (current !== attempt) return;
-        const rule = playerRule(chrome, tab.id, src);
-        const update = changes => chrome.declarativeNetRequest.updateSessionRules(changes);
-        await update({addRules:[rule]});
-        const release = () => {
-          if (!attempt.release) return;
-          attempt.release = null;
-          void update({removeRuleIds:[rule.id]}).catch(() => {});
-        };
-        attempt.release = release;
-        if (current !== attempt) { release(); return; }
+        if (!hosted) {
+          const tab = await chrome.tabs.getCurrent();
+          if (current !== attempt) return;
+          const rule = playerRule(chrome, tab.id, src);
+          const update = changes => chrome.declarativeNetRequest.updateSessionRules(changes);
+          await update({addRules:[rule]});
+          const release = () => {
+            if (!attempt.release) return;
+            attempt.release = null;
+            void update({removeRuleIds:[rule.id]}).catch(() => {});
+          };
+          attempt.release = release;
+          if (current !== attempt) { release(); return; }
+        }
         const frame = document.createElement('iframe');
         sources.set(frame,{source:{pageUrl:url,savedAt:row.savedAt},showFallback,attempt,draw,theatre,expand,onPlayback,onPosition,onTimestamp,syncThumbnail});
         attempt.frame = frame;
         // Crossing directly between the iframe and the progress strip can
         // skip pointerleave in the document the pointer is leaving.
         frame.onpointerover = MVSSummaryTimeline.close;
-        frame.onpointerout = ()=>frame.contentWindow?.postMessage({type:'summary-panel-enter'},youtube);
+        if (!hosted) frame.onpointerout = ()=>frame.contentWindow?.postMessage({type:'summary-panel-enter'},youtube);
         frame.title = 'YouTube player · ' + row.title;
         frame.referrerPolicy = 'strict-origin-when-cross-origin';
         frame.allow = (autoplay ? 'autoplay; ' : '') + 'encrypted-media; fullscreen; picture-in-picture';
         frame.onload = () => {
-          release();
+          attempt.release?.();
           if (current !== attempt) return;
           media.removeAttribute('aria-busy');
           if (parent.classList.contains('focus-video')) syncMode(parent);
@@ -579,6 +603,7 @@
         syncThumbnail();
         badge.hidden = true;
         media.append(frame);
+        if (hosted) attempt.controls = Watchlater.playbackControls?.(parent,rate=>sendQueueRate(frame,rate));
         if (play) watchStart(seconds);
         remember(frame);
         if (anchor !== thumb && !parent.classList.contains('focus-video')) media.scrollIntoView({block:'nearest'});
@@ -637,8 +662,11 @@
       }
     }
     update(row);
-    function watch() {
-      if (current && !error.isConnected) close.focus({preventScroll:true});
+    function watch(resume = false) {
+      if (current && !error.isConnected) {
+        if (hosted && resume === true && current.frame) tell(current.frame,'play');
+        close.focus({preventScroll:true});
+      }
       else void openPlayer(thumb,0);
     }
     function seek(link,seconds,transfer) {
@@ -673,5 +701,5 @@
     if (frame && frame === pinned) unpin();
     if (frame) remember(frame);
   }
-  globalThis.MVSSummaryPlayer = {autoplay:false,attach,syncProgress,syncMode,select,floatOnReturn};
+  globalThis.MVSSummaryPlayer = {autoplay:false,attach,syncProgress,syncMode,select,floatOnReturn,pauseAll};
 })();

@@ -12,3 +12,9 @@ web/dist/
 /watchlater/app/generated/
 /watchlater/public/*.js
 /watchlater/public/*.css
+/apps/dist/
+**/.wrangler/
+*.xcuserstate
+**/xcuserdata/
+**/Local.xcconfig
+*.xcresult

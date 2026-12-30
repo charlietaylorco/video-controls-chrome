@@ -133,6 +133,7 @@
       return;
     }
     event.preventDefault();
+    if (globalThis.Watchlater) return Watchlater.openVideo(title.href);
     chrome.tabs.create({url:title.href,active:true},tab=>{
       if (chrome.runtime.lastError || !tab) {
         feedback.show('Couldn’t open the video.',true);
@@ -339,6 +340,8 @@
   const attempted = new Set();
   const retained = new Set();
   let found = [], visible = [], enriching = false, feedLimit = size;
+  const exporter = globalThis.Watchlater || globalThis.MVSProfile;
+  if (exporter) exporter.currentResults = () => found.map(row=>row.id);
   let extraId, requestedVideo;
   // The window scrolls in the library. Expanded and theatre views scroll the
   // grid itself. Keep a single loaded range when switching between them.
@@ -513,6 +516,39 @@
     const remove = event=>requestDelete(event,row);
     find('.filing-actions [data-command=delete]').onclick = find('.trash').onclick = remove;
     shortcuts.attach(node, {regenerate,busy,label:retry.textContent,remove,watched:I.playback(row)==='watched'});
+    if (globalThis.Watchlater) {
+      const menu = find('.more-tools').popoverTargetElement;
+      const transcript = document.createElement('button');
+      transcript.className = 'minor wl-transcript';
+      transcript.textContent = 'Edit transcript';
+      transcript.disabled = busy;
+      transcript.onclick = () => { menu.hidePopover(); void Watchlater.attachTranscript(row); };
+      const reader = document.createElement('button');
+      reader.className = 'minor wl-reader-document';
+      reader.textContent = 'Reader document';
+      reader.onclick = () => { menu.hidePopover(); Watchlater.openReader(row); };
+      menu.append(transcript,reader);
+    } else if (globalThis.MVSProfile && /^[\w-]{11}$/.test(row.id)) {
+      const menu = find('.more-tools').popoverTargetElement;
+      const web = document.createElement('button');
+      web.className = 'minor wl-add-online';
+      web.textContent = 'Add link to web library…';
+      web.title = 'Open Watchlater with this video ID. Your local notes and history stay here.';
+      web.onclick = () => {
+        menu.hidePopover();
+        window.open('https://watchlater-library.charlie-36f.workers.dev/summaries.html#add='+row.id,
+          '_blank','noopener,noreferrer');
+      };
+      menu.append(web);
+    }
+    if (exporter) {
+      const menu = find('.more-tools').popoverTargetElement;
+      const download = document.createElement('button');
+      download.className = 'minor wl-export-video';
+      download.textContent = 'Export video…';
+      download.onclick = () => { menu.hidePopover(); void exporter.exportContent(row.id); };
+      menu.append(download);
+    }
     // A rating or a different video's progress refreshes all visible cards.
     // Keep the menu and keyboard position on this video as its controls update.
     if (openMenu && find('.card-tools') && !busy) {
@@ -791,7 +827,10 @@
       $('#start').textContent = label;
       $('#start').onclick = action;
     }
-    if (!rows.length) prompt('What would you like to summarise?',
+    if (!rows.length && globalThis.Watchlater) prompt('Start your video library',
+      'Save a YouTube link or bring your summaries, transcripts and notes over from the extension.',
+      'Upload backup',()=>Watchlater.importFile());
+    else if (!rows.length) prompt('What would you like to summarise?',
       'Paste a YouTube link here or click the sparkle beside the Reader bookmark on a video. You can keep browsing while the summary arrives.',
       'Paste a link',()=>$('#add').click());
     else if (statuses.location && !rows.some(row=>row.archived)) prompt('Archive is empty',
@@ -845,7 +884,7 @@
       dialog.addEventListener('close',expandRequestedVideo,{once:true});
       return;
     }
-    const {id,seconds,transfer} = requestedVideo;
+    const {id,seconds,transfer,watch} = requestedVideo;
     requestedVideo = null;
     const item = rows.find(row=>row.id === id);
     if (!item) return;
@@ -858,6 +897,7 @@
     if (previous !== node || !$('#video-panel').hidden) videoTools.expand(button,{toggle:false});
     grid.scrollTop = 0;
     if (Number.isSafeInteger(seconds) && seconds >= 0 && player?.seek(null,seconds,transfer)) return;
+    if (watch && player) return player.watch(true);
     button.focus({preventScroll:true});
   }
   const filter = () => {
@@ -924,7 +964,8 @@
   $('#url-form').onsubmit = async event => {
     event.preventDefault();
     const pageUrl = MVSReaderCore.canonical($('#url').value.trim());
-    const result = await send('add', { pageUrl });
+    const result = globalThis.Watchlater ? await Watchlater.addVideo(pageUrl) : await send('add', { pageUrl });
+    if (result.message) { $('#invalid').textContent = result.message; return; }
     if (!result.ok) { $('#invalid').textContent = errors[result.error] || errors.storage; return; }
     $('#new-video').close();
     $('#url').value = '';
@@ -1026,5 +1067,12 @@
     const initial = await chrome.storage.session.get(key);
     if (initial[key] && !requestedVideo) consume(initial[key]);
   }
-  void listenForSidebar().catch(()=>{}).then(load);
+  const ready = listenForSidebar().catch(()=>{}).then(load);
+  if (globalThis.Watchlater) {
+    Watchlater.libraryReady = ready;
+    Watchlater.showVideo = async video => {
+      requestedVideo = video;
+      await load();
+    };
+  }
 })();

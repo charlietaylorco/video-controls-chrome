@@ -7,6 +7,7 @@
     reader: { version: 2, stores: { items: 'videoUrl', summaries: 'videoUrl', meta: null, cloudDirty: 'videoUrl' } }
   };
   const credentials = ['readerToken', 'raindropToken', 'recentSavesCloud'];
+  const webKeys = Object.freeze(['openai', 'youtube', 'creator']);
   const fail = code => Object.assign(new Error(code), { code });
   const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   const sameKeys = (actual, expected) => object(actual) && Object.keys(actual).length === Object.keys(expected).length &&
@@ -19,6 +20,15 @@
     check(object(data) && typeof data.withTokens === 'boolean' && Number.isSafeInteger(data.createdAt) && data.createdAt > 0);
     check(typeof data.version === 'string' && /^\d+\.\d+\.\d+$/.test(data.version));
     check(object(data.local) && object(data.sync));
+    // Optional encrypted metadata. A web backup is still a format 1
+    // extension backup. Only the web app restores this separate section.
+    if (Object.hasOwn(data, 'web')) {
+      const {web} = data;
+      check(object(web) && typeof web.translateCaptions === 'boolean');
+      check(Object.keys(web).every(k => ['translateCaptions','keys'].includes(k)));
+      if (Object.hasOwn(web, 'keys')) check(object(web.keys) && Object.entries(web.keys).every(([k,v]) =>
+        webKeys.includes(k) && typeof v === 'string' && v.length <= 1024));
+    }
     for (const key of credentials) {
       check(!Object.hasOwn(data.sync, key));
       if (!data.withTokens) check(!Object.hasOwn(data.local, key));
@@ -192,12 +202,12 @@
   // One line per record avoids building a single giant string of every
   // transcript. The first line fixes the order and expected length of all stores.
   function* lines(data) {
-    const { createdAt, version, withTokens, local, sync } = data;
+    const { createdAt, version, withTokens, local, sync, web } = data;
     const sizes = {};
     for (const name of Object.keys(schema)) {
       sizes[name] = Object.fromEntries(Object.entries(data[name]).map(([key, entries]) => [key, entries.length]));
     }
-    yield JSON.stringify({ createdAt, version, withTokens, local, sync, sizes }) + '\n';
+    yield JSON.stringify({ createdAt, version, withTokens, local, sync, web, sizes }) + '\n';
     for (const [name, {stores}] of Object.entries(schema)) {
       for (const key of Object.keys(stores)) {
         for (const entry of data[name][key]) yield JSON.stringify(entry, encodeValue) + '\n';
@@ -291,11 +301,12 @@
       chats:data.luna.library.filter(([key]) => key.startsWith('chat:')).length,
       connections:Boolean(data.local.readerToken || data.local.raindropToken || data.local.recentSavesCloud?.token),
       paired:Boolean(data.local.recentSavesCloud?.token),
+      ...(data.web?.keys ? {webConnections:true} : {}),
       pendingChanges:Object.values(data.local.readerDeleteQueue || {}).filter(job => job?.state !== 'failed' && job?.kind !== 'refresh').length,
       queued:data.luna.videos.filter(([,row]) => row.status === 'queued').length
     };
   }
-  const api = { capture, restore, encrypt, decrypt, describe };
+  const api = { capture, restore, encrypt, decrypt, describe, schema, webKeys, validate, encodeValue, decodeValue, equal };
   if (typeof module !== 'undefined') module.exports = api;
   globalThis.MVSBackup = api;
 })();

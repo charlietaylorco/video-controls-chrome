@@ -171,6 +171,9 @@ function injectStyles() {
   style.id = STYLE_ID;
   style.textContent = `
     html.${FEED_FOCUS_CLASS} ytd-browse[page-subtype="home"] #primary,
+    html.${FEED_FOCUS_CLASS} ytm-browse ytm-rich-grid-renderer,
+    html.${FEED_FOCUS_CLASS} ytm-browse ytm-section-list-renderer,
+    html.${FEED_FOCUS_CLASS} ytm-browse-tab-renderer,
     html.${FEED_FOCUS_CLASS} ytd-browse[page-subtype="subscriptions"] #primary {
       display: none !important;
     }

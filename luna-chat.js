@@ -51,6 +51,7 @@
   }
 
   function stream(runtime,host,payload,signal,append) {
+    if (runtime.streamAnswer) return runtime.streamAnswer(payload,signal,append);
     return new Promise(resolve => {
       const port = runtime.connectNative(host);
       let finished = false;

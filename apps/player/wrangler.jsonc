@@ -1,0 +1,9 @@
+{
+  "name":"watchlater-player",
+  "main":"worker.mjs",
+  "compatibility_date":"2026-01-15",
+  "workers_dev":true,
+  "preview_urls":false,
+  "assets":{"directory":"./public","binding":"ASSETS","html_handling":"none","run_worker_first":true},
+  "observability":{"enabled":false}
+}

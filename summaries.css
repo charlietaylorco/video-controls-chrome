@@ -125,13 +125,14 @@ time, .channel, .privacy { color: var(--muted); font-size: 12px }
   --width: 262px; padding: 10px; max-height: min(100dvh - 24px,max(180px,100dvh - 150px));
   overscroll-behavior: contain; scrollbar-width: thin;
 }
-#themes .settings-link {
+#themes .settings-link, #themes #export-content {
   display: flex; align-items: center; gap: 9px; padding: 8px 12px;
   font-size: 13px; font-weight: 550; color: var(--text); text-decoration: none;
   border: 1px solid var(--line); border-radius: 9px;
 }
-#themes .settings-link:hover { background: var(--chip) }
-#themes .settings-link svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round }
+#themes #export-content { margin-top: 6px; width: 100%; background: transparent }
+#themes .settings-link:hover, #themes #export-content:hover { background: var(--chip) }
+#themes :is(.settings-link,#export-content) svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round }
 #themes .settings-link svg:last-child { margin-left: auto; color: var(--muted) }
 #themes fieldset { padding: 0; border: 0; margin: 0; min-width: 0 }
 #themes fieldset + fieldset { margin-top: 14px }

@@ -837,13 +837,15 @@ chrome.commands?.onCommand.addListener((command, tab) => {
   if (command === 'open-summaries') void openSummaries(tab);
 });
 
-// Transfer files directly between Settings and this worker. No backup payload,
-// password or database handle travels on the content-script message channel.
+// Transfer data directly between top-level extension pages and this worker.
+// Only Settings can request an encrypted file, preview or restore a backup.
 let backupRunning = false;
 globalThis.addEventListener?.('message', event => {
   const port = event.ports[0];
-  if (!port || event.data?.type !== 'profile-backup' || event.source?.frameType !== 'top-level' ||
-      event.source.url.split('#')[0] !== chrome.runtime.getURL('options.html')) return;
+  if (!port || event.data?.type !== 'profile-backup' || event.source?.frameType !== 'top-level') return;
+  const page = event.source.url.split('#')[0];
+  if (page !== chrome.runtime.getURL('options.html') &&
+      !(event.data.action === 'content' && page.split('?')[0] === SUMMARIES_URL)) return;
   if (backupRunning) { port.postMessage({code:'busy'}); port.close(); return; }
   backupRunning = true;
   event.waitUntil(runBackup(event.data).then(result => port.postMessage({ok:true, ...result}),
@@ -854,11 +856,16 @@ globalThis.addEventListener?.('message', event => {
 async function runBackup({action, file, password, withTokens, confirmed}) {
   const { capture, describe, restore, encrypt, decrypt } = MVSBackup;
   if (action === 'preview') return {info:describe(await decrypt(file, password))};
-  if (action !== 'export' && action !== 'restore') throw Error('invalid action');
+  if (!['export','restore','content'].includes(action)) throw Error('invalid action');
   const profile = async () => ({
     storage:chrome.storage, version:chrome.runtime.getManifest().version,
     luna:await lunaStore.open(), reader:await getReaderWatchStore().open()
   });
+  if (action === 'content') {
+    const {luna, reader, local} = await capture(await profile(), false);
+    return {content:{luna, reader:{items:reader.items,summaries:reader.summaries},
+      local:{summariesQueue:local.summariesQueue}}};
+  }
   if (action === 'export') {
     const data = await capture(await profile(), withTokens === true);
     return {file:await encrypt(data, password), info:describe(data)};

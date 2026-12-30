@@ -1284,6 +1284,8 @@ test('Summaries opens its settings in a separate tab and ignores retired toolbar
   assert.ok(await page.locator('#keyboard-shortcuts:focus').count());
   await page.keyboard.press('Tab');
   assert.ok(await page.locator('#themes .settings-link:focus').count());
+  await page.keyboard.press('Tab');
+  assert.ok(await page.locator('#export-content:focus').count());
   if (process.env.MVS_TEST_OUTPUT) await page.locator('#themes').screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'view-menu.png')});
   const [settings] = await Promise.all([context.waitForEvent('page',{timeout:5000}),
     page.getByRole('link',{name:'Summaries settings'}).click()]);
@@ -1837,6 +1839,29 @@ test('Summaries theatre peeks at the right edge and keeps typing inside the tool
   assert.ok(await panel.isHidden());
   await card.locator('.open-chat').click();
   assert.equal(await chat.inputValue(),'t omjl 12>');
+});
+
+test('Summaries theatre closes its peek on return to the player even if the frame misses the handoff',async t=>{
+  const {page} = await reviewFixture(t,{review:false});
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:'<button>Play</button>'}));
+  await page.locator('.video .expand-video').first().click();
+  await page.locator('.focus-video iframe').waitFor();
+  await page.keyboard.press('t');
+  const panel = page.locator('#video-panel');
+  await page.mouse.move(1199,310);
+  await panel.waitFor();
+  await panel.hover();
+  // On a fast crossing the parent may see the pointer over the frame
+  // without receiving a leave or a message from the loading player.
+  await panel.evaluate(el=>Promise.all(el.getAnimations().map(animation=>animation.finished)));
+  await page.evaluate(()=>{
+    const panel = document.querySelector('#video-panel');
+    panel.dispatchEvent(new PointerEvent('pointerenter',{pointerType:'mouse'}));
+    document.querySelector('.focus-video iframe').dispatchEvent(new PointerEvent('pointerover',{
+      clientX:300,clientY:300,pointerType:'mouse',bubbles:true
+    }));
+  });
+  await panel.waitFor({state:'hidden'});
 });
 
 test('Summaries theatre slides the tools both ways and remembers their independent width',async t=>{

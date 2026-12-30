@@ -149,7 +149,7 @@ globalThis.MVSSummaryHistory = function createHistory({send,playQueue,find,play}
     for (const hour of ['00','06','12','18','24']) add(ticks,'small',hour);
     const note = add(report,'details',undefined,'history-depth');
     add(note,'summary','How your time is counted');
-    add(note,'p','Playback of saved videos in this browser, including background playback. Pauses, buffering, ads and skipped sections are excluded. Simultaneous players count once in the total and individually in breakdowns. Times are estimates, updated at checkpoints and on pause.');
+    add(note,'p','Playback of saved videos '+(globalThis.Watchlater?'in your library':'in this browser')+', including background playback. Pauses, buffering, ads and skipped sections are excluded. Simultaneous players count once in the total and individually in breakdowns. Times are estimates, updated at checkpoints and on pause.');
     add(note,'p','A replay starts another session. A pause of up to 30 minutes in the same player stays in one session. Reaching the end means the player finished, even if you skipped ahead. The date range includes today and days with no recorded plays.');
     add(note,'p','The annual equivalent multiplies the daily average by 365. It appears after at least a week of history covering the selected range. Earliest retained session · '+fullDate(visits().at(-1).start));
   }
