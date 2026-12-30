@@ -4,23 +4,14 @@ const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
 const backup=require('../../backup.js');
-const {install,seed,snapshot}=require('../../tests/backup-fixture.cjs');
+const {exportChrome,restoreChrome}=require('./extension-backup.cjs');
 const {open,device,login,remove,testAccount,button,menu,synced,screenshot,current}=require('./client.cjs');
 
 test('extension → encrypted account → new device → fresh extension retains every raw record',async t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'watchlater-transfer-'));
   try {
     const password='A different password 🧊';
-    const source=await install(t,path.join(dir,'source'));
-    await seed(source);
-    const expected=await snapshot(source.page);
-    await button(source.page,'Export backup').click();
-    await source.page.fill('#backup-password',password);
-    await source.page.fill('#backup-repeat',password);
-    const [file]=await Promise.all([source.page.waitForEvent('download'),button(source.page,'Download backup').click()]);
-    const original=path.join(dir,'original.mvsbackup');
-    await file.saveAs(original);
-    await source.context.close();
+    const {original,expected}=await exportChrome(t,dir,password);
 
     const browser=await open(t),account=testAccount();
     const a=await device(t,browser);
@@ -59,15 +50,7 @@ test('extension → encrypted account → new device → fresh extension retains
     const [result]=await Promise.all([b.page.waitForEvent('download'),button(output,'Export backup').click()]);
     const returned=path.join(dir,'returned.mvsbackup');
     await result.saveAs(returned);
-    assert.doesNotMatch(fs.readFileSync(returned,'utf8'),/Moraine|A portable library|offline-reader-token/);
-    const target=await install(t,path.join(dir,'restored'));
-    await button(target.page,'Restore backup').click();
-    await target.page.locator('#backup-file').setInputFiles(returned);
-    await target.page.fill('#backup-password',password);
-    await button(target.page,'Check backup').click();
-    await button(target.page,'Restore and replace').click();
-    await target.page.getByText('Backup restored',{exact:true}).waitFor();
-    const actual=await snapshot(target.page);
+    const actual=await restoreChrome(t,dir,password);
     await remove(b.page,account);
     assert.deepEqual(actual,expected);
   } finally {t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));}

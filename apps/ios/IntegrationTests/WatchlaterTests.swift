@@ -119,27 +119,13 @@ final class WatchlaterTests: XCTestCase {
     private func exerciseLibrary(compact: Bool) async throws {
         XCTAssertEqual(ProcessInfo.processInfo.environment["WATCHLATER_TESTING"], "1")
         let session = Session(isolated: true)
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        let view = RootView().environment(session).environment(\.scenePhase, .active).tint(.orange)
-        if compact {
-            window.rootViewController = UIHostingController(rootView: view
-                .environment(\.horizontalSizeClass, .compact)
-                .frame(width: 393, height: min(810, window.bounds.height - 12))
-                .clipped())
-        } else {
-            window.rootViewController = UIHostingController(rootView: view)
-        }
-        window.makeKeyAndVisible()
+        let window = try display(session, compact: compact)
         defer {
             window.isHidden = true
             if let file = session.export { session.discard(file.url) }
         }
         let page = session.web
-        try await wait("the account page") {
-            if case .failed(let message) = session.state { throw WatchlaterIssue(message) }
-            return session.state == .login
-        }
+        try await waitForLogin(session)
         let account = "ios_" + UUID().uuidString.prefix(18).lowercased()
         let password = "Test account " + UUID().uuidString
         let fields = ["account": account, "password": password]
@@ -154,24 +140,7 @@ final class WatchlaterTests: XCTestCase {
         let fixture = try await TemporaryLibrary.create(Data(registration.utf8))
         addTeardownBlock { try await fixture.remove() }
         print("Watchlater test created an isolated account.")
-        let form = try await script(page, """
-          const form = document.getElementById('wl-login')
-          form.elements.username.value = account
-          form.elements.password.value = password
-          form.requestSubmit()
-          return 'submitted'
-        """, fields: fields)
-        XCTAssertEqual(form, "submitted")
-        try await wait("a signed-in native library") {
-            if case .failed(let message) = session.state { throw WatchlaterIssue(message) }
-            if session.state == .login && !session.loading {
-                let error = try? await self.script(page, "return document.querySelector('#wl-login-message')?.textContent")
-                if let error, !error.isEmpty { throw WatchlaterIssue(error) }
-            }
-            return session.state == .ready
-        }
-        XCTAssertEqual(session.account?.name, account)
-        print("Watchlater test reached the native library.")
+        try await signIn(session, account: account, password: password)
         // Verify the real YouTube frame and controls without starting playback.
         _ = try await script(page, """
           await window.Watchlater.browser.storage.local.set({ summariesQueueAutoplay: false, adjustmentStep: 0.5 })
@@ -276,41 +245,11 @@ final class WatchlaterTests: XCTestCase {
             window.rootViewController?.presentedViewController == nil && !FileManager.default.fileExists(atPath: file.path)
         }
         print("Watchlater test verified the exported Markdown file and its cleanup.")
-        try await session.perform("open", ["action": "backup"])
-        let passphrase = UUID().uuidString
-        _ = try await script(page, """
-          const form = document.querySelector('dialog[open] form')
-          for (const input of form.querySelectorAll('[type=password]')) input.value = phrase
-          form.requestSubmit()
-        """, fields: ["phrase": passphrase])
-        try await wait("the encrypted backup share sheet") {
-            if let problem = session.problem { throw problem }
-            return session.export != nil && window.rootViewController?.presentedViewController?.viewIfLoaded?.window != nil
-        }
-        let backup = try XCTUnwrap(session.export?.url)
-        XCTAssertEqual(backup.pathExtension, "mvsbackup")
         let source = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mvsbackup")
-        try FileManager.default.copyItem(at: backup, to: source)
         defer { try? FileManager.default.removeItem(at: source) }
-        session.export = nil
-        try await wait("backup cleanup") {
-            window.rootViewController?.presentedViewController == nil && !FileManager.default.fileExists(atPath: backup.path)
-        }
-        print("Watchlater test exported the encrypted backup.")
-        _ = try await script(page, "document.querySelector('dialog[open]').close()")
-        session.receive(source)
-        try await wait("opening a backup from Files") {
-            if let problem = session.problem { throw problem }
-            return session.importing == nil
-        }
-        _ = try await script(page, """
-          const form = document.querySelector('dialog[open] form')
-          form.querySelector('[type=password]').value = phrase
-          form.requestSubmit()
-        """, fields: ["phrase": passphrase])
-        try await wait("the verified preview") {
-            try await self.script(page, "return document.querySelector('dialog[open] .wl-counts dd')?.textContent") == "1"
-        }
+        let passphrase = UUID().uuidString
+        try await export(session, window: window, passphrase: passphrase, to: source)
+        try await preview(session, source: source, passphrase: passphrase)
         try await Task.sleep(for: .milliseconds(350))
         try capture(window, name: "Restore preview")
         var replace = change
@@ -328,16 +267,114 @@ final class WatchlaterTests: XCTestCase {
         XCTAssertEqual(unchanged.text, "Transient edit")
         print("Watchlater test rejected the stale backup preview.")
         _ = try await script(page, "document.querySelector('dialog[open]').close()")
+        try await preview(session, source: source, passphrase: passphrase)
+        try await restore(session)
+        let restored = try await session.details(video)
+        XCTAssertEqual(restored.text, revised.text)
+        XCTAssertEqual(session.library.queue.first?.id, video.id)
+        print("Watchlater test restored the native backup, including notes and queue.")
+        #if targetEnvironment(macCatalyst)
+        // Only the explicit end-to-end driver passes a synthetic Chrome file.
+        if !compact, let path = ProcessInfo.processInfo.environment["WATCHLATER_CHROME_TRANSFER"] {
+            try await roundTrip(session, account: account, password: password, path: path)
+        }
+        #endif
+    }
+
+    @MainActor
+    private func display(_ session: Session, compact: Bool) throws -> UIWindow {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let view = RootView().environment(session).environment(\.scenePhase, .active).tint(.orange)
+        if compact {
+            window.rootViewController = UIHostingController(rootView: view
+                .environment(\.horizontalSizeClass, .compact)
+                .frame(width: 393, height: min(810, window.bounds.height - 12))
+                .clipped())
+        } else {
+            window.rootViewController = UIHostingController(rootView: view)
+        }
+        window.makeKeyAndVisible()
+        return window
+    }
+
+    @MainActor
+    private func waitForLogin(_ session: Session) async throws {
+        try await wait("the account page") {
+            if case .failed(let message) = session.state { throw WatchlaterIssue(message) }
+            return session.state == .login
+        }
+    }
+
+    @MainActor
+    private func signIn(_ session: Session, account: String, password: String) async throws {
+        let fields = ["account": account, "password": password]
+        let page = session.web
+        let form = try await script(page, """
+          const form = document.getElementById('wl-login')
+          form.elements.username.value = account
+          form.elements.password.value = password
+          form.requestSubmit()
+          return 'submitted'
+        """, fields: fields)
+        XCTAssertEqual(form, "submitted")
+        try await wait("a signed-in native library") {
+            if case .failed(let message) = session.state { throw WatchlaterIssue(message) }
+            if session.state == .login && !session.loading {
+                let error = try? await self.script(page, "return document.querySelector('#wl-login-message')?.textContent")
+                if let error, !error.isEmpty { throw WatchlaterIssue(error) }
+            }
+            return session.state == .ready
+        }
+        XCTAssertEqual(session.account?.name, account)
+        print("Watchlater test reached the native library.")
+    }
+
+    @MainActor
+    private func export(_ session: Session, window: UIWindow, passphrase: String, to source: URL) async throws {
+        let page = session.web
+        try await session.perform("open", ["action": "backup"])
+        _ = try await script(page, """
+          const form = document.querySelector('dialog[open] form')
+          for (const input of form.querySelectorAll('[type=password]')) input.value = phrase
+          form.requestSubmit()
+        """, fields: ["phrase": passphrase])
+        try await wait("the encrypted backup share sheet") {
+            if let problem = session.problem { throw problem }
+            return session.export != nil && window.rootViewController?.presentedViewController?.viewIfLoaded?.window != nil
+        }
+        let backup = try XCTUnwrap(session.export?.url)
+        XCTAssertEqual(backup.pathExtension, "mvsbackup")
+        try FileManager.default.copyItem(at: backup, to: source)
+        session.export = nil
+        try await wait("backup cleanup") {
+            window.rootViewController?.presentedViewController == nil && !FileManager.default.fileExists(atPath: backup.path)
+        }
+        print("Watchlater test exported the encrypted backup.")
+        _ = try await script(page, "document.querySelector('dialog[open]').close()")
+    }
+
+    @MainActor
+    private func preview(_ session: Session, source: URL, passphrase: String) async throws {
+        let page = session.web
         session.receive(source)
-        try await wait("reopening a backup from Files") { session.importing == nil }
+        try await wait("opening a backup from Files") {
+            if let problem = session.problem { throw problem }
+            return session.importing == nil
+        }
         _ = try await script(page, """
           const form = document.querySelector('dialog[open] form')
           form.querySelector('[type=password]').value = phrase
           form.requestSubmit()
         """, fields: ["phrase": passphrase])
-        try await wait("the updated preview") {
+        try await wait("the verified preview") {
             try await self.script(page, "return document.querySelector('dialog[open] .wl-counts dd')?.textContent") == "1"
         }
+    }
+
+    @MainActor
+    private func restore(_ session: Session) async throws {
+        let page = session.web
         // Replacing the local store makes the restored text visible in the
         // old document just before it navigates. Wait for the new page.
         let generation = session.generation
@@ -347,11 +384,48 @@ final class WatchlaterTests: XCTestCase {
             return session.generation > generation && !session.loading && session.state == .ready
         }
         try await session.refresh(sync: true)
-        let restored = try await session.details(video)
-        XCTAssertEqual(restored.text, revised.text)
-        XCTAssertEqual(session.library.queue.first?.id, video.id)
-        print("Watchlater test restored the native backup, including notes and queue.")
     }
+
+    #if targetEnvironment(macCatalyst)
+    @MainActor
+    private func roundTrip(_ session: Session, account: String, password: String, path: String) async throws {
+        let folder = URL(fileURLWithPath: path, isDirectory: true)
+        guard folder.lastPathComponent.hasPrefix("watchlater-cross-platform-") else {
+            throw WatchlaterIssue("Expected the temporary extension fixture directory.")
+        }
+        let phrase = "Synthetic Chrome transfer 🧊"
+        let input = folder.appendingPathComponent("original.mvsbackup")
+        try await preview(session, source: input, passphrase: phrase)
+        let counts = try await script(session.web, """
+          return Array.from(document.querySelectorAll('dialog[open] .wl-counts dd'), n => n.textContent).join(',')
+        """)
+        XCTAssertEqual(counts, "1,1,1,1,1,1")
+        try await restore(session)
+        XCTAssertEqual(session.library.items.first?.title, "A portable library")
+
+        // A new non-persistent WebKit data store cannot reuse the restored
+        // IndexedDB copy. It must sign in and fetch the committed library.
+        let fresh = Session(isolated: true)
+        let window = try display(fresh, compact: true)
+        defer { window.isHidden = true }
+        try await waitForLogin(fresh)
+        try await signIn(fresh, account: account, password: password)
+        try await fresh.refresh(sync: true)
+        let video = try XCTUnwrap(fresh.library.items.first)
+        XCTAssertEqual(fresh.library.items.count, 1)
+        XCTAssertEqual(video.id, "abcdefghijk")
+        XCTAssertEqual(video.resume, 45)
+        XCTAssertEqual(video.lists, ["ice"])
+        XCTAssertEqual(fresh.library.queue.first?.id, video.id)
+        let detail = try await fresh.details(video)
+        XCTAssertEqual(detail.text, "0:45 – Moraine 🧊")
+        let hit = try await fresh.searchLibrary("glacier", in: .summaries)
+        XCTAssertNotNil(hit[video.reference])
+        fresh.display()
+        try await export(fresh, window: window, passphrase: phrase, to: folder.appendingPathComponent("returned.mvsbackup"))
+        print("Watchlater test returned the Chrome backup from a fresh Apple session.")
+    }
+    #endif
 }
 
 private struct TemporaryLibrary: Sendable {
