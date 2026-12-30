@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const extension = path.resolve(__dirname, '..');
+const extension = process.env.MVS_EXTENSION_PATH ? path.resolve(process.env.MVS_EXTENSION_PATH) : path.resolve(__dirname, '..');
 let context, profile;
 const errors = [];
 before(async () => {

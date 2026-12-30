@@ -131,7 +131,7 @@ npm audit --omit=dev
 git diff --check
 ```
 
-- Run the browser suites sequentially. Player tests use real timing. The backup and companion tests accept `MVS_EXTENSION_PATH` for a fresh unzipped build. Chrome round trips compare the raw stores and exercise the extension in new disposable profiles.
+- Run the browser suites sequentially. Player tests use real timing. Set `MVS_EXTENSION_PATH` to the fresh unzipped build for the extension, backup and companion tests. Chrome round trips compare the raw stores and exercise the extension in new disposable profiles.
 - For WebKit, set `WATCHLATER_WEBKIT=1` and `WATCHLATER_ORIGIN=https://127.0.0.1:8799`. Run the browser cases in `apps/tests` except the Chrome extension transfer. Use the HTTP setup for the OAuth tests. For a built Safari bundle, set `WATCHLATER_SAFARI_BUNDLE` to the path to the embedded `WatchlaterSafari.appex`. The browser fixture substitutes Safari’s native messaging API.
 - The cloud suite includes two-device sync, races, encrypted transfer, privacy boundaries, all REST schemas, MCP client integration, CLI pagination, proposal approvals and provider fixtures. Provider tests use synthetic responses. Never use production API keys for those tests.
 - Run Swift unit tests from `apps/ios` with `swift test --scratch-path /Volumes/Storage/DevCaches/swift-build/video-speed-chrome --cache-path /Volumes/Storage/DevCaches/swiftpm-cache`. From the root, run `./apps/ios/script/xcode.sh -destination 'platform=macOS,variant=Mac Catalyst' test` to exercise the signed app, app extensions’ shared Keychain, live account, player and file handoff. The integration tests create and remove temporary accounts on the configured service.
