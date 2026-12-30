@@ -16,9 +16,25 @@
 | **Export backup** | Create an encrypted `.mvsbackup` file. Include extension tokens and, optionally, web provider keys for full recovery. Chrome ignores the optional web-only section. Sessions, passwords, agent permissions and the local Helium helper key stay separate. |
 | **Export content** | Write selected content as readable Markdown, a folder of Markdown notes in a ZIP, plain text, CSV, JSON, JSON Lines, WebVTT or SRT. Use the encrypted backup for restoration. |
 
-The original extension profile stays on its own device. Bring subsequent saves across with another backup and **Choose videos to add**. Its older Recent saves pairing, if present, is independent of the new account. Browser sign-ins, permissions and data held only by providers remain with those services.
+The original extension profile stays on its own device. Bring subsequent saves across with another backup and **Choose videos to add**. For an existing video whose notes have changed, use a full restore only after saving a copy of the destination. A selective import skips that video. The older Recent saves pairing, if present, is independent of the new account.
 
 If you lose your password, choose **Use a recovery code** at sign-in. Resetting signs out every device and revokes all agent access. Save the replacement code, then sign in again. A normal password change disables the current code. Without the password or an active code, use your separate encrypted backup in a new account.
+
+## Where to find things
+
+The web and Apple apps sync when signed in to the same account. Browser permissions and website sign-ins stay with each browser.
+
+| Task | Web | iPhone and iPad | Chrome and Helium |
+| --- | --- | --- | --- |
+| Save a video | **Library → Add video** or share to the installed web app | Use **+** in Library or share to Watchlater. Open the app to finish pending shares. | Save locally from YouTube. **Add link to web library** opens a separate save in the web app. |
+| Watch and find a passage | In **Library**, use **Search in**, open a video or start the queue. | Search in **Library**, open **Queue** or choose **More → Summaries** for the extension's layouts and player. | Open **Summaries**. YouTube pages also have the browser side panel. |
+| Review and organise | Use the Library controls for lists, filters, review, Ask, takeaways, insights and history. | Use **Lists** or **More**. History is in **Summaries**. | Use the same controls in **Summaries**. |
+| Use Reader or channel feeds | **Recent saves** and **YT Lists** | **More → Recent saves** and **More → YT Lists** | Open either page in the extension. |
+| Save readable notes | **Account → Export content** or the video menu | **More → Export content** or press and hold a Library row. Choose a destination in the share sheet. | **View settings → Export content** in Summaries, the video menu or extension options |
+| Control agent access | **Account → Agents & API** | **More → Agents & API** and **Agent requests** | Transfer the selected library to an account first. |
+| Control playback on other sites | The web player supports speeds offered by YouTube. | Enable **Watchlater for Safari** and grant site access. In its popup, use **Copy settings from Watchlater** for playback and Focus. | Use the extension overlay, shortcuts, hover zones, YouTube Focus and site integrations. |
+
+The Chrome extension handles X/Twitter downloads and the macOS Downie handoff. These depend on the browser and desktop environment. See [desktop controls](../README.md#controls) and [X/Twitter downloads](../README.md#xtwitter-downloads).
 
 ## Watch, review and annotate
 
@@ -135,6 +151,7 @@ git diff --check
 - For WebKit, set `WATCHLATER_WEBKIT=1` and `WATCHLATER_ORIGIN=https://127.0.0.1:8799`. Run the browser cases in `apps/tests` except the Chrome extension transfer. Use the HTTP setup for the OAuth tests. For a built Safari bundle, set `WATCHLATER_SAFARI_BUNDLE` to the path to the embedded `WatchlaterSafari.appex`. The browser fixture substitutes Safari’s native messaging API.
 - The cloud suite includes two-device sync, races, encrypted transfer, privacy boundaries, all REST schemas, MCP client integration, CLI pagination, proposal approvals and provider fixtures. Provider tests use synthetic responses. Never use production API keys for those tests.
 - Run Swift unit tests from `apps/ios` with `swift test --scratch-path /Volumes/Storage/DevCaches/swift-build/video-speed-chrome --cache-path /Volumes/Storage/DevCaches/swiftpm-cache`. From the root, run `./apps/ios/script/xcode.sh -destination 'platform=macOS,variant=Mac Catalyst' test` to exercise the signed app, app extensions’ shared Keychain, live account, player and file handoff. The integration tests create and remove temporary accounts on the configured service.
+- For a full transfer through the signed Apple app, point `MVS_EXTENSION_PATH` to the unpacked Chrome build. Run `WATCHLATER_ORIGIN=https://watchlater-library.charlie-36f.workers.dev node --test apps/tests/ios-transfer.live.cjs` on a Mac set up for signing. The test creates its own Chrome profile, transfers a multi-part synthetic backup through Files, signs in again with an empty WebKit data store and exports the downloaded library. It restores into a second Chrome profile and compares all raw stores, including IndexedDB keys, indexes, deleted records, connection tokens and preferences. Both profiles and the temporary account are removed after the run.
 - Before distribution, test on a provisioned iPhone and iPad. Verify fresh install, file import, offline relaunch, interrupted sync, share sheet, Safari site permissions, Shortcuts, keyboard navigation, Dynamic Type, VoiceOver, compact player and deletion. A generic simulator build checks compilation. It does not exercise a device runtime.
 
 ## Release
@@ -147,7 +164,11 @@ export WATCHLATER_PLAYER_ORIGIN=https://watchlater-player.charlie-36f.workers.de
 npm run build:cloud
 (cd "$WATCHLATER_BUILD_DIR/watchlater/apps/player" && wrangler deploy)
 (cd "$WATCHLATER_BUILD_DIR/watchlater/apps/cloud" && wrangler deploy)
+WATCHLATER_ORIGIN=https://watchlater-library.charlie-36f.workers.dev node --test apps/tests/deployment.live.cjs
+WATCHLATER_ORIGIN=https://watchlater-library.charlie-36f.workers.dev node --test apps/tests/clients.live.cjs
 ```
+
+The deployment test checks public files, headers and the offline release hash against the staged build. The clients test checks the two public downloads against the local launchers, then uses the local copies with a temporary account. It exercises CLI pagination, a private Markdown export, transcript search and Markdown resources over MCP stdio. It revokes the shared test key, checks both clients lose access and removes the account.
 
 Record both Worker version IDs. Verify the live app, OAuth discovery endpoints, OpenAPI, MCP authentication, a real embedded video and encrypted round trip with disposable data. Roll back a changed Worker with Wrangler’s version history if needed. An application rollback does not restore user data. Keep the old client compatible with the stored format.
 
