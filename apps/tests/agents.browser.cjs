@@ -84,8 +84,24 @@ test('single-card Markdown and timed caption downloads obey the chosen sections'
   await page.tap('.wl-export-video');
   await current(page).locator('[name=format]').waitFor();
   assert.equal(await current(page).locator('[name=scope]').inputValue(),'one');
+  const checkPhoneForm=async()=>{
+    const layout=await current(page).evaluate(dialog=>{
+      const scope=dialog.querySelector('[name=scope]'),canvas=document.createElement('canvas');
+      const ctx=canvas.getContext('2d'),style=getComputedStyle(scope);
+      ctx.font=[style.fontWeight,style.fontSize,style.fontFamily].join(' ');
+      return {
+        fits:dialog.scrollWidth<=dialog.clientWidth,
+        readable:scope.clientWidth>=ctx.measureText(scope.selectedOptions[0].text).width+32,
+        reachable:[...dialog.querySelectorAll('select')].filter(el=>el.getClientRects().length)
+          .every(el=>el.getBoundingClientRect().height>=44)
+      };
+    });
+    assert.deepEqual(layout,{fits:true,readable:true,reachable:true});
+  };
+  await checkPhoneForm();
   await screenshot(page,'phone-export');
   await current(page).locator('.wl-picker > summary').tap();
+  await checkPhoneForm();
   const filter=current(page).getByLabel('Search export');
   await filter.fill('northern');
   await filter.press('Enter');
@@ -102,6 +118,7 @@ test('single-card Markdown and timed caption downloads obey the chosen sections'
   await menu(page,'Export content');
   const d=current(page);
   await d.getByLabel('Export only a caption excerpt').check();
+  await checkPhoneForm();
   await d.getByLabel('Start time').fill('1:04');
   await d.getByLabel('End time').fill('64');
   assert.equal(await button(d,'Export').isDisabled(),true);
