@@ -37,11 +37,21 @@ export function sectionChoices(active=defaultSections) {
 export async function exportContent(app,singleId) {
   const d=dialog('Export content');
   d.root.classList.add('wl-export');
-  d.body.append(node('p','Reading this device’s library…','wl-muted'));
+  const loading=node('p','Reading this device’s library…','wl-muted');
+  if (app.backupLink) {
+    const help=node('p',undefined,'wl-callout');
+    help.append('Uploading to Watchlater? Choose ',app.backupLink,' in Settings to create a .mvsbackup file.');
+    d.body.append(help);
+  }
+  d.body.append(loading);
   d.show();
   let rows;
   try {rows=libraryView(await app.actions.capture(false));}
-  catch(error){d.body.replaceChildren();d.message.textContent=explain(error);return;}
+  catch(error){
+    loading.remove();
+    d.message.textContent=app.backupLink?'Couldn’t read the local library. Reload the extension and reopen this tab.':explain(error);
+    return;
+  }
   if (!d.root.open) return;
   const fromGrid=(globalThis.Watchlater||globalThis.MVSProfile)?.currentResults?.();
   const records=new Map(rows.map(r=>[r.id,r]));
@@ -100,8 +110,9 @@ export async function exportContent(app,singleId) {
   excerpt.onchange=update;
   const count=node('p',undefined,'wl-hint');
   count.setAttribute('role','status');
-  const warning=node('p','These files are readable without a password. To restore your library later, choose Export backup.','wl-callout');
-  d.body.replaceChildren(fields,pick,range,timeFields,hint,include,count,warning);
+  const warning=app.backupLink ? node('p','Anyone with the exported file can read it without a password.','wl-hint') :
+    node('p','These files are readable without a password. To restore your library later, choose Export backup.','wl-callout');
+  loading.replaceWith(fields,pick,range,timeFields,hint,include,count,warning);
   let available=[],excluded=new Set(),selected=[];
   const timed=()=>['vtt','srt'].includes(type.value);
   const included=()=>timed()||excerpt.checked?['transcripts']:choices.values();

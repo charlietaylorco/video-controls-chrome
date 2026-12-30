@@ -21,7 +21,27 @@
     worker:'Lost contact with the extension. Reopen Settings and check your data before trying again.'
   };
 
-  const { request } = MVSProfile;
+  // A MessagePort keeps the file between trusted pages and their registered
+  // worker. The worker authenticates the calling page before accessing data.
+  async function request(action, values) {
+    const channel = new MessageChannel();
+    let timeout;
+    try {
+      const response = new Promise((resolve, reject) => {
+        const fail = () => reject({code:'worker'});
+        channel.port1.onmessage = event => event.data?.ok ? resolve(event.data) : reject(event.data);
+        channel.port1.onmessageerror = fail;
+        timeout = setTimeout(fail, 5 * 60 * 1000);
+        navigator.serviceWorker.ready.then(registration => {
+          registration.active.postMessage({type:'profile-backup', action, ...values}, [channel.port2]);
+        }).catch(fail);
+      });
+      return await response;
+    } finally {
+      clearTimeout(timeout);
+      channel.port1.close();
+    }
+  }
 
   function show(text, error = false) {
     message.toggleAttribute('data-error', error);

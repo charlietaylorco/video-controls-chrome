@@ -82,7 +82,8 @@
     });
   }
 
-  const readDatabase = (db, name) => transaction(db, name, 'readonly', (store, result) => {
+  const readDatabase = (db, name, include) => transaction(db, name, 'readonly', (store, result) => {
+    if (include && !include.includes(store.name)) return;
     const keys = store.getAllKeys(), values = store.getAll();
     values.onsuccess = () => {
       result[store.name] = values.result.map((value, i) => [keys.result[i], value]);
@@ -101,6 +102,17 @@
     if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((v,i) => equal(v, b[i]));
     return object(a) && sameKeys(b, a) && Object.keys(a).every(k => equal(a[k], b[k]));
   }
+  // Read only the inputs to libraryView. Unrelated preference changes and
+  // Reader sync jobs must not restart a content export.
+  async function captureContent({ storage, luna, reader }) {
+    const [local, library, history] = await Promise.all([
+      storage.local.get('summariesQueue'),
+      readDatabase(luna, 'luna'),
+      readDatabase(reader, 'reader', ['items','summaries'])
+    ]);
+    return { local, luna:library, reader:history };
+  }
+
   async function capture({ storage, luna, reader, version }, withTokens = true) {
     // The two databases and Chrome storage can't share a transaction. Detect
     // settings or queue writes crossing the database snapshots and retry.
@@ -306,7 +318,7 @@
       queued:data.luna.videos.filter(([,row]) => row.status === 'queued').length
     };
   }
-  const api = { capture, restore, encrypt, decrypt, describe, schema, webKeys, validate, encodeValue, decodeValue, equal };
+  const api = { capture, captureContent, restore, encrypt, decrypt, describe, schema, webKeys, validate, encodeValue, decodeValue, equal };
   if (typeof module !== 'undefined') module.exports = api;
   globalThis.MVSBackup = api;
 })();

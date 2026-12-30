@@ -73,6 +73,19 @@ async function contents(target) {
   return saved;
 }
 
+test('content capture reads only the queue from settings and excludes Reader sync state', async () => {
+  const source = await fixture();
+  const {local, luna, reader} = await backup.capture(source);
+  const storage = {local:{async get(key) {
+    assert.equal(key, 'summariesQueue');
+    return {summariesQueue:local.summariesQueue};
+  }}};
+  assert.deepEqual(await backup.captureContent({...source, storage}), {
+    local:{summariesQueue:local.summariesQueue}, luna,
+    reader:{items:reader.items, summaries:reader.summaries}
+  });
+});
+
 test('all stores, inline and external keys, sync and local settings round-trip into fresh and populated profiles', async () => {
   const source = await fixture(), data = await backup.capture(source);
   const file = await backup.encrypt(data, password);
