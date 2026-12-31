@@ -12,15 +12,60 @@ struct TranscriptPage: Decodable, Sendable {
     let revision: String
 }
 
-struct TimestampButton: View {
+/// Use one text run so the cue follows the final word as the paragraph
+/// wraps. Only the verified time supplied by the library can start playback.
+struct TimedText: View {
     @Environment(Session.self) private var session
-    let video: Video
-    let seconds: Int
+    let text: String
+    let seconds: Int?
+    var summary = false
+    let seek: (Int) -> Void
+
+    static func inline(_ text: String, seconds: Int?, accent: Color, summary: Bool = false) -> AttributedString {
+        var result = AttributedString()
+        var remainder = text[...]
+        // Match the web renderer's **emphasis** without interpreting saved
+        // text as arbitrary Markdown links.
+        if summary {
+            for match in text.matches(of: /\*\*([^*\n]+)\*\*/) {
+                result += AttributedString(remainder[..<match.range.lowerBound])
+                var strong = AttributedString(match.output.1)
+                strong.inlinePresentationIntent = .stronglyEmphasized
+                result += strong
+                remainder = text[match.range.upperBound...]
+            }
+        }
+        result += AttributedString(remainder)
+        guard let seconds, seconds >= 0 else { return result }
+        if !result.characters.isEmpty { result += AttributedString(" ") }
+        var time = AttributedString("\u{2009}\(Video.clock(Double(seconds)))\u{2009}")
+        time.font = .caption.weight(.semibold).monospacedDigit()
+        time.foregroundColor = accent
+        time.backgroundColor = accent.opacity(0.10)
+        result += time
+        return result
+    }
 
     var body: some View {
-        Button {
-            session.display(.summaries, "play", video: video, seconds: seconds)
-        } label: {
+        let line = Text(Self.inline(text, seconds: seconds, accent: session.preferences.palette.accent, summary: summary))
+            .multilineTextAlignment(.leading).lineSpacing(4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        if let seconds, seconds >= 0 {
+            Button { seek(seconds) } label: { line.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .accessibilityHint("Play from \(Video.clock(Double(seconds)))")
+        } else {
+            line.textSelection(.enabled)
+        }
+    }
+}
+
+struct TimestampButton: View {
+    let seconds: Int
+    let seek: (Int) -> Void
+
+    var body: some View {
+        Button { seek(seconds) } label: {
             Label(Video.clock(Double(seconds)), systemImage: "play.fill")
                 .monospacedDigit().font(.callout.weight(.medium))
         }
@@ -32,6 +77,7 @@ struct TimestampButton: View {
 struct TranscriptView: View {
     @Environment(Session.self) private var session
     let video: Video
+    let seek: (Int) -> Void
     @State private var query = ""
     @State private var lines = [TranscriptPage.Line]()
     @State private var page: TranscriptPage?
@@ -41,15 +87,11 @@ struct TranscriptView: View {
     @State private var editing = false
 
     var body: some View {
-        List {
+        LibraryForm {
             if let page, !lines.isEmpty {
                 Section {
                     ForEach(lines) { line in
-                        VStack(alignment: .leading, spacing: 8) {
-                            if let time = line.time { TimestampButton(video: video, seconds: time) }
-                            Text(line.text).lineSpacing(3).textSelection(.enabled)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        TimedText(text: line.text, seconds: line.time, seek: seek)
                         .padding(.vertical, 5)
                         .contextMenu {
                             Button("Copy text", systemImage: "doc.on.doc") { UIPasteboard.general.string = line.text }
@@ -71,14 +113,17 @@ struct TranscriptView: View {
                 }
             }
         }
-        .listStyle(.plain)
         .overlay { if lines.isEmpty { placeholder } }
-        .navigationTitle("Transcript")
-        .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $query, prompt: "Find in transcript")
-        .toolbar {
-            Button("Edit transcript", systemImage: "square.and.pencil") { edit() }
+        .safeAreaInset(edge:.top, spacing:0) {
+            HStack {
+                HStack {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Find in transcript", text: $query)
+                }.padding(10).background(session.preferences.palette.surface, in: Capsule())
+                Button("Edit transcript", systemImage: "square.and.pencil") { edit() }.labelStyle(.iconOnly)
+            }.padding(.horizontal).padding(.vertical,6).background(session.preferences.palette.canvas)
         }
+        .scrollDismissesKeyboard(.interactively)
         .refreshable { await load() }
         .task(id: query) { await load(debounce: !query.isEmpty) }
         .onChange(of: session.showingWeb) { _, shown in
