@@ -80,7 +80,7 @@ private struct WatchScreen: View {
                     Divider()
                     switch player.panel {
                     case .summary: summary
-                    case .captions: TranscriptView(video:video, seek:seek)
+                    case .captions: TranscriptView(video: video, player: player, seek: seek)
                     case .notes: notes
                     case .chat: ChatPanel(video:video, conversation:chat)
                     }
