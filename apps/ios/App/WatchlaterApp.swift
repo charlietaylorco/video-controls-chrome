@@ -14,7 +14,8 @@ struct WatchlaterApp: App {
             if ProcessInfo.processInfo.environment["WATCHLATER_TESTING"] != "1" {
                 RootView()
                     .environment(session)
-                    .tint(.orange)
+                    .tint(session.preferences.palette.accent)
+                    .preferredColorScheme(session.preferences.scheme)
             } else {
                 // The integration suite creates its own ephemeral window.
                 Color.clear
@@ -31,7 +32,8 @@ struct RootView: View {
     var body: some View {
         @Bindable var model = session
         ZStack {
-            Color(.systemBackground).ignoresSafeArea()
+            session.preferences.palette.canvas.ignoresSafeArea()
+            if session.state == .login && !session.showingWeb { SignInView() }
             if session.state == .ready {
                 TabView(selection: $model.selection) {
                     Tab("Library", systemImage: "play.rectangle.on.rectangle", value: .library) { LibraryView() }
@@ -49,29 +51,20 @@ struct RootView: View {
             VStack(spacing: 0) {
                 if session.showingWeb && session.state == .ready {
                     HStack {
-                        Button { session.closeWeb() } label: {
-                            Label("Library", systemImage: "chevron.backward")
-                        }
-                        .disabled(session.importing != nil)
+                        Button { session.dismissTool() } label: {
+                            Label("Done", systemImage: "chevron.backward").frame(minHeight:44)
+                        }.disabled(session.importing != nil || session.loading)
                         Spacer()
-                        Text(session.workspace.rawValue).font(.headline)
+                        Text(session.toolTitle ?? session.workspace.rawValue).font(.headline)
                         Spacer()
-                        Menu {
-                            ForEach(Workspace.allCases, id: \.self) { target in
-                                Button(target.rawValue) { session.display(target) }
-                            }
-                            Divider()
-                            Button("Account") { session.display(nil, "account") }
-                            Button("Export content") { session.display(nil, "export") }
-                        } label: { Image(systemName: "ellipsis.circle").font(.title3).frame(width: 44, height: 44) }
-                        .accessibilityLabel("Workspace actions")
+                        Color.clear.frame(width:64,height:1)
                     }.padding(.horizontal).background(.bar)
                     Divider()
                 }
                 WorkspaceView(session: session)
                 if session.loading && session.showingWeb { ProgressView().padding(6) }
             }
-            .background(Color(.systemBackground))
+            .background(session.preferences.palette.canvas)
             .opacity(webVisible ? 1 : 0)
             .allowsHitTesting(webVisible)
             .accessibilityHidden(!webVisible)
@@ -82,7 +75,7 @@ struct RootView: View {
                 } description: { Text(message) } actions: {
                     Button("Try again") { session.retry() }.buttonStyle(.borderedProminent)
                 }
-                .background(Color(.systemBackground))
+                .background(session.preferences.palette.canvas)
             }
             if let value = session.importing {
                 ProgressView(value: value) { Text("Opening backup…") }
@@ -99,10 +92,13 @@ struct RootView: View {
         }
         .overlay {
             if scenePhase == .background {
-                Color(.systemBackground).ignoresSafeArea().overlay {
+                session.preferences.palette.canvas.ignoresSafeArea().overlay {
                     Label("Watchlater", systemImage: "play.rectangle.fill").font(.title2.bold())
                 }
             }
+        }
+        .fullScreenCover(item: $model.youtube) { destination in
+            YouTubeBrowser(destination:destination).ignoresSafeArea()
         }
         .sheet(item: $model.composer) { item in
             switch item { case .video(let url): AddVideoView(url: url).environment(session) }
@@ -140,7 +136,7 @@ struct RootView: View {
     }
 
     private var webVisible: Bool {
-        session.state == .login || (session.state == .ready && session.showingWeb)
+        session.showingWeb && (session.state == .login || session.state == .ready)
     }
 
     private func handleLaunch() {
@@ -148,7 +144,9 @@ struct RootView: View {
         launch.request = nil
         if session.showingWeb { session.closeWeb() }
         switch request.action {
-        case .queue: session.selection = .queue
+        case .queue:
+            session.queueTab = .upNext
+            session.selection = .queue
         case .search(let query):
             session.selection = .library
             session.search = query

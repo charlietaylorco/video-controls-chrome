@@ -16,7 +16,7 @@ struct AddVideoView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            LibraryForm {
                 Section {
                     HStack {
                         TextField("YouTube link", text: $url).textContentType(.URL)
@@ -104,30 +104,37 @@ struct MoreView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            LibraryForm {
                 Section {
                     Button { session.display(nil, "account") } label: {
                         HStack {
-                            Image(systemName: "person.crop.circle.fill").font(.largeTitle)
+                            Image("Brand").resizable().frame(width: 46, height: 46)
+                                .clipShape(.rect(cornerRadius: 12)).accessibilityHidden(true)
                             VStack(alignment: .leading) {
-                                Text("@\(session.account?.name ?? "")").font(.headline)
-                                Text("Manage account and devices").foregroundStyle(.secondary).font(.footnote)
+                                Text("@\(session.account?.name ?? "")").font(.headline).tracking(-0.25)
+                                Text("Account and devices").foregroundStyle(.secondary).font(.footnote)
                             }
-                        }
-                    }
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
+                        }.padding(.vertical, 6)
+                    }.buttonStyle(.plain)
                     Button {
                         if session.phase == "conflict" { session.display(nil, "resolve") }
                         else { session.run { try await session.refresh(sync: true) } }
                     } label: {
-                        LabeledContent("Sync now", value: session.statusLabel)
+                        HStack {
+                            Label("Sync now", systemImage: "arrow.triangle.2.circlepath")
+                            Spacer()
+                            Text(session.statusLabel).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                        }
                     }
                 }
                 Section("Watchlater") {
-                    Button("Summaries", systemImage: "text.rectangle") { session.display(.summaries) }
-                    Button("Review videos", systemImage: "rectangle.stack") { session.display(.summaries, "review") }
-                    Button("Ask your library", systemImage: "text.bubble") { session.display(.summaries, "ask") }
-                    Button("Takeaways", systemImage: "lightbulb") { session.display(.summaries, "takeaways") }
-                    Button("Insights", systemImage: "chart.bar") { session.display(.summaries, "insights") }
+                    Button("Summaries", systemImage: "text.rectangle") { session.selection = .library }
+                    NavigationLink { ReviewList() } label: { Label("Review videos",systemImage:"rectangle.stack") }
+                    NavigationLink { AskLibrary() } label: { Label("Ask your library",systemImage:"text.bubble") }
+                    NavigationLink { Takeaways() } label: { Label("Takeaways",systemImage:"lightbulb") }
+                    NavigationLink { LibraryInsights() } label: { Label("Insights",systemImage:"chart.bar") }
                     Button("Recent saves", systemImage: "bookmark") { session.display(.watch) }
                     Button("YT Lists", systemImage: "play.rectangle.on.rectangle") { session.display(.feed) }
                 }
@@ -141,7 +148,8 @@ struct MoreView: View {
                     Button("Agent requests", systemImage: "tray") { session.display(nil, "inbox") }
                         .badge(session.requestCount)
                     Button("Web connections", systemImage: "link") { session.display(nil, "connections") }
-                    Button("Settings", systemImage: "gearshape") { session.display(.options) }
+                    NavigationLink { YouTubeSettings() } label: { Label("YouTube & watch history",systemImage:"play.rectangle") }
+                    NavigationLink { DisplaySettings() } label: { Label("Settings",systemImage:"gearshape") }
                     #if !targetEnvironment(macCatalyst)
                     NavigationLink {
                         SafariGuide()
@@ -158,14 +166,17 @@ struct MoreView: View {
                         Label("API & MCP guide", systemImage: "book")
                     }
                 }
-            }.navigationTitle("More")
+            }
+            .labelStyle(ToolLabelStyle(palette: session.preferences.palette))
+            .navigationTitle("More")
+            .navigationDestination(for:VideoReference.self) { VideoDetailView(reference:$0) }
         }
     }
 }
 
 private struct SafariGuide: View {
     var body: some View {
-        List {
+        LibraryForm {
             Section("Set up") {
                 Label("In Settings, open Apps → Safari → Extensions. Turn on Watchlater for Safari.", systemImage: "1.circle")
                 Label("Allow access on the sites where you want playback controls.", systemImage: "2.circle")

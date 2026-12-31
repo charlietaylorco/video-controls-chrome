@@ -78,12 +78,22 @@ final class Session: NSObject {
     private(set) var requestCount = 0
     private(set) var searchRevision = 0
     private(set) var workspace = Workspace.summaries
+    private(set) var toolTitle: String?
     private(set) var showingWeb = false
     private(set) var loading = false
     private(set) var importing: Double?
     private(set) var toast: String?
+    var preferences = DisplayPreferences()
+    var queueTab = QueueTab.upNext
+    var compactLibrary: Bool {
+        didSet {
+            if !isolated { UserDefaults.standard.set(compactLibrary, forKey: "watchlater.compactLibrary") }
+        }
+    }
     var selection = SectionTab.library
     var search = ""
+    var libraryPath: [VideoReference] = []
+    @ObservationIgnored weak var activePlayer: VideoPlayer?
     var composer: Composer?
     var problem: WatchlaterIssue?
     var export: ExportFile? {
@@ -94,12 +104,14 @@ final class Session: NSObject {
     }
     var confirm: Confirmation?
     var files = false
+    var youtube: YouTubeDestination?
 
     @ObservationIgnored private(set) lazy var web = makeWebView()
     let isolated: Bool
     private let inbox: ShareInbox?
     init(isolated: Bool = false) {
         self.isolated = isolated
+        compactLibrary = !isolated && UserDefaults.standard.bool(forKey: "watchlater.compactLibrary")
         inbox = isolated ? nil : try? ShareInbox.shared()
         super.init()
     }
@@ -157,6 +169,10 @@ final class Session: NSObject {
 
     func handle(_ event: WebEvent) {
         guard event.v == 1 else { return }
+        if event.event == "toolClosed" {
+            if showingWeb, toolTitle != nil, state == .ready, !loading { closeWeb() }
+            return
+        }
         if event.event == "failure" {
             fail(event.message ?? "Couldn’t load Watchlater.")
             return
@@ -165,6 +181,7 @@ final class Session: NSObject {
             watchdog?.cancel()
             loading = false
             reset(discardPending: event.message == "signedOut")
+            showingWeb = event.message == "locked"
             state = .login
             return
         }
@@ -176,6 +193,7 @@ final class Session: NSObject {
             watchdog?.cancel()
             loading = false
             if account != nil && account != destination { reset() }
+            if state == .login { showingWeb = false }
             workspace = screen
             account = destination
             selectDestination(destination)
@@ -187,6 +205,7 @@ final class Session: NSObject {
             if phase == "conflict" { showingWeb = true }
             run {
                 try await self.refresh()
+                await self.reloadPreferences()
                 if let next { try await self.perform("open", next) }
                 await self.deliverInbox()
                 if let url = self.deferredFile {
@@ -221,13 +240,18 @@ final class Session: NSObject {
         generation += 1
         requested = nil
         showingWeb = false
+        toolTitle = nil
         library = .empty
         publishedPlayback = nil
+        preferences = DisplayPreferences()
         account = nil
         requestCount = 0
         selection = .library
+        queueTab = .upNext
         search = ""
+        libraryPath = []
         composer = nil
+        youtube = nil
         toast = nil
         problem = nil
         export = nil
@@ -260,7 +284,16 @@ final class Session: NSObject {
         }
     }
 
-    private func invoke<T: Decodable>(_ op: String, _ fields: [String: Any], as: T.Type) async throws -> T {
+    private static let nativeCommands = Bundle.main.url(forResource: "NativeLibrary", withExtension: "js")
+        .flatMap { try? String(contentsOf: $0, encoding: .utf8) }
+
+    func native<T: Decodable>(_ op: String, _ fields: [String: Any] = [:], as: T.Type) async throws -> T {
+        guard let script = Self.nativeCommands else { throw WatchlaterIssue("Library commands are unavailable.") }
+        return try await invoke(op, fields, as: T.self, script: script)
+    }
+
+    private func invoke<T: Decodable>(_ op: String, _ fields: [String: Any], as: T.Type,
+        script: String = "return JSON.stringify(await window.watchlaterIOS.dispatch(JSON.parse(payload)))") async throws -> T {
         guard state == .ready, let account, !loading, WatchlaterHost.permits(web.url)
         else { throw WatchlaterIssue("Wait for your library to open and try again.") }
         let current = generation
@@ -273,7 +306,7 @@ final class Session: NSObject {
         // executes only in the first-party main frame.
         let json: String = try await withCheckedThrowingContinuation { continuation in
             web.callAsyncJavaScript(
-                "return JSON.stringify(await window.watchlaterIOS.dispatch(JSON.parse(payload)))",
+                script,
                 arguments: ["payload": payload], in: nil, in: .page
             ) { result in
                 guard self.generation == current, self.account == account else {
@@ -349,6 +382,9 @@ final class Session: NSObject {
 
     func display(_ screen: Workspace? = nil, _ action: String? = nil, video: Video? = nil, seconds: Int? = nil) {
         guard state == .ready, !loading else { return }
+        toolTitle = action.flatMap { ["account":"Account", "agents":"Agents & API", "inbox":"Requests",
+            "connections":"Connections", "export":"Export", "reader":"Reader", "backup":"Backup",
+            "captions":"Transcript","resolve":"Sync","lists":"List rules"][$0] }
         showingWeb = true
         var fields = video?.fields ?? [:]
         fields["action"] = action
@@ -362,11 +398,36 @@ final class Session: NSObject {
         }
     }
 
+    func showLoginTools() {
+        showingWeb = true
+        web.evaluateJavaScript("document.getElementById('wl-recover')?.click()")
+    }
+
+    func dismissTool() {
+        // Respect the web form's cancel guard while an operation is busy.
+        guard !loading else { return }
+        let current = generation
+        web.evaluateJavaScript("""
+        (() => {
+          const dialog = Array.from(document.querySelectorAll('dialog[open]')).at(-1);
+          if (dialog?.matches('.wl-dialog') && dialog.dispatchEvent(new Event('cancel', {cancelable:true}))) {
+            dialog.close();
+          }
+          return !document.querySelector('dialog.wl-dialog[open]');
+        })()
+        """) { [weak self] result, error in
+            guard let self, self.showingWeb, self.generation == current else { return }
+            if error != nil || result as? Bool == true { self.closeWeb() }
+        }
+    }
+
     func closeWeb() {
+        toolTitle = nil
         showingWeb = false
         if !loading {
             run {
                 try await self.perform("hide")
+                await self.reloadPreferences()
                 try await self.refresh()
             }
         }

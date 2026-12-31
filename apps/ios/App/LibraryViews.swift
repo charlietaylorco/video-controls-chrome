@@ -3,7 +3,6 @@ import SwiftUI
 struct LibraryView: View {
     @Environment(Session.self) private var session
     @State private var filter: Library.Filter = .library
-    @State private var path: [VideoReference] = []
     @State private var scope: SearchScope = .all
     @State private var result: SearchResult?
 
@@ -26,31 +25,10 @@ struct LibraryView: View {
         let active = result?.query == query ? result : nil
         let searching = !query.text.isEmpty && active == nil
         let matches = active?.matches ?? [:]
-        NavigationStack(path: $path) {
+        NavigationStack(path: $model.libraryPath) {
             let videos = session.library.selection(filter, query: query.text, scope: scope, excerpts: matches)
-            List {
-                Section {
-                    if session.phase == "conflict" || session.phase == "full" {
-                        Button {
-                            session.display(nil, session.phase == "conflict" ? "resolve" : "export")
-                        } label: {
-                            Label(session.statusLabel, systemImage: "exclamationmark.icloud").foregroundStyle(.red)
-                        }
-                    }
-                    if let issue = active?.issue {
-                        Text(issue).font(.callout).foregroundStyle(.secondary)
-                    }
-                    VideoRows(videos: videos, excerpts: matches)
-                } header: {
-                    HStack {
-                        Text("\(videos.count) \(videos.count == 1 ? "video" : "videos")")
-                        if searching && !videos.isEmpty { ProgressView().controlSize(.small) }
-                        Spacer()
-                        Label(session.statusLabel, systemImage: session.phase == "synced" ? "checkmark.icloud" : "icloud")
-                    }.textCase(nil).accessibilityElement(children: .combine)
-                }
-            }
-            .listStyle(.plain)
+            LibraryCards(videos: videos, filter: $filter, search: !query.text.isEmpty,
+                         searching: searching, issue: active?.issue, excerpts: matches)
             .overlay {
                 if videos.isEmpty && !session.loading && active?.issue == nil {
                     if searching {
@@ -75,7 +53,8 @@ struct LibraryView: View {
                     }
                 }
             }
-            .navigationTitle(filter == .library ? "Library" : filter.rawValue)
+            .navigationTitle("Summaries")
+            .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: VideoReference.self) { VideoDetailView(reference: $0, match: matches[$0]) }
             .searchable(text: $model.search, prompt: "Videos, notes and captions")
             .searchScopes($scope) {
@@ -92,7 +71,6 @@ struct LibraryView: View {
                     if !Task.isCancelled { result = SearchResult(query: query, issue: error.localizedDescription) }
                 }
             }
-            .refreshable { await session.pullToRefresh() }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {
@@ -100,13 +78,13 @@ struct LibraryView: View {
                             ForEach(Library.Filter.allCases) { Text($0.rawValue).tag($0) }
                         }
                         Divider()
-                        Button("Review", systemImage: "rectangle.stack") { session.display(.summaries, "review") }
+                        NavigationLink("Review",destination:ReviewList())
                     } label: {
                         Image(systemName: filter == .library ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
                     }.accessibilityLabel("Filter library")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Summaries", systemImage: "text.rectangle") { session.display(.summaries) }
+                    LayoutButton()
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Add video", systemImage: "plus") { session.composer = .video("") }
@@ -114,9 +92,21 @@ struct LibraryView: View {
                 }
             }
             .onChange(of: session.search) { _, value in
-                if !value.isEmpty { path.removeAll() }
+                if !value.isEmpty { session.libraryPath.removeAll() }
                 else { scope = .all }
             }
+        }
+    }
+}
+
+enum QueueTab: String, CaseIterable {
+    case upNext = "Up next"
+    case inProgress = "In progress"
+
+    func videos(in library: Library, includeHidden: Bool) -> [Video] {
+        switch self {
+        case .upNext: library.queue
+        case .inProgress: library.selection(.watching, includeHidden: includeHidden)
         }
     }
 }
@@ -126,35 +116,53 @@ struct QueueView: View {
     @State private var showHidden = false
 
     var body: some View {
-        let queue = session.library.queue
-        let inProgress = session.library.selection(.watching, includeHidden: showHidden)
+        let queue = QueueTab.upNext.videos(in: session.library, includeHidden: showHidden)
+        let progress = QueueTab.inProgress.videos(in: session.library, includeHidden: showHidden)
+        let upNext = session.queueTab == .upNext
+        let videos = upNext ? queue : progress
         NavigationStack {
-            List {
-                if !queue.isEmpty {
-                    Section("Up next") { VideoRows(videos: queue, numbered: true) }
-                }
-                if !inProgress.isEmpty {
-                    Section("In progress") { VideoRows(videos: inProgress) }
-                }
+            VStack(spacing: 8) {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 7) {
+                        ForEach(QueueTab.allCases, id: \.self) { tab in
+                            LibraryPill(title: tab.rawValue, selected: session.queueTab == tab,
+                                        count: tab == .upNext ? queue.count : progress.count) {
+                                session.queueTab = tab
+                            }
+                            .accessibilityIdentifier(tab == .upNext ? "queue.next" : "queue.progress")
+                        }
+                    }.padding(.horizontal, 16)
+                }.scrollIndicators(.hidden)
+                LibraryCards(videos: videos, numbered: upNext)
+                    .id(session.queueTab)
+                    .overlay {
+                        if videos.isEmpty {
+                            ContentUnavailableView(upNext ? "Your queue is clear" : "Nothing in progress",
+                                systemImage: upNext ? "list.bullet.rectangle" : "play.circle",
+                                description: Text(upNext ? "Add a video to your queue from Library." :
+                                    "Videos you start watching in Watchlater will appear here."))
+                        }
+                    }
             }
-            .listStyle(.plain)
-            .overlay {
-                if queue.isEmpty && inProgress.isEmpty {
-                    ContentUnavailableView("Your queue is clear", systemImage: "list.bullet.rectangle",
-                       description: Text("Long-press a video in Library to queue it. Unfinished videos also appear here."))
-                }
-            }
+            .background(session.preferences.palette.canvas)
             .navigationTitle("Queue")
+            .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: VideoReference.self) { VideoDetailView(reference: $0) }
-            .refreshable { await session.pullToRefresh() }
             .toolbar {
-                if !queue.isEmpty {
-                    Button("Play queue", systemImage: "play.fill") { session.display(.summaries, "queue") }
+                ToolbarItem(placement: .topBarLeading) {
+                    if upNext, let first = queue.first {
+                        NavigationLink { VideoDetailView(reference: first.reference, queued: true) } label: {
+                            Label("Play queue", systemImage: "play.fill")
+                        }
+                    }
                 }
-                Menu {
-                    Toggle("Include hidden lists in progress", isOn: $showHidden)
-                    Button("Playback settings", systemImage: "gearshape") { session.display(.options) }
-                } label: { Image(systemName: "ellipsis.circle") }.accessibilityLabel("Queue options")
+                ToolbarItem(placement: .topBarTrailing) { LayoutButton() }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Toggle("Include hidden lists in progress", isOn: $showHidden)
+                        NavigationLink("Playback settings", destination: DisplaySettings())
+                    } label: { Image(systemName: "ellipsis.circle") }.accessibilityLabel("Queue options")
+                }
             }
         }
     }
@@ -162,29 +170,52 @@ struct QueueView: View {
 
 struct ListsView: View {
     @Environment(Session.self) private var session
+
     var body: some View {
+        let palette = session.preferences.palette
         NavigationStack {
-            List {
-                ForEach(session.library.lists) { list in
-                    NavigationLink(value: list) {
-                        LabeledContent {
-                            Text(session.library.selection(list: list.id).count, format: .number)
-                        } label: {
-                            Label(list.name, systemImage: list.hidden ? "eye.slash" : "folder")
-                        }
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 290), spacing: 16)], spacing: 12) {
+                    ForEach(session.library.lists) { list in
+                        let videos = session.library.selection(list: list.id)
+                        NavigationLink(value: list) {
+                            HStack(spacing: 14) {
+                                Group {
+                                    if let video = videos.first, !list.hidden {
+                                        Thumbnail(video: video, cover: true)
+                                    } else {
+                                        RoundedRectangle(cornerRadius: 9).fill(palette.canvas)
+                                            .aspectRatio(16/9, contentMode: .fit)
+                                            .overlay { Image(systemName: list.hidden ? "eye.slash" : "folder").font(.title2) }
+                                    }
+                                }.frame(width: 104)
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(list.name).font(.headline).tracking(-0.25)
+                                    Text("\(videos.count) \(videos.count == 1 ? "video" : "videos")\(list.hidden ? " · Hidden" : "")")
+                                        .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
+                            }.padding(12).libraryCard(palette)
+                        }.buttonStyle(.plain)
                     }
                 }
-                Section {
-                    Button("Manage lists", systemImage: "slider.horizontal.3") { session.display(.summaries, "lists") }
+                HStack(spacing: 10) {
+                    NavigationLink { ManageLists() } label: { Label("Manage lists", systemImage: "slider.horizontal.3") }
+                    Spacer()
                     Button("YT Lists", systemImage: "play.rectangle.on.rectangle") { session.display(.feed) }
-                }
+                }.font(.subheadline.weight(.medium)).padding(16).libraryCard(palette)
             }
-            .navigationTitle("Lists")
+            .contentMargins(.horizontal, 16, for: .scrollContent)
+            .contentMargins(.top, 10, for: .scrollContent)
+            .background(palette.canvas)
+            .navigationTitle("Lists").navigationBarTitleDisplayMode(.inline)
             .refreshable { await session.pullToRefresh() }
             .navigationDestination(for: VideoList.self) { list in
                 let rows = session.library.selection(list: list.id)
-                List { VideoRows(videos: rows) }.listStyle(.plain)
+                LibraryCards(videos: rows)
                     .navigationTitle(list.name)
+                    .toolbar { LayoutButton() }
                     .overlay {
                         if rows.isEmpty {
                             ContentUnavailableView("Empty list", systemImage: "folder",
@@ -205,36 +236,48 @@ struct VideoRows: View {
 
     var body: some View {
         ForEach(videos) { video in
-            NavigationLink(value: video.reference) {
-                HStack(alignment: .center, spacing: 12) {
-                    if numbered { Text(video.queue, format: .number).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
-                    Thumbnail(video: video).frame(width: numbered ? 92 : 108)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(video.title).lineLimit(3).font(.subheadline.weight(.semibold))
-                        if !video.author.isEmpty { Text(video.author).font(.caption).lineLimit(1).foregroundStyle(.secondary) }
-                        HStack(spacing: 6) {
-                            if video.watched { Image(systemName: "checkmark.circle.fill").accessibilityLabel("Watched") }
-                            if video.summary { Image(systemName: "text.alignleft").accessibilityLabel("Has a summary") }
-                            if video.notes { Image(systemName: "note.text").accessibilityLabel("Has notes") }
-                            if video.chat { Image(systemName: "bubble.left").accessibilityLabel("Has chat") }
-                            if !numbered && video.queue > 0 { Image(systemName: "list.number").accessibilityLabel("Queued") }
-                            Text(video.category.isEmpty ? video.saved.formatted(date: .abbreviated, time: .omitted) : video.category)
-                                .lineLimit(1)
-                        }.font(.caption2).foregroundStyle(.secondary)
-                        if let hit = excerpts[video.reference] {
-                            HStack(spacing: 5) {
-                                Text(hit.source.label)
-                                if let time = hit.seconds {
-                                    Label(Video.clock(Double(time)), systemImage: "play.fill").monospacedDigit()
-                                }
-                            }.font(.caption.weight(.medium)).foregroundStyle(.tint)
-                            if !hit.text.isEmpty { Text(hit.text).font(.callout).lineLimit(3) }
+            OpenVideo(video:video,start:excerpts[video.reference]?.seconds) {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .center, spacing: 12) {
+                        Thumbnail(video: video, numbered: numbered).frame(width: 104)
+                        VStack(alignment: .leading, spacing: 5) {
+                            if !video.author.isEmpty {
+                                Text(video.author).font(.caption.weight(.medium)).lineLimit(1).foregroundStyle(.secondary)
+                            }
+                            Text(video.title).lineLimit(3).font(.subheadline.weight(.semibold)).tracking(-0.2)
+                            HStack(spacing: 6) {
+                                if video.watched { Image(systemName: "checkmark.circle.fill").accessibilityLabel("Watched") }
+                                if video.summary { Image(systemName: "text.alignleft").accessibilityLabel("Has a summary") }
+                                if video.notes { Image(systemName: "note.text").accessibilityLabel("Has notes") }
+                                if video.chat { Image(systemName: "bubble.left").accessibilityLabel("Has chat") }
+                                if !numbered && video.queue > 0 { Image(systemName: "list.number").accessibilityLabel("Queued") }
+                                Text(video.category.isEmpty ? video.saved.formatted(date: .abbreviated, time: .omitted) : video.category.capitalized)
+                                    .lineLimit(1)
+                            }.font(.caption2).foregroundStyle(.secondary)
                         }
+                        Spacer(minLength: 0)
                     }
-                }.padding(.vertical, 5)
+                    if let hit = excerpts[video.reference] {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(hit.source.label).font(.caption.weight(.medium)).foregroundStyle(.tint)
+                            if !hit.text.isEmpty || hit.seconds != nil {
+                                Text(TimedText.inline(hit.text, seconds: hit.seconds, accent: session.preferences.palette.accent))
+                                    .font(.callout).lineLimit(3).truncationMode(.middle)
+                            }
+                        }.padding(.top, 6)
+                    }
+                }
             }
+            .multilineTextAlignment(.leading)
+            .listRowInsets(EdgeInsets(top: 17, leading: 27, bottom: 17, trailing: 27))
+            .listRowBackground(Color.clear.libraryCard(session.preferences.palette).padding(.horizontal, 16).padding(.vertical, 5))
+            .listRowSeparator(.hidden)
             .contextMenu {
-                if let seconds = excerpts[video.reference]?.seconds { TimestampButton(video: video, seconds: seconds) }
+                if let seconds = excerpts[video.reference]?.seconds {
+                    OpenVideo(video: video, start: seconds) {
+                        Label("Play from \(Video.clock(Double(seconds)))", systemImage: "play.fill")
+                    }
+                }
                 VideoActions(video: video)
             }
             .swipeActions(edge: .leading) {
@@ -258,6 +301,9 @@ struct VideoRows: View {
 
 struct Thumbnail: View {
     let video: Video
+    var flat = false
+    var numbered = false
+    var cover = false
     var body: some View {
         Color(.secondarySystemFill).aspectRatio(16/9, contentMode: .fit)
             .overlay {
@@ -267,28 +313,43 @@ struct Thumbnail: View {
                 }
             }
             .overlay(alignment: .bottomTrailing) {
-                if video.duration > 0 {
+                if video.duration > 0 && !cover {
                     Text(Video.clock(video.duration)).font(.caption2.monospacedDigit().bold())
                         .padding(3).background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 4))
                         .foregroundStyle(.white).padding(5)
                 }
             }
             .overlay(alignment: .bottomLeading) {
-                if video.inProgress && video.progress > 0 {
+                if !cover && video.inProgress && video.progress > 0 {
                     GeometryReader { proxy in
                         Rectangle().fill(.orange).frame(width: proxy.size.width * video.progress, height: 3)
                     }.frame(height: 3)
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 9)).accessibilityHidden(true)
+            .overlay(alignment: .topLeading) {
+                if numbered {
+                    Text(video.queue.formatted()).font(.caption.monospacedDigit().bold())
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(.black.opacity(0.75), in: Capsule()).foregroundStyle(.white).padding(6)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: flat ? 0 : 9)).accessibilityHidden(true)
     }
 }
 
 struct VideoActions: View {
     @Environment(Session.self) private var session
     let video: Video
+    var showPlayer = true
     var body: some View {
-        Button("Watch in Summaries", systemImage: "play.rectangle") { session.display(.summaries, "play", video: video) }
+        if showPlayer {
+            NavigationLink { VideoDetailView(reference:video.reference) } label: { Label("Watch in Watchlater", systemImage:"play.rectangle") }
+            if let link = video.link {
+                Button("Watch on YouTube", systemImage:"arrow.up.right.square") {
+                    session.youtube = .init(link:link,seconds:Int(video.resume))
+                }
+            }
+        }
         if !video.playing {
             if video.queue != 1 {
                 Button("Play next", systemImage: "text.insert") { session.modify(video, "queue", ["action": "first"]) }

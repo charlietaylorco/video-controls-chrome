@@ -20,6 +20,29 @@ final class WatchlaterTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 
+    @MainActor
+    func testYouTubeHistoryAndResume() throws {
+        let video = try XCTUnwrap(VideoLink(id: "M7lc1UVf-VE"))
+        let history = YouTubeDestination.history.url
+        XCTAssertEqual(history.absoluteString, "https://www.youtube.com/feed/history")
+        let watch = YouTubeDestination(link: video, seconds: 35).url
+        XCTAssertEqual(watch.host, history.host)
+        XCTAssertEqual(watch.absoluteString, "https://www.youtube.com/watch?v=M7lc1UVf-VE&t=35s")
+    }
+
+    @MainActor
+    func testTrailingTimestamps() {
+        func line(_ value: String, _ time: Int?) -> String {
+            String(TimedText.inline(value, seconds: time, accent: .blue, summary: true).characters)
+                .replacingOccurrences(of: "\u{2009}", with: "")
+        }
+        XCTAssertEqual(line("Start **here**.", 0), "Start here. 0:00")
+        XCTAssertEqual(line("An hour later", 3723), "An hour later 1:02:03")
+        XCTAssertEqual(line("Heading", nil), "Heading")
+        XCTAssertEqual(line("No cue", -1), "No cue")
+        XCTAssertEqual(line("See [example](https://example.org)", 12), "See [example](https://example.org) 0:12")
+    }
+
     func testSharedKeychainDelivery() async throws {
         let service = "co.charlietaylor.watchlater.test." + UUID().uuidString
         let app = try ShareInbox.shared(service: service)
@@ -126,6 +149,7 @@ final class WatchlaterTests: XCTestCase {
         }
         let page = session.web
         try await waitForLogin(session)
+        try capture(window,name:"Sign in")
         let account = "ios_" + UUID().uuidString.prefix(18).lowercased()
         let password = "Test account " + UUID().uuidString
         let fields = ["account": account, "password": password]
@@ -141,7 +165,7 @@ final class WatchlaterTests: XCTestCase {
         addTeardownBlock { try await fixture.remove() }
         print("Watchlater test created an isolated account.")
         try await signIn(session, account: account, password: password)
-        // Verify the real YouTube frame and controls without starting playback.
+        // Disable autoplay so we can mute the test video before starting it.
         _ = try await script(page, """
           await window.Watchlater.browser.storage.local.set({ summariesQueueAutoplay: false, adjustmentStep: 0.5 })
         """)
@@ -175,8 +199,18 @@ final class WatchlaterTests: XCTestCase {
         XCTAssertEqual(session.library.queue.first?.id, video.id)
         XCTAssertEqual(session.library.playback?.adjustmentStep, 0.5)
         XCTAssertEqual(session.phase, "synced")
+        _ = try await session.native("history",as:LibraryInsights.Result.self)
+        _ = try await session.native("takeaways",as:Takeaways.Result.self)
+        _ = try await session.native("manageList",["name":"Ice","hidden":false],as:Receipt.self)
+        try await session.refresh()
+        XCTAssertTrue(session.library.lists.contains { $0.name == "Ice" })
         try await Task.sleep(for: .milliseconds(500))
         try capture(window, name: "Library")
+        try await captureSummary(session, video: video, window: window)
+        session.compactLibrary = true
+        try await Task.sleep(for: .milliseconds(400))
+        try capture(window, name: "Compact library")
+        session.compactLibrary = false
         session.search = "introduction"
         try await Task.sleep(for: .milliseconds(850))
         try capture(window, name: "Search captions")
@@ -184,48 +218,115 @@ final class WatchlaterTests: XCTestCase {
         session.selection = .queue
         try await Task.sleep(for: .milliseconds(400))
         try capture(window, name: "Up next")
-        session.display(.summaries, "play", video: video)
-        try await wait("the expanded player") {
-            try await self.script(page, """
-              const player = document.querySelector('.focus-video iframe')
-              if (!player) return ''
-              const url = new URL(player.src)
-              return url.searchParams.has('autoplay') ? '' : url.searchParams.get('video')
-            """) == video.id
+        XCTAssertEqual(session.queueTab, .upNext)
+        XCTAssertEqual(session.queueTab.videos(in: session.library, includeHidden: false).map(\.id), [video.id])
+        session.queueTab = .inProgress
+        XCTAssertTrue(session.queueTab.videos(in: session.library, includeHidden: false).isEmpty)
+        try await Task.sleep(for: .milliseconds(450))
+        try capture(window, name: "In progress")
+        session.selection = .lists
+        try await Task.sleep(for: .milliseconds(450))
+        try capture(window, name: "Lists")
+        session.selection = .more
+        try await Task.sleep(for: .milliseconds(450))
+        try capture(window, name: "More")
+        session.selection = .library
+        await session.reloadPreferences()
+        XCTAssertFalse(session.preferences.autoplay)
+        session.libraryPath = [video.reference]
+        try await wait("a native player and a loaded iframe") {
+            if let issue = session.problem { throw issue }
+            guard let player = session.activePlayer else { return false }
+            return player.ready || player.failed
         }
-        try await wait("the YouTube rate controls or playback fallback") {
-            try await self.script(page, """
-              return document.querySelector('.focus-video .wl-speeds:not([hidden]),.focus-video .player-fallback') ? 'ready' : ''
-            """) == "ready"
-        }
-        let controls = try await script(page, "return document.querySelector('.focus-video .wl-speeds select')?.value")
-        if controls.isEmpty {
+        let player = try XCTUnwrap(session.activePlayer)
+        let surface = try XCTUnwrap(player.surface)
+        XCTAssertFalse(session.showingWeb)
+        XCTAssertFalse(surface === page)
+        XCTAssertEqual(player.reference,video.reference)
+        XCTAssertFalse(player.playing)
+        if player.failed {
             let blocked = try await Self.playerAPIUnreachable()
-            XCTAssertTrue(blocked, "YouTube is reachable but the speed control did not load")
-            let retry = try await script(page, """
-              const card = document.querySelector('.focus-video')
-              if (!card.querySelector('.wl-speeds[hidden]') || !card.querySelector('.wl-retry-player')?.offsetWidth) return ''
-              const message = card.querySelector('.player-fallback').textContent
-              const oldFrame = card.querySelector('iframe')
-              card.querySelector('.wl-retry-player').click()
-              return oldFrame.isConnected ? '' : message
-            """)
-            XCTAssertEqual(retry, "Open at 0:00 on YouTube ↗")
-            try await wait("the replacement player or another retry") {
-                try await self.script(page, """
-                  const card = document.querySelector('.focus-video')
-                  if (!card.querySelector('.wl-speeds:not([hidden]), .wl-retry-player')) return ''
-                  return new URL(card.querySelector('iframe').src).searchParams.get('video')
-                """) == video.id
-            }
-            print("Watchlater test checked the blocked YouTube API and replaced the failed player.")
+            XCTAssertTrue(blocked,"YouTube is reachable but the embedded player failed")
         } else {
-            XCTAssertEqual(controls, "1")
-            print("Watchlater test confirmed the YouTube playback speed.")
+            XCTAssertEqual(player.rate,1)
+            XCTAssertFalse(player.rates.isEmpty)
+            print("Watchlater test verified YouTube controls on the native player.")
+            player.send("toggle-mute")
+            player.seek(35)
+            try await wait("the public YouTube video to play") { player.playing && player.seconds >= 36 }
+            print("Watchlater test confirmed actual playback before opening Notes.")
+            try await Task.sleep(for: .seconds(3))
+            XCTAssertTrue(player.playing && player.seconds > 36)
         }
-        try await Task.sleep(for: .milliseconds(550))
-        try capture(window, name: "Summaries")
-        session.closeWeb()
+        func checkPlayer(_ name: String) async throws {
+            try await Task.sleep(for: .milliseconds(550))
+            XCTAssertTrue(session.activePlayer?.surface === surface)
+            let bounds = surface.convert(surface.bounds,to:window)
+            XCTAssertGreaterThan(bounds.height,120)
+            XCTAssertGreaterThan(bounds.width,280)
+            XCTAssertTrue(window.bounds.contains(bounds.insetBy(dx:2,dy:2)))
+            let center = CGPoint(x:bounds.midX,y:bounds.midY)
+            let hit = window.hitTest(center,with:nil)
+            XCTAssertTrue(hit === surface || hit?.isDescendant(of:surface) == true || player.failed)
+            try capture(window, name: name)
+        }
+        func scratchpad(in view: UIView) -> UITextView? {
+            if view is WKWebView { return nil }
+            if let editor = view as? UITextView, editor.isEditable { return editor }
+            for child in view.subviews {
+                if let editor = scratchpad(in: child) { return editor }
+            }
+            return nil
+        }
+        for panel in [WatchPanel.summary, .notes, .captions, .summary] {
+            player.panel = panel
+            try await checkPlayer("Native " + panel.rawValue)
+            if panel == .notes {
+                let editor = try XCTUnwrap(scratchpad(in: window))
+                XCTAssertTrue(editor.becomeFirstResponder())
+                try await checkPlayer("Editing Scratchpad")
+                XCTAssertTrue(editor.resignFirstResponder())
+                try await checkPlayer("Closed keyboard")
+                print("Watchlater test verified the player before, during and after Scratchpad focus.")
+                try await Task.sleep(for: .seconds(2))
+            }
+        }
+        if !player.failed {
+            player.send("pause")
+            try await wait("pause") { !player.playing }
+            player.flush()
+            try await Task.sleep(for:.milliseconds(500))
+        }
+        if !player.failed {
+            // Exercise the handoff without opening a personal YouTube account.
+            player.panel = .notes
+            player.beginHandoff()
+            try await wait("inline player release") { player.surface == nil }
+            try await Task.sleep(for: .milliseconds(400))
+            XCTAssertEqual(player.panel, .notes)
+            XCTAssertGreaterThan(player.handoffSeconds ?? 0, 35)
+            try capture(window, name: "YouTube companion")
+            player.endHandoff()
+            try await wait("paused inline player") { player.surface != nil && player.ready }
+            XCTAssertFalse(player.playing)
+            XCTAssertEqual(player.panel, .notes)
+            XCTAssertEqual(player.seconds, player.handoffSeconds)
+        }
+        let event = video.fields.merging(["watching":true]) { old,_ in old }
+        _ = try await session.native("playback",event,as:Receipt.self)
+        _ = try await session.native("playback",video.fields.merging(["resumeSeconds":35,"resumeDuration":90,"inProgress":true]) { old,_ in old },as:Receipt.self)
+        try await session.refresh()
+        XCTAssertEqual(session.library.find(video.reference)?.resume,35)
+        XCTAssertEqual(QueueTab.inProgress.videos(in: session.library, includeHidden: false).first?.id, video.id)
+        session.libraryPath.removeAll()
+        try await wait("native player teardown") { session.activePlayer == nil }
+        session.display(nil, "export", video: video)
+        try await wait("opening the export tool") {
+            try await self.script(page, "return document.querySelector('dialog[open] [name=scope]')?.value") == "one"
+        }
+        session.dismissTool()
+        try await wait("return to native library") { !session.showingWeb }
         session.display()
         try await session.perform("open", ["action": "export", "id": video.id])
         let scope = try await script(page, "return document.querySelector('dialog[open] [name=scope]')?.value")
@@ -285,7 +386,7 @@ final class WatchlaterTests: XCTestCase {
     private func display(_ session: Session, compact: Bool) throws -> UIWindow {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        let view = RootView().environment(session).environment(\.scenePhase, .active).tint(.orange)
+        let view = RootView().environment(session).environment(\.scenePhase, .active).tint(session.preferences.palette.accent)
         if compact {
             window.rootViewController = UIHostingController(rootView: view
                 .environment(\.horizontalSizeClass, .compact)
@@ -298,6 +399,28 @@ final class WatchlaterTests: XCTestCase {
         return window
     }
 
+    // Exercise the real renderer with a deterministic summary without
+    // requesting an AI generation or writing to the user's library.
+    @MainActor
+    private func captureSummary(_ session: Session, video: Video, window: UIWindow) async throws {
+        let details = VideoDetails(text: "", revision: "", summary: """
+            Player basics
+            - Start with the **play button**.
+            - A longer point should wrap across several lines, keeping its timestamp just after the last word.
+            - This point has no saved time.
+            - Jump to the final example.
+            """, summaryTimes: [nil, 0, 35, nil, 3723], noteTimes: [])
+        let sheet = UIWindow(windowScene: try XCTUnwrap(window.windowScene))
+        let view = SummaryLines(video: video, details: details, seek: { _ in })
+            .padding().frame(maxWidth: 375).background(session.preferences.palette.surface)
+            .environment(session)
+        sheet.rootViewController = UIHostingController(rootView: view)
+        sheet.isHidden = false
+        defer { sheet.isHidden = true }
+        try await Task.sleep(for: .milliseconds(300))
+        try capture(sheet, name: "Trailing timestamps")
+    }
+
     @MainActor
     private func waitForLogin(_ session: Session) async throws {
         try await wait("the account page") {
@@ -308,16 +431,8 @@ final class WatchlaterTests: XCTestCase {
 
     @MainActor
     private func signIn(_ session: Session, account: String, password: String) async throws {
-        let fields = ["account": account, "password": password]
         let page = session.web
-        let form = try await script(page, """
-          const form = document.getElementById('wl-login')
-          form.elements.username.value = account
-          form.elements.password.value = password
-          form.requestSubmit()
-          return 'submitted'
-        """, fields: fields)
-        XCTAssertEqual(form, "submitted")
+        try await session.signIn(username:account,password:password,create:false)
         try await wait("a signed-in native library") {
             if case .failed(let message) = session.state { throw WatchlaterIssue(message) }
             if session.state == .login && !session.loading {

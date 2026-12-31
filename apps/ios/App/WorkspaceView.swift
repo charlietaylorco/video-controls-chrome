@@ -37,6 +37,42 @@ extension Session: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
         config.mediaTypesRequiringUserActionForPlayback = []
         config.applicationNameForUserAgent = "WatchlaterIOS/1"
         config.userContentController.add(EventEndpoint(self), name: "watchlater")
+        // Advanced tools can still open a summary in the shared workspace.
+        // A fixed iframe outside a scrolling ancestor can be clipped by WebKit.
+        // Keep it inside that scrollport, including during keyboard resizes.
+        config.userContentController.addUserScript(WKUserScript(source: """
+        document.addEventListener('close', event => {
+          if (!event.target.matches?.('dialog.wl-dialog')) return;
+          // The dialog can open another step as it closes.
+          setTimeout(() => {
+            if (!document.querySelector('dialog[open]')) {
+              window.webkit.messageHandlers.watchlater.postMessage(JSON.stringify({v:1,event:'toolClosed'}));
+            }
+          }, 0);
+        }, true);
+        if (location.pathname === '/summaries.html') {
+          const style=document.createElement('style');
+          style.textContent=`
+            @media (max-width:740px) {
+              body[data-ios] .theatre-video {display:none!important}
+              body[data-ios].focus-open:not(.chat-open) .videos {top:0}
+              body[data-ios].focus-open:not(.chat-open) .videos .focus-video,
+              body[data-ios].focus-open:not(.chat-open) .focus-video .video-details {display:contents}
+              body[data-ios].focus-open:not(.chat-open) .focus-video .video-media {
+                position:sticky; top:0; flex:none; order:-2; z-index:3;
+              }
+              body[data-ios].focus-open:not(.chat-open) .focus-video :is(.card-details,.video-copy,.pick-navigation) {
+                order:-1; width:100%; flex:none;
+              }
+              body[data-ios].focus-open.chat-open .videos {top:0;height:calc(var(--stage-height) + var(--browse-height))}
+              body[data-ios].focus-open.chat-open .focus-video .video-media {position:relative}
+              @media (max-height:499px) {
+                body[data-ios].focus-open.chat-open .videos {height:var(--stage-height)}
+              }
+            }`;
+          document.head.append(style);
+        }
+        """, injectionTime:.atDocumentEnd, forMainFrameOnly:true))
         let page = WKWebView(frame: .zero, configuration: config)
         page.navigationDelegate = self
         page.uiDelegate = self
