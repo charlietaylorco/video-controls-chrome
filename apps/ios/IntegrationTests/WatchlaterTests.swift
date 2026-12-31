@@ -43,6 +43,100 @@ final class WatchlaterTests: XCTestCase {
         XCTAssertEqual(line("See [example](https://example.org)", 12), "See [example](https://example.org) 0:12")
     }
 
+    @MainActor
+    func testCaptionFlowPreservesCueTimesAcrossPages() throws {
+        let lines: [TranscriptPage.Line] = [
+            .init(id: 0, text: "Introduction", time: nil),
+            .init(id: 1, text: "Two fragments", time: 0),
+            .init(id: 2, text: "become one passage.", time: 7),
+            .init(id: 3, text: "Next passage.", time: 20)
+        ]
+        var passages = [CaptionPassage]()
+        CaptionPassage.append(Array(lines.prefix(2)), to: &passages, searching: false)
+        CaptionPassage.append(Array(lines.suffix(2)), to: &passages, searching: false)
+        XCTAssertEqual(passages.map(\.text), ["Introduction", "Two fragments become one passage.", "Next passage."])
+        XCTAssertEqual(passages.map(\.start), [nil, 0, 20])
+        let link = try XCTUnwrap(VideoLink(id: "M7lc1UVf-VE"))
+        let paragraph = passages[1].inline(link: link)
+        XCTAssertEqual(String(paragraph.characters), "Two fragments become one passage.")
+        let times = paragraph.runs.compactMap(\.link).compactMap { passages[1].time(for: $0, link: link) }
+        XCTAssertEqual(times, [0, 7])
+        let live = passages[1].inline(link: link, position: 7.1, next: 20)
+        XCTAssertEqual(String(live.characters), passages[1].text)
+        let liveTimes = live.runs.compactMap(\.link).compactMap { passages[1].time(for: $0, link: link) }
+        XCTAssertEqual(liveTimes, [0, 7, 7])
+        XCTAssertNil(passages[1].time(for: link.url, link: link))
+        var matches = [CaptionPassage]()
+        CaptionPassage.append(lines, to: &matches, searching: true)
+        XCTAssertEqual(matches.map(\.text), lines.map(\.text))
+        var long = [CaptionPassage]()
+        CaptionPassage.append([.init(id: 0, text: String(repeating: "a", count: 380), time: 0),
+                               .init(id: 1, text: "More", time: 1)], to: &long, searching: false)
+        XCTAssertEqual(long.count, 2)
+    }
+
+    @MainActor
+    func testSentenceBreaksPreserveWordsAndSeekTargets() throws {
+        let lines: [TranscriptPage.Line] = [
+            .init(id: 0, text: "We walked the whole way with", time: 0),
+            .init(id: 1, text: "Dr.", time: 18),
+            .init(id: 2, text: "Smith and decided", time: 20),
+            .init(id: 3, text: "to wait. Then we", time: 22),
+            .init(id: 4, text: "went home.", time: 25)
+        ]
+        var passages = [CaptionPassage]()
+        CaptionPassage.append(Array(lines.prefix(4)), to: &passages, searching: false)
+        CaptionPassage.append(Array(lines.suffix(1)), to: &passages, searching: false)
+        XCTAssertEqual(passages.map(\.text), ["We walked the whole way with Dr. Smith and decided to wait.",
+                                             "Then we went home."])
+        guard passages.count == 2 else { return }
+        XCTAssertEqual(passages.map(\.start), [0, 22])
+        let link = try XCTUnwrap(VideoLink(id: "M7lc1UVf-VE"))
+        let before = passages[0].inline(link: link, position: 22.1, next: passages[1].start)
+        let after = passages[1].inline(link: link, position: 22.1)
+        XCTAssertEqual(String(before.characters) + " " + String(after.characters), lines.map(\.text).joined(separator: " "))
+        XCTAssertEqual(before.runs.compactMap(\.link).last, after.runs.compactMap(\.link).first)
+        XCTAssertEqual(before.runs.last?.foregroundColor, Color.secondary)
+        XCTAssertEqual(after.runs.first?.foregroundColor, Color.secondary)
+        XCTAssertEqual(passages[1].inline(link: link, position: 23.3).runs.first?.foregroundColor, Color.primary)
+    }
+
+    func testParagraphsWaitForSentenceOrPause() {
+        let long = String(repeating: "word ", count: 57) + "until"
+        var passages = [CaptionPassage]()
+        CaptionPassage.append([
+            .init(id: 0, text: long, time: 0),
+            .init(id: 1, text: "we finish.”", time: 21),
+            .init(id: 2, text: "A new sentence", time: 23),
+            .init(id: 3, text: "without punctuation", time: 41),
+            .init(id: 4, text: "after a pause", time: 47)
+        ], to: &passages, searching: false)
+        XCTAssertEqual(passages.map(\.text), [long + " we finish.”", "A new sentence without punctuation", "after a pause"])
+    }
+
+    func testFollowingCaptionsAndEstimatedWords() {
+        let text = "One two three four"
+        func spoken(_ position: Double) -> String {
+            let end = CaptionPassage.spokenEnd(in: text, start: 9, next: 11, position: position)
+            return String(text[..<end]).trimmingCharacters(in: .whitespaces)
+        }
+        XCTAssertEqual(spoken(8.9), "")
+        XCTAssertEqual(spoken(9), "One")
+        XCTAssertEqual(spoken(10.1), "One two three")
+        XCTAssertEqual(spoken(11), text)
+        XCTAssertEqual(spoken(9.6), "One two")
+        let lines = (0..<193).map { TranscriptPage.Line(id: $0, text: "Cue \($0).", time: 2 * $0 + 1) }
+        var passages = [CaptionPassage]()
+        for first in stride(from: 0, to: lines.count, by: 80) {
+            CaptionPassage.append(Array(lines.dropFirst(first).prefix(80)), to: &passages, searching: false)
+        }
+        XCTAssertEqual(passages.flatMap(\.cues).map { String($0.text) }, lines.map(\.text))
+        XCTAssertNil(passages.currentPassage(at: 0))
+        XCTAssertEqual(passages.currentPassage(at: 321), 16)
+        XCTAssertEqual(passages.currentPassage(at: 21), 1)
+        XCTAssertEqual(passages.currentPassage(at: 400), 19)
+    }
+
     func testSharedKeychainDelivery() async throws {
         let service = "co.charlietaylor.watchlater.test." + UUID().uuidString
         let app = try ShareInbox.shared(service: service)
@@ -169,8 +263,22 @@ final class WatchlaterTests: XCTestCase {
         _ = try await script(page, """
           await window.Watchlater.browser.storage.local.set({ summariesQueueAutoplay: false, adjustmentStep: 0.5 })
         """)
+        let extra = (1...170).map { index in
+            "\(Video.clock(Double(60 + index * 2))) Example number \(index) in a long transcript."
+        }.joined(separator: "\n")
         let save = try await session.perform("save", ["url": "https://youtu.be/M7lc1UVf-VE",
-            "title": "Exploring the YouTube player", "text": "0:12 Introduction\n0:35 Captions"])
+            "title": "Exploring the YouTube player", "text": """
+            0:12 Introduction to the player.
+            0:15 Start by choosing a video
+            0:18 and pressing play.
+            0:22 Tap the screen to reveal the controls.
+            0:35 Captions
+            0:38 make it easier to follow along
+            0:41 while you take notes.
+            0:56 You can return to any part
+            0:59 of this video later.
+            \(extra)
+            """])
         try await session.refresh(sync: true)
         let video = try XCTUnwrap(session.library.items.first)
         XCTAssertEqual(video.title, "Exploring the YouTube player")
@@ -185,6 +293,13 @@ final class WatchlaterTests: XCTestCase {
         let revised = try await session.details(video)
         XCTAssertEqual(revised.text, "☀ 0:35 Check the captions")
         XCTAssertEqual(revised.noteTimes, [35])
+        let full = try await session.captions(video, matching: "", start: 0)
+        var passages = [CaptionPassage]()
+        CaptionPassage.append(full.lines, to: &passages, searching: false)
+        XCTAssertEqual(Array(passages.prefix(3)).map(\.start), [12, 35, 56])
+        XCTAssertEqual(full.count, 179)
+        XCTAssertEqual(full.next, 80)
+        XCTAssertEqual(passages[1].text, "Captions make it easier to follow along while you take notes.")
         let transcript = try await session.captions(video, matching: "caption", start: 0)
         XCTAssertEqual(transcript.lines.map(\.text), ["Captions"])
         XCTAssertEqual(transcript.lines.first?.time, 35)
@@ -279,9 +394,45 @@ final class WatchlaterTests: XCTestCase {
             }
             return nil
         }
+        func transcriptScroll(in view: UIView) -> UIScrollView? {
+            if view is WKWebView || view.isHidden || view.alpha == 0 { return nil }
+            if let scroll = view as? UIScrollView,
+               scroll.contentSize.height > scroll.bounds.height,
+               scroll.convert(scroll.bounds, to: window).intersects(window.bounds) {
+                return scroll
+            }
+            for child in view.subviews {
+                if let scroll = transcriptScroll(in: child) { return scroll }
+            }
+            return nil
+        }
         for panel in [WatchPanel.summary, .notes, .captions, .summary] {
             player.panel = panel
             try await checkPlayer("Native " + panel.rawValue)
+            if panel == .captions && !player.failed {
+                let scroll = try XCTUnwrap(transcriptScroll(in: window))
+                let original = scroll.contentOffset.y
+                if player.rates.contains(1.5) {
+                    player.changeRate(1.5)
+                    try await wait("caption playback at 1.5×") { player.rate == 1.5 }
+                    print("Watchlater test changed caption playback to 1.5×.")
+                }
+                player.seek(382)
+                try await wait("seek into the third transcript page") { player.seconds >= 381 }
+                try await Task.sleep(for: .milliseconds(1100))
+                try await checkPlayer("Late captions")
+                XCTAssertGreaterThan(scroll.contentOffset.y, original + scroll.bounds.height)
+                player.send("pause")
+                try await wait("caption pause") { !player.playing }
+                try await Task.sleep(for: .milliseconds(300))
+                let paused = player.captionPosition(at: Date())
+                XCTAssertEqual(player.captionPosition(at: Date().addingTimeInterval(1)), paused)
+                player.changeRate(1)
+                player.seek(38)
+                try await wait("backward transcript seek") { (37...45).contains(player.seconds) }
+                try await checkPlayer("Earlier captions")
+                XCTAssertEqual(scroll.contentOffset.y, original, accuracy: scroll.bounds.height * 0.5)
+            }
             if panel == .notes {
                 let editor = try XCTUnwrap(scratchpad(in: window))
                 XCTAssertTrue(editor.becomeFirstResponder())

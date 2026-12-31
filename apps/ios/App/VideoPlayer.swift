@@ -21,6 +21,23 @@ final class VideoPlayer: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
 
     func endHandoff() { companion = false }
 
+    // The normal progress events carry integer seconds. The same frame also
+    // reports fractional playhead samples while watching, about every 400 ms.
+    // Interpolate only to the next expected sample so a stall freezes the text.
+    private var sampleTime: Double = 0
+    private var sampledAt = Date.distantPast
+
+    func captionPosition(at date: Date) -> Double {
+        guard Int(sampleTime) == seconds else { return Double(seconds) }
+        let elapsed = playing ? min(0.5, max(0, date.timeIntervalSince(sampledAt))) : 0
+        return sampleTime + elapsed * rate
+    }
+
+    private func sample(_ time: Double) {
+        sampleTime = time
+        sampledAt = Date()
+    }
+
     private(set) var seconds = 0
     private(set) var playing = false
     private(set) var ready = false
@@ -61,6 +78,7 @@ final class VideoPlayer: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         ready = false
         ended = false
         playing = false
+        sample(Double(seconds))
         rates = []
         lastWrite = .distantPast
         let url = Self.origin + "/?video=\(link.id)&start=\(seconds)&autoplay=\(autoplay ? 1 : 0)"
@@ -123,7 +141,11 @@ final class VideoPlayer: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
             let first = !ready
             ready = true
             timeout?.cancel()
-            playing = data["playing"] as? Bool == true
+            let active = data["playing"] as? Bool == true
+            if active != playing || data["rate"] as? Double != rate {
+                sample(captionPosition(at: Date()))
+            }
+            playing = active
             if let values = data["rates"] as? [Double] {
                 rates = Array(Set(values.prefix(64).filter { (0.01...16).contains($0) })).sorted()
             }
@@ -138,12 +160,16 @@ final class VideoPlayer: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         case "summary-position":
             guard let time = data["resumeSeconds"] as? Int, let duration = data["resumeDuration"] as? Int,
                   time >= 0, duration > time else { return }
+            if Int(sampleTime) != time { sample(Double(time)) }
             seconds = time
             position = ["resumeSeconds":time, "resumeDuration":duration,
                         "inProgress":data["inProgress"] as? Bool == true, "nearEnd":data["nearEnd"] as? Bool == true]
             if data["flush"] as? Bool == true || Date().timeIntervalSince(lastWrite) >= 10 { flush() }
         case "summary-viewed":
             if let part = data["part"] as? [String:Any] {
+                if let to = part["to"] as? Double, to.isFinite, (0...31_536_000).contains(to) {
+                    sample(to)
+                }
                 viewing = part.filter { ["session","start","end","from","to","rate","finished"].contains($0.key) }
                 if data["flush"] as? Bool == true { flush() }
             }
