@@ -1,6 +1,6 @@
 import {version} from './version.mjs';
 import {playerOrigin} from './player-origin.mjs';
-import {playbackControls} from './playback.mjs';
+import {playerRetry} from './playback.mjs';
 import {connections} from './providers.mjs';
 import {readerDocument} from './reader.mjs';
 import {installVideos} from './videos.mjs';
@@ -114,7 +114,7 @@ export function runtime(app) {
   const videos=app.videos=installVideos(app);
   globalThis.Watchlater={browser,openVideo,documentId:device,playerOrigin,saveOverlayVideo:videos.overlay,
     openReader:row=>readerDocument(app,row),
-    playbackControls:(card,send,retry)=>playbackControls(card,send,retry,local),
+    playerRetry,
     importFile:app.actions.importFile,exportContent:app.actions.exportContent,addVideo:videos.add,attachTranscript:videos.attach,
     providerFetch:provider.providerFetch,duration:provider.duration,channelId:provider.channelId,
     addChannel:(list,save)=>addChannel(app,list,save)};

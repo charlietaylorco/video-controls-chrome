@@ -32,6 +32,11 @@ window.onYouTubeIframeAPIReady();
 `;
 
 
+async function readyPlayer(page) {
+  const embed=page.frame({url:url=>url.origin===playerOrigin})||await page.waitForEvent('framenavigated',{predicate:f=>f.url().startsWith(playerOrigin)});
+  await embed.waitForFunction(()=>globalThis.testPlayer);
+  return embed;
+}
 async function row(page) {
   return page.evaluate(async()=>{
     const runtime=Watchlater.browser.runtime;
@@ -59,8 +64,7 @@ test('web PiP settings distinguish tabs, windows and brief focus changes',async 
   await page.fill('#url','https://www.youtube.com/watch?v=abcdefghijk');
   await page.click('#url-form [type=submit]');
   await page.click('#videos .thumbnail-link');
-  const embed=page.frame({url:url=>url.origin===playerOrigin})||await page.waitForEvent('framenavigated',{predicate:f=>f.url().startsWith(playerOrigin)});
-  await embed.waitForFunction(()=>globalThis.testPlayer);
+  const embed=await readyPlayer(page);
   await embed.evaluate(()=>{
     window.pipActions=[];
     window.addEventListener('message',({data})=>{
@@ -94,6 +98,50 @@ test('web PiP settings distinguish tabs, windows and brief focus changes',async 
   await remove(page,account);
 });
 
+test('closing the floating web player keeps the scroll position and restores the card',async t=>{
+  const browser=await open(t),account=testAccount();
+  const {page}=await device(t,browser,{width:390,height:640,setup:async context=>{
+    await context.route(playerOrigin+'/**',route=>route.continue());
+    await context.route('https://www.youtube.com/iframe_api',route=>route.fulfill({contentType:'text/javascript',body:youtube}));
+  }});
+  await login(page,account,true);
+  await page.evaluate(async()=>{
+    for (const id of ['abcdefghijk','lmnopqrstuv','wxyz1234567']) {
+      await Watchlater.browser.runtime.sendMessage({type:'luna-add',pageUrl:'https://www.youtube.com/watch?v='+id,saveOnly:true,title:'Lesson '+id});
+    }
+  });
+  const cards=page.locator('#videos .video');
+  await cards.nth(2).waitFor();
+  const card=cards.first(),thumb=card.locator('.thumbnail-link');
+  await thumb.click();
+  const embed=await readyPlayer(page);
+  await embed.evaluate(()=>{testPlayer.position=30;testPlayer.playVideo();});
+  await until(page,r=>r.resumeSeconds===30);
+  await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
+  const bar=card.getByRole('group',{name:'Floating player'});
+  await bar.waitFor();
+  // The first card shrinks when its actions move back onto the thumbnail.
+  // Check the visible card stays put even when the document gets shorter.
+  const last=cards.last();
+  const before=await last.boundingBox();
+  assert.ok(before.y>=0 && before.y<640);
+  assert.ok(await card.locator('.video-media').evaluate(el=>el.getBoundingClientRect().bottom<=0));
+  const close=button(bar,'Close player');
+  assert.equal(await close.count(),1);
+  await embed.evaluate(()=>testPlayer.position=34);
+  await page.waitForFunction(()=>document.querySelector('#videos .video-media progress').value===.34);
+  await close.click();
+  assert.equal(await card.locator('iframe').count(),0);
+  assert.ok(await bar.isHidden());
+  assert.ok(await thumb.isVisible());
+  assert.equal((await last.boundingBox()).y,before.y);
+  await until(page,r=>r.resumeSeconds===34);
+  await thumb.click();
+  const reopened=await readyPlayer(page);
+  assert.equal(await reopened.evaluate(()=>testPlayer.position),34);
+  await remove(page,account);
+});
+
 test('the cross-origin player reports progress, speeds, jumps, completion and real viewing history',async t=>{
   const browser=await open(t),account=testAccount();
   const {page}=await device(t,browser,{setup:async context=>{
@@ -105,8 +153,7 @@ test('the cross-origin player reports progress, speeds, jumps, completion and re
   await page.fill('#url','https://www.youtube.com/watch?v=abcdefghijk');
   await page.click('#url-form [type=submit]');
   await page.click('#videos .thumbnail-link');
-  const embed=page.frame({url:url=>url.origin===playerOrigin})||await page.waitForEvent('framenavigated',{predicate:f=>f.url().startsWith(playerOrigin)});
-  await embed.waitForFunction(()=>globalThis.testPlayer);
+  const embed=await readyPlayer(page);
   assert.equal(await embed.evaluate(()=>{try{return !!parent.document;}catch{return false;}}),false);
   assert.equal(await page.evaluate(()=>typeof globalThis.YT),'undefined');
   await embed.evaluate(()=>testPlayer.playVideo());
@@ -119,24 +166,9 @@ test('the cross-origin player reports progress, speeds, jumps, completion and re
   await embed.waitForFunction(()=>testPlayer.speed===1.25);
   await page.keyboard.press('4');
   await embed.waitForFunction(()=>testPlayer.position===40);
-  const bar=page.locator('.wl-speeds');
-  const menu=bar.getByLabel('Current playback speed');
-  assert.equal(await menu.inputValue(),'1.25');
-  assert.equal(await button(bar,'3×').count(),0);
-  await button(bar,'Faster').click();
-  await embed.waitForFunction(()=>testPlayer.speed===1.5);
-  await button(bar,'Faster').click();
-  await embed.waitForFunction(()=>testPlayer.speed===2);
-  await page.waitForSelector('.wl-speeds [aria-label=Faster]:disabled');
-  await button(bar,'Slower').click();
-  await embed.waitForFunction(()=>testPlayer.speed===1.5);
-  await button(bar,'1×').click();
+  await page.keyboard.press('Shift+Comma');
   await embed.waitForFunction(()=>testPlayer.speed===1);
-  await menu.selectOption('0.75');
-  await embed.waitForFunction(()=>testPlayer.speed===.75);
-  const box=await bar.boundingBox();
-  const player=await page.locator('.video-media iframe').boundingBox();
-  assert.ok(box.y>=player.y+player.height || box.x>=player.x+player.width);
+  assert.equal(await page.getByRole('group',{name:'Playback speed'}).count(),0);
   await screenshot(page,'playback-controls');
   const playing=await until(page,r=>r.resumeSeconds===40);
   assert.equal(playing.inProgress,true,JSON.stringify(playing));
@@ -158,15 +190,12 @@ test('a failed player preserves the last position and has an accessible fallback
   await page.fill('#url','https://youtu.be/abcdefghijk');
   await page.click('#url-form [type=submit]');
   await page.click('#videos .thumbnail-link');
-  await page.locator('.wl-speeds').waitFor();
-  const frame=page.frame({url:url=>url.origin===playerOrigin});
+  const frame=await readyPlayer(page);
   await frame.evaluate(()=>testPlayer.playVideo());
-  await button(page.locator('.wl-speeds'),'2×').click();
-  await frame.waitForFunction(()=>testPlayer.speed===2);
+  await frame.evaluate(()=>testPlayer.setPlaybackRate(2));
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await screenshot(page,'phone-playback');
   await frame.evaluate(()=>{testPlayer.position=44;testPlayer.pauseVideo();testPlayer.options.events.onError({data:101});});
-  await page.locator('.wl-speeds').waitFor({state:'hidden'});
   const link=frame.getByRole('link',{name:'Open on YouTube'});
   await link.waitFor();
   assert.equal(await link.getAttribute('href'),'https://www.youtube.com/watch?v=abcdefghijk&t=44s');
@@ -176,16 +205,15 @@ test('a failed player preserves the last position and has an accessible fallback
   assert.equal(await retry.count(),1);
   await screenshot(page,'phone-playback-retry');
   await retry.click();
-  await page.locator('.wl-speeds').waitFor();
-  const reloaded=page.frame({url:url=>url.origin===playerOrigin});
+  const reloaded=await readyPlayer(page);
   assert.notEqual(reloaded,frame);
   await reloaded.waitForFunction(()=>testPlayer.position===44&&testPlayer.speed===2);
   assert.equal(await page.locator('.player-fallback').count(),0);
   assert.equal(await retry.count(),0);
   assert.equal(await page.locator('.video-media iframe').count(),1);
-  assert.equal(await page.locator('.wl-speeds').count(),1);
+  assert.equal(await page.getByLabel('Current playback speed').count(),0);
   await page.locator('.player-close').click();
-  assert.equal(await page.locator('.wl-speeds').count(),0);
+  assert.equal(await page.locator('.video-media iframe').count(),0);
   await remove(page,account);
 });
 
@@ -206,8 +234,9 @@ test('retry recovers from a blocked YouTube API without leaving the expanded vid
   await page.locator('.player-heading .expand-video').click();
   const card=page.locator('.focus-video');
   await button(card,'Retry player').click();
-  await card.locator('.wl-speeds').waitFor();
-  assert.equal(await card.getByLabel('Current playback speed').inputValue(),'1');
+  const frame=await readyPlayer(page);
+  assert.equal(await frame.evaluate(()=>testPlayer.speed),1);
+  assert.ok(await card.locator('iframe').isVisible());
   assert.equal(await page.locator('.player-fallback').count(),0);
   assert.equal(loads,2);
   await remove(page,account);
@@ -233,8 +262,7 @@ test('web captions follow words, pause for reading and seek by phrase without ti
   ].join('\n'));
   await page.click('#url-form [type=submit]');
   await page.click('#videos .thumbnail-link');
-  await page.locator('.wl-speeds').waitFor();
-  const frame=page.frame({url:url=>url.origin===playerOrigin});
+  const frame=await readyPlayer(page);
   await frame.evaluate(()=>{testPlayer.playVideo();testPlayer.position=.75;testPlayer.pauseVideo();});
   await page.click('#videos .open-scratchpad');
   await page.click('#transcript-toggle');

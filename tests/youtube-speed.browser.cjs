@@ -6197,6 +6197,15 @@ test('Summaries floats the same playing video on collapse even when its card is 
   await expand.click();
   assert.ok(await title.isHidden());
   assert.ok(await original.evaluate(v=>v.isConnected && v.paused));
+  await original.evaluate(v=>v.play());
+  await expand.click();
+  await expand.click();
+  await floating();
+  await original.evaluate(v=>v.pause());
+  await first.locator('.floating-controls').getByRole('button',{name:'Close player'}).press('Enter');
+  assert.equal(await first.locator('iframe').count(),0);
+  assert.ok(await first.locator('.thumbnail-link:focus').isVisible());
+  assert.ok(await title.isHidden());
 });
 
 test('Summaries floats only on return to the grid and releases the player on takeover or close',async t=>{
