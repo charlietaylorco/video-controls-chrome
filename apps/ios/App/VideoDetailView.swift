@@ -5,12 +5,19 @@ struct VideoDetailView: View {
     var match: LibraryMatch?
     var queueFilter: QueueFilter?
     @State private var next: VideoReference?
+    @State private var continuedFilter: QueueFilter?
     @State private var speed = 1.0
     @Environment(Session.self) private var session
 
     var body: some View {
         if let video = session.library.find(next ?? reference) {
-            WatchScreen(video:video, match:next == nil ? match : nil, queueFilter:queueFilter, initialSpeed:speed) { item, rate in
+            let hit = next == nil ? match : nil
+            let existing = session.activePlayer.flatMap { $0.reference == video.reference ? $0 : nil }
+            WatchScreen(video: video, match: hit, player: existing ?? VideoPlayer(
+                video: video, start: hit?.seconds, autoplay: session.preferences.autoplay,
+                queueFilter: continuedFilter ?? queueFilter, speed: speed
+            )) { item, rate in
+                continuedFilter = session.activePlayer?.queueFilter
                 speed = rate
                 next = item
             }.id(video.reference)
@@ -31,11 +38,9 @@ private struct WatchScreen: View {
     @Environment(\.verticalSizeClass) private var vertical
     let video: Video
     let match: LibraryMatch?
-    let queueFilter: QueueFilter?
-    private var queued: Bool { queueFilter != nil }
-    let initialSpeed: Double
+    @State var player: VideoPlayer
     let advance: (VideoReference, Double) -> Void
-    @State private var player = VideoPlayer()
+    private var queued: Bool { player.queueFilter != nil }
     @State private var details: VideoDetails?
     @State private var draft = ""
     @State private var issue: String?
@@ -132,8 +137,19 @@ private struct WatchScreen: View {
             if session.showingWeb { pause() }
             else { await read() }
         }
-        .onAppear { player.changeRate(initialSpeed) }
-        .onDisappear { pause() }
+        .onAppear {
+            player.minimized = false
+            session.activePlayer = player
+        }
+        .onDisappear {
+            guard session.activePlayer === player, session.youtube == nil else { return }
+            player.flush()
+            if player.playing && !player.companion && !player.ended && !player.failed {
+                player.minimized = true
+            } else {
+                session.activePlayer = nil
+            }
+        }
         .onChange(of:scenePhase) { _, phase in if phase != .active { player.flush() } }
         .onChange(of:session.youtube?.id) { _, id in if id != nil { pause() } }
         .task(id:player.ended) { await finishQueueItem() }
@@ -141,8 +157,8 @@ private struct WatchScreen: View {
 
     private var media: some View {
         ZStack {
-            YouTubeSurface(player:player, session:session, video:video, start:player.handoffSeconds ?? match?.seconds ?? Int(video.resume),
-                           autoplay:player.handoffSeconds == nil && (session.preferences.autoplay || match?.seconds != nil), queued:queued)
+            Color.black
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { player.inlineFrame = $0 }
             if player.failed {
                 VStack(spacing:10) {
                     Text("Video unavailable").font(.headline)
@@ -311,7 +327,7 @@ private struct WatchScreen: View {
     }
 
     private func finishQueueItem() async {
-        guard let queueFilter, player.ended else { return }
+        guard let queueFilter = player.queueFilter, player.ended else { return }
         do {
             try await session.perform("queue",video.fields.merging(["action":"remove"]) { old,_ in old })
             try await session.refresh()

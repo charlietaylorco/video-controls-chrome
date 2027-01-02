@@ -45,11 +45,25 @@ final class VideoPlayer: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     private(set) var rates: [Double] = []
     private(set) var rate = 1.0
     private(set) var ended = false
-    private(set) var reference: VideoReference?
+    let reference: VideoReference
+    let queueFilter: QueueFilter?
+    let autoplay: Bool
+    var minimized = false
+    var inlineFrame = CGRect.zero
+    var miniFrame = CGRect.zero
+
+    init(video: Video, start: Int?, autoplay: Bool, queueFilter: QueueFilter?, speed: Double) {
+        reference = video.reference
+        self.queueFilter = queueFilter
+        self.autoplay = autoplay || start != nil
+        seconds = start ?? Int(video.resume)
+        preferredRate = speed
+        super.init()
+    }
+
     @ObservationIgnored weak var surface: WKWebView?
     @ObservationIgnored private weak var session: Session?
     @ObservationIgnored private var account: Account?
-    @ObservationIgnored private var queued = false
     @ObservationIgnored private var token = ""
     @ObservationIgnored private var timeout: Task<Void, Never>?
     @ObservationIgnored private var writing: Task<Void, Never>?
@@ -60,19 +74,15 @@ final class VideoPlayer: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     @ObservationIgnored private var preferredRate = 1.0
     static let origin = "https://watchlater-player.charlie-36f.workers.dev"
 
-    func attach(_ view: WKWebView, session: Session, video: Video, start: Int, autoplay: Bool, queued: Bool) {
+    func attach(_ view: WKWebView, session: Session) {
         self.session = session
-        session.activePlayer = self
         account = session.account
-        self.queued = queued
-        reference = video.reference
         surface = view
-        seconds = start
-        load(autoplay: autoplay)
+        load(autoplay: handoffSeconds == nil && autoplay)
     }
 
     private func load(autoplay: Bool) {
-        guard let surface, let reference, let link = VideoLink(id: reference.id) else { return }
+        guard let surface, let link = VideoLink(id: reference.id) else { return }
         token = UUID().uuidString
         failed = false
         ready = false
@@ -178,11 +188,11 @@ final class VideoPlayer: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     }
 
     private func record(_ action: String, _ fields: [String:Any]) {
-        guard let session, let reference, let account else { return }
+        guard let session, let account else { return }
         var event = fields
         event["id"] = reference.id
         event["savedAt"] = reference.savedAt
-        event["source"] = queued ? "Queue" : "Library"
+        event["source"] = queueFilter != nil ? "Queue" : "Library"
         let previous = writing
         writing = Task {
             await previous?.value
@@ -204,7 +214,6 @@ final class VideoPlayer: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
         token = ""
         surface?.pauseAllMediaPlayback(completionHandler: nil)
         surface?.stopLoading()
-        if session?.activePlayer === self { session?.activePlayer = nil }
         surface = nil
     }
 
@@ -235,10 +244,6 @@ final class VideoPlayer: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
 struct YouTubeSurface: UIViewRepresentable {
     let player: VideoPlayer
     let session: Session
-    let video: Video
-    let start: Int
-    let autoplay: Bool
-    let queued: Bool
 
     func makeCoordinator() -> VideoPlayer { player }
     func makeUIView(context: Context) -> WKWebView {
@@ -256,12 +261,130 @@ struct YouTubeSurface: UIViewRepresentable {
         view.scrollView.contentInsetAdjustmentBehavior = .never
         view.navigationDelegate = player
         view.accessibilityIdentifier = "watchlater.youtube"
-        player.attach(view, session: session, video: video, start: start, autoplay: autoplay, queued: queued)
+        player.attach(view, session: session)
         return view
     }
     func updateUIView(_ view: WKWebView, context: Context) {}
     static func dismantleUIView(_ view: WKWebView, coordinator: VideoPlayer) {
-        coordinator.stop()
+        if coordinator.surface === view { coordinator.stop() }
         view.configuration.userContentController.removeScriptMessageHandler(forName: "video")
+    }
+}
+
+// A single WebKit surface stays mounted while the navigation stack changes.
+// The watch page and bottom bar only supply its current position.
+struct PlaybackLayer: View {
+    @Environment(Session.self) private var session
+    @Environment(\.scenePhase) private var phase
+
+    var body: some View {
+        GeometryReader { geometry in
+            if let player = session.activePlayer, !player.companion {
+                let origin = geometry.frame(in: .global).origin
+                let frame = player.minimized ? player.miniFrame : player.inlineFrame
+                YouTubeSurface(player: player, session: session)
+                    .id(ObjectIdentifier(player))
+                    .frame(width: max(1, frame.width), height: max(1, frame.height))
+                    .clipShape(.rect(cornerRadius: player.minimized ? 10 : 0))
+                    .position(x: frame.midX - origin.x, y: frame.midY - origin.y)
+                    .opacity(frame.isEmpty || player.failed ? 0 : 1)
+                    .allowsHitTesting(!player.minimized && !player.failed && player.ready)
+                    .accessibilityHidden(player.minimized || player.failed)
+                    .onChange(of: phase) { _, value in if value != .active { player.flush() } }
+                    .onChange(of: session.showingWeb || session.youtube != nil) { _, hidden in
+                        if hidden { player.send("pause"); player.flush() }
+                    }
+                    .task(id: player.ended) {
+                        if player.minimized && player.ended { await finish(player) }
+                    }
+            }
+        }
+    }
+
+    private func finish(_ player: VideoPlayer) async {
+        guard session.activePlayer === player else { return }
+        defer { if session.activePlayer === player && player.minimized { session.activePlayer = nil } }
+        guard let filter = player.queueFilter, let video = session.library.find(player.reference) else { return }
+        do {
+            try await session.perform("queue", video.fields.merging(["action":"remove"]) { old, _ in old })
+            try await session.refresh()
+            guard session.preferences.autoplay, let next = session.library.queue.first(where: filter.matches) else { return }
+            try await Task.sleep(for: .seconds(session.preferences.delay))
+            guard !Task.isCancelled, session.activePlayer === player, player.minimized, player.ended,
+                  phase == .active, !session.showingWeb, session.youtube == nil,
+                  session.library.queue.first(where: filter.matches)?.reference == next.reference else { return }
+            let successor = VideoPlayer(video: next, start: nil, autoplay: true, queueFilter: filter, speed: player.rate)
+            successor.minimized = true
+            successor.miniFrame = player.miniFrame
+            session.activePlayer = successor
+        } catch is CancellationError {
+        } catch { session.notify(error.localizedDescription) }
+    }
+}
+
+extension View {
+    func playerInset(_ tab: SectionTab) -> some View {
+        // Reserve space outside the navigation stack. Nested safe-area
+        // insets can otherwise place the player over the filter controls.
+        VStack(spacing: 0) {
+            self
+            MiniPlayerSlot(tab: tab)
+        }
+    }
+}
+
+private struct MiniPlayerSlot: View {
+    @Environment(Session.self) private var session
+    let tab: SectionTab
+
+    var body: some View {
+        if session.selection == tab, let player = session.activePlayer, player.minimized,
+           let video = session.library.find(player.reference) {
+            MiniPlayerBar(player: player, video: video)
+        }
+    }
+}
+
+private struct MiniPlayerBar: View {
+    @Environment(Session.self) private var session
+    let player: VideoPlayer
+    let video: Video
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button { session.expandPlayer() } label: {
+                HStack(spacing: 10) {
+                    Color.black.aspectRatio(16/9, contentMode: .fit)
+                        .frame(width: 120)
+                        .clipShape(.rect(cornerRadius: 10))
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { player.miniFrame = $0 }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(video.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                        Text(player.failed ? "Playback unavailable" : video.author)
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }.contentShape(Rectangle())
+            }
+            .accessibilityLabel("Expand \(video.title)").accessibilityIdentifier("player.expand")
+            Button {
+                if player.failed { player.retry() }
+                else { player.send(player.playing ? "pause" : "play") }
+            } label: {
+                Image(systemName: player.failed ? "arrow.clockwise" : player.playing ? "pause.fill" : "play.fill")
+                    .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel(player.failed ? "Retry" : player.playing ? "Pause" : "Play")
+            .disabled(!player.ready && !player.failed)
+            Button { session.activePlayer = nil } label: {
+                Image(systemName: "xmark").frame(width: 44, height: 44)
+            }.accessibilityLabel("Close player").accessibilityIdentifier("player.close")
+        }
+        .buttonStyle(.plain)
+        .padding(7)
+        .background(session.preferences.palette.surface, in: .rect(cornerRadius: 17))
+        .overlay(RoundedRectangle(cornerRadius: 17).stroke(.quaternary))
+        .shadow(color: .black.opacity(0.12), radius: 7, y: 2)
+        .padding(.horizontal, 12).padding(.vertical, 4)
     }
 }

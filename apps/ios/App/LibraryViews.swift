@@ -27,7 +27,7 @@ struct LibraryView: View {
         let matches = active?.matches ?? [:]
         NavigationStack(path: $model.libraryPath) {
             let videos = session.library.selection(filter, query: query.text, scope: scope, excerpts: matches)
-            LibraryCards(videos: videos, filter: $filter, search: !query.text.isEmpty,
+            LibraryCards(videos: videos, search: !query.text.isEmpty,
                          searching: searching, issue: active?.issue, excerpts: matches)
             .overlay {
                 if videos.isEmpty && !session.loading && active?.issue == nil {
@@ -56,9 +56,8 @@ struct LibraryView: View {
             .navigationTitle("Summaries")
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: VideoReference.self) { VideoDetailView(reference: $0, match: matches[$0]) }
-            .searchable(text: $model.search, prompt: "Videos, notes and captions")
-            .searchScopes($scope) {
-                ForEach(SearchScope.allCases, id: \.self) { Text($0.label).tag($0) }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                LibraryControls(filter: $filter, scope: $scope)
             }
             .task(id: query) {
                 guard !query.text.isEmpty else { result = nil; return }
@@ -73,15 +72,9 @@ struct LibraryView: View {
             }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        Picker("Filter", selection: $filter) {
-                            ForEach(Library.Filter.allCases) { Text($0.rawValue).tag($0) }
-                        }
-                        Divider()
-                        NavigationLink("Review",destination:ReviewList())
-                    } label: {
-                        Image(systemName: filter == .library ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
-                    }.accessibilityLabel("Filter library")
+                    NavigationLink(destination: ReviewList()) {
+                        Label("Review", systemImage: "rectangle.stack")
+                    }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     LayoutButton()
@@ -90,10 +83,6 @@ struct LibraryView: View {
                     Button("Add video", systemImage: "plus") { session.composer = .video("") }
                         .keyboardShortcut("n")
                 }
-            }
-            .onChange(of: session.search) { _, value in
-                if !value.isEmpty { session.libraryPath.removeAll() }
-                else { scope = .all }
             }
         }
     }
@@ -116,6 +105,7 @@ struct QueueView: View {
     @State private var showHidden = false
     @State private var filter = QueueFilter()
     @State private var filtering = false
+    @State private var order: QueueOrder?
 
     var body: some View {
         let queued = QueueTab.upNext.videos(in: session.library, includeHidden: showHidden)
@@ -124,22 +114,9 @@ struct QueueView: View {
         let progress = unfinished.filter(filter.matches)
         let upNext = session.queueTab == .upNext
         let videos = upNext ? queue : progress
+        let movable = queue.filter { !$0.playing }
         NavigationStack {
             VStack(spacing: 8) {
-                HStack(spacing: 4) {
-                    ScrollView(.horizontal) {
-                        queueTabs(queue.count, progress.count)
-                    }.scrollIndicators(.hidden)
-                    Button("Filter queue", systemImage: filter.active ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle") {
-                        filtering = true
-                    }
-                    .labelStyle(.iconOnly).font(.title3).frame(width: 44, height: 44)
-                    .padding(.trailing, 10)
-                }
-                .sheet(isPresented: $filtering) {
-                    QueueFilterSheet(filter: $filter, candidates: queued + unfinished, lists: session.library.lists)
-                        .presentationDetents([.medium, .large])
-                }
                 if filter.active {
                     QueueFilterPills(filter: $filter, lists: session.library.lists)
                 }
@@ -158,6 +135,25 @@ struct QueueView: View {
                     }
             }
             .background(session.preferences.palette.canvas)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                BrowseBar {
+                    ScrollView(.horizontal) {
+                        queueTabs(queue.count, progress.count)
+                    }.scrollIndicators(.hidden)
+                    Rectangle().fill(.secondary.opacity(0.35)).frame(width: 1, height: 24).padding(.horizontal, 3)
+                    Button { filtering = true } label: {
+                        Image(systemName: filter.active ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                            .frame(width: 44, height: 44)
+                    }.accessibilityLabel("Filter queue")
+                }
+            }
+            .sheet(isPresented: $filtering) {
+                QueueFilterSheet(filter: $filter, candidates: queued + unfinished, lists: session.library.lists)
+                    .presentationDetents([.medium, .large])
+            }
+            .sheet(item: $order) { draft in
+                QueueOrderEditor(order: draft)
+            }
             .navigationTitle("Queue")
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: VideoReference.self) { VideoDetailView(reference: $0) }
@@ -167,6 +163,13 @@ struct QueueView: View {
                         NavigationLink { VideoDetailView(reference: first.reference, queueFilter: filter) } label: {
                             Label("Play queue", systemImage: "play.fill")
                         }
+                    }
+                }
+                if upNext && movable.count > 1 {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Reorder queue", systemImage: "arrow.up.arrow.down") {
+                            order = QueueOrder(movable)
+                        }.accessibilityIdentifier("queue.reorder")
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) { LayoutButton() }
@@ -188,7 +191,97 @@ struct QueueView: View {
                 }
                 .accessibilityIdentifier(tab == .upNext ? "queue.next" : "queue.progress")
             }
-        }.padding(.horizontal, 16)
+        }.padding(.horizontal, 6)
+    }
+}
+
+struct QueueOrder: Identifiable {
+    let id = UUID()
+    let original: [Video]
+    var rows: [Video]
+
+    init(_ videos: [Video]) {
+        original = videos
+        rows = videos
+    }
+
+    var changed: Bool { !rows.elementsEqual(original, by: { $0.id == $1.id }) }
+
+    mutating func move(_ offsets: IndexSet, to destination: Int) {
+        rows.move(fromOffsets: offsets, toOffset: destination)
+    }
+}
+
+struct QueueOrderEditor: View {
+    @Environment(Session.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @State var order: QueueOrder
+    @State private var saving = false
+    @State private var issue: WatchlaterIssue?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(Array(order.rows.enumerated()), id: \.element.id) { index, video in
+                    HStack(spacing: 10) {
+                        Text(order.original[index].queue.formatted())
+                            .font(.caption.monospacedDigit().bold()).foregroundStyle(.secondary)
+                        Thumbnail(video: video, cover: true).frame(width: 68)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(video.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                            if !video.author.isEmpty {
+                                Text(video.author).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                        Menu {
+                            if index > 0 {
+                                Button("Move to top", systemImage: "arrow.up.to.line") { move(video, to: 0) }
+                                Button("Move up", systemImage: "arrow.up") { move(video, to: index - 1) }
+                            }
+                            if index + 1 < order.rows.count {
+                                Button("Move down", systemImage: "arrow.down") { move(video, to: index + 2) }
+                                Button("Move to bottom", systemImage: "arrow.down.to.line") { move(video, to: order.rows.count) }
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
+                        }.accessibilityLabel("Move \(video.title)")
+                    }.listRowBackground(session.preferences.palette.surface)
+                }
+                .onMove { order.move($0, to: $1) }
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(session.preferences.palette.canvas)
+            .environment(\.editMode, .constant(.active))
+            .disabled(saving)
+            .navigationTitle("Reorder queue")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(saving) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        saving = true
+                        Task {
+                            defer { saving = false }
+                            do {
+                                try await session.reorderQueue(order)
+                                dismiss()
+                            } catch {
+                                issue = WatchlaterIssue(error.localizedDescription)
+                            }
+                        }
+                    }.disabled(saving || !order.changed)
+                }
+            }
+            .alert(item: $issue) { Alert(title: Text("Couldn’t reorder queue"), message: Text($0.message)) }
+        }
+        .interactiveDismissDisabled(saving || order.changed)
+    }
+
+    private func move(_ video: Video, to offset: Int) {
+        guard let source = order.rows.firstIndex(where: { $0.id == video.id }) else { return }
+        withAnimation { order.move(IndexSet(integer: source), to: offset) }
     }
 }
 
@@ -486,5 +579,104 @@ extension Session {
         do { try await refresh(sync: true) }
         catch is CancellationError { }
         catch { problem = WatchlaterIssue(error.localizedDescription) }
+    }
+}
+
+private struct BrowseBar<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        HStack(spacing: 0, content: content)
+            .font(.title3)
+            .padding(5)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 27))
+            .overlay(RoundedRectangle(cornerRadius: 27).stroke(.quaternary, lineWidth: 0.5))
+            .shadow(color: .black.opacity(0.1), radius: 8, y: 3)
+            .padding(.horizontal, 12).padding(.vertical, 6)
+    }
+}
+
+private struct LibraryControls: View {
+    @Environment(Session.self) private var session
+    @Binding var filter: Library.Filter
+    @Binding var scope: SearchScope
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        @Bindable var model = session
+        BrowseBar {
+            if session.searchPresented {
+                Menu {
+                    Picker("Search in", selection: $scope) {
+                        ForEach(SearchScope.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(scope.label).lineLimit(1)
+                        Image(systemName: "chevron.down").font(.caption2.bold())
+                    }.font(.subheadline.weight(.semibold)).padding(.horizontal, 10).frame(minHeight: 44)
+                }.accessibilityLabel("Search in").accessibilityValue(scope.label)
+                TextField("Search", text: $model.search)
+                    .font(.body).focused($focused).submitLabel(.search)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .onSubmit { focused = false }
+                    .accessibilityLabel("Search videos, notes and captions")
+                    .accessibilityIdentifier("library.query")
+            } else {
+                filters
+            }
+            Rectangle().fill(.secondary.opacity(0.35)).frame(width: 1, height: 24).padding(.horizontal, 3)
+            Menu {
+                Picker("Filter library", selection: $filter) {
+                    ForEach(Library.Filter.allCases) { Text($0.rawValue).tag($0) }
+                }
+            } label: {
+                Image(systemName: filter == .library ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+                    .frame(width: 44, height: 44)
+            }.accessibilityLabel("Filter library").accessibilityValue(filter.rawValue)
+            Button {
+                if session.searchPresented {
+                    focused = false
+                    session.search = ""
+                    scope = .all
+                    session.searchPresented = false
+                } else {
+                    session.searchPresented = true
+                }
+            } label: {
+                Image(systemName: session.searchPresented ? "xmark" : "magnifyingglass")
+                    .font(.body.bold()).frame(width: 44, height: 44)
+                    .foregroundStyle(session.preferences.palette.canvas)
+                    .background(session.preferences.palette.accent, in: Circle())
+            }
+            .accessibilityLabel(session.searchPresented ? "Close search" : "Search library")
+            .accessibilityIdentifier("library.search")
+            .keyboardShortcut(session.searchPresented ? .escape : "f", modifiers: session.searchPresented ? [] : .command)
+        }
+        .onChange(of: session.searchPresented) { _, open in focused = open }
+        .onChange(of: scope) { _, _ in focused = session.searchPresented }
+    }
+
+    private var filters: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: 6) {
+                    ForEach(Library.Filter.allCases) { item in
+                        LibraryPill(title: item.rawValue, selected: filter == item) { filter = item }
+                            .id(item)
+                    }
+                }.padding(.leading, 3).padding(.trailing, 14)
+            }
+            .scrollIndicators(.hidden)
+            .mask {
+                HStack(spacing: 0) {
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 14)
+                }
+            }
+            .onChange(of: filter, initial: true) { _, value in
+                proxy.scrollTo(value, anchor: .center)
+            }
+        }
     }
 }
