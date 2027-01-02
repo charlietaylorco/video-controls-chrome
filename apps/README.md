@@ -40,6 +40,7 @@ The Chrome extension handles X/Twitter downloads and the macOS Downie handoff. T
 
 Open **Library** to use the extension’s Summaries layouts, filters, lists, review flow, player, queue, timeline, playback speed, Scratchpads, takeaways, history, Ask and chat. On the web, open **View settings** using the sliders beside the filters. The menu ends with sync status and your username. Select your username to open **Account**, or **Summaries settings** for prompts, playback and connections. Old browser links to Recent saves and YT Lists return to Summaries. The extension and iOS still have those tools and backups retain their data.
 
+- When you scroll a playing video out of view in the web library, click **×** on the floating title bar to close it and save your place. Use the video overlay or YouTube’s settings to change playback speed.
 - Automatic picture-in-picture on the web needs the current Chrome or Helium extension. The tab and window controls are independent. A recent click in the library or the video can open PiP when you switch. After a period without interaction the browser may block it. In that case, use the PiP button on the video before switching. Click back in the library to restore an automatically opened player.
 - A normal YouTube overlay save to Web or Both keeps available captions even before you add a web key. For a previous save without captions, choose **Generate summary** and confirm the extension request. When YouTube has no accessible transcript, you can paste or import one.
 
