@@ -85,7 +85,7 @@ export async function execute(view,op,params) {
   validate(op,params);
   const permitted=permittedSections(grant);
   const allowed=[...(params.include||[]),...(params.has||[])];
-  if (params.list || params.status==='queued') allowed.push('lists');
+  if (params.list || params.lists || params.status==='queued') allowed.push('lists');
   if (params.status==='reader') allowed.push('reader');
   const excerpt=name==='export_content' && (params.start!==undefined || params.end!==undefined);
   const captions=excerpt || ['vtt','srt'].includes(params.format);

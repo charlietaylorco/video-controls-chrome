@@ -328,11 +328,12 @@ test('downloaded CLI follows all cursors, writes complete private files and pres
   assert.equal(await readFile(file,'utf8'),first);
 });
 test('queue pages follow the user’s order across save dates',async t=>{
-  const {cipher,gid,admin,access}=await fixture(t);
+  const {cipher,gid,admin,access,rpc}=await fixture(t);
   const tags=[],items=[];
   for (const [i,id] of ['abcdefghijk','lmnopqrstuv','01234567890'].entries()) {
     const text=JSON.stringify({id,url:'https://www.youtube.com/watch?v='+id,
-      lists:{memberships:[],queuePosition:[2,3,1][i]}});
+      category:['design','design','travel'][i],
+      lists:{memberships:i===1?[]:[{id:i===0?'ice':'field',name:'Field notes'}],queuePosition:[2,3,1][i]}});
     const tag=await cipher.tag('body/'+text);
     tags.push(tag);
     items.push({tag,key:await cipher.tag('video/'+id),body:await cipher.encrypt('item/'+tag,text)});
@@ -345,6 +346,18 @@ test('queue pages follow the user’s order across save dates',async t=>{
   const second=(await access('/v1/queue?limit=2&cursor='+first.next)).data;
   assert.deepEqual(second.items.map(r=>r.position),[2,3]);
   assert.equal(second.next,null);
+  const subset=await access('/v1/queue?categories=design,travel&lists=ice,field');
+  assert.deepEqual(subset.data.items.map(r=>r.position),[1,2]);
+  const queued=await access('/v1/videos?status=queued&category=design&list=ice');
+  assert.deepEqual(queued.data.items.map(r=>r.id),['abcdefghijk']);
+  const call=await rpc('tools/call',{name:'list_queue',arguments:{categories:['design','travel'],lists:['field']}});
+  assert.deepEqual(call.data.result.structuredContent.items.map(r=>r.position),[1]);
+});
+test('queue category filters work without summary access',async t=>{
+  const {publish,access}=await fixture(t,['videos:read','lists:read']);
+  await publish({...item,category:'design'});
+  assert.equal((await access('/v1/queue?categories=design&lists=ice')).data.items.length,1);
+  assert.equal((await access('/v1/queue?categories=travel')).data.items.length,0);
 });
 test('long untimed text pages through MCP without truncating emoji or source text',async t=>{
   const {publish,rpc}=await fixture(t);
@@ -370,6 +383,7 @@ test('search and filters do not use data outside the grant, even with a stale pu
   assert.deepEqual((await access('/v1/search?query=Private')).data.items,[]);
   assert.deepEqual((await access('/v1/search?query=galaxy')).data.items,[]);
   assert.equal((await access('/v1/videos?status=queued')).status,403);
+  assert.equal((await access('/v1/videos?lists=ice')).status,403);
   assert.equal((await access('/v1/videos?has=transcripts')).status,403);
   assert.equal((await access('/v1/export',{format:'srt',ids:[id]})).status,403);
   assert.equal((await access('/v1/transcripts/search?query=matter')).status,403);

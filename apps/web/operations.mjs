@@ -15,6 +15,8 @@ const timing={
 };
 const filters={...page,query:{...text(300),description:'Case-insensitive substring of any granted section.'},
   author:{...text(300),description:'Exact channel name.'},category:text(),list:{...text(),description:'List ID.'},
+  categories:{...list(text()),description:'Match any of these category keys. Use Uncategorised for an empty category.'},
+  lists:{...list(text()),description:'Match membership in any of these list IDs.'},
   after:{...text(30),description:'Saved on or after this ISO 8601 date or timestamp.'},
   before:{...text(30),description:'Saved before this ISO 8601 date or timestamp.'},
   status:choice(['active','archived','queued','watched','watching','unwatched','saved','ready','failed','reader']),
@@ -39,7 +41,7 @@ for (const [section,label] of Object.entries(names)) {
     {id:video,...extra},['id'],section+':read');
 }
 for (const [label,description,section] of [
-  ['queue','List queued videos with position.','lists'],
+  ['queue','List queued videos with their original positions.','lists'],
   ['lists','List memberships with video IDs.','lists'],
   ['takeaways','Read saved ideas and source links.','takeaways'],
   ['history','Read watch sessions and playback intervals.','history'],

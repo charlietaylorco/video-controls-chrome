@@ -178,6 +178,12 @@ The button shows the video’s position in **Up next**, then a play symbol while
 
 Open **Queue** at the bottom right. Its badge counts only **Up next**. When **Up next** is empty and you have unfinished videos, the icon opens **In progress** directly. You can add or remove videos from cards while the queue stays open. In theatre mode, scroll down until the video pins to reveal the queue below the picture.
 
+Open the funnel beside the Queue tabs and tick any number of **Categories** and **Lists**. For example, selecting Design, Science and the Shortlist list shows videos in Shortlist that belong to either category. Choose **Uncategorised** for videos without a category. Tap a pill to remove that choice, or open the funnel and choose **Clear all**.
+
+Filters apply to **Up next** and **In progress** in this tab, independently of the library filters. The badge shows matches out of the full queue.
+
+Playback continues through matching videos in queue order and stops after the last match. **Now playing** stays visible. Reordering moves matching videos between their existing positions. **Clear matches** removes only the matching videos from **Up next**.
+
 **In progress** shows saved videos from 5% watched until they reach 95%, most recently played first. It ignores grid filters and excludes Archive. Turn on **Include hidden lists** to see unfinished videos on those lists too. This starts off and is remembered across Summaries tabs in this browser.
 
 Click a title to pick up where you left off, or use **Add to queue** beside it to play it later. Selecting a video already open for playback brings its player into focus. Only **Up next** plays automatically after a video ends. **Clear queue** leaves **In progress** intact.
@@ -410,7 +416,7 @@ Turning off **Include connection tokens** excludes Reader and Raindrop tokens an
 
 ## Export selected content
 
-Open **View settings → Export content** in Summaries, **Extension options → Backup** or **Account → Export content** on the web. A video's menu also has an export action. Choose the current results, a list or one video. Narrow the selection by search, channel, category or date and check the sections to include.
+Open **View settings → Export content** in Summaries, **Extension options → Backup** or **Account → Export content** on the web. A video's menu also has an export action. Choose the current results, a list or one video. Narrow the selection by search, channel, category or date and check the sections to include. To export part of your queue, choose **Queue → Filter and choose videos** and use the funnel to select categories and lists.
 
 Markdown can be one document or a ZIP with a linked index and one file per video. Plain text, CSV, JSON and JSON Lines work with other tools. Select one video with timed captions for WebVTT or SRT. **Export only a caption excerpt** works in any format and preserves the original timestamps. Exports are readable by anyone with the file. Use **Export backup** for a password-protected, restorable copy.
 

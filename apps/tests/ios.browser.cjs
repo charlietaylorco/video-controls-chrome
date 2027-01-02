@@ -66,6 +66,16 @@ test('the iOS interface reuses the library, honours account and note revisions, 
   assert.ok(item.notes && item.watched);
   assert.deepEqual(item.lists,[initial.lists[0].id]);
   assert.equal(item.text,undefined);
+  await page.locator('#queue-toggle').tap();
+  const queue=page.locator('#play-queue');
+  await queue.getByRole('button',{name:'Filter queue'}).tap();
+  await queue.getByLabel('Uncategorised').tap();
+  await queue.getByLabel(initial.lists[0].name,{exact:true}).tap();
+  await queue.getByText('Done',{exact:true}).tap();
+  assert.equal(await queue.locator('#up-next li').getAttribute('data-key'),id);
+  await queue.getByRole('button',{name:'Remove category filter · Uncategorised'}).tap();
+  await queue.getByRole('button',{name:'Remove list filter · '+initial.lists[0].name}).tap();
+  await page.keyboard.press('Escape');
   assert.equal((await send('open',{...video,savedAt:0,action:'play'})).ok,false);
   assert.equal((await send('open',{...video,action:'expand'})).ok,true);
   await page.waitForSelector('.focus-video');

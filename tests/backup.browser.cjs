@@ -206,6 +206,37 @@ test('restoring resumes queued summaries in the current worker without repeating
   }
 });
 
+test('Queue exports intersect lists and categories without changing other export scopes', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mvs-queue-export-'));
+  const source = await install(t, path.join(dir, 'profile'));
+  t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
+  await seed(source);
+  const {page,worker} = source;
+  await worker.evaluate(async ()=>{
+    const db = MVSLuna.storage(indexedDB);
+    const [row] = await db();
+    const other = {id:'lmnopqrstuv',savedAt:row.savedAt+1};
+    await db(other.id,()=>({...other,title:'Sleep habits',status:'saved',videoUrl:'https://www.youtube.com/watch?v='+other.id}));
+    await chrome.storage.local.set({summariesQueue:[other,{id:row.id,savedAt:row.savedAt}]});
+  });
+  await page.locator('#export-content').click();
+  const dialog = page.locator('dialog.wl-dialog[open]');
+  await dialog.locator('[name=scope]').selectOption('queued');
+  await dialog.locator('.wl-picker > summary').click();
+  await dialog.getByRole('button',{name:'Filter queue'}).click();
+  const panel=dialog.getByRole('dialog',{name:'Queue filters'});
+  await panel.getByLabel('Uncategorised').check();
+  assert.equal(await dialog.locator('.wl-results').innerText(),'Sleep habits');
+  await panel.getByLabel('Field notes').check();
+  assert.ok(await dialog.getByText('No matching videos.').isVisible());
+  await panel.getByLabel('Design').check();
+  await panel.getByText('Done').click();
+  assert.equal(await dialog.locator('.wl-results').innerText(),'A portable library');
+  await dialog.locator('[name=scope]').selectOption('all');
+  assert.ok(await dialog.locator('.queue-filter-toggle').isHidden());
+  assert.equal(await dialog.locator('.wl-results input').count(),2);
+});
+
 test('extension Settings, current results and one card export content offline without credentials', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mvs-content-'));
   const {page,worker,context} = await install(t, path.join(dir, 'profile'));

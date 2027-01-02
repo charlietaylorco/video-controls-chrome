@@ -42,6 +42,17 @@ struct Video: Identifiable, Decodable, Equatable, Sendable {
     }
 }
 
+struct QueueFilter: Equatable, Sendable {
+    var categories: Set<String> = []
+    var lists: Set<String> = []
+    var active: Bool { !categories.isEmpty || !lists.isEmpty }
+
+    func matches(_ video: Video) -> Bool {
+        (categories.isEmpty || categories.contains(video.category)) &&
+        (lists.isEmpty || !lists.isDisjoint(with: video.lists))
+    }
+}
+
 struct VideoReference: Hashable, Identifiable, Sendable {
     let id: String
     let savedAt: Int64

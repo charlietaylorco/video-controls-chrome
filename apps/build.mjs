@@ -110,7 +110,7 @@ await writeFile(join(assets,'openapi.json'),JSON.stringify(openAPI(appOrigin),nu
 const manifest=JSON.parse(await read('manifest.json'));
 await writeFile(join(assets,'version.mjs'),'export const version = '+JSON.stringify(manifest.version)+';\n');
 
-const core=['reader-core','reader-watch-core','reader-watch-store','reader-service',
+const core=['queue-filters','reader-core','reader-watch-core','reader-watch-store','reader-service',
   'reader-watch-service','reader-summary-service','watch-timer-core','watch-timer-service',
   'luna-topics','luna-metadata','luna-insights','luna-points','luna-chat','luna-history','luna-service','backup'];
 async function bundle(file,names) {
