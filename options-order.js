@@ -5,7 +5,7 @@
     pip: 'Play in picture-in-picture',
     'download-x': 'Download a video from X',
     downie: 'Open the video in Downie',
-    luna: 'Summarise a YouTube video',
+    luna: 'Save to Watchlater',
     reader: 'Save to Readwise Reader',
     raindrop: 'Save to Raindrop.io'
   };

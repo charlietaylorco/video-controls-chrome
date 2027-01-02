@@ -535,6 +535,8 @@
   const readerDeletedUrlCache = new Map();
   let readerCardPreview = null;
   let lunaPreview = null, lunaItem = null, lunaDeletedUrl = null, lunaRequest = 0;
+  let overlayDestination = "local";
+  const webLibrary = "https://watchlater-library.charlie-36f.workers.dev/summaries.html";
   const previewActive = () => readerCardPreview?.isActive() || lunaPreview?.isActive();
   const raindropSavedUrlCache = new Map();
   let dragState = null;
@@ -1975,6 +1977,7 @@
   };
 
   const getMessageTimeout = (message) => {
+    if (message?.type === "luna-overlay-web") return 18000;
     if (message?.type === "download-x-video") {
       return 30000;
     }
@@ -2762,14 +2765,40 @@
       const pageUrl = getSummaryUrl(source);
       const card = getVideoCardContainer(source);
       const saveOnly = event.metaKey || event.ctrlKey;
-      const { response } = await sendRuntimeMessage({
-        type: "luna-add", saveOnly, sidebar: !saveOnly && opensSummarySidebar(), pageUrl,
-        watching: !card && window.MVSYouTubeSpeedKeys?.started?.(),
-        ...(!card && window.MVSYouTubeSpeedKeys?.position?.()),
-        title: getAssociatedTitle(source), author: getAssociatedAuthor(source),
+      const destination = overlayDestination;
+      const video = {
+        pageUrl, title: getAssociatedTitle(source), author: getAssociatedAuthor(source),
         ...globalThis.MVSReaderDuration?.capture({ source: card || source, videoUrl: pageUrl, card: Boolean(card) })
+      };
+      // Start the local request inside the click so Chrome can open the sidebar.
+      const local = destination !== "web" && sendRuntimeMessage({
+        type: "luna-add", ...video, saveOnly, sidebar: !saveOnly && opensSummarySidebar(),
+        watching: !card && window.MVSYouTubeSpeedKeys?.started?.(),
+        ...(!card && window.MVSYouTubeSpeedKeys?.position?.())
       });
-      if (getCurrentContextSource() !== source || getSummaryUrl(source) !== pageUrl) return;
+      const web = destination !== "local" && sendRuntimeMessage({type:"luna-overlay-web", ...video});
+      if (web) {
+        setButtonLoading(button);
+        showPendingFeedback("Saving to Watchlater…");
+      }
+      const [localResult, webResult] = await Promise.all([local, web]);
+      const response = localResult?.response, remote = webResult?.response;
+      if (getCurrentContextSource() !== source || getSummaryUrl(source) !== pageUrl || destination !== overlayDestination) return;
+      if (web) {
+        const ok = remote?.ok && (!local || response?.ok);
+        setButtonStatus(button, ok ? "success" : "error");
+        if (!remote?.ok) {
+          const prefix = local ? response?.ok ? "Saved locally. " : "Local save failed. " : "";
+          const signIn = remote?.error === "sign_in";
+          const reason = signIn ? "Sign in, then retry." : remote?.error === "reload" ?
+            "Reload Watchlater and retry." : "Web save unconfirmed.";
+          showFeedback("error", prefix + reason, webLibrary, signIn ? "Sign in" : "Check");
+        } else if (!ok) showFeedback("error", "Saved on web. Local save failed.", webLibrary, "View");
+        else if (response?.sidebarError) showFeedback("error", "Saved to both. Sidebar unavailable.", "#luna", "View");
+        else showFeedback("success", local ? "Saved locally and on web" :
+          remote.exists ? "Already in web app" : "Saved to web app", webLibrary, "View");
+        return;
+      }
       setButtonStatus(button, response?.ok ? "success" : "error");
       if (response?.sidebarError) showFeedback("error", "Saved in Summaries. Couldn’t open the sidebar.", "#luna", "View");
       else if (response?.ok) showFeedback("success", response.exists ? "Already in Summaries" : saveOnly ? "Saved without summary" : "Added to Summaries", "#luna", "View");
@@ -2931,13 +2960,15 @@
     const savedLabel = opensSummarySidebar() ? "Open summary in sidebar" : "Saved in Summaries";
     const label = deletedUrl ? "Deleted from Summaries. Click to summarise again" :
       item ? savedLabel : "Summarise in Watchlater";
-    lunaButton.title = item ? label : label + " · ⌘-click to save without a summary";
-    lunaButton.setAttribute("aria-label", label);
+    const action = overlayDestination === "web" ? "Save to Watchlater web app" :
+      overlayDestination === "both" ? (item ? "Saved locally · Save to web app" : "Summarise locally and save to web app") : label;
+    lunaButton.title = item || overlayDestination === "web" ? action : action + " · ⌘-click to save without a summary";
+    lunaButton.setAttribute("aria-label", action);
     lunaPreview?.update();
   };
   const refreshLunaItem = async pageUrl => {
     const request = ++lunaRequest;
-    if (!lunaPreview || lunaButton.hidden) { if (lunaItem || lunaDeletedUrl) setLunaItem(null); return; }
+    if (!lunaPreview || lunaButton.hidden || overlayDestination === "web") { if (lunaItem || lunaDeletedUrl) setLunaItem(null); return; }
     const videoUrl = summaryEmbed || MVSReaderCore.canonical(pageUrl);
     const previous = lunaItem?.videoUrl || lunaDeletedUrl;
     if (previous && previous !== videoUrl) setLunaItem(null);
@@ -3193,10 +3224,22 @@
     refreshHoverZoneHint();
   };
 
+  function applyDestination(value) {
+    const next = value === "web" || value === "both" ? value : "local";
+    if (next === overlayDestination) return;
+    overlayDestination = next;
+    lunaPreview?.close();
+    clearButtonStatus(lunaButton);
+    clearFeedback();
+    setLunaItem(null);
+    void refreshLunaItem(activePageUrl);
+  }
+
   if (storageApi?.local) {
-    storageApi.local.get([...MVSPlayback.keys, "iconOrder"], (result) => {
+    storageApi.local.get([...MVSPlayback.keys, "iconOrder", "overlaySaveDestination"], (result) => {
       if (runtimeApi?.lastError || !result) return;
       Object.assign(rawSettings, result);
+      applyDestination(result.overlaySaveDestination);
       applyIconOrder(result.iconOrder);
       applySettings();
       refreshDownieSentState();
@@ -3206,6 +3249,7 @@
 
     storageApi.onChanged?.addListener((changes, areaName) => {
       if (areaName !== "local") return;
+      if (changes.overlaySaveDestination) applyDestination(changes.overlaySaveDestination.newValue);
       if (changes.lunaRevision && panel.dataset.visible === "true") void refreshLunaItem(activePageUrl);
       if (changes.iconOrder) applyIconOrder(changes.iconOrder.newValue);
       let changed = false;

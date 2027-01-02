@@ -360,10 +360,23 @@
           <label class="toggle-item" for="show-luna">
             <span class="setting-copy">
               <span class="setting-title">Summaries button</span>
-              <span class="setting-hint">Show the sparkle to save YouTube summaries. On watch pages it also opens the sidebar.</span>
+              <span class="setting-hint">Show the sparkle to save YouTube videos to Watchlater.</span>
             </span>
             <input class="toggle-input" id="show-luna" type="checkbox">
           </label>
+          <div class="setting-row" id="overlay-destination-row" hidden>
+            <div class="setting-copy">
+              <label for="overlay-destination">Save videos to</label>
+              <span class="setting-hint" id="overlay-destination-hint"></span>
+            </div>
+            <span class="select-wrap">
+              <select id="overlay-destination" aria-describedby="overlay-destination-hint" disabled>
+                <option value="local">Local extension</option>
+                <option value="web">Web app</option>
+                <option value="both">Both</option>
+              </select>
+            </span>
+          </div>
           <label class="toggle-item" for="show-reader">
             <span class="setting-copy">
               <span class="setting-title">Reader button</span>

@@ -310,6 +310,37 @@ readerTokenInput.addEventListener("keydown", (event) => {
   saveTokenButton.click();
 });
 
+const destination = document.getElementById('overlay-destination');
+if (!globalThis.Watchlater && destination) {
+  const hints = {
+    local: 'The sparkle summarises in this browser and opens the sidebar on watch pages.',
+    web: 'Save without a summary to Watchlater. Sign in to the web app in this browser first.',
+    both: 'Summarise locally and save the video to Watchlater without a second summary. Sign in to the web app in this browser first.'
+  };
+  let saved = 'local';
+  function renderDestination(value) {
+    saved = value === 'web' || value === 'both' ? value : 'local';
+    destination.value = saved;
+    document.getElementById('overlay-destination-hint').textContent = hints[saved];
+  }
+  document.getElementById('overlay-destination-row').hidden = false;
+  chrome.storage.local.get(['overlaySaveDestination'], prefs => {
+    if (chrome.runtime.lastError) return showStatus('Could not load the save destination');
+    renderDestination(prefs.overlaySaveDestination);
+    destination.disabled = false;
+  });
+  destination.addEventListener('change', () => {
+    destination.disabled = true;
+    const value = destination.value;
+    chrome.storage.local.set({overlaySaveDestination:value}, () => {
+      const error = chrome.runtime.lastError;
+      renderDestination(error ? saved : value);
+      destination.disabled = false;
+      showStatus(error ? 'Could not save the destination' : 'Save destination updated');
+    });
+  });
+}
+
 const queuePosition = document.getElementById('queue-position');
 chrome.storage.local.get(['summariesQueuePosition'], ({summariesQueuePosition}) => {
   queuePosition.value = summariesQueuePosition === 'top' ? 'top' : 'bottom';
