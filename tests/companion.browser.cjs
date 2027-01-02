@@ -119,7 +119,9 @@ test('overlay destination defaults to local, switches live, and reports partial 
     const key=new URL(route.request().url()).searchParams.get('v');
     return route.fulfill({contentType:'text/html',body:`<!doctype html><meta property="og:title" content="Glaciers">
       <div id="channel-name"><a>Mountains</a></div>
-      <ytd-watch-flexy video-id="${key}"><div id="movie_player">
+      <ytd-watch-flexy video-id="${key}">
+      <ytd-transcript-segment-renderer><span class="segment-timestamp">0:04</span><span class="segment-text">Fresh snow</span></ytd-transcript-segment-renderer>
+      <div id="movie_player">
       <video class="html5-main-video" width="640" height="360" muted></video></div></ytd-watch-flexy>`});
   });
   const watch=await context.newPage();
@@ -138,7 +140,7 @@ test('overlay destination defaults to local, switches live, and reports partial 
   assert.equal((await row('localOnly01')).status,'saved');
   assert.equal(opened,0);
   await destination.selectOption('web');
-  await watch.getByLabel('Save to Watchlater web app').waitFor({state:'attached'});
+  await watch.getByLabel('Summarise in Watchlater web app').waitFor({state:'attached'});
   assert.equal(await button.getAttribute('data-luna-saved'),'false');
   await page.reload();
   await page.waitForFunction(()=>document.querySelector('#overlay-destination')?.value==='web');
@@ -146,12 +148,13 @@ test('overlay destination defaults to local, switches live, and reports partial 
   await worker.evaluate(()=>{
     const create=chrome.tabs.create.bind(chrome.tabs);
     chrome.tabs.create=async options=>{
+      if (options.url.startsWith('about:blank')) return create(options);
       const tab=await create({...options,url:'about:blank'});
       await new Promise(resolve=>setTimeout(resolve,300));
       return chrome.tabs.update(tab.id,{url:options.url});
     };
   });
-  await click(id,'Saved to web app',[]);
+  await click(id,'Saved on web. Reload Watchlater and retry.',[]);
   assert.ok(!await row(id));
   const library=context.pages().find(p=>p.url()===host+'/summaries.html');
   const [sent]=await library.evaluate(()=>receipts);
@@ -167,6 +170,20 @@ test('overlay destination defaults to local, switches live, and reports partial 
   assert.equal((await row(id)).status,'saved');
   assert.equal(await library.evaluate(()=>receipts.length),3);
   assert.equal(opened,1);
+  await destination.selectOption('web');
+  await library.evaluate(()=>{
+    window.Watchlater.saveOverlayVideo=(video,continuation)=>{
+      receipts.push({video,continuation});
+      return continuation ? {ok:true,summary:'queued'} : {ok:true,summary:'captions',token:crypto.randomUUID()};
+    };
+  });
+  await click('caption0012','Web summary queued',[]);
+  const [start,finish]=await library.evaluate(()=>receipts.slice(3));
+  assert.equal(start.video.generate,true);
+  assert.equal(finish.video.id,'caption0012');
+  assert.deepEqual(finish.continuation.transcript,{id:'caption0012',content:'Fresh snow',cues:[[0,4]]});
+  assert.ok(!await row('caption0012'));
+  await destination.selectOption('both');
   await library.close();
   loggedIn=false;
   await click('bothFail001','Saved locally. Sign in, then retry.');

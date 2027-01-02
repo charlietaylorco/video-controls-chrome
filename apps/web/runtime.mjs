@@ -109,7 +109,7 @@ export function runtime(app) {
   app.refresh=refresh;
   app.emit=emit;
   const videos=app.videos=installVideos(app);
-  globalThis.Watchlater={browser,openVideo,documentId:device,playerOrigin,
+  globalThis.Watchlater={browser,openVideo,documentId:device,playerOrigin,saveOverlayVideo:videos.overlay,
     openReader:row=>readerDocument(app,row),
     playbackControls:(card,send,retry)=>playbackControls(card,send,retry,local),
     importFile:app.actions.importFile,exportContent:app.actions.exportContent,addVideo:videos.add,attachTranscript:videos.attach,

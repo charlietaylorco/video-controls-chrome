@@ -10,9 +10,11 @@ Control playback speed on HTML5 videos, including embedded players. Hover a vide
 
 The web and iOS apps share an encrypted library. The Chrome and Helium extension keeps its existing local profile. You choose when to transfer it. Restoring a web backup into Chrome works in the other direction too. The older Recent saves website and its pairing are separate.
 
-In the extension, choose **Settings → Video overlay → Save videos to**. **Local extension** is the default and keeps the existing summary and sidebar behaviour. **Web app** saves the video without generating a summary. **Both** does the usual local action and also saves the video on the web. Command-click or Ctrl-click skips local generation too.
+In the extension, choose **Settings → Video overlay → Save videos to**. **Local extension** is the default. **Web app** uses the web library and its own OpenAI key, even without a local key. **Both** generates summaries independently and can use credits twice. Command-click or Ctrl-click saves without requesting a summary at either destination.
 
-For web saves, sign in to Watchlater in the same browser profile. The sparkle reuses a Watchlater library tab or opens one in the background. It sends only the video ID, title, channel and duration. The web app handles encrypted sync. If one destination fails, the other copy stays saved and you can retry without duplicating it. This setting only affects future sparkle clicks.
+For web summaries, sign in to Watchlater in the same browser profile and add your OpenAI key under **Account → Web connections**. The sparkle reuses a library tab or opens one in the background. Leave it open while the summary runs. The extension sends the video ID, title, channel and duration. When the web app needs captions, the extension reads them in a temporary YouTube tab and sends the timed transcript. The app handles generation and encrypted sync. Local notes, chats and API keys stay in the extension.
+
+The setting only affects future sparkle clicks. If setup or captions are missing, the video stays saved. Click again after setup to summarise a saved-only web video. Existing web summaries are preserved. If one destination fails, the other save stands.
 
 See the [product, setup and release guide](apps/README.md), [privacy and recovery help](https://watchlater-library.charlie-36f.workers.dev/privacy.html) and [agent guide](https://watchlater-library.charlie-36f.workers.dev/agents.html).
 

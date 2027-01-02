@@ -26,7 +26,7 @@ The web and Apple apps sync when signed in to the same account. Browser permissi
 
 | Task | Web | iPhone and iPad | Chrome and Helium |
 | --- | --- | --- | --- |
-| Save a video | **Library → Add video** or share to the installed web app | Use **+** in Library or share to Watchlater. Open the app to finish pending shares. | Save locally from YouTube. **Add link to web library** opens a separate save in the web app. |
+| Save a video | **Library → Add video** or share to the installed web app | Use **+** in Library or share to Watchlater. Open the app to finish pending shares. | Choose **Settings → Video overlay → Save videos to**. Local is the default. Web uses the signed-in account’s key. Both can use credits twice. |
 | Watch and find a passage | In **Library**, use **Search in**, open a video or start the queue. | Tap a card in **Library** or start **Queue**. Switch between Summary, Captions, Notes and Chat below the player. | Open **Summaries**. YouTube pages also have the browser side panel. |
 | Review and organise | Use the Library controls for lists, filters, review, Ask, takeaways, insights and history. | Use **Lists** or **More**. Find Watchlater history in **More → Insights**. | Use the same controls in **Summaries**. |
 | Use Reader or channel feeds | **Recent saves** and **YT Lists** | **More → Recent saves** and **More → YT Lists** | Open either page in the extension. |
