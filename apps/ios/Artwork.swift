@@ -66,5 +66,43 @@ private func render(size: Int, file: String) throws {
     precondition(CGImageDestinationFinalize(output))
 }
 
-try render(size: 1024, file: "apps/ios/App/Assets.xcassets/AppIcon.appiconset/Watchlater.png")
-for size in [180, 192, 512] { try render(size: size, file: "apps/icons/watchlater-\(size).png") }
+if !CommandLine.arguments.contains("--action-only") {
+    try render(size: 1024, file: "apps/ios/App/Assets.xcassets/AppIcon.appiconset/Watchlater.png")
+    for size in [180, 192, 512] { try render(size: size, file: "apps/icons/watchlater-\(size).png") }
+}
+
+// iOS tints the action's alpha mask. Keep the screen and background clear.
+private func actionIcon() throws {
+    let ctx = CGContext(data: nil, width: 1024, height: 1024, bitsPerComponent: 8,
+        bytesPerRow: 4096, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    ctx.setLineCap(.round)
+    ctx.setLineJoin(.round)
+    ctx.setLineWidth(72)
+    ctx.setStrokeColor(color(0))
+    func stroke(_ points: [CGPoint]) {
+        ctx.addLines(between: points)
+        ctx.strokePath()
+    }
+    stroke([CGPoint(x: 346, y: 902), CGPoint(x: 491, y: 744), CGPoint(x: 636, y: 902)])
+    ctx.addPath(CGPath(roundedRect: CGRect(x: 82, y: 160, width: 818, height: 586),
+                       cornerWidth: 154, cornerHeight: 154, transform: nil))
+    ctx.strokePath()
+    ctx.setFillColor(color(0))
+    ctx.addLines(between: [CGPoint(x: 391, y: 582), CGPoint(x: 617, y: 453), CGPoint(x: 391, y: 324)])
+    ctx.closePath()
+    ctx.setLineWidth(45)
+    ctx.drawPath(using: .fillStroke)
+    ctx.setBlendMode(.clear)
+    ctx.fillEllipse(in: CGRect(x: 546, y: -48, width: 504, height: 504))
+    ctx.setBlendMode(.normal)
+    ctx.fillEllipse(in: CGRect(x: 594, y: 0, width: 408, height: 408))
+    ctx.setBlendMode(.clear)
+    ctx.setLineWidth(58)
+    stroke([CGPoint(x: 798, y: 100), CGPoint(x: 798, y: 308)])
+    stroke([CGPoint(x: 694, y: 204), CGPoint(x: 902, y: 204)])
+    let url = URL(fileURLWithPath: "apps/ios/Action/Assets.xcassets/ActionIcon.appiconset/Action.png")
+    let out = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(out, ctx.makeImage()!, nil)
+    precondition(CGImageDestinationFinalize(out))
+}
+try actionIcon()

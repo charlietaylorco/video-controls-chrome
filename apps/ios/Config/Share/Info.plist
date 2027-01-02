@@ -19,7 +19,7 @@
     <key>CFBundleVersion</key>
     <string>$(CURRENT_PROJECT_VERSION)</string>
     <key>CFBundleDisplayName</key>
-    <string>Save to Watchlater</string>
+    <string>Watchlater</string>
     <key>WatchlaterKeychainGroup</key>
     <string>$(AppIdentifierPrefix)co.charlietaylor.watchlater.shared</string>
     <key>NSExtension</key>

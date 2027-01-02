@@ -13,7 +13,7 @@ settings:
     TARGETED_DEVICE_FAMILY: "1,2"
     CODE_SIGN_STYLE: Automatic
     MARKETING_VERSION: 1.0.0
-    CURRENT_PROJECT_VERSION: "7"
+    CURRENT_PROJECT_VERSION: "8"
     DEVELOPMENT_LANGUAGE: en
     SUPPORTS_MACCATALYST: YES
     MACOSX_DEPLOYMENT_TARGET: "15.0"
@@ -36,6 +36,9 @@ targets:
     dependencies:
       - target: SaveToWatchlater
         embed: true
+      - target: QuickSave
+        platformFilter: iOS
+        embed: true
       - target: WatchlaterSafari
         platformFilter: iOS
         embed: true
@@ -53,12 +56,29 @@ targets:
       - path: Shared
         excludes:
           - Library.swift
-      - Config/Share/PrivacyInfo.xcprivacy
+      - Config/PrivacyInfo.xcprivacy
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: co.charlietaylor.watchlater.share
         INFOPLIST_FILE: Config/Share/Info.plist
         APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+  QuickSave:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Action
+      - Share
+      - path: Shared
+        excludes: [Library.swift]
+      - Config/PrivacyInfo.xcprivacy
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: co.charlietaylor.watchlater.quick
+        INFOPLIST_FILE: Config/Action/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: ActionIcon
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SUPPORTS_MACCATALYST: NO
         SKIP_INSTALL: YES
   WatchlaterSafari:
     type: app-extension

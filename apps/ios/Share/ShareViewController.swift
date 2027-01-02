@@ -1,60 +1,86 @@
-import SwiftUI
-import UniformTypeIdentifiers
 import UIKit
 
+// Both the app icon and the action row use the same one-tap delivery.
 final class ShareViewController: UIViewController {
-    @MainActor @Observable
-    final class Model {
-        var title = ""
-        var account: Account?
-        var link: VideoLink?
-        var error: String?
-        var delivered = false
-    }
-
-    private let model = Model()
+    private let status = UILabel()
+    private let symbol = UIImageView()
+    private let close = UIButton(type: .system)
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        let view = ShareForm(model: model, save: { [weak self] in self?.save() }, close: { [weak self] in
-            self?.extensionContext?.cancelRequest(withError: CocoaError(.userCancelled))
-        })
-        let host = UIHostingController(rootView: view)
-        addChild(host)
-        host.view.frame = self.view.bounds
-        host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        self.view.addSubview(host.view)
-        host.didMove(toParent: self)
-        preferredContentSize = CGSize(width: 410, height: 355)
-        Task { await read() }
+        preferredContentSize = CGSize(width: 400, height: 235)
+        view.backgroundColor = .systemBackground
+        status.font = .preferredFont(forTextStyle: .headline)
+        status.adjustsFontForContentSizeCategory = true
+        status.textAlignment = .center
+        status.numberOfLines = 0
+        status.text = "Saving to Watch Later…"
+        symbol.preferredSymbolConfiguration = .init(pointSize: 38, weight: .medium)
+        symbol.tintColor = .systemOrange
+        symbol.image = UIImage(systemName: "bookmark.fill")
+        close.setTitle("Done", for: .normal)
+        close.addAction(UIAction { [weak self] _ in self?.finish() }, for: .touchUpInside)
+        close.isHidden = true
+        let stack = UIStackView(arrangedSubviews: [symbol, status, close])
+        stack.axis = .vertical
+        stack.alignment = .center
+        stack.spacing = 14
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            stack.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor)
+        ])
+        Task { await save() }
     }
 
-    private func read() async {
-        guard let account = try? await ShareInbox.shared().destination() else {
-            model.error = ShareInbox.Issue.unavailable.localizedDescription
-            return
+    private func finish() {
+        extensionContext?.completeRequest(returningItems: nil)
+    }
+
+    private func save() async {
+        let created = Date()
+        do {
+            let inbox = try ShareInbox.shared()
+            guard let account = try await inbox.destination() else { throw ShareInbox.Issue.unavailable }
+            let link = try await read()
+            switch try await inbox.save(link, to: account, created: created) {
+            case .sent:
+                symbol.image = UIImage(systemName: "checkmark.circle.fill")
+                status.text = "Saved to @\(account.name)"
+                try? await Task.sleep(for: .milliseconds(450))
+                finish()
+            case .local:
+                symbol.image = UIImage(systemName: "icloud.slash")
+                status.text = "Saved on this device. Open Watchlater online to sync to @\(account.name)."
+                close.isHidden = false
+            }
+        } catch {
+            symbol.image = UIImage(systemName: "exclamationmark.circle")
+            status.text = error.localizedDescription
+            close.isHidden = false
         }
-        model.account = account
+    }
+
+    private func read() async throws -> VideoLink {
         let items = extensionContext?.inputItems as? [NSExtensionItem] ?? []
         for provider in items.flatMap({ $0.attachments ?? [] }) {
             if provider.canLoadObject(ofClass: URL.self), let url = await sharedURL(provider),
                let link = VideoLink(url.absoluteString) {
-                model.link = link
-                return
+                return link
             }
             if provider.canLoadObject(ofClass: NSString.self),
                let text = await sharedText(provider), let link = VideoLink.sharedText(text) {
-                model.link = link
-                return
+                return link
             }
         }
         for item in items {
             if let text = item.attributedContentText?.string, let link = VideoLink.sharedText(text) {
-                model.link = link
-                return
+                return link
             }
         }
-        model.error = "Choose a YouTube video, Short or live stream to save."
+        throw ShareInbox.Issue.invalid
     }
 
     private func sharedURL(_ provider: NSItemProvider) async -> URL? {
@@ -69,50 +95,4 @@ final class ShareViewController: UIViewController {
         }
     }
 
-    private func save() {
-        guard let account = model.account, let link = model.link, !model.delivered else { return }
-        model.delivered = true
-        Task {
-            do {
-                try await ShareInbox.shared().append(link, title: model.title, to: account)
-                extensionContext?.completeRequest(returningItems: nil)
-            } catch {
-                model.error = error.localizedDescription
-            }
-        }
-    }
-}
-
-private struct ShareForm: View {
-    @Bindable var model: ShareViewController.Model
-    let save: () -> Void
-    let close: () -> Void
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                if let error = model.error {
-                    Text(error).foregroundStyle(.secondary)
-                } else if let link = model.link, let account = model.account {
-                    Section {
-                        Label("Save to @\(account.name)", systemImage: "person.crop.circle")
-                        Text(link.url.absoluteString).font(.footnote).foregroundStyle(.secondary)
-                        TextField("Title (optional)", text: $model.title)
-                    } footer: {
-                        Text("The video will be added when you next open Watchlater. No summary credits will be used.")
-                    }
-                } else {
-                    ProgressView("Reading shared link…")
-                }
-            }
-            .navigationTitle("Watchlater").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: close) }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save", action: save)
-                        .disabled(model.link == nil || model.error != nil || model.delivered)
-                }
-            }
-        }.tint(.orange)
-    }
 }

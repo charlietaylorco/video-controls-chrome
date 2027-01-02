@@ -85,3 +85,14 @@ export async function decodeFrame(key,frame,body) {
   if (partial) throw Error('invalid');
   return rows;
 }
+
+// An extension only needs this random deposit key. Keep the non-extractable
+// library key in WebKit. Bind both envelopes to their purpose and account.
+export async function openShare({id,key},{wrapped,box}) {
+  const label='watchlater/share/1/'+id;
+  const raw=await unseal(key,unhex(wrapped,60),label+'/key');
+  const data=Uint8Array.from(atob(box),c=>c.charCodeAt(0));
+  const value=new TextDecoder().decode(await unseal(await aes(raw),data,label+'/video'));
+  if (!/^[\w-]{11}:\d{13}$/.test(value)) throw Error('invalid');
+  return {id:value.slice(0,11),sharedAt:Number(value.slice(12))};
+}

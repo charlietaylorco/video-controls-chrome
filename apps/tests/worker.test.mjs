@@ -193,3 +193,30 @@ test('a saved code can reset the password only once and the replacement preserve
   assert.equal((await call('open-recovery',{name,current:renewal.record.proof})).status,401);
   assert.equal((await call('delete',{current:next.proof},fresh)).status,200);
 });
+
+test('quick saves are deposit-only, tied to a live device and claimed by one synced library',async t=>{
+  const {session,account,data}=await create(t),phone={};
+  const {device}=await call('login',data,phone);
+  const token=newToken(),wrapped='ab'.repeat(60);
+  assert.ok((await call('shares',{action:'register',token,wrapped},phone)).ok);
+  const entry={account:account.id,name:data.name,token,box:Buffer.alloc(53,3).toString('base64')};
+  assert.equal((await call('quick-save',{...entry,account:'another'})).status,401);
+  assert.equal((await call('quick-save',{...entry,box:'plaintext'})).status,400);
+  assert.equal((await call('quick-save',{...entry,token:newToken()})).status,401);
+  assert.equal((await call('quick-save',entry)).status,201);
+  assert.equal((await call('quick-save',entry)).status,201);
+  assert.equal((await call('status',null,{cookie:'__Host-watchlater='+data.name+'.'+token,id:account.id})).status,401);
+  assert.ok((await call('status',null,session)).shares);
+  const claim={action:'claim',head:0};
+  assert.deepEqual((await call('shares',{...claim,head:1},session)).items,[]);
+  const {items,lease}=await call('shares',claim,session);
+  assert.deepEqual(items,[{wrapped,box:entry.box}]);
+  assert.deepEqual((await call('shares',claim,phone)).items,[]);
+  await call('shares',{action:'finish',lease,done:[]},session);
+  const retry=await call('shares',claim,phone);
+  assert.deepEqual(retry.items,items);
+  await call('shares',{action:'finish',lease:retry.lease,done:[entry.box]},phone);
+  assert.equal((await call('status',null,session)).shares,false);
+  await call('revoke',{device},session);
+  assert.equal((await call('quick-save',entry)).status,401);
+});

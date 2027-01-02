@@ -3,6 +3,7 @@
   if (window.top !== window || location.origin !== 'https://watchlater-library.charlie-36f.workers.dev' ||
       location.pathname !== '/summaries.html' || chrome.extension?.inIncognitoContext) return;
   document.documentElement.setAttribute('data-watchlater-captions','1');
+  document.documentElement.dataset.watchlaterBatch='1';
   // Closing another browser window can skip onFocusChanged. Don't leave
   // the library marked away after the viewer has returned to it.
   let away = !document.hasFocus();
@@ -83,6 +84,38 @@
       return respond({error:'cancelled'});
     try { respond(await chrome.runtime.sendMessage({type:'luna-web-captions',id})); }
     catch { respond({error:'interrupted'}); }
+  });
+  // Freeze a small list at the trusted click. One prompt names every URL
+  // and navigation, cancellation or a hidden library stops the batch.
+  let reading=false;
+  document.addEventListener('click',async event=>{
+    const button=event.target.closest?.('button[data-caption-batch]');
+    if (!button || !event.isTrusted || event.button!==0 || document.hidden || reading) return;
+    const ids=button.dataset.captionBatch.split(',');
+    const request=button.dataset.request;
+    if (!/^[\da-f-]{36}$/.test(request||'') || ids.length>5 || !ids.every(id=>/^[\w-]{11}$/.test(id))) return;
+    const active=()=>button.isConnected && button.dataset.request===request && location.pathname==='/summaries.html';
+    const report=fields=>button.dispatchEvent(new CustomEvent('watchlater-batch',{
+      detail:JSON.stringify({request,...fields})
+    }));
+    const urls=ids.map(id=>'https://www.youtube.com/watch?v='+id).join('\n');
+    if (!window.confirm('Save available YouTube captions to Watchlater?\n\n'+urls+
+        '\n\nA muted tab will open for each video. No summaries or API credits.')) return report({cancelled:true});
+    reading=true;
+    try {
+      for (const id of ids) {
+        if (!active() || document.hidden) break;
+        report({start:id});
+        const result=await chrome.runtime.sendMessage({type:'luna-web-captions',id});
+        if (!active()) break;
+        report({id,result});
+        if (result?.error==='busy' || result?.error==='interrupted') break;
+      }
+    } catch { /* Reloading the extension can interrupt an active read. */ }
+    finally {
+      reading=false;
+      if (active()) report({done:true});
+    }
   });
   // Caption requests require a real click and confirmation in browser UI.
   document.addEventListener('click',async event=>{

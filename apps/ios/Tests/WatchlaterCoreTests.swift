@@ -158,3 +158,25 @@ private func video(_ id: String, category: String = "Science", lists: [String] =
     #expect(Video.clock(7_258) == "2:00:58")
     #expect(Video.clock(-2) == "0:00")
 }
+
+@Test func quickSaveKeepsOriginalTimeAcrossFailuresAndNeverCrossesAccounts() async throws {
+    let inbox = ShareInbox(store: TestStore())
+    try await inbox.select(username)
+    let date = Date(timeIntervalSince1970: 1_750_000_001)
+    let grant = ShareGrant(token: String(repeating: "a", count: 64), key: Data(repeating: 5, count: 32))
+    try await inbox.authorize(grant, for: username)
+    let local = try await inbox.save(sample, to: username, created: date) { request in
+        #expect(request.account == username.id && request.token == grant.token)
+        #expect(request.box.count == 53)
+        throw URLError(.notConnectedToInternet)
+    }
+    #expect(local == .local)
+    let sent = try await inbox.save(sample, to: username) { _ in }
+    #expect(sent == .sent)
+    let entries = try await inbox.entries(for: username)
+    #expect(entries.map(\.created) == [date])
+    try await inbox.select(another)
+    await #expect(throws: ShareInbox.Issue.self) { try await inbox.authorize(grant, for: username) }
+    let missing = try await inbox.save(sample, to: another) { _ in Issue.record("Used the wrong account's grant") }
+    #expect(missing == .local)
+}

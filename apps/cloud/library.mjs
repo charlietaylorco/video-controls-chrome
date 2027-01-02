@@ -25,6 +25,8 @@ export class Library extends DurableObject {
     this.db.exec('CREATE TABLE IF NOT EXISTS account (id TEXT PRIMARY KEY, name TEXT UNIQUE, salt TEXT, verifier TEXT, wrapped TEXT, head INTEGER, first INTEGER, bytes INTEGER, updated INTEGER)');
     this.db.exec('CREATE TABLE IF NOT EXISTS recovery (account TEXT PRIMARY KEY, salt TEXT, verifier TEXT, wrapped TEXT, created INTEGER)');
     this.db.exec('CREATE TABLE IF NOT EXISTS sessions (digest TEXT PRIMARY KEY, device TEXT UNIQUE, label TEXT, created INTEGER, expires INTEGER)');
+    this.db.exec('CREATE TABLE IF NOT EXISTS share_keys (device TEXT PRIMARY KEY, digest TEXT UNIQUE, wrapped TEXT)');
+    this.db.exec('CREATE TABLE IF NOT EXISTS shares (box TEXT PRIMARY KEY, wrapped TEXT, lease TEXT, until_ms INTEGER)');
     this.db.exec('CREATE TABLE IF NOT EXISTS frames (rev INTEGER PRIMARY KEY, upload TEXT UNIQUE, kind TEXT, parts INTEGER, bytes INTEGER, created INTEGER)');
     this.db.exec('CREATE TABLE IF NOT EXISTS pieces (upload TEXT, part INTEGER, data BLOB NOT NULL, PRIMARY KEY (upload, part))');
     this.db.exec('CREATE TABLE IF NOT EXISTS pending (upload TEXT PRIMARY KEY, base INTEGER, kind TEXT, parts INTEGER, received INTEGER, bytes INTEGER, touched INTEGER, device TEXT)');
@@ -38,7 +40,43 @@ export class Library extends DurableObject {
     if (account) this.ctx.waitUntil(retireConnection(this.env,account.id+id).catch(()=>{}));
   }
   summary(a) {
-    return {id:a.id,name:a.name,head:a.head,first:a.first,bytes:a.bytes,updated:a.updated,chunkBytes,maxBytes,...this.agents.status(a.head)};
+    const shares=!!this.row('SELECT 1 FROM shares WHERE until_ms<=? LIMIT 1',Date.now());
+    return {shares,id:a.id,name:a.name,head:a.head,first:a.first,bytes:a.bytes,updated:a.updated,chunkBytes,maxBytes,...this.agents.status(a.head)};
+  }
+  async deposit(data) {
+    if (!isToken(data?.token) || typeof data.box!=='string' || !/^[a-zA-Z0-9+/]{71}=$/.test(data.box))
+      return fail('invalid');
+    const digest=await hash(data.token);
+    const a=this.account();
+    const grant=this.row('SELECT wrapped FROM share_keys JOIN sessions USING(device) WHERE share_keys.digest=? AND expires>?',
+      digest,Date.now());
+    if (!grant || data.account!==a?.id || data.name!==a?.name) return fail('signed_out',401);
+    if (this.row('SELECT COUNT(*) AS n FROM shares').n>=500) return fail('full',413);
+    this.db.exec('INSERT OR IGNORE INTO shares VALUES(?,?,NULL,0)',data.box,grant.wrapped);
+    return result({ok:true},201);
+  }
+  shares(a,s,data,digest) {
+    if (data?.action==='register' && digest && typeof data.wrapped==='string' && /^[a-f0-9]{120}$/.test(data.wrapped)) {
+      this.db.exec('DELETE FROM share_keys WHERE device NOT IN (SELECT device FROM sessions)');
+      this.db.exec('INSERT OR REPLACE INTO share_keys VALUES(?,?,?)',s.device,digest,data.wrapped);
+      return result({ok:true});
+    }
+    // Only one up-to-date client imports at a time. A closed tab leaves
+    // its work available for retry. Never acknowledge until sync commits.
+    if (data?.action==='claim') {
+      const now=Date.now(),lease=random();
+      if (a.head!==data.head || this.row('SELECT 1 FROM shares WHERE until_ms>? LIMIT 1',now)) return result({items:[]});
+      this.db.exec('UPDATE shares SET lease=?,until_ms=? WHERE rowid IN (SELECT rowid FROM shares ORDER BY rowid LIMIT 5)',
+        lease,now+120000);
+      return result({lease,items:this.db.exec('SELECT box,wrapped FROM shares WHERE lease=? ORDER BY rowid',lease).toArray()});
+    }
+    if (data?.action==='finish' && isToken(data.lease) && Array.isArray(data.done) && data.done.length<=5 &&
+        data.done.every(box=>typeof box==='string')) {
+      for (const box of data.done) this.db.exec('DELETE FROM shares WHERE lease=? AND box=?',data.lease,box);
+      this.db.exec('UPDATE shares SET lease=NULL,until_ms=0 WHERE lease=?',data.lease);
+      return result({ok:true});
+    }
+    return fail('invalid');
   }
   async authenticate(op,data) {
     if (!data) return fail('invalid');
@@ -163,7 +201,7 @@ export class Library extends DurableObject {
       return result({next:part+1});
     }
     const rev = base+1, snapshot = kind!=='patch';
-    if (kind==='replace') this.agents.clear();
+    if (kind==='replace') { this.agents.clear(); this.db.exec('DELETE FROM shares'); }
     this.db.exec('DELETE FROM pending WHERE upload=?',upload);
     if (snapshot) {
       this.db.exec('DELETE FROM pieces WHERE upload IN (SELECT upload FROM frames)');
@@ -192,11 +230,13 @@ export class Library extends DurableObject {
       return this.agents?this.agents.access(request):result({error:'invalid_token'},401,{'WWW-Authenticate':'Bearer realm="Watchlater"'});
     if (['start','create','login','open-recovery','recover'].includes(op)) return this.authenticate(op,await readJSON(request));
     if (!this.agents) return fail('signed_out',401);
+    if (op==='quick-save') return this.deposit(await readJSON(request));
     const identity=session(request);
     if (!identity) return fail('signed_out',401);
     const digest=await hash(identity.token);
     const data=op==='agents' ? await readJSON(request,7800000) :
-      ['password','recovery','delete','revoke','cancel'].includes(op) ? await readJSON(request) : null;
+      ['password','recovery','delete','revoke','cancel','shares'].includes(op) ? await readJSON(request) : null;
+    const shareDigest=op==='shares' && isToken(data?.token) ? await hash(data.token) : null;
     const proof=isToken(data?.current) ? await hash(data.current) : null;
     const verifier=['password','recovery'].includes(op) && validKey(data) ? await hash(data.proof) : null;
     const bytes=op==='write' ? await readBytes(request,chunkBytes) : null;
@@ -205,6 +245,7 @@ export class Library extends DurableObject {
     const s=this.row('SELECT * FROM sessions WHERE digest=? AND expires>?',digest,Date.now());
     if (!a || !s || identity.name!==a.name) return fail('signed_out',401);
     if (request.headers.get('X-Vault')!==a.id) return fail('account_changed',403);
+    if (op==='shares') return this.ctx.storage.transactionSync(()=>this.shares(a,s,data,shareDigest));
     if (op==='status') return result({...this.summary(a),device:s.device});
     if (op==='confirm') return result({ok:true});
     if (op==='recovery' && data?.action==='status')
@@ -251,7 +292,7 @@ export class Library extends DurableObject {
     if (op==='delete') {
       this.ctx.storage.transactionSync(()=>{
         this.agents.clear();
-        for (const table of ['pieces','pending','frames','sessions','recovery','account']) this.db.exec('DELETE FROM '+table);
+        for (const table of ['share_keys','shares','pieces','pending','frames','sessions','recovery','account']) this.db.exec('DELETE FROM '+table);
       });
       return result({ok:true},200,{'Set-Cookie':cookie('')});
     }

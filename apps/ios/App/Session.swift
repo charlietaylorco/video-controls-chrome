@@ -235,6 +235,7 @@ final class Session: NSObject {
             let next = requested
             requested = nil
             if phase == "conflict" { showingWeb = true }
+            Task { await self.enableSharing() }
             run {
                 try await self.refresh()
                 await self.reloadPreferences()
@@ -482,6 +483,18 @@ final class Session: NSObject {
         }
     }
 
+    private func enableSharing() async {
+        guard let inbox, let account else { return }
+        await destinationTask?.value
+        do {
+            let grant = try await native("shareGrant", as: ShareGrant.self)
+            try await inbox.authorize(grant, for: account)
+        } catch {
+            // An offline start must leave a working device grant in place.
+            if self.account == account { notify("Couldn’t refresh background sharing. Open Watchlater online to retry.") }
+        }
+    }
+
     private func deliverInbox() async {
         guard let inbox, let account, !processingShares else { return }
         processingShares = true
@@ -491,7 +504,8 @@ final class Session: NSObject {
             let pending = try await inbox.entries(for: account)
             for entry in pending {
                 guard self.account == account && !loading else { return }
-                try await perform("save", ["url": entry.url.absoluteString, "title": entry.title])
+                try await perform("save", ["url": entry.url.absoluteString, "title": entry.title,
+                    "sharedAt": Int64(entry.created.timeIntervalSince1970 * 1000)])
                 try await inbox.remove(entry)
             }
             if !pending.isEmpty {

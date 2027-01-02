@@ -426,6 +426,10 @@
             forgetTranscript(id);
             const {content,cues} = transcript;
             store.put({content,cues},'transcript:' + id);
+            if (row.needsCaptions && content) {
+              delete row.needsCaptions;
+              tx.objectStore('videos').put(row);
+            }
           }
           if (edit) {
             if (thread.revision !== edit.revision) return;
@@ -1274,7 +1278,9 @@
             const point = playbackPosition(msg);
             playback = point && msg.nearEnd === true ? completedPlayback() : {watching:true,lastPlayedAt:Date.now(),...point};
           }
-          return { id, videoUrl, job: crypto.randomUUID(), status: saveOnly ? 'saved' : 'queued', savedAt: Date.now(), sortOnSave:true,
+          const shared = local && saveOnly && Number.isSafeInteger(msg.sharedAt) && msg.sharedAt > 0;
+          return { id, videoUrl, job: crypto.randomUUID(), status: saveOnly ? 'saved' : 'queued', sortOnSave:true,
+            savedAt: shared ? Math.min(msg.sharedAt, Date.now()) : Date.now(), ...(shared ? {needsCaptions:true} : {}),
             ...playback,
             title: clean(msg.title, 500) || 'YouTube · ' + id, author: clean(msg.author, 200),
             duration: MVSReaderCore.durationSeconds(msg.durationSeconds), summary: '', topic: '' };
