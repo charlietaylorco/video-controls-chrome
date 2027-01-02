@@ -145,7 +145,7 @@ The last command launches the Mac Catalyst build for development. Open Watchlate
 
 The phone sends an encrypted video ID and the original share time using a device credential limited to deposits. The next active library collects the link on open, focus or regular sync. It acknowledges the deposit after the library syncs. Existing saves keep their notes and timestamps. If the sheet says **Saved on this device**, open the iPhone app online to finish syncing. Signing out clears pending local shares.
 
-With Minimal Video Speed 1.39 or later in Chrome or Helium, select **Read captions** in the web library to confirm up to five shared videos at a time. Keep the tab active while muted YouTube tabs open in sequence. Available captions sync without an API key. Missing captions can still be added manually. This never generates a paid summary.
+With Minimal Video Speed 1.40 or later in Chrome or Helium, open your signed-in web library to collect available YouTube captions for phone shares automatically. Keep the library visible while the extension opens muted tabs one at a time. **Stop** pauses collection for this visit. If captions are unavailable, use **Read captions** to retry or let Watchlater try again next time you open the library. Version 1.39 still asks you to confirm each batch. Caption reads need no API key and never generate a paid summary.
 
 For Safari, see **More → Watchlater for Safari**. Shortcuts can open Add video, Library search and Queue. The Safari extension is included on iOS and iPadOS only.
 

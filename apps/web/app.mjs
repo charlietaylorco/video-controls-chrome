@@ -85,7 +85,10 @@ function navigation(app) {
     app.statusChanged?.();
     app.iosStatus?.();
     if (status) app.agents?.observe(status);
-    if (phase==='synced') void app.collectShares?.(status);
+    if (phase==='synced') {
+      void app.collectShares?.(status);
+      app.sharesSynced?.();
+    }
     if (['signed_out','account_changed'].includes(phase)) access(app.account);
   };
 }
