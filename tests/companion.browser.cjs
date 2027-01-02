@@ -91,3 +91,88 @@ test('an explicit click can preview captions from Chrome in the hosted editor wi
     tabs:(await chrome.tabs.query({url:'https://www.youtube.com/watch*'})).length
   })),{videos:0,tabs:0});
 });
+
+test('overlay destination defaults to local, switches live, and reports partial saves',async t=>{
+  const {context,page,worker}=await install(t,'');
+  await page.goto(new URL('options.html#overlay',worker.url()).href);
+  const destination=page.getByLabel('Save videos to',{exact:true});
+  await destination.waitFor();
+  assert.equal(await destination.inputValue(),'local');
+  let opened=0,loggedIn=true;
+  await context.route(host+'/**',route=>{
+    if (route.request().url()!==host+'/summaries.html') return route.abort();
+    opened++;
+    if (!loggedIn) return route.fulfill({contentType:'text/html',body:
+      '<script>location.replace("/?next=%2Fsummaries.html")</script>'});
+    return route.fulfill({contentType:'text/html',body:`<!doctype html><body data-loading>
+      <script>
+        window.receipts=[];
+        window.Watchlater={browser:{runtime:{sendMessage(msg){
+          receipts.push(msg);
+          return {ok:true,exists:receipts.length>1};
+        }}}};
+        setTimeout(()=>document.body.removeAttribute('data-loading'),150);
+      </script>`});
+  });
+  await context.route(host+'/?next=*',route=>route.fulfill({contentType:'text/html',body:'Sign in'}));
+  await context.route('https://www.youtube.com/watch**',route=>{
+    const key=new URL(route.request().url()).searchParams.get('v');
+    return route.fulfill({contentType:'text/html',body:`<!doctype html><meta property="og:title" content="Glaciers">
+      <div id="channel-name"><a>Mountains</a></div>
+      <ytd-watch-flexy video-id="${key}"><div id="movie_player">
+      <video class="html5-main-video" width="640" height="360" muted></video></div></ytd-watch-flexy>`});
+  });
+  const watch=await context.newPage();
+  const button=watch.locator('#minimal-video-speed-root [data-action=luna]');
+  const row=key=>worker.evaluate(key=>MVSLuna.storage(indexedDB)(key),key);
+  async function click(key,expected,modifiers=['Meta']) {
+    if (!watch.url().endsWith(key)) await watch.goto('https://www.youtube.com/watch?v='+key);
+    await watch.bringToFront();
+    await watch.locator('video').hover();
+    await button.click({modifiers});
+    const result=watch.locator('.feedback[data-visible=true]:not([data-kind=pending]) .feedback-text');
+    await result.waitFor({timeout:20000});
+    assert.equal(await result.textContent(),expected);
+  }
+  await click('localOnly01','Saved without summary');
+  assert.equal((await row('localOnly01')).status,'saved');
+  assert.equal(opened,0);
+  await destination.selectOption('web');
+  await watch.getByLabel('Save to Watchlater web app').waitFor({state:'attached'});
+  assert.equal(await button.getAttribute('data-luna-saved'),'false');
+  await page.reload();
+  await page.waitForFunction(()=>document.querySelector('#overlay-destination')?.value==='web');
+  // Attach the offline router before Chromium navigates a worker-created tab.
+  await worker.evaluate(()=>{
+    const create=chrome.tabs.create.bind(chrome.tabs);
+    chrome.tabs.create=async options=>{
+      const tab=await create({...options,url:'about:blank'});
+      await new Promise(resolve=>setTimeout(resolve,300));
+      return chrome.tabs.update(tab.id,{url:options.url});
+    };
+  });
+  await click(id,'Saved to web app',[]);
+  assert.ok(!await row(id));
+  const library=context.pages().find(p=>p.url()===host+'/summaries.html');
+  const [sent]=await library.evaluate(()=>receipts);
+  assert.equal(sent.type,'luna-add');
+  assert.equal(sent.saveOnly,true);
+  assert.equal(sent.pageUrl,url);
+  assert.equal(sent.title,'Glaciers');
+  assert.equal(sent.author,'Mountains');
+  assert.ok(Object.keys(sent).every(k=>['type','saveOnly','pageUrl','title','author','durationSeconds'].includes(k)));
+  await click(id,'Already in web app');
+  await destination.selectOption('both');
+  await click(id,'Saved locally and on web');
+  assert.equal((await row(id)).status,'saved');
+  assert.equal(await library.evaluate(()=>receipts.length),3);
+  assert.equal(opened,1);
+  await library.close();
+  loggedIn=false;
+  await click('bothFail001','Saved locally. Sign in, then retry.');
+  assert.equal((await row('bothFail001')).status,'saved');
+  await destination.selectOption('web');
+  await click('webFail0001','Sign in, then retry.');
+  assert.ok(!await row('webFail0001'));
+  assert.equal(opened,2);
+});

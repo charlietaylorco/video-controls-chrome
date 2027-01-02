@@ -2,6 +2,7 @@ importScripts("x-video-download.js", "reader-core.js", "reader-watch-core.js", "
 
 importScripts("luna-topics.js", "luna-metadata.js", "luna-insights.js", "luna-points.js", "luna-chat.js", "luna-history.js", "luna-service.js");
 importScripts("backup.js");
+importScripts("overlay-save.js");
 const lunaStore = globalThis.MVSLuna?.storage(indexedDB, activity => {
   void chrome.runtime.sendMessage({type:'summary-activity', ...activity}).catch(() => {});
 });
@@ -470,7 +471,7 @@ const pickTargetUrl = (message, sender) => {
 
 function handleRequest(message, sender, sendResponse) {
   if (message?.type?.startsWith('luna-') && message.type !== 'luna-changed') {
-    luna.handle(message, sender).then(sendResponse, () => sendResponse({ error: 'storage' }));
+    luna.handle(message, sender, globalThis.MVSOverlaySave).then(sendResponse, () => sendResponse({ error: 'storage' }));
     return true;
   }
   if (message?.type === 'recent-saves-cloud') {

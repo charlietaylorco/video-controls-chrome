@@ -1061,7 +1061,7 @@
       if ((await db(id))?.job !== msg.job) return {error:'changed'};
       return {suggestion:result.suggestion};
     }
-    async function handle(msg, sender) {
+    async function handle(msg, sender, saveWeb) {
       const panel = sender.url === sidebar;
       if (sender.id !== api.runtime.id || sender.tab?.incognito ||
           sender.documentLifecycle && sender.documentLifecycle !== 'active') return { error: 'forbidden' };
@@ -1074,6 +1074,14 @@
       if (msg.type === 'luna-web-captions') return previewCaptions(msg.id,sender);
       const local = sender.url === library;
       const youtube = sender.frameId === 0 && MVSReaderCore.youtubeOrigin(sender.url) && Number.isInteger(sender.tab?.id);
+      if (msg.type === 'luna-overlay-web') {
+        const id = videoUrl && new URL(videoUrl).searchParams.get('v');
+        if (!saveWeb || !(youtube || embed) || !/^[\w-]{11}$/.test(id || '')) return {error:'forbidden'};
+        const {overlaySaveDestination} = await api.storage.local.get('overlaySaveDestination');
+        if (!['web','both'].includes(overlaySaveDestination)) return {error:'forbidden'};
+        return saveWeb(api.tabs, {id, title:clean(msg.title,500), author:clean(msg.author,200),
+          durationSeconds:MVSReaderCore.durationSeconds(msg.durationSeconds)});
+      }
       // Some Chromium builds expose visible documents in inactive tabs.
       // Require the session's nonce, exact URL and a fresh browser-level check.
       if (youtube && msg.type === 'luna-background') {

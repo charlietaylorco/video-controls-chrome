@@ -411,7 +411,7 @@ test('Icon order previews the real buttons, cancels drag, and saves drops and ar
       const box = await tip.boundingBox(), bounds = await options.locator('.overlay-preview').boundingBox();
       assert.ok(box.x>=bounds.x && box.x+box.width<=bounds.x+bounds.width+1 && box.y+box.height<bounds.y);
     }
-    assert.equal(await tip.innerText(),'Summarise a YouTube video');
+    assert.equal(await tip.innerText(),'Save to Watchlater');
     if (process.env.MVS_TEST_OUTPUT) await options.locator('.subsection-heading').screenshot({
       path:path.join(process.env.MVS_TEST_OUTPUT,'icons-'+width+'.png')});
   }

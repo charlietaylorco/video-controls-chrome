@@ -35,6 +35,38 @@ function fixture({ read = async () => sample, generate = async () => ({ summary:
   }};
 }
 
+test('web overlay sends only video metadata from eligible YouTube frames after explicit opt-in',async()=>{
+  let overlaySaveDestination;
+  const local={get:async()=>({overlaySaveDestination})};
+  const browser={...api,storage:{...api.storage,local}};
+  const db=MVSLuna.storage(new IDBFactory());
+  const service=MVSLuna.create(browser,db);
+  const sent=[];
+  const send=async(_,data)=>{ sent.push(data); return {ok:true}; };
+  const save=(from=source,pageUrl=video)=>service.handle({
+    type:'luna-overlay-web',pageUrl,title:' Snow ',author:'North',durationSeconds:68,
+    summary:'private',note:'private',watching:true,seconds:45
+  },from,send);
+  for (overlaySaveDestination of [undefined,'local','invalid',true]) {
+    assert.equal((await save()).error,'forbidden');
+  }
+  overlaySaveDestination='web';
+  const embed={...source,url:'https://www.youtube.com/embed/abcdefghijk',frameId:1,tab:{id:5,url:'https://example.org'}};
+  for (const from of [sender,panel,{...source,id:'other'},{...source,documentLifecycle:'cached'},
+    {...source,tab:{id:5,incognito:true}},{...source,url:'https://example.org'}, {...source,frameId:2}]) {
+    assert.equal((await save(from)).error,'forbidden');
+  }
+  assert.equal((await save(source,'https://youtu.be/short')).error,'forbidden');
+  assert.equal((await save(embed,'https://youtu.be/otherCard02')).error,'forbidden');
+  assert.deepEqual(sent,[]);
+  assert.ok((await save(source,video+'&t=2&list=private')).ok);
+  overlaySaveDestination='both';
+  assert.ok((await save(embed)).ok);
+  const expected={id:'abcdefghijk',title:'Snow',author:'North',durationSeconds:68};
+  assert.deepEqual(sent,[expected,expected]);
+  assert.deepEqual(await db(),[]);
+});
+
 test('the web caption companion accepts only the active first-party top frame and sends no saved or generated data',async()=>{
   const origin='https://watchlater-library.charlie-36f.workers.dev',url=origin+'/summaries.html?add=1';
   const tab={id:99,active:true,url},client={id:'self',url,origin,frameId:0,tab};
