@@ -1,0 +1,2 @@
+// Set DEVELOPMENT_TEAM in Local.xcconfig or pass it to xcodebuild.
+#include? "Local.xcconfig"

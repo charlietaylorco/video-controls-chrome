@@ -35,6 +35,7 @@
     return value;
   }
   async function lookup(id) {
+    if (globalThis.Watchlater) return {duration:await Watchlater.duration(id),levels:[]};
     const response = await fetch('https://www.youtube.com/watch?v='+id+'&hl=en',{
       credentials:'omit',redirect:'error',signal:AbortSignal.timeout(8000)
     });
@@ -188,7 +189,7 @@
       } else {
         track.classList.add('previewing');
         // The player may receive the next move without a pointerleave here.
-        for (const frame of document.querySelectorAll('.video-media iframe'))
+        if (!globalThis.Watchlater?.playerOrigin) for (const frame of document.querySelectorAll('.video-media iframe'))
           frame.contentWindow?.postMessage({type:'summary-panel-enter'},'https://www.youtube.com');
       }
       // Ignore flyovers. Native previews also get the first chance to appear.

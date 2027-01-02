@@ -1,6 +1,6 @@
-/* Runs only in the extension service worker. All authenticated requests stay here. */
+/* Shared Reader operations use the host’s storage and authenticated transport. */
 (() => {
-  const create = ({ storage, fetch: request, now = Date.now, history = null }) => {
+  const create = ({ runtime = globalThis.chrome?.runtime, storage, fetch: request, now = Date.now, history = null }) => {
     const C = globalThis.MVSReaderCore;
     const KEY = 'readerDocuments';
     let storageQueue = Promise.resolve();
@@ -24,9 +24,9 @@
     let operationToken;
     let operationIsCurrent = () => true;
     const read = (defaults) => new Promise((resolve, reject) => storage.get(defaults, data =>
-      chrome.runtime.lastError ? reject(new Error('storage_error')) : resolve(data)));
+      runtime?.lastError ? reject(new Error('storage_error')) : resolve(data)));
     const write = (data) => new Promise((resolve, reject) => storage.set(data, () =>
-      chrome.runtime.lastError ? reject(new Error('storage_error')) : resolve()));
+      runtime?.lastError ? reject(new Error('storage_error')) : resolve()));
     const mutate = (fn) => {
       const result = storageQueue.then(async () => {
         const data = await read({ [KEY]: {}, readerDeletedVideos: {} });

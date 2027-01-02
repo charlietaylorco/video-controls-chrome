@@ -1,0 +1,145 @@
+@import url('/profile-dialog.css');
+/* The account and navigation use the active Summaries palette. */
+body[data-loading] > * { visibility:hidden!important }
+body[data-loading]::before {
+  content:"Opening Watchlater…"; position:fixed; inset:0; display:grid; place-items:center;
+  font:500 15px system-ui; color:var(--muted,#73767a)
+}
+[hidden] { display:none!important }
+.wl-resolution { display:grid; gap:9px; min-width:0; overflow-wrap:anywhere; border-top:1px solid var(--line); padding-top:12px }
+.wl-stack select:focus-visible { outline:2px solid var(--focus); outline-offset:2px }
+/* Keep the previous account dialog open for Back and focus restoration.
+   Only the active dialog and its backdrop should be visible. */
+.wl-dialog { box-sizing:border-box }
+.wl-dialog[open]:has(~ .wl-dialog[open]) { opacity:0 }
+.wl-dialog[open]:has(~ .wl-dialog[open])::backdrop { background:transparent; backdrop-filter:none }
+body[data-screen=account] {
+  color-scheme:light dark;
+  --bg:light-dark(#f5f6f8,#151619); --surface:light-dark(#fff,#202125);
+  --text:light-dark(#1d2026,#f0f1f4); --muted:light-dark(#5e626d,#b0b3be);
+  --line:light-dark(#dcdfe4,#3c3e46); --chip:light-dark(#eceef2,#303238);
+  --accent:light-dark(#303540,#e1e4eb); --accent-text:light-dark(#fff,#191b21);
+  --error:light-dark(#b02d23,#ffb4ab); --focus:light-dark(#3159ac,#9fbbff);
+  margin:0; min-height:100dvh; display:grid; align-items:center; justify-items:center;
+  background:var(--bg); color:var(--text); font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif
+}
+body[data-screen=feed] {
+  --muted:var(--text-muted); --line:var(--border); --chip:var(--surface-muted); --accent-text:white;
+  --error:light-dark(#ad342f,#ffb4ab); --focus:light-dark(#3159ac,#9fbbff)
+}
+body[data-screen=feed] .app { min-height:calc(100dvh - 58px) }
+body[data-screen=options] .app-header { display:none }
+body:not([data-downie]) :is(.downie-action,.card-destination-action[data-action=downie]) { display:none!important }
+body[data-ios] .wl-top { display:none }
+body[data-ios][data-screen=feed] .app { min-height:100dvh }
+.wl-auth { width:min(402px,calc(100% - 36px)); text-align:center; margin:36px 0 }
+.wl-auth h1 { font-size:33px; letter-spacing:-1.25px; line-height:1.2; margin:12px 0 6px }
+.wl-auth p { margin:0; color:var(--muted); font-size:14px; text-wrap:pretty }
+.wl-auth header img { display:block; margin:auto; filter:drop-shadow(0 5px 9px #50240017) }
+.wl-auth header { margin:0 0 27px }
+.wl-card { display:grid; gap:17px; padding:25px; margin:0 0 22px; text-align:left; background:var(--surface);
+  border:1px solid var(--line); box-shadow:0 10px 35px #191b2110,0 2px 3px #191b2106; border-radius:19px }
+.wl-auth a,.wl-privacy a { color:inherit; text-underline-offset:3px }
+.wl-auth a.wl-muted { display:inline-block; margin-top:14px; color:var(--muted); font-size:12px }
+.wl-auth #wl-recover { justify-self:center; font-size:13px; min-height:26px }
+.wl-dialog textarea.wl-code { font:600 16px/1.5 ui-monospace,monospace; resize:none; user-select:all }
+.wl-modes { display:grid; grid-template-columns:1fr 1fr; border-radius:11px; padding:3px; background:var(--chip) }
+.wl-modes button { border:1px solid transparent; color:var(--muted); background:transparent; font-size:13px }
+.wl-modes button[aria-pressed=true] { background:var(--surface); color:var(--text); box-shadow:0 1px 4px #15161915 }
+.wl-top { color:var(--text); border-bottom:1px solid var(--line); background:var(--surface) }
+.wl-bar { display:flex; align-items:center; gap:22px; padding:9px 30px; max-width:1160px; margin:auto; min-height:57px;
+  font:500 13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif }
+body:has(.videos[data-columns="3"]) .wl-bar,body[data-screen=feed] .wl-bar { max-width:1520px }
+.wl-bar a,.wl-back { color:inherit; text-decoration:none }
+.wl-bar .wl-brand,.wl-privacy .wl-back { display:inline-flex; align-items:center; gap:8px; font-size:17px; font-weight:650; letter-spacing:-.6px; text-decoration:none }
+.wl-brand img { width:30px; height:30px }
+.wl-bar nav { display:flex; gap:3px; align-items:center; overflow:auto; scrollbar-width:none }
+.wl-bar nav a { padding:8px 12px; white-space:nowrap; color:var(--muted); border-radius:9px }
+.wl-bar nav a:is(:hover,[aria-current=page]) { background:var(--chip); color:var(--text) }
+.wl-bar button { padding:0; background:transparent; border:none; font-size:13px; display:flex; align-items:center; gap:7px }
+.wl-bar .wl-sync { margin-left:auto; color:var(--muted); white-space:nowrap; font-weight:450; font-size:12px }
+.wl-sync::before { content:""; width:7px; height:7px; background:light-dark(#b86411,#ffc363); border-radius:50% }
+.wl-sync[data-phase=synced]::before { background:light-dark(#32825a,#73cf9c) }
+.wl-sync:is([data-phase=uploading],[data-phase=syncing],[data-phase=pending])::before { background:var(--focus) }
+.wl-user { max-width:150px; overflow:hidden; text-overflow:ellipsis }
+.wl-user span { width:29px; height:29px; display:grid; place-items:center; border-radius:50%; background:var(--chip); color:var(--text); flex:none; font-weight:650 }
+.wl-stack .wl-counts { display:grid; grid-template-columns:1fr auto; margin:0; font-variant-numeric:tabular-nums }
+.wl-counts :is(dt,dd) { margin:0; padding:5px; border-bottom:1px solid var(--line) }
+.wl-counts dd { font-weight:600; text-align:right }
+.wl-row button { flex:none }
+.wl-menu { display:grid }
+.wl-menu button { display:flex; justify-content:space-between; align-items:center; border:none; padding:12px 2px; background:transparent; border-radius:0; border-top:1px solid var(--line) }
+.wl-menu button span { color:var(--muted); font-size:18px }
+.wl-menu button:hover { color:var(--focus) }
+.wl-settings-actions { margin:12px 0; justify-content:start; flex-wrap:wrap }
+.wl-bar .wl-inbox { margin-left:auto; font-weight:580; background:var(--chip); padding:7px 10px; font-size:12px }
+.wl-bar .wl-inbox:not([hidden]) + .wl-sync { margin-left:0 }
+@media(max-width:720px){
+  .wl-bar:has(.wl-inbox:not([hidden])) { flex-wrap:wrap }
+  .wl-bar .wl-inbox { font-size:11px; padding:4px 7px }
+}
+.wl-work { padding:10px 14px; background:var(--surface); border:1px solid var(--line); margin-bottom:12px; border-radius:12px }
+.wl-speeds { display:flex; gap:4px; flex-wrap:wrap; margin:7px 0; align-items:center }
+.wl-speeds :is(button,select),.wl-retry-player {
+  border:0; font:550 13px/1.2 system-ui,sans-serif; font-variant-numeric:tabular-nums;
+  min-height:32px; min-width:34px; border-radius:8px; background:var(--chip); color:var(--text);
+  padding:4px 7px; cursor:pointer; text-align:center
+}
+.wl-retry-player { margin:6px 0; min-height:44px; padding-inline:14px }
+.wl-retry-player:hover { box-shadow:inset 0 0 0 1px var(--muted) }
+.wl-speeds button:is(:first-child,:nth-child(3)) { font-size:18px }
+.wl-speeds button[aria-pressed=true] { background:var(--accent); color:var(--accent-text) }
+.wl-speeds button:hover:enabled { box-shadow:inset 0 0 0 1px var(--muted) }
+.wl-speeds button:disabled { opacity:.45; cursor:default }
+.wl-speeds select { padding-inline:4px }
+@media (pointer:coarse) {
+  .wl-speeds :is(button,select) { min-height:42px; min-width:40px }
+  .wl-speeds select { font-size:16px }
+  /* WebKit's native menu uses its own min-height and padding. */
+  .wl-stack select,.wl-speeds select { height:max(44px,2.75em) }
+  .wl-dialog footer button,.wl-dialog .wl-check { min-height:44px }
+  .wl-dialog .wl-sections:has(> .wl-check) { row-gap:2px }
+  .wl-dialog .wl-close { position:relative }
+  .wl-dialog .wl-close::after { content:""; position:absolute; inset:-7px }
+}
+.wl-privacy { max-width:690px; margin:30px 22px 80px; font-size:16px; line-height:1.65 }
+.wl-privacy h1 { margin-top:40px; font-size:32px; letter-spacing:-.8px }
+.wl-privacy h2 { margin:32px 0 0; font-size:20px; letter-spacing:-.4px }
+.wl-privacy { min-width:0; overflow-wrap:anywhere }
+.wl-privacy pre { background:var(--surface); border:1px solid var(--line); border-radius:12px; overflow:auto; font-size:13px; padding:16px }
+.wl-privacy code { font-size:.87em }
+.wl-dialog progress { width:100%; accent-color:var(--accent) }
+body[data-screen=summaries] #new-video { max-height:calc(100dvh - 28px); overflow:auto }
+#new-video .wl-stack { margin:15px 0 }
+#new-video .wl-stack input { margin:0 }
+html:not([data-watchlater-captions="1"]) .wl-read-captions { display:none }
+#new-video .wl-check input { width:17px; height:17px; padding:0 }
+#new-video .wl-stack .wl-link { min-height:20px }
+#new-video .wl-hint { margin:-6px 0 0 }
+@media(max-width:840px){
+  .wl-bar { padding:8px 16px; gap:11px }
+  .wl-user { max-width:29px }
+  .wl-bar nav a { padding:8px }
+}
+@media(max-width:670px){
+  .wl-bar { flex-wrap:wrap; row-gap:3px; padding:6px 14px 8px }
+  .wl-bar nav { order:4; width:100%; justify-content:space-between; gap:0 }
+  .wl-bar nav a { font-size:13px; text-align:center; flex:auto; padding:9px 4px }
+  .wl-brand img { width:25px; height:25px }
+  .wl-bar .wl-brand { font-size:16px }
+  .wl-card { padding:19px }
+  .wl-dialog.wl-dialog { padding:18px }
+  body[data-screen] :is(input:not([type=checkbox],[type=radio]),textarea) { font-size:16px }
+  body[data-screen=feed] .list-search,body[data-screen=feed] .sidebar-footer { width:100%; max-width:none }
+  body[data-screen=feed] .main { padding:22px 16px }
+  .wl-dialog footer button { flex:auto }
+  .wl-user { max-width:31px }
+  body[data-screen=feed] .app { min-height:calc(100dvh - 90px) }
+}
+@media(max-width:540px){
+  .wl-export .wl-sections:has(select) { grid-template-columns:minmax(0,1fr) }
+}
+@media(max-width:360px){
+  .wl-bar nav a { font-size:12px }
+  .wl-bar .wl-sync { font-size:11px }
+}

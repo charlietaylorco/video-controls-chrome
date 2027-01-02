@@ -125,13 +125,14 @@ time, .channel, .privacy { color: var(--muted); font-size: 12px }
   --width: 262px; padding: 10px; max-height: min(100dvh - 24px,max(180px,100dvh - 150px));
   overscroll-behavior: contain; scrollbar-width: thin;
 }
-#themes .settings-link {
+#themes .settings-link, #themes #export-content {
   display: flex; align-items: center; gap: 9px; padding: 8px 12px;
   font-size: 13px; font-weight: 550; color: var(--text); text-decoration: none;
   border: 1px solid var(--line); border-radius: 9px;
 }
-#themes .settings-link:hover { background: var(--chip) }
-#themes .settings-link svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round }
+#themes #export-content { margin-top: 6px; width: 100%; background: transparent }
+#themes .settings-link:hover, #themes #export-content:hover { background: var(--chip) }
+#themes :is(.settings-link,#export-content) svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round }
 #themes .settings-link svg:last-child { margin-left: auto; color: var(--muted) }
 #themes fieldset { padding: 0; border: 0; margin: 0; min-width: 0 }
 #themes fieldset + fieldset { margin-top: 14px }
@@ -439,6 +440,8 @@ body:not(.focus-open):has(.floating-video) {
   --queue-row-height: 72px;
   display: grid; grid-template-rows: auto minmax(0,1fr); gap: 8px;
 }
+#play-queue:has(.queue-filter-pills:not(:empty)) { grid-template-rows: auto auto minmax(0,1fr) }
+#play-queue > .queue-filter-pills { max-height: 70px; overflow: auto }
 #play-queue [role=tabpanel] {
   display: grid; grid-template-rows: minmax(0,1fr) auto; gap: 8px; overflow: auto;
 }
@@ -471,12 +474,13 @@ body:not(.focus-open):has(.floating-video) {
 #play-queue header { display: flex; align-items: center; gap: 4px; flex-wrap: wrap }
 #play-queue [role=tablist] { display: flex; gap: 2px; margin-right: auto; padding: 3px; background: var(--chip); border-radius: 10px }
 #play-queue [role=tab] {
-  padding: 5px 10px; color: var(--muted); background: transparent; border: 0; outline-offset: -2px; font-weight: 550;
+  padding: 5px 8px; color: var(--muted); background: transparent; border: 0; outline-offset: -2px; font-weight: 550;
 }
 #play-queue [role=tab] span { margin-left: 3px; font-size: 11px; font-variant-numeric: tabular-nums }
 #play-queue [role=tab]:hover { color: var(--text) }
 #play-queue [role=tab][aria-selected=true] { color: var(--text); background: var(--surface); box-shadow: 0 1px 3px #0002 }
-@media (max-width: 375px) {
+@media (max-width: 403px) {
+  #play-queue header { gap: 1px }
   #play-queue [role=tab] { padding-inline: 6px; font-size: 12px }
   #play-queue [role=tab] span { display: none }
   #in-progress .queue-footer > span { display: none }

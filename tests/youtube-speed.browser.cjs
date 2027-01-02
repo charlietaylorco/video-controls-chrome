@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const extension = path.resolve(__dirname, '..');
+const extension = process.env.MVS_EXTENSION_PATH ? path.resolve(process.env.MVS_EXTENSION_PATH) : path.resolve(__dirname, '..');
 let context, profile;
 const errors = [];
 before(async () => {
@@ -1284,6 +1284,8 @@ test('Summaries opens its settings in a separate tab and ignores retired toolbar
   assert.ok(await page.locator('#keyboard-shortcuts:focus').count());
   await page.keyboard.press('Tab');
   assert.ok(await page.locator('#themes .settings-link:focus').count());
+  await page.keyboard.press('Tab');
+  assert.ok(await page.locator('#export-content:focus').count());
   if (process.env.MVS_TEST_OUTPUT) await page.locator('#themes').screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'view-menu.png')});
   const [settings] = await Promise.all([context.waitForEvent('page',{timeout:5000}),
     page.getByRole('link',{name:'Summaries settings'}).click()]);
@@ -1839,6 +1841,29 @@ test('Summaries theatre peeks at the right edge and keeps typing inside the tool
   assert.equal(await chat.inputValue(),'t omjl 12>');
 });
 
+test('Summaries theatre closes its peek on return to the player even if the frame misses the handoff',async t=>{
+  const {page} = await reviewFixture(t,{review:false});
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:'<button>Play</button>'}));
+  await page.locator('.video .expand-video').first().click();
+  await page.locator('.focus-video iframe').waitFor();
+  await page.keyboard.press('t');
+  const panel = page.locator('#video-panel');
+  await page.mouse.move(1199,310);
+  await panel.waitFor();
+  await panel.hover();
+  // On a fast crossing the parent may see the pointer over the frame
+  // without receiving a leave or a message from the loading player.
+  await panel.evaluate(el=>Promise.all(el.getAnimations().map(animation=>animation.finished)));
+  await page.evaluate(()=>{
+    const panel = document.querySelector('#video-panel');
+    panel.dispatchEvent(new PointerEvent('pointerenter',{pointerType:'mouse'}));
+    document.querySelector('.focus-video iframe').dispatchEvent(new PointerEvent('pointerover',{
+      clientX:300,clientY:300,pointerType:'mouse',bubbles:true
+    }));
+  });
+  await panel.waitFor({state:'hidden'});
+});
+
 test('Summaries theatre slides the tools both ways and remembers their independent width',async t=>{
   const {page,worker} = await reviewFixture(t,{review:false});
   t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesTheatreWidth')));
@@ -2145,7 +2170,19 @@ test('Summaries follows individual transcript cues until a manual scroll and res
   const transcript = page.locator('#transcript'), follow = page.locator('#follow-playback');
   const active = n=>transcript.locator('[aria-current=time]').filter({hasText:'Passage '+n+'.'});
   await active(2).waitFor();
-  await video(0).evaluate(v=>v.currentTime=17);
+  assert.equal(await active(2).evaluate(el=>el.firstChild.data),'Passage ');
+  assert.ok(!/\d+:\d\d/.test(await transcript.innerText()));
+  await video(0).evaluate(v=>v.currentTime=2.5);
+  await page.waitForFunction(()=>document.querySelector('#transcript [aria-current=time]')?.firstChild.data.includes('photographer'));
+  assert.deepEqual(await active(2).evaluate(el=>{
+    const color=node=>getComputedStyle(node).color;
+    const links=el.closest('section').querySelectorAll('a');
+    return [color(links[0])===color(el),color(el)!==color(el.lastChild),color(el.lastChild)===color(links[17])];
+  }),[true,true,true]);
+  // The real media clock should also advance the reader between manual seeks.
+  await video(0).evaluate(v=>{ v.playbackRate=1.5; return v.play(); });
+  await active(4).waitFor();
+  await video(0).evaluate(v=>{ v.pause(); v.currentTime=17; });
   await active(17).waitFor();
   const top = ()=>transcript.evaluate(el=>el.scrollTop);
   assert.ok(await top()>0);
@@ -2246,12 +2283,12 @@ test('Summaries shows saved transcripts on demand in the library, sidebar and Re
   await toggle.check();
   await sidebar.click('#transcript-toggle');
   await sidebar.locator('#transcript a').last().waitFor();
-  assert.deepEqual(await sidebar.locator('#transcript a').allTextContents(),['0:00','0:25']);
+  assert.deepEqual(await sidebar.locator('#transcript a').allTextContents(),['Opening.','The first example.','A new perspective.']);
   await page.bringToFront();
   await page.click('#chat-toggle');
   await page.click('#transcript-toggle');
   await page.locator('#transcript a').last().waitFor();
-  assert.equal(await page.locator('#transcript p').first().innerText(),'0:00 Opening. The first example.');
+  assert.deepEqual(await page.locator('#transcript p').allInnerTexts(),['Opening.','The first example.','A new perspective.']);
   assert.ok(await page.locator('#video-chat').isVisible() && await page.locator('#notes').isVisible());
   if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'transcript.png'),animations:'disabled'});
   await page.locator('#transcript a').last().click();
@@ -4013,6 +4050,81 @@ test('Summaries filtering keeps the playing frame and advances its queue outside
   assert.equal(await page.locator('.video').count(),0);
 });
 
+test('Summaries queue filters both tabs by multiple categories and lists without disturbing other positions',async t=>{
+  const {page,worker,ids,menu,order,add,video,card} = await queueFixture(t);
+  await worker.evaluate(async ids=>{
+    const db = MVSLuna.storage(indexedDB);
+    const second = (await db.library({name:'Later'})).id;
+    for (const [i,id] of ids.entries()) await db(id,row=>({...row,
+      topic:['travel','design','design','science',''][i],
+      lists:i===2 ? [] : [i===3 ? second : 'shortlist'],watching:true,resumeSeconds:10,resumeDuration:100,lastPlayedAt:i}));
+  },ids.slice(0,5));
+  t.after(()=>worker.evaluate(async ()=>{
+    const db = MVSLuna.storage(indexedDB);
+    const {id,revision} = (await db.library()).lists.find(list=>list.name==='Later');
+    await db.library({id,revision,remove:true});
+  }));
+  await page.reload();
+  for (const i of [0,1,2,3]) await add(i);
+  await page.fill('#query','dusk');
+  await page.setViewportSize({width:320,height:480});
+  await page.click('#queue-toggle');
+  const filter = menu.getByRole('button',{name:'Filter queue'});
+  const panel = menu.getByRole('dialog',{name:'Queue filters'});
+  const check = name=>panel.getByRole('checkbox',{name,exact:true}).check();
+  const remove = name=>menu.getByRole('button',{name:'Remove '+name}).click();
+  assert.equal(await menu.locator('.queue-filter-pill').count(),0);
+  await filter.click();
+  await check('Design');
+  assert.deepEqual(await order(),[ids[1],ids[2]]);
+  await check('Science');
+  assert.deepEqual(await order(),ids.slice(1,4));
+  await check('Shortlist');
+  assert.deepEqual(await order(),[ids[1]]);
+  await check('Later');
+  if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'queue-choices.png')});
+  await panel.getByText('Done').click();
+  assert.equal(await menu.locator('.queue-filter-pill').count(),4);
+  assert.deepEqual(await order(),[ids[1],ids[3]]);
+  assert.equal(await menu.locator('#in-progress-tab span').innerText(),'2');
+  assert.match(await menu.locator('.queue-remaining').innerText(),/^2 videos · /);
+  assert.ok(await menu.evaluate(el=>el.scrollWidth<=el.clientWidth && el.scrollHeight<=el.clientHeight));
+  if (process.env.MVS_TEST_OUTPUT) await menu.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'queue-filtered.png')});
+  await menu.locator('#in-progress-tab').click();
+  assert.deepEqual(await menu.locator('.queue-resume').evaluateAll(rows=>rows.map(r=>r.dataset.key)),[ids[3],ids[1]]);
+  await menu.locator('#up-next-tab').click();
+  await menu.locator('.move-action').first().press('End');
+  assert.deepEqual(await order(),[ids[3],ids[1]]);
+  await remove('list filter · Later');
+  assert.deepEqual(await order(),[ids[1]]);
+  await filter.click();
+  await panel.getByText('Clear all').click();
+  assert.deepEqual(await order(),[ids[0],ids[3],ids[2],ids[1]]);
+  for (const name of ['Science','Design','Later','Shortlist']) await check(name);
+  await page.keyboard.press('Escape');
+  await panel.waitFor({state:'hidden'});
+  await menu.locator('.primary').click();
+  await video(3).evaluate(v=>{v.currentTime=v.duration;});
+  await video(1).waitFor();
+  await page.waitForFunction(()=>document.querySelector('#up-next-tab span').textContent==='0');
+  await video(1).evaluate(v=>{v.currentTime=v.duration;});
+  await card(1).locator('progress[aria-valuetext=Watched]').waitFor({state:'attached'});
+  assert.equal(await page.textContent('#queue-toggle span'),'0/2');
+  assert.equal(await card(0).locator('iframe').count(),0);
+  await page.click('#queue-toggle');
+  assert.ok(await menu.locator('#up-next .queue-empty').isVisible());
+  assert.ok(await menu.locator('.primary').isHidden());
+  await remove('list filter · Later');
+  await remove('list filter · Shortlist');
+  assert.deepEqual(await order(),[ids[2]]);
+  await menu.locator('.clear-queue').click();
+  await menu.locator('.destructive').click();
+  await remove('category filter · Science');
+  await remove('category filter · Design');
+  assert.deepEqual(await order(),[ids[0]]);
+  assert.equal(await page.inputValue('#query'),'dusk');
+});
+
 test('Summaries queue keeps In progress sorted by actual play, separately from Up next and the grid',async t=>{
   const {page,worker,ids,menu,card,order,video} = await queueFixture(t,{autoplay:false});
   await worker.evaluate(async ids=>{
@@ -4100,8 +4212,14 @@ test('Summaries queue can include hidden lists even with no visible unfinished v
   await page.click('#queue-toggle');
   assert.ok(await control.isChecked());
   assert.equal(await row.count(),1);
+  await menu.getByRole('button',{name:'Filter queue'}).click();
+  await menu.getByRole('checkbox',{name:'Later'}).check();
+  await menu.getByText('Done',{exact:true}).click();
+  assert.equal(await page.textContent('#queue-toggle span'),'');
   await worker.evaluate(()=>chrome.storage.local.set({summariesQueueIncludeHidden:false}));
   await row.waitFor({state:'detached'});
+  await menu.getByRole('button',{name:'Remove list filter · Later'}).click();
+  assert.equal(await row.count(),0);
   assert.ok(!await control.isChecked());
   assert.equal(await page.innerText('#total'),'7 of 8');
 });
@@ -9429,7 +9547,10 @@ test('Summaries modified title click opens a tab with the matching sidebar and s
   await page.waitForFunction(()=>watchPanel().document.querySelector('.note-suggestion')?.textContent==='Watch the light. Tab');
   await page.evaluate(()=>watchPanel().document.querySelector('#transcript-toggle').click());
   await page.waitForFunction(()=>watchPanel().document.querySelector('#transcript [aria-current=time]')?.textContent==='Watch the light.');
-  await watch.evaluate(()=>testPlayer.currentTime=15);
+  await page.evaluate(()=>watchPanel().document.querySelector('#transcript a[href$="&t=60s"]').click());
+  await watch.waitForFunction(()=>testPlayer.currentTime===60 && !testPlayer.seeking);
+  await watch.evaluate(()=>testPlayer.currentTime=.7);
+  await page.waitForFunction(()=>watchPanel().document.querySelector('#transcript [aria-current=time]')?.firstChild.data==='Watch the ');
   await page.evaluate(()=>watchPanel().document.querySelector('.note-times a').click());
   await watch.waitForFunction(()=>testPlayer.currentTime===9 && !testPlayer.seeking);
   await page.evaluate(()=>watchPanel().document.querySelector('.moment strong').click());

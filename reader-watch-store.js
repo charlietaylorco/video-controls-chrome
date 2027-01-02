@@ -1,9 +1,9 @@
 /* Indexed history has no rolling expiry/count cap. Only summary cache is evicted. */
 (() => {
-  const create = ({ indexedDB = globalThis.indexedDB, keyRange = globalThis.IDBKeyRange,
+  const create = ({ runtime = globalThis.chrome?.runtime, indexedDB = globalThis.indexedDB, keyRange = globalThis.IDBKeyRange, connection,
     storage, now = Date.now, notify = () => {}, name = 'mvs-reader-watch-v1' } = {}) => {
     const C = globalThis.MVSReaderCore, W = globalThis.MVSReaderWatchCore;
-    let opening, initializing;
+    let opening = connection && Promise.resolve(connection), initializing;
     const fail = () => Object.assign(new Error('watch_storage_error'), { code: 'watch_storage_error' });
     const open = () => opening ||= new Promise((resolve, reject) => {
       if (!indexedDB) { reject(fail()); return; }
@@ -39,7 +39,7 @@
       });
       if (migrated) return;
       const retained = storage ? await new Promise((resolve, reject) => storage.get({ readerSavedUrls: {}, readerDocuments: {}, readerDeletedVideos: {} }, data =>
-        globalThis.chrome?.runtime?.lastError ? reject(fail()) : resolve(data))) : {};
+        runtime?.lastError ? reject(fail()) : resolve(data))) : {};
       await transaction(['items', 'meta'], 'readwrite', tx => {
         const items = tx.objectStore('items');
         for (const row of W.seeds(retained)) {
@@ -82,7 +82,7 @@
     const durationCache = async () => {
       if (!storage) return {};
       try { return await new Promise(resolve => storage.get({ ytListsDurationCache: {}, ytListsFeedCache: {} }, data =>
-        resolve(globalThis.chrome?.runtime?.lastError ? {} : data))); } catch { return {}; }
+        resolve(runtime?.lastError ? {} : data))); } catch { return {}; }
     };
     const recordSave = async (videoUrl, id, metadata = {}, { openExisting = false } = {}) => {
       const bound = C.canonical(metadata.durationVideoUrl) === videoUrl;

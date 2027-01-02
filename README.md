@@ -2,7 +2,15 @@
 
 Control playback speed on HTML5 videos, including embedded players. Hover a video for speed controls, picture-in-picture and save actions. The toolbar button opens **Summaries**. Reader, Raindrop and the hosted Watchlater site are optional.
 
-[Load in Chrome](#load-in-chrome) · [Playback settings](#settings) · [Backup and restore](#backup-and-restore) · [Reader panel](#reader-panel-on-youtube) · [Summaries](#local-youtube-summaries-in-helium) · [Development checks](#development-checks)
+[Load in Chrome](#load-in-chrome) · [Watchlater on the web and iOS](#watchlater-on-the-web-and-ios) · [Backups](#backup-and-restore) · [Exports](#export-selected-content) · [API and MCP](apps/README.md#connecting-an-agent) · [Development checks](#development-checks)
+
+## Watchlater on the web and iOS
+
+[Open Watchlater](https://watchlater-library.charlie-36f.workers.dev/) to create an account. Open **Account → Upload backup** to bring your encrypted `.mvsbackup` file across. Use its own password, review the counts and choose a complete restore or just the missing videos you want. On iPhone or iPad, the same actions are in **More**.
+
+The web and iOS apps share an encrypted library. The Chrome and Helium extension keeps its existing local profile. You choose when to transfer it. Restoring a web backup into Chrome works in the other direction too. The older Recent saves website and its pairing are separate.
+
+See the [product, setup and release guide](apps/README.md), [privacy and recovery help](https://watchlater-library.charlie-36f.workers.dev/privacy.html) and [agent guide](https://watchlater-library.charlie-36f.workers.dev/agents.html).
 
 ## Controls
 
@@ -144,9 +152,9 @@ Drag the panel’s left edge to resize it, or focus the handle and press **←**
 
 In expanded view, click Chat or Scratchpad on a summary to keep the panel open. Edge peeks stay off until you close it. In theatre mode, opening tools from a summary below the pinned video keeps them below the picture.
 
-Turn on **Settings → Summaries → Show transcript** to add **Transcript** below Scratchpad in Summaries, Review and the sidebar. Open it to read the full caption text stored in this browser. Timestamps jump to the video when available. Older saves and videos saved without a summary may have no stored captions. Opening the viewer never fetches captions or uses API credits. Turning it off hides the viewer and leaves the saved captions available for chat.
+Turn on **Settings → Summaries → Show transcript** to add **Transcript** below Scratchpad in Summaries, Review and the sidebar. Open it to read the full caption text stored in this browser. Click any timed phrase to jump to that moment. The transcript hides time labels and uses on-device sentence detection and pauses to group phrases into paragraphs. Older saves and videos saved without a summary may have no stored captions. Opening the viewer never fetches captions or uses API credits. Turning it off hides the viewer and leaves the saved captions available for chat.
 
-When the matching video is open, a timed transcript highlights the current caption and scrolls to keep it in view. Scroll the transcript yourself to read ahead or look back. The highlight keeps moving, but the text stays where you left it until you click **Follow playback**.
+When the matching video is open, the transcript follows playback and dims upcoming words. Word timing is estimated between saved caption starts. Scroll to read ahead or look back while highlighting continues. Click **Follow playback** to return to the current phrase, or click a timed phrase to seek and resume following.
 
 In expanded view, you can open Chat or Scratchpad for another video while the pinned video keeps playing. The panel shows the selected video’s thumbnail and title. Click either to scroll to its summary. Unsent questions stay with their videos in the current tab.
 
@@ -169,6 +177,12 @@ For a one-off choice, hover over **Add to queue** for 400 ms or focus it and pre
 The button shows the video’s position in **Up next**, then a play symbol while it’s the active queue item. Click the number or play symbol to remove the video from the queue. Adding a video that’s already playing keeps it for later if you interrupt it. Adding or removing the current video leaves playback running.
 
 Open **Queue** at the bottom right. Its badge counts only **Up next**. When **Up next** is empty and you have unfinished videos, the icon opens **In progress** directly. You can add or remove videos from cards while the queue stays open. In theatre mode, scroll down until the video pins to reveal the queue below the picture.
+
+Open the funnel beside the Queue tabs and tick any number of **Categories** and **Lists**. For example, selecting Design, Science and the Shortlist list shows videos in Shortlist that belong to either category. Choose **Uncategorised** for videos without a category. Tap a pill to remove that choice, or open the funnel and choose **Clear all**.
+
+Filters apply to **Up next** and **In progress** in this tab, independently of the library filters. The badge shows matches out of the full queue.
+
+Playback continues through matching videos in queue order and stops after the last match. **Now playing** stays visible. Reordering moves matching videos between their existing positions. **Clear matches** removes only the matching videos from **Up next**.
 
 **In progress** shows saved videos from 5% watched until they reach 95%, most recently played first. It ignores grid filters and excludes Archive. Turn on **Include hidden lists** to see unfinished videos on those lists too. This starts off and is remembered across Summaries tabs in this browser.
 
@@ -387,6 +401,8 @@ The extension reads only that player's available renditions and matching post me
 
 ## Backup and restore
 
+To move Summaries to [Watchlater](https://watchlater-library.charlie-36f.workers.dev/), follow steps 1 and 2, then choose **Account → Upload backup** on the web. **Choose videos to add** keeps the existing library. **Restore to account** replaces it. The **Export content** dialog links to the backup settings, and its own downloads are for reading in other tools.
+
 1. Finish your edits and wait for any summaries or chats to finish. Open **Extension options → Backup → Export backup**. Leave **Include connection tokens** on for a complete copy.
 2. Enter and confirm a password of at least 12 characters. Choose **Download backup** and keep the `.mvsbackup` file and its password in separate safe places. The extension cannot recover the password.
 3. On a fresh install, open **Extension options → Backup → Restore backup**, select the file, enter the password and choose **Check backup**. Check the date, counts and token setting. You can cancel here to check a file without restoring anything.
@@ -397,6 +413,12 @@ Restoring replaces the profile’s extension data. Export your current profile f
 The file covers the Summaries library, transcripts, Scratchpads, conversations, takeaways, categories, lists, ratings, review decisions, playback positions, watch history, queue, preferences and prompts. It also includes legacy YT Lists, local Recent saves, cached Reader data, deletion markers and pending sync records. The separate JSON exports for YT Lists and the website remain available for those tools.
 
 Turning off **Include connection tokens** excludes Reader and Raindrop tokens and the website pairing. Restoring that copy removes any existing connections. Even with tokens included, browser permissions, sign-ins, data held only by remote services and the native helper’s OpenAI key need separate setup. For a restored website pairing, sign in and choose **Connect / verify** in **Sync and export** with a blank device token. Active tabs, live requests and unsaved text stay with their original session.
+
+## Export selected content
+
+Open **View settings → Export content** in Summaries, **Extension options → Backup** or **Account → Export content** on the web. A video's menu also has an export action. Choose the current results, a list or one video. Narrow the selection by search, channel, category or date and check the sections to include. To export part of your queue, choose **Queue → Filter and choose videos** and use the funnel to select categories and lists.
+
+Markdown can be one document or a ZIP with a linked index and one file per video. Plain text, CSV, JSON and JSON Lines work with other tools. Select one video with timed captions for WebVTT or SRT. **Export only a caption excerpt** works in any format and preserves the original timestamps. Exports are readable by anyone with the file. Use **Export backup** for a password-protected, restorable copy.
 
 ## Settings
 
@@ -429,6 +451,8 @@ Turning off **Include connection tokens** excludes Reader and Raindrop tokens an
 2. Enable **Developer mode**
 3. Click **Load unpacked**
 4. Select the extension folder you cloned or downloaded locally
+
+To build an installable folder without development files, run `npm run build:extension` with Node 24 and unzip the resulting package. Set `MVS_PACKAGE_DIR` to choose the destination. Keep the same unpacked path when updating an existing installation. A different directory can create a fresh extension profile. For the optional local Helium helper, use the source checkout and instructions above.
 
 ## Reader panel on YouTube
 
@@ -476,7 +500,7 @@ The panel currently targets standard desktop/mobile watch and live pages, and hi
 
 Increase `version` in `manifest.json` once per PR that changes the extension. Use a minor bump for features and a patch bump for fixes. The Settings footer shows the running version. With a local Git checkout, `npm run check` compares it to `origin/main` or the local `main` branch. Changes limited to documentation, tests or the hosted site can keep the current version.
 
-The unpacked extension runs directly from this folder. Use Node.js 24 and the locked test dependency. `npm run check` checks script references, load order and syntax, then runs the offline Node suite. Use `npm test` to run just the suite.
+The unpacked extension runs directly from this folder. Use Node.js 24 and the locked dependencies. `npm run check` checks script references, load order and syntax, then runs the offline Node suite. Use `npm test` to run just the suite. [Cloud and iOS checks](apps/README.md#verification) exercise the shared library and account workflows.
 
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund

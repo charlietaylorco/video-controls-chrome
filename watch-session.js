@@ -1,6 +1,6 @@
 // Measure actual advances of the content playhead. A session can span many
 // pauses, seeks, adverts and speed changes, but an ended video starts afresh.
-window.MVSWatchSession = (currentVideo,report) => {
+window.MVSWatchSessionTracker = (currentVideo,report) => {
   let session, video, part, latest, lastWrite, lastActivity;
   function flush(finished = false) {
     if (latest) {
@@ -41,7 +41,6 @@ window.MVSWatchSession = (currentVideo,report) => {
     latest = {...part,to,end};
   }
   function observe(event) {
-    if (!event.isTrusted) return;
     const target = event.target, type = event.type;
     if (type === 'playing' && target === currentVideo()) {
       if (part && target === video) return;
@@ -74,18 +73,24 @@ window.MVSWatchSession = (currentVideo,report) => {
       if (type === 'ratechange') begin(target);
     }
   }
-  for (const type of ['playing','pause','waiting','seeking','seeked','ratechange','timeupdate','ended','emptied','error'])
-    document.addEventListener(type,observe,true);
-  document.addEventListener('visibilitychange',()=>{ if (document.hidden) flush(); });
   function leave() {
     stop();
     session = video = null;
   }
-  window.addEventListener('pagehide',leave);
-  document.addEventListener('yt-navigate-start',leave,true);
-  return function saved() {
+  function saved() {
     const target = currentVideo();
     latest = part = session = null;
     if (target) begin(target);
-  };
+  }
+  return {observe,flush,leave,saved};
+};
+window.MVSWatchSession = (currentVideo,report) => {
+  const tracker = window.MVSWatchSessionTracker(currentVideo,report);
+  const observe = event=>{ if (event.isTrusted) tracker.observe(event); };
+  for (const type of ['playing','pause','waiting','seeking','seeked','ratechange','timeupdate','ended','emptied','error'])
+    document.addEventListener(type,observe,true);
+  document.addEventListener('visibilitychange',()=>{ if (document.hidden) tracker.flush(); });
+  window.addEventListener('pagehide',tracker.leave);
+  document.addEventListener('yt-navigate-start',tracker.leave,true);
+  return tracker.saved;
 };

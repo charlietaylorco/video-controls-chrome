@@ -21,7 +21,7 @@
     worker:'Lost contact with the extension. Reopen Settings and check your data before trying again.'
   };
 
-  // A MessagePort keeps the file between Settings and its own registered
+  // A MessagePort keeps the file between trusted pages and their registered
   // worker. The worker authenticates the calling page before accessing data.
   async function request(action, values) {
     const channel = new MessageChannel();
@@ -97,6 +97,7 @@
       counts.append(term, detail);
     }
     const notes = [];
+    if (info.webConnections) notes.push('Web-only provider keys stay in the backup file and won’t be added to this extension.');
     if (!info.withTokens) notes.push('Restoring this copy removes current connection tokens. Reconnect your services afterward.');
     if (info.pendingChanges) notes.push('Pending Reader moves or deletions may resume (' + info.pendingChanges + ').');
     if (info.queued) notes.push('Queued summaries may use OpenAI credits (' + info.queued + ').');

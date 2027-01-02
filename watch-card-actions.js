@@ -53,6 +53,12 @@
       renderAll();
     });
     const failure = (action, reply) => {
+      if (globalThis.Watchlater) {
+        if (reply.code === 'cancelled') return 'Save cancelled.';
+        if (reply.code === 'runtime_error') return 'Could not contact Watchlater. Reopen this page and try again.';
+        if (reply.code === 'missing_token' || reply.code === 'unauthorized' || [401,403].includes(reply.status))
+          return (reply.code === 'missing_token' ? 'Add' : 'Check') + ' your ' + (action === 'reader' ? 'Reader' : 'Raindrop') + ' token in Settings.';
+      }
       if (reply.code === 'request_uncertain' || reply.uncertain) return 'The request could not be confirmed. Check ' + ({ reader: 'Reader', raindrop: 'Raindrop', downie: 'Downie' })[action] + ' before trying again.';
       if (reply.code === 'runtime_error') return 'The extension is unavailable. Reopen this page after reloading the extension.';
       if (action === 'reader') {

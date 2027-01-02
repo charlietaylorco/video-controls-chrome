@@ -43,7 +43,8 @@
     output.textContent = 'Loading collections…';
     try {
       const lists = await Promise.all(['collections', 'collections/childrens'].map(async endpoint => {
-        const response = await fetch(`https://api.raindrop.io/rest/v1/${endpoint}`, {
+        const request = globalThis.Watchlater?.providerFetch || fetch;
+        const response = await request(`https://api.raindrop.io/rest/v1/${endpoint}`, {
           headers: { Authorization: `Bearer ${token}` }, redirect: 'error', signal: AbortSignal.timeout(15000)
         });
         if (!response.ok) throw new Error([401, 403].includes(response.status) ? 'token' : 'load');
@@ -57,6 +58,7 @@
       renderCollections(items);
       output.textContent = collectionId > 0 && !items.some(item => item._id === collectionId)
         ? 'Your saved collection is unavailable. Choose another collection if it was deleted or access changed.'
+        : globalThis.Watchlater ? 'Collections loaded. Tags and collection apply to future Watchlater saves.'
         : 'Collections loaded. Tags and collection apply to future extension saves.';
     } catch (error) {
       if (requestId !== loadId) return;
@@ -75,7 +77,10 @@
     tokenInput.value = token; tagsInput.value = tags.join(', ');
     tagsInput.disabled = false; collectionInput.disabled = false;
     renderCollections();
-    void loadCollections();
+    if (globalThis.Watchlater && token) {
+      refreshButton.disabled = false;
+      output.textContent = 'Choose Refresh collections to connect to Raindrop.';
+    } else void loadCollections();
   });
   tagsInput.addEventListener('change', () => {
     const next = normalizeTags(tagsInput.value);

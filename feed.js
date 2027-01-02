@@ -127,6 +127,11 @@ async function resolveChannelIdFromUrl(url) {
   if (!url) return null;
   if (resolvedIdCache.has(url)) return resolvedIdCache.get(url);
   try {
+    if (globalThis.Watchlater) {
+      const id = await Watchlater.channelId(url);
+      if (id) resolvedIdCache.set(url, id);
+      return id;
+    }
     const response = await fetch(url, { credentials: 'include', signal: AbortSignal.timeout(15000), redirect: 'error' });
     if (!response.ok) {
       resolvedIdCache.set(url, null);
@@ -732,6 +737,10 @@ function parseWatchDuration(text, videoId) {
 async function fetchDurationFromWatch(videoId) {
   if (!videoId) return null;
   try {
+    if (globalThis.Watchlater) {
+      const seconds = await Watchlater.duration(videoId);
+      return seconds ? { seconds, isLive:false } : null;
+    }
     const response = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`, { credentials: 'include', signal: AbortSignal.timeout(15000), redirect: 'error' });
     if (!response.ok) return null;
     const text = await response.text();
@@ -958,7 +967,8 @@ function updateSmartListSettingsButtons() {
 
 async function validateReadwiseApiKey(apiKey) {
   try {
-    const response = await fetch(READWISE_AUTH_ENDPOINT, {
+    const request = globalThis.Watchlater?.providerFetch || fetch;
+    const response = await request(READWISE_AUTH_ENDPOINT, {
       method: 'GET',
       signal: AbortSignal.timeout(15000),
       redirect: 'error',
@@ -1004,7 +1014,8 @@ function openReadwiseSettingsModal() {
 
       const intro = document.createElement('p');
       intro.className = 'modal-note';
-      intro.textContent = 'Save videos directly to Reader from each card. The API key stays in this browser profile.';
+      intro.textContent = 'Save videos directly to Reader from each card. ' + (globalThis.Watchlater ?
+        'Your token syncs with your encrypted library.' : 'The API key stays in this browser profile.');
 
       const connection = document.createElement('div');
       connection.className = 'settings-status';
@@ -1224,7 +1235,7 @@ function openSettingsModal(initialSection = 'reader') {
           chip.textContent = hasReadwiseApiKey() ? 'Connected' : 'Not connected';
           const copy = document.createElement('span');
           copy.textContent = hasReadwiseApiKey()
-            ? 'Reader is ready in this browser profile.'
+            ? (globalThis.Watchlater ? 'Reader is connected to your account.' : 'Reader is ready in this browser profile.')
             : 'Add a Readwise token before saving videos.';
           status.append(chip, copy);
 
@@ -1294,7 +1305,7 @@ function openSettingsModal(initialSection = 'reader') {
           return;
         }
 
-        addSectionHeading('Data & help', 'Back up your lists or revisit how the extension works.');
+        addSectionHeading('Data & help', 'Back up your lists or revisit how YT Lists works.');
         const actions = document.createElement('div');
         actions.className = 'settings-row-list';
         [
@@ -1802,7 +1813,7 @@ async function selectList(id) {
 
 async function fetchChannelFeed(channel) {
   const url = `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channel.id)}`;
-  const response = await fetch(url, { signal: AbortSignal.timeout(15000), redirect: 'error' });
+  const response = await (globalThis.Watchlater?.providerFetch || fetch)(url, { signal: AbortSignal.timeout(15000), redirect: 'error' });
   if (!response.ok) {
     throw new Error(`Failed to load feed for ${channel.id}`);
   }
@@ -1929,7 +1940,10 @@ async function loadFeed(options = {}) {
     state.items = [];
     hideFeedGrid();
     elements.feedGrid.innerHTML = '';
-    setEmptyNote('Add channels to a list to see their latest uploads.');
+    setEmptyNote(globalThis.Watchlater ? state.lists.length ?
+      'Choose a list, then Manage → Add channel to see new uploads.' :
+      'Create a list to follow channels and see new uploads.' :
+      'Add channels to a list to see their latest uploads.');
     elements.feedFooter.style.display = 'none';
     elements.feedFooter.textContent = '';
     state.isLoading = false;
@@ -2164,7 +2178,7 @@ async function handleSaveToReadwise(item, button) {
     const result = await saveToReadwise(item);
     if (result.status === 'needs-key') {
       setReaderButtonState(button, 'needs-key');
-      showToast('Add your Reader token in extension options first.', {
+      showToast(globalThis.Watchlater ? 'Add your Reader token in Settings first.' : 'Add your Reader token in extension options first.', {
         actionLabel: 'Open options',
         onAction: () => {
           chrome.runtime.openOptionsPage();
@@ -2630,7 +2644,10 @@ function openHelpModal() {
       const sections = [
         {
           title: 'Add channels',
-          items: [
+          items: globalThis.Watchlater ? [
+            'Choose a list, then Manage → Add channel.',
+            'Paste a YouTube channel URL or ID. To use @handles, add a YouTube Data API key in Web connections.',
+          ] : [
             'Open a channel page and click Add to list.',
             'Use the dropdown to add to an existing list or create a new one.',
           ],
@@ -2658,7 +2675,10 @@ function openHelpModal() {
         },
         {
           title: 'Backup',
-          items: [
+          items: globalThis.Watchlater ? [
+            'Lists sync with your encrypted library.',
+            'Use the All lists cog to transfer just your lists, or Account to back up everything.',
+          ] : [
             'Open the All lists cog to export or import backups.',
             'Export before clearing browser data or switching profiles.',
             'Lists are stored locally unless you export/import them.',
@@ -2764,6 +2784,7 @@ async function handleCreateList() {
         insertListOrder(newList.id);
         await selectList(newList.id);
         closeModal();
+        if (globalThis.Watchlater) openListDrawer(newList, elements.manageList);
       });
 
       actions.append(cancel, create);
@@ -2948,10 +2969,29 @@ function renderListDrawerBody(list) {
     if (liveList) archiveAllVisibleItems(liveList);
   });
   const channels = elements.listDrawerBody.querySelector('[data-drawer-channels]');
+  if (globalThis.Watchlater) {
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'primary';
+    add.textContent = 'Add channel';
+    channels.before(add);
+    add.onclick = () => Watchlater.addChannel(list, async channel => {
+      const current = state.lists.find(entry => entry.id === list.id);
+      if (!current || current.channels?.some(entry => entry.id === channel.id)) return false;
+      const updated = {...current, channels:[...(current.channels || []), channel]};
+      const lists = state.lists.map(entry => entry.id === list.id ? updated : entry);
+      await setStorage(STORAGE_KEY, lists);
+      state.lists = lists;
+      renderLists();
+      updateListDrawerHeader(updated);
+      renderListDrawerBody(updated);
+      return true;
+    });
+  }
   if (!(list.channels || []).length) {
     const empty = document.createElement('div');
     empty.className = 'drawer-empty';
-    empty.textContent = 'No channels yet. Add channels from their YouTube pages.';
+    empty.textContent = globalThis.Watchlater ? 'No channels yet.' : 'No channels yet. Add channels from their YouTube pages.';
     channels.appendChild(empty);
   } else {
     list.channels.forEach((channel, index) => channels.appendChild(buildDrawerChannelRow(list, channel, index)));
@@ -3165,6 +3205,7 @@ document.addEventListener('click', (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
+  if (globalThis.Watchlater && document.querySelector('dialog[open]')) return;
   if (isModalOpen()) {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -3355,4 +3396,5 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
 });
 
-document.addEventListener('DOMContentLoaded', init);
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+else init();

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Watchlater</title>
+  <link rel="stylesheet" href="app.css">
+  <link rel="icon" href="icons/watchlater-32.png">
+  <link rel="apple-touch-icon" href="icons/watchlater-180.png">
+  <link rel="manifest" href="app.webmanifest">
+  <script src="services.js" defer></script>
+  <script type="module" src="app.mjs"></script>
+</head>
+<body data-screen="account" data-loading>
+  <main class="wl-auth" hidden inert>
+    <header>
+      <img src="icons/watchlater-128.png" alt="" width="68" height="68">
+      <h1>Watchlater</h1>
+      <p>Your videos, summaries and notes on every device.</p>
+    </header>
+    <form id="wl-login" class="wl-card" method="post">
+      <div class="wl-modes" role="group" aria-label="Account">
+        <button type="button" aria-pressed="true" id="wl-signin">Sign in</button>
+        <button type="button" aria-pressed="false" id="wl-signup">Create account</button>
+      </div>
+      <label>Username<input name="username" type="text" autocomplete="username" required autocapitalize="off" spellcheck="false" minlength="3" maxlength="32" placeholder="Your username"></label>
+      <p class="wl-hint" data-new hidden>Use 3–32 letters, numbers, underscores or hyphens. Start with a letter or number.</p>
+      <label>Password<input name="password" type="password" required autocomplete="current-password" maxlength="1024"></label>
+      <label data-new hidden>Repeat password<input name="repeat" type="password" disabled autocomplete="new-password" maxlength="1024"></label>
+      <p class="wl-hint" data-new hidden>Use at least 12 characters. Save your password somewhere safe. You can set up a recovery code in Account.</p>
+      <p id="wl-login-message" class="wl-error" role="alert"></p>
+      <button type="submit" class="wl-primary">Sign in</button>
+      <button type="button" class="wl-link" id="wl-recover">Use a recovery code</button>
+    </form>
+    <p id="wl-welcome">Have an extension backup? <button type="button" class="wl-link" id="wl-new">Create an account</button> to import it.</p>
+    <a href="privacy.html" class="wl-muted">Privacy &amp; help</a>
+  </main>
+</body>
+</html>

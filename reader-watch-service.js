@@ -1,6 +1,6 @@
 /* Trusted extension-page bridge. No token or note text is returned to Watch list. */
 (() => {
-  const create = ({ store, reader, storage = globalThis.chrome?.storage?.local, alarms = globalThis.chrome?.alarms, now = Date.now, uuid = () => crypto.randomUUID() }) => {
+  const create = ({ runtime = globalThis.chrome?.runtime, store, reader, storage = globalThis.chrome?.storage?.local, alarms = globalThis.chrome?.alarms, now = Date.now, uuid = () => crypto.randomUUID() }) => {
     const C = globalThis.MVSReaderCore, W = globalThis.MVSReaderWatchCore;
     const tickets = new Map(), refreshing = new Map(), pages = new Map();
     let pageSequence = 0;
@@ -57,7 +57,7 @@
     // Keep the original storage key and alarm so upgrades retain pending deletions.
     const alarm = 'reader-delete-queue';
     const read = defaults => new Promise((resolve, reject) => storage.get(defaults, data =>
-      globalThis.chrome?.runtime?.lastError ? reject(error('watch_storage_error')) : resolve(data)));
+      runtime?.lastError ? reject(error('watch_storage_error')) : resolve(data)));
     const jobs = async () => (await read({ readerDeleteQueue: {} })).readerDeleteQueue;
     const account = async () => {
       const { readerToken } = await read({ readerToken: '' });
@@ -79,7 +79,7 @@
         const queue = { ...await jobs() };
         const value = fn(queue);
         await new Promise((resolve, reject) => storage.set({ readerDeleteQueue: queue }, () =>
-          globalThis.chrome?.runtime?.lastError ? reject(error('watch_storage_error')) : resolve()));
+          runtime?.lastError ? reject(error('watch_storage_error')) : resolve()));
         arm(queue);
         return value;
       });

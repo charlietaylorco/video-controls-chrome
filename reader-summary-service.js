@@ -1,13 +1,13 @@
 /* One durable, bounded summary schedule per new save. Never stores notes or credentials. */
 (() => {
   const KEY = 'readerSummaryJobs', WINDOW = 5 * 60000, DELAYS = [15000, 15000, 30000, 60000, 120000];
-  const create = ({ storage, reader, cachedSummary, now = Date.now, timers = globalThis, alarms = null }) => {
+  const create = ({ runtime = globalThis.chrome?.runtime, storage, reader, cachedSummary, now = Date.now, timers = globalThis, alarms = null }) => {
     const C = globalThis.MVSReaderCore, cache = new Map(), fetching = new Map();
     let queue = Promise.resolve(), timer, running = false;
     const read = defaults => new Promise((resolve, reject) => storage.get(defaults, data =>
-      globalThis.chrome?.runtime?.lastError ? reject(new Error('storage_error')) : resolve(data)));
+      runtime?.lastError ? reject(new Error('storage_error')) : resolve(data)));
     const write = patch => new Promise((resolve, reject) => storage.set(patch, () =>
-      globalThis.chrome?.runtime?.lastError ? reject(new Error('storage_error')) : resolve()));
+      runtime?.lastError ? reject(new Error('storage_error')) : resolve()));
     const serial = fn => { const work = queue.then(fn); queue = work.catch(() => {}); return work; };
     const save = jobs => write({ [KEY]: jobs });
     const arm = jobs => {

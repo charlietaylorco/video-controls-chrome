@@ -6,6 +6,7 @@
     <title>Settings · Minimal Video Speed</title>
     <link rel="stylesheet" href="options.css">
     <link rel="stylesheet" href="keyboard-shortcuts.css">
+    <link rel="stylesheet" href="profile-dialog.css">
     <script src="summary-shortcuts.js" defer></script>
     <script src="keyboard-shortcuts.js" defer></script>
     <script src="playback-core.js" defer></script>
@@ -15,6 +16,8 @@
     <script src="options-order.js" defer></script>
     <script src="options-prompts.js" defer></script>
     <script src="options-raindrop.js" defer></script>
+    <script src="queue-filters.js" defer></script>
+    <script src="profile-export.js" defer></script>
     <script src="options-backup.js" defer></script>
   </head>
   <body>
@@ -456,6 +459,13 @@
                 <span class="setting-hint">Download an encrypted file with your summaries, transcripts, notes, chats, lists, watch history, queue and settings.</span>
               </div>
               <button class="save-button" id="backup-export" type="button" aria-haspopup="dialog">Export backup</button>
+            </div>
+            <div class="setting-row">
+              <div class="setting-copy">
+                <span class="setting-title">Export selected content</span>
+                <span class="setting-hint">Choose videos and sections to save as Markdown, a spreadsheet, captions, text or JSON.</span>
+              </div>
+              <button class="save-button" id="export-content" type="button" aria-haspopup="dialog">Export content…</button>
             </div>
             <div class="setting-row">
               <div class="setting-copy">

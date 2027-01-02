@@ -325,12 +325,13 @@ body.chat-open > #video-panel {
 /* Estimate 7.5 lines per paragraph until Chromium measures each full group. */
 #transcript > div:not(:last-child) { content-visibility: auto; contain-intrinsic-block-size: auto 90lh }
 #transcript p { margin: 0 0 12px; white-space: pre-wrap }
-#transcript [aria-current=time] {
-  color: var(--text); background: color-mix(in srgb,var(--focus) 18%,transparent);
-  border-radius: 3px; box-decoration-break: clone;
-}
-#transcript .chat-time { margin-right: 4px; font-variant-numeric: tabular-nums }
-#transcript .chat-time:hover { filter: brightness(.9) }
+#transcript a { color: var(--text); text-decoration: none }
+#transcript a:is(:hover,:focus-visible) { text-decoration: underline; text-underline-offset: .15em }
+#transcript.before-first a,
+#transcript > .speaking ~ div a,
+#transcript p.speaking ~ p a,
+#transcript [aria-current=time] ~ a,
+#transcript [aria-current=time] span { color: var(--muted) }
 #video-tools #video-chat { position: relative; --inset: var(--gutter) }
 #video-tools .chat-log { min-height: 32px }
 #video-tools .chat-form { min-height: 0; overflow-y: auto; scrollbar-width: thin }

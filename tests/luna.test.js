@@ -35,6 +35,53 @@ function fixture({ read = async () => sample, generate = async () => ({ summary:
   }};
 }
 
+test('the web caption companion accepts only the active first-party top frame and sends no saved or generated data',async()=>{
+  const origin='https://watchlater-library.charlie-36f.workers.dev',url=origin+'/summaries.html?add=1';
+  const tab={id:99,active:true,url},client={id:'self',url,origin,frameId:0,tab};
+  let reads=0,paid=0;
+  const id='abcdefghijk';
+  const {db,call}=fixture({browser:{...api,tabs:{get:async()=>tab}},read:async(_,row)=>{
+    assert.deepEqual(row,{id,videoUrl:video});
+    reads++;
+    return {id,content:'A new transcript',cues:[[0,1],[2,3],[99,4]],author:'Do not return',description:'Private'};
+  },generate:async()=>{paid++;}});
+  for(const override of [{frameId:2},{id:'other'},{url:origin+'/options.html'},{origin:'https://untrusted.example'},
+    {url:origin+'.other.example/summaries.html'},{tab:{...tab,incognito:true}},{tab:{...tab,active:false}},
+    {documentLifecycle:'cached'}]) {
+    assert.equal((await call('web-captions',{id},{...client,...override})).error,'forbidden');
+  }
+  assert.equal((await call('web-captions',{id:'../../etc'},client)).error,'forbidden');
+  assert.equal(reads,0);
+  assert.deepEqual(await call('web-captions',{id},client),{id,content:'A new transcript',cues:[[0,1],[2,3]]});
+  assert.equal(reads,1);
+  assert.equal(paid,0);
+  assert.equal((await db()).length,0);
+});
+
+test('an approved combined edit commits together and never restarts a pending summary',async()=>{
+  const f=fixture({generate:async()=>assert.fail('Unexpected paid work')});
+  await f.call('add',{saveOnly:true});
+  const row=await f.wait('saved');
+  const change={job:row.job,savedAt:row.savedAt,watched:true,archived:true,rating:'useful'};
+  assert.deepEqual(await f.call('update',change,source),{error:'forbidden'});
+  assert.deepEqual(await f.call('update',{...change,savedAt:0}),{error:'changed'});
+  assert.deepEqual(await f.call('update',{...change,rating:'unknown'}),{error:'changed'});
+  assert.deepEqual(await f.db(row.id),row);
+  await f.db(row.id,old=>({...old,status:'queued'}));
+  assert.deepEqual(await f.call('update',change),{error:'changed'});
+  assert.deepEqual(await f.db(row.id),{...row,status:'queued'});
+  assert.equal((await f.call('update',{...change,rating:undefined})).ok,true);
+  const first=await f.db(row.id);
+  assert.equal(first.status,'queued');
+  assert.equal(first.archived,true);
+  assert.equal(first.watched,true);
+  await f.db(row.id,old=>({...old,status:'saved'}));
+  assert.equal((await f.call('update',change)).ok,true);
+  const next=await f.db(row.id);
+  assert.equal(next.rating,'useful');
+  assert.equal(next.completedAt,first.completedAt);
+});
+
 function timedCaptions(lines) {
   let content = '';
   const cues = lines.map(([time,text])=>{

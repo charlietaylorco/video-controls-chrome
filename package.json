@@ -7,10 +7,21 @@
     "test:browser": "node --test --test-concurrency=1 tests/*.browser.cjs",
     "check": "node scripts/check.mjs && npm test",
     "build:web": "node web/scripts/build.mjs",
+    "build:cloud": "node apps/build.mjs",
+    "build:extension": "node scripts/build-extension.mjs",
+    "test:cloud": "node --test --test-concurrency=1 apps/tests/*.test.mjs",
+    "test:cloud:browser": "node --test --test-concurrency=1 apps/tests/*.browser.cjs",
     "prepare:site": "node scripts/prepare-watchlater.mjs",
     "build:site": "node scripts/prepare-watchlater.mjs && npm --prefix watchlater run build"
   },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "1.5.0"
+  },
   "devDependencies": {
+    "@apidevtools/swagger-parser": "13.1.1",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "ajv": "8.21.0",
+    "ajv-formats": "3.0.1",
     "fake-indexeddb": "6.2.6"
   },
   "engines": {

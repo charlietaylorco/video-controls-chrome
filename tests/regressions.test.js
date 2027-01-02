@@ -91,12 +91,13 @@ test('Broadcast controls use the page URL for Downie and retain the direct downl
   const window = { location: new URL('https://x.com/i/broadcasts/1nGeLMdpnooKX') };
   window.top = window;
   const xDownloadButton = {};
-  const context = { window, Element, activeVideo: new Element(), activeMode: 'player', xDownloadButton,
+  const context = { window, location: window.location, Element, activeVideo: new Element(), activeMode: 'player', xDownloadButton,
     downieButton: {}, readerButton: {}, raindropButton: {}, lunaButton: {}, youtubePage: false, refreshLunaItem() {},
     settings: { showDownie: true, showLuna: true }, isYouTubeReaderSaveUrl: () => false,
     getCurrentContextSource: () => new Element() };
   vm.runInNewContext([
-    helper('isXDownloadPage'), helper('isXBroadcastPage'), helper('getDirectVideoUrl'), helper('summaryEmbed'),
+    helper('isXDownloadPage'), helper('isXBroadcastPage'), helper('getDirectVideoUrl'),
+    helper('frameOrigins'), helper('hostedPlayer'), helper('summaryEmbed'),
     helper('getAssociatedPageUrl'), helper('updateIntegrationVisibility'),
     'globalThis.api = { isXBroadcastPage, getDirectVideoUrl, getAssociatedPageUrl, updateIntegrationVisibility };'
   ].join('\n'), context);

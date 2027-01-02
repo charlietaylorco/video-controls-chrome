@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Watchlater for Safari</title>
+  <link rel="stylesheet" href="popup.css">
+  <script src="playback-core.js" defer></script>
+  <script src="reader-core.js" defer></script>
+  <script src="popup.js" defer></script>
+</head>
+<body>
+  <header><img src="watchlater-48.png" width="28" height="28" alt=""><h1>Watchlater</h1>
+    <a href="https://watchlater-library.charlie-36f.workers.dev/summaries.html" target="_blank" rel="noopener">Library ↗</a>
+  </header>
+  <main>
+    <section id="current" hidden>
+      <h2 id="title">YouTube video</h2>
+      <button id="save" disabled>Save to Watchlater</button>
+      <p id="save-info">Open Watchlater to finish saving.</p>
+      <details id="transcript">
+        <summary>Preview transcript</summary>
+        <p id="transcript-info" role="status"></p>
+        <textarea id="preview" rows="4" aria-label="Transcript preview" readonly hidden></textarea>
+        <button id="copy-text" hidden>Copy transcript</button>
+      </details>
+    </section>
+    <section>
+      <h2>Playback</h2>
+      <div id="speeds" hidden>
+        <div role="group" aria-label="Playback speed">
+          <button data-step="-1" aria-label="Slower">−</button>
+          <button data-rate="1">1×</button><button data-rate="2">2×</button><button data-rate="3">3×</button>
+          <button data-step="1" aria-label="Faster">+</button>
+        </div>
+        <output aria-live="polite"></output>
+      </div>
+      <p id="no-video">Play a video on a site where you’ve allowed Watchlater.</p>
+      <label>Show controls on videos<input type="checkbox" id="visible"></label>
+      <label>Speed step<input id="step" type="number" inputmode="decimal" min=".01" max="16" step=".01"></label>
+      <label>Preview on hover<input type="checkbox" id="hover"></label>
+    </section>
+    <section>
+      <h2>YouTube Focus</h2>
+      <label>Hide Home &amp; Subscriptions<input type="checkbox" id="focus"></label>
+      <label>Daily reveals<input id="limit" type="number" min="0" max="100" step="1" inputmode="numeric"></label>
+      <label>Reset at<input id="reset" type="time"></label>
+    </section>
+    <button id="copy" disabled>Copy settings from Watchlater</button>
+    <p id="message" role="status">Playback and Focus settings stay in Safari.</p>
+  </main>
+</body></html>

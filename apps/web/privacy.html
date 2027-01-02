@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Privacy &amp; help · Watchlater</title><link rel="stylesheet" href="app.css">
+</head>
+<body data-screen="account">
+  <main class="wl-privacy">
+    <a class="wl-back" href="/"><img src="icons/watchlater-64.png" width="34" height="34" alt=""> Watchlater</a>
+    <h1>Privacy &amp; help</h1>
+    <h2>What’s saved</h2>
+    <p>Watchlater saves a working copy on this device for offline use. Your browser encrypts the library before syncing it to Cloudflare, including videos, summaries, notes, transcripts, chats, history, lists, settings and any connection tokens you choose to keep. Treat a signed-in device like an unlocked library. Anyone who can use this browser profile can open it.</p>
+    <p>The account service stores your username, password verifier, encrypted library key, sign-in sessions, device labels, encrypted changes, sizes and dates. Cloudflare processes network information such as IP addresses to deliver the service and limit abuse. There are no advertising or analytics scripts in Watchlater.</p>
+    <h2>Getting started</h2>
+    <p>Choose a username and a unique password of at least 12 characters. Save both in your password manager. To prepare for a lost password, open <strong>Account → Account recovery</strong> and create a one-time code. Save it separately. Anyone with the code and your username can take over your account.</p>
+    <p>The code stays on your device. The service stores a verifier, salt and a second encrypted copy of your library key. Use <strong>Use a recovery code</strong> on the sign-in screen to reset your password. This signs out every device, revokes agent access and replaces the code. Changing your password in Account disables the previous code. If you lose both the code and the password, you can restore your backup into a new account with the backup password.</p>
+    <p>Choose <strong>Upload backup</strong> in Account to open an encrypted .mvsbackup file from Video controls. Enter the file’s own password, check the preview, then confirm to replace this account’s library on all devices. Keep a separate export first. Browser permissions and local helper credentials stay on the original device.</p>
+    <p>To keep your existing library, choose <strong>Choose videos to add</strong> in the preview. Select missing videos and the Scratchpads, chats and captions you want. This skips previously deleted videos. Your existing agent permissions will apply to the new content.</p>
+    <p>Use <strong>Add video</strong> to save a YouTube link. You can paste a transcript or attach a text, WebVTT or SRT file you’re entitled to use. Watching requires a connection and permission to play the embedded video.</p>
+    <p>With the Chrome extension installed, <strong>Read captions with extension</strong> asks for confirmation before opening a temporary YouTube tab. YouTube can associate the visit with your browser. Captions appear in your editor for review. Saving them and generating a summary are separate choices.</p>
+    <p>When you choose Watchlater from a supported share menu, the app looks for a single YouTube link in the shared URL and text. It opens the Add video form with just the video link. If the app’s offline handler isn’t available, the Worker processes the shared text to find the link. The share itself saves nothing.</p>
+    <p>Changes on different devices sync automatically. If two edits conflict, choose a version for each affected entry under <strong>Review changes</strong>. You can export this device’s copy before you decide.</p>
+    <h2>Agents and exports</h2>
+    <p>Agent access is off until you create a key or approve an OAuth connection. Each connection opens a separate encrypted copy of the videos and sections you selected. On an authorised API or MCP call, the Worker decrypts that copy to respond. It does not give the agent your account password, library key, settings or provider tokens. Text you put in a shared section is visible to the agent. The service stores the label, permissions, selected list, expiry, last use, order and counts.</p>
+    <p>OAuth uses a temporary cookie to tie approval to your browser. Cloudflare KV holds registration details, short-lived consent records, token information and encrypted connection credentials. Revocation stops access at the library immediately. Expired or revoked OAuth records may remain until storage cleanup.</p>
+    <p>Changes proposed by an agent go to your private inbox for review. Completed requests retain a receipt for up to 30 days. Revoke a key in <strong>Agents &amp; API</strong> to remove its published copy and requests. Changing your password or restoring a backup revokes all keys. This cannot recall data someone already downloaded. Read the <a href="/agents.html">agent setup guide</a>.</p>
+    <p>Content exports such as Markdown and CSV are readable files. Use <strong>Export backup</strong> to make an encrypted recovery file. You can include extension connection tokens and optionally web provider keys. The web app and iOS ask before replacing web keys, and the Chrome extension ignores them. Account passwords, agent credentials and sign-in sessions stay separate.</p>
+    <h2>iPhone and iPad</h2>
+    <p>The Share and Safari extensions use a shared, device-only Keychain area for the destination account, playback preferences and pending links. Watchlater imports those links on your next visit. Share can include a title. The Safari popup sends just a YouTube video ID for a save. It can also copy playback and Focus preferences into Safari. Those preferences stay in Safari until changed or removed there.</p>
+    <p>Safari site access is optional. On allowed sites, the extension works locally with video elements and YouTube feed pages. It does not send your browsing history to Watchlater. You can turn off access in Safari settings.</p>
+    <p><strong>Preview transcript</strong> reads the loaded captions in an open YouTube transcript when you ask. Copy puts the text on the system clipboard. You can paste it into Watchlater. Saving a link from Safari transfers no captions.</p>
+    <h2>External services</h2>
+    <p>Displaying thumbnails and playing videos connects your device to YouTube. Looking up titles, channels and creator captions sends identifiers to YouTube or Google. Their own policies and playback restrictions apply. See <a href="https://www.youtube.com/t/terms" rel="noreferrer">YouTube Terms</a> and <a href="https://policies.google.com/privacy" rel="noreferrer">Google Privacy Policy</a>.</p>
+    <p>Optional integrations send the relevant credentials and content through the Worker to the selected provider. Reader and Raindrop actions can read or change your accounts there. Summaries, translation, Ask and chat can send titles, descriptions, captions, related summaries, notes, prompts and recent messages to OpenAI and use your API credits. Only connect providers you want to use. Remove their tokens here and revoke them with the provider to end access.</p>
+    <p>The Reader document editor fetches the current note from Reader. Saving changes the note in Reader. Your Watchlater Scratchpad is separate. If the note changed in Reader while you were writing, check the latest text before saving again.</p>
+    <h2>Leaving Watchlater</h2>
+    <p>Wait for <strong>Synced</strong> before signing out. Sign out on each device to erase its local copy. Removing another device blocks future sync but can’t erase offline copies. You can export your library from Account. Delete account removes the account and its stored library from the live service. Files you downloaded, other offline copies and data sent to providers remain under your control or their retention policies.</p>
+    <p><a href="/">Back to Watchlater</a></p>
+  </main>
+</body>
+</html>
