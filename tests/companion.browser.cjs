@@ -369,3 +369,74 @@ test('one confirmed batch reads only the selected shared videos without generati
   assert.deepEqual(saved.map(r=>[r.id,r.job,r.onlyIfMissing]),[[id,'first',true],[other,'second',true]]);
   assert.match(saved[0].transcript.content,/Winter/);
 });
+
+test('phone shares read captions automatically on open and after sync, once per save',async t=>{
+  const {page,context}=await install(t,'');
+  const opened=[],prompts=[];
+  page.on('dialog',async d=>{prompts.push(d.message());await d.dismiss();});
+  await context.route(host+'/**',route=>{
+    const file=new URL(route.request().url()).pathname.slice(1);
+    if (file==='summaries.html') return route.fulfill({contentType:'text/html',body:`
+      <header class="page-header"></header><div class="wl-sync" data-phase="synced"></div>
+      <script type="module">
+        import {offerCaptions} from '/shares.mjs';
+        import {installVideos} from '/videos.mjs';
+        const account={id:'a'.repeat(32)},listeners=[];
+        window.Watchlater={browser:{runtime:{onMessage:{addListener(f){listeners.push(f)}}}}};
+        window.saved=[];
+        window.change=()=>listeners.forEach(f=>f({type:'luna-changed'}));
+        const lists=[{id:'private',hidden:true}];
+        const items=[
+          {id:'abcdefghijk',job:'first',needsCaptions:true},
+          {id:'xxxxxxxxxxx',job:'hidden',needsCaptions:true,lists:['private']},
+          {id:'yyyyyyyyyyy',job:'archived',needsCaptions:true,archived:true},
+          {id:'zzzzzzzzzzz',job:'ordinary'},
+          {id:'11111111111',job:'existing',needsCaptions:true}
+        ];
+        const data=await new Promise(resolve=>{
+          const req=indexedDB.open('watchlater-library-'+account.id);
+          req.onupgradeneeded=()=>{
+            req.result.createObjectStore('videos',{keyPath:'id'});
+            req.result.createObjectStore('library');
+          };
+          req.onsuccess=()=>resolve(req.result);
+        });
+        const tx=data.transaction(['videos','library'],'readwrite');
+        for(const row of items) tx.objectStore('videos').put(row);
+        tx.objectStore('library').put(lists,'lists');
+        tx.objectStore('library').put({content:'Manual'},'transcript:11111111111');
+        window.addShare=()=>{
+          const next={id:'12345678901',job:'second',needsCaptions:true};
+          items.push(next);
+          data.transaction('videos','readwrite').objectStore('videos').put(next);
+          change();
+        };
+        const db={library:async()=>({lists,items}),
+          chat:async(id,job,{transcript,onlyIfMissing})=>{
+            saved.push({id,job,transcript,onlyIfMissing});
+            items.find(r=>r.id===id).needsCaptions=false;
+            return {};
+          }};
+        const app={db,account,sync:{},state:{phase:'synced'},emit(){},toast(){}};
+        offerCaptions({...app,videos:installVideos(app)});
+      </script>`});
+    if (!['shares.mjs','api.mjs','crypto.mjs','records.mjs','videos.mjs','transcripts.mjs','ui.mjs'].includes(file))
+      return route.abort();
+    return route.fulfill({contentType:'text/javascript',path:path.join(__dirname,'../apps/web',file)});
+  });
+  await context.route('https://www.youtube.com/watch**',r=>{
+    const video=new URL(r.request().url()).searchParams.get('v');
+    opened.push(video);
+    return r.fulfill({contentType:'text/html',body:youtube.replaceAll(id,video)});
+  });
+  await page.bringToFront();
+  await page.goto(host+'/summaries.html');
+  await page.waitForFunction(()=>window.saved?.length===1);
+  await page.evaluate(()=>{addShare();change();change();});
+  await page.waitForFunction(()=>saved.length===2);
+  const saved=await page.evaluate(()=>window.saved);
+  assert.deepEqual(prompts,[]);
+  assert.deepEqual(opened,[id,'12345678901']);
+  assert.deepEqual(saved.map(r=>[r.id,r.job,r.onlyIfMissing]),[[id,'first',true],['12345678901','second',true]]);
+  assert.match(saved[0].transcript.content,/Winter/);
+});

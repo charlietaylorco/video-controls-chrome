@@ -4,7 +4,7 @@ import {$,node,action} from './ui.mjs';
 import {videoURL} from './records.mjs';
 
 // A signed-in client turns the encrypted deposits into ordinary saves.
-// Metadata lookup and caption consent stay out of the share sheet.
+// Metadata lookups and caption reads stay out of the share sheet.
 export function collectShares(app) {
   const {account,sync,store,videos}=app;
   let busy=false;
@@ -44,8 +44,9 @@ export function collectShares(app) {
   return collect;
 }
 
-// The companion handles the trusted click, URL confirmation and tab lifetime.
-// Keep each result bound to the save that was visible when the user clicked.
+// New companions verify shared saves before reading. Older ones and explicit
+// retries retain the confirmed batch action.
+// Bind each reply to the original request and save, even if the library changes.
 export function offerCaptions(app) {
   if (!document.documentElement.dataset.watchlaterBatch) {
     // A cached document can finish loading its modules before document_end.
@@ -55,21 +56,33 @@ export function offerCaptions(app) {
   const notice=node('aside',undefined,'wl-work wl-shared');
   const label=node('span');
   label.setAttribute('role','status');
-  let busy=false,rows=[],timer,updates=Promise.resolve(),saved;
+  const automatic=document.documentElement.dataset.watchlaterBatch==='2' && !!app.account;
+  const attempted=new Set();
+  let busy=false,auto=false,rows=[],timer,updates=Promise.resolve(),saved,revision=0;
+  const active=()=>!app.sync?.stopped && !app.restoring && !document.hidden &&
+    navigator.onLine && app.state?.phase==='synced';
   const read=action('Read captions',event=>{
     if (!event.isTrusted || busy) return;
+    begin(false);
+  },'wl-link');
+  function begin(background) {
     busy=true;
+    auto=background;
+    read.hidden=auto;
+    dismiss.textContent=auto?'Stop':'Dismiss';
     read.disabled=true;
     saved=0;
     read.dataset.request=crypto.randomUUID();
     label.textContent='Waiting for YouTube…';
-    timer=setTimeout(finish,330000);
-  },'wl-link');
+    timer=setTimeout(finish,auto?65000:330000);
+  }
   function finish(cancelled=false) {
     delete read.dataset.request;
     clearTimeout(timer);
-    if (!cancelled) app.toast('Captions saved for '+saved+' of '+rows.length+' videos.');
+    if (!auto && !cancelled) app.toast('Captions saved for '+saved+' of '+rows.length+' videos.');
     busy=false;
+    read.hidden=false;
+    dismiss.textContent='Dismiss';
     read.disabled=false;
     void refresh();
   }
@@ -86,7 +99,7 @@ export function offerCaptions(app) {
         return;
       }
       const row=rows.find(row=>row.id===reply.id);
-      if (row && await app.videos.saveCaptions(row,reply.result)) saved++;
+      if (row && !app.sync?.stopped && !app.restoring && await app.videos.saveCaptions(row,reply.result)) saved++;
     }).catch(()=>finish());
   });
   const dismiss=action('Dismiss',()=>{
@@ -98,13 +111,29 @@ export function offerCaptions(app) {
   $('.page-header').after(notice);
   async function refresh() {
     if (busy || !notice.isConnected) return;
+    const current=++revision;
     const {items,lists}=await app.db.library();
-    if (busy) return;
+    if (current!==revision || busy || !notice.isConnected) return;
     const hidden=new Set(lists.filter(l=>l.hidden).map(l=>l.id));
-    rows=items.filter(row=>row.needsCaptions && !row.archived && !row.lists?.some(id=>hidden.has(id))).slice(0,5);
+    const pending=items.filter(row=>row.needsCaptions===true && !row.archived && !row.lists?.some(id=>hidden.has(id)));
+    const next=automatic && active() && pending.find(row=>!attempted.has(row.job));
+    rows=next?[next]:pending.slice(0,5);
     notice.hidden=!rows.length;
     read.dataset.captionBatch=rows.map(row=>row.id).join(',');
+    if (next) {
+      attempted.add(next.job);
+      begin(true);
+      label.textContent='Reading YouTube captions for '+(next.title||next.id)+'…';
+      const detail=JSON.stringify({account:app.account.id,id:next.id,job:next.job,request:read.dataset.request});
+      const event=new CustomEvent('watchlater-shared-video',{detail,bubbles:true,cancelable:true});
+      if (read.dispatchEvent(event)) finish(true);
+      return;
+    }
     label.textContent=rows.length===1?'1 shared video without captions':rows.length+' shared videos without captions';
+  }
+  if (automatic) {
+    app.sharesSynced=()=>{if (!notice.hidden && !busy) void refresh();};
+    document.addEventListener('visibilitychange',()=>{if (active()) void refresh();});
   }
   Watchlater.browser.runtime.onMessage.addListener(message=>{
     if (message.type==='luna-changed') void refresh();

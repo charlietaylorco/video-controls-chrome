@@ -3,7 +3,7 @@
   if (window.top !== window || location.origin !== 'https://watchlater-library.charlie-36f.workers.dev' ||
       location.pathname !== '/summaries.html' || chrome.extension?.inIncognitoContext) return;
   document.documentElement.setAttribute('data-watchlater-captions','1');
-  document.documentElement.dataset.watchlaterBatch='1';
+  document.documentElement.dataset.watchlaterBatch='2';
   // Closing another browser window can skip onFocusChanged. Don't leave
   // the library marked away after the viewer has returned to it.
   let away = !document.hasFocus();
@@ -85,9 +85,57 @@
     try { respond(await chrome.runtime.sendMessage({type:'luna-web-captions',id})); }
     catch { respond({error:'interrupted'}); }
   });
+  // Don't accept an arbitrary URL from a page event. Check this particular
+  // pending share in the site's own stores, without opening its session store.
+  async function pendingShare({account,id,job}) {
+    const db=await new Promise((resolve,reject)=>{
+      const open=indexedDB.open('watchlater-library-'+account);
+      open.onupgradeneeded=()=>open.transaction.abort();
+      open.onerror=()=>reject(open.error);
+      open.onsuccess=()=>resolve(open.result);
+    });
+    try {
+      const tx=db.transaction(['videos','library']);
+      const video=tx.objectStore('videos').get(id);
+      const lists=tx.objectStore('library').get('lists');
+      const transcript=tx.objectStore('library').get('transcript:'+id);
+      await new Promise((resolve,reject)=>{
+        tx.oncomplete=resolve;
+        tx.onabort=()=>reject(tx.error);
+      });
+      const row=video.result;
+      return row?.needsCaptions===true && row.job===job && !row.archived && !transcript.result?.content &&
+        !lists.result?.some(list=>list.hidden && row.lists?.includes(list.id));
+    } finally {db.close();}
+  }
+  let reading=false;
+  const attempted=new Set();
+  document.addEventListener('watchlater-shared-video',async event=>{
+    const button=event.target;
+    let input;
+    try {input=JSON.parse(event.detail);} catch {return;}
+    const {account,id,job,request}=input||{};
+    if (!button.matches?.('button[data-caption-batch]') || reading ||
+        !/^[a-f0-9]{32}$/.test(account) || !/^[\w-]{11}$/.test(id) ||
+        typeof job!=='string' || !job || !/^[\da-f-]{36}$/.test(request)) return;
+    const active=()=>button.isConnected && button.dataset.request===request &&
+      location.pathname==='/summaries.html' && document.querySelector('.wl-sync')?.dataset.phase==='synced';
+    if (!active() || document.hidden) return;
+    event.preventDefault();
+    const report=fields=>button.dispatchEvent(new CustomEvent('watchlater-batch',{
+      detail:JSON.stringify({request,...fields})
+    }));
+    reading=true;
+    try {
+      if (attempted.has(job) || !await pendingShare(input) || !active() || document.hidden) return;
+      attempted.add(job);
+      const result=await chrome.runtime.sendMessage({type:'luna-web-captions',id});
+      if (button.isConnected && button.dataset.request===request) report({id,result});
+    } catch { /* An interrupted save remains available for a manual retry. */ }
+    finally { reading=false; report({done:true}); }
+  });
   // Freeze a small list at the trusted click. One prompt names every URL
   // and navigation, cancellation or a hidden library stops the batch.
-  let reading=false;
   document.addEventListener('click',async event=>{
     const button=event.target.closest?.('button[data-caption-batch]');
     if (!button || !event.isTrusted || event.button!==0 || document.hidden || reading) return;
