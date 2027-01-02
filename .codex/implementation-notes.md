@@ -8,7 +8,8 @@ The [product guide](../apps/README.md) covers restore, account recovery, permiss
 | --- | --- |
 | [Library](https://watchlater-library.charlie-36f.workers.dev/) | Worker `watchlater-library` version `fc7606ac-c9ca-48b5-8c04-5d70b89c2b95`. The public build from `77dcb4e` has offline hash `97eb749ee0b8a11d`. |
 | [Player](https://watchlater-player.charlie-36f.workers.dev/) | Worker `watchlater-player` version `ae305bc1-b09b-4ae8-92e7-b7464b2e1e04`. Use the Library to load it. The player expects a trusted parent. |
-| Chrome 1.38.1 (local build) | `/Volumes/Storage/DevCaches/watchlater/video-speed-chrome/web-pip-captions-01a2c944/chrome/watchlater-chrome-1.38.1.zip` has SHA-256 `1525754b0c0493eaa329aeba87eaaeb429eb2009902360524dde14980d98e80f`. Clean rebuild matched. No store submission. |
+| Chrome 1.38.2 (local build) | `/Volumes/Storage/DevCaches/watchlater/video-speed-chrome/web-save-pip-01a2c944/chrome/watchlater-chrome-1.38.2.zip` has SHA-256 `4b93362e18f6a8e0257ce9ffd8d2d1cb404b67df55c24d593e14c3a548c3a583`. Clean rebuild matched. No store submission. |
+| Chrome 1.38.1 (previous build) | `/Volumes/Storage/DevCaches/watchlater/video-speed-chrome/web-pip-captions-01a2c944/chrome/watchlater-chrome-1.38.1.zip` has SHA-256 `1525754b0c0493eaa329aeba87eaaeb429eb2009902360524dde14980d98e80f`. Clean rebuild matched. No store submission. |
 | Chrome 1.38.0 (previous build) | `/Volumes/Storage/DevCaches/watchlater/video-speed-chrome/overlay-destination-01a2c944/chrome/web-summaries/watchlater-chrome-1.38.0.zip` has SHA-256 `86bca5e8a999002f4df9af487714fadb48501a23f0be518dbf09642023ac96ac`. The clean rebuild matched. No store submission. |
 | Chrome 1.36.1 (previous build) | `/Volumes/Storage/DevCaches/watchlater/video-speed-chrome/queue-main-01a2c944/chrome/watchlater-chrome-1.36.1.zip` has SHA-256 `056dacaacc6ca6f05b4675ff831f631cdd5e5c8f7a8a1954e8c6dfa3f3423cee`. Tested unpacked in a clean profile. No store submission. |
 | Chrome 1.34.0 (previous build) | `/Volumes/Storage/DevCaches/watchlater/video-speed-chrome/chrome/release-a37f726/watchlater-chrome-1.34.0.zip` has SHA-256 `b768cc18ae2e626db55fba9ff176bf98928aadbc716befe2717e250f41151c6d`. The clean release build produced the same ZIP. |
@@ -19,6 +20,9 @@ On YouTube, the sparkle defaults to Local extension. Web app uses its own OpenAI
 Only the signed-in client can publish selected fields to agents. A stale publication pauses access. The Worker can decrypt that selection when serving an authorised agent. Agent proposals require a decision from the account owner. Avoid sharing token values in diagnostics. Provider calls can use API credits.
 
 ## Web navigation, captions and PiP
+
+- Version 1.38.2 shares the fresh YouTube caption read for one Both click. Each library still generates independently. In a disposable Helium profile, one click produced one request per mock provider, no prompt and a web summary that synced to a second profile. The deployed library already supports this exchange.
+- A library click does not reach a cross-origin YouTube embed through postMessage. After a denied PiP request the extension can relay a still-active gesture to the requesting document. With no recent interaction Chromium can still reject PiP. Helium tests used synthetic video, real tab and window changes and a return from a closed window. Reload the unpacked extension and refresh existing YouTube and library tabs.
 
 - [PR #135](https://github.com/charlietaylorco/video-controls-chrome/pull/135) moves sync and account access to the bottom of View settings. Old web bookmarks for Recent saves and YT Lists lead to Summaries. The iOS bridge still opens the original tools. Preserve the shared records when changing backups.
 - Normal overlay saves keep available captions before web key setup. For older saves, Generate summary offers one confirmed caption read for that video. Reload the extension and reopen existing tabs to use the new companion scripts.

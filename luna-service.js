@@ -837,10 +837,16 @@
     // Both summary generation and first chats on older saves use the same
     // temporary-tab owner and blocking rule. Never overlap caption reads.
     let reading = Promise.resolve();
-    function captions(row,signal) {
+    // A Both click shares only its fresh YouTube read. Local translation,
+    // stored transcripts and generation never cross library boundaries.
+    function captureOnce(capture,load) {
+      if (!capture) return load();
+      return capture.raw ||= load();
+    }
+    function captions(row,signal,capture) {
       const result = reading.then(async () => {
         if (signal?.aborted || (await db(row.id))?.job !== row.job) return {error:'changed'};
-        const raw = await read(api,row,signal);
+        const raw = await captureOnce(capture,()=>read(api,row,signal));
         if (signal?.aborted) return {error:'stopped'};
         if (raw.error) return raw;
         let translating = false;
@@ -864,9 +870,9 @@
     const chat = MVSLunaChat.create(api,HOST,db,captions,notify);
     const queue = [];
     let running = false;
-    async function run(row) {
+    async function run(row,capture) {
       if (!await update(row, { status: 'captions' })) return;
-      const transcript = await captions(row);
+      const transcript = await captions(row,undefined,capture);
       if (transcript.error) return update(row, { status: 'failed', error: transcript.error });
       const title = clean(transcript.title, 500) || row.title;
       const fields = metadata(row, transcript);
@@ -922,8 +928,8 @@
       running = true;
       try {
         while (queue.length) {
-          const row = queue.shift();
-          try { await run(row); }
+          const {row,capture} = queue.shift();
+          try { await run(row,capture); }
           catch { await update(row, { status: 'failed', error: 'interrupted' }).catch(() => {}); }
         }
       } finally { running = false; }
@@ -932,7 +938,7 @@
     // changed. Only jobs that hadn't started are safe to run automatically.
     async function resumeJobs() {
       for (const row of (await db()).sort((a,b) => a.savedAt - b.savedAt)) {
-        if (row.status === 'queued') queue.push(row);
+        if (row.status === 'queued') queue.push({row});
         else if (pending(row)) await update(row, { status: 'failed', error: 'interrupted' });
       }
       void drain();
@@ -964,13 +970,16 @@
         });
       } finally { previewing = false; }
     }
-    async function freshCaptions(id,permitted) {
-      const result = reading.then(async()=>{
+    async function freshCaptions(id,permitted,capture) {
+      const result = capture?.raw || reading.then(async()=>{
         if (!await permitted()) return {error:'interrupted'};
-        return read(api,{id,videoUrl:'https://www.youtube.com/watch?v='+id});
+        return captureOnce(capture,()=>read(api,{id,videoUrl:'https://www.youtube.com/watch?v='+id}));
       });
-      reading = result.then(()=>{},()=>{});
+      if (!capture?.raw) reading = result.then(()=>{},()=>{});
       const data = await result;
+      // Preserve the web fallback if the first tab had no transcript. Never
+      // retry an interrupted read or send a second generation request.
+      if (capture && data?.error === 'no_captions') return freshCaptions(id,permitted);
       if (data?.id !== id || typeof data.content !== 'string' || !data.content.trim() || data.content.length > 1000000)
         return {error:['too_long','interrupted'].includes(data?.error)?data.error:'no_captions'};
       const cues = [];
@@ -1066,7 +1075,7 @@
       if ((await db(id))?.job !== msg.job) return {error:'changed'};
       return {suggestion:result.suggestion};
     }
-    async function handle(msg, sender, saveWeb) {
+    async function handle(msg, sender, saveWeb, capture) {
       const panel = sender.url === sidebar;
       if (sender.id !== api.runtime.id || sender.tab?.incognito ||
           sender.documentLifecycle && sender.documentLifecycle !== 'active') return { error: 'forbidden' };
@@ -1079,6 +1088,15 @@
       if (msg.type === 'luna-web-captions') return previewCaptions(msg.id,sender);
       const local = sender.url === library;
       const youtube = sender.frameId === 0 && MVSReaderCore.youtubeOrigin(sender.url) && Number.isInteger(sender.tab?.id);
+      if (msg.type === 'luna-overlay-both') {
+        if (!saveWeb || !(youtube || embed)) return {error:'forbidden'};
+        // Start both immediately so opening the sidebar keeps the click's
+        // activation. A failure at one destination mustn't cancel the other.
+        const shared = {};
+        const save = type=>handle({...msg,type},sender,saveWeb,shared).catch(()=>({error:'storage'}));
+        const [local,web] = await Promise.all([save('luna-add'),save('luna-overlay-web')]);
+        return {local,web};
+      }
       if (msg.type === 'luna-overlay-web') {
         const id = videoUrl && new URL(videoUrl).searchParams.get('v');
         if (!saveWeb || !(youtube || embed) || !/^[\w-]{11}$/.test(id || '')) return {error:'forbidden'};
@@ -1088,8 +1106,8 @@
           durationSeconds:MVSReaderCore.durationSeconds(msg.durationSeconds)};
         if (msg.saveOnly === false) video.generate = true;
         return saveWeb(api.tabs,video,async () => {
-          if (!video.generate || !await ready) return {error:'interrupted'};
-          const transcript = await freshCaptions(id,optedIn);
+          if (!video.generate || !await ready || !await optedIn()) return {error:'interrupted'};
+          const transcript = await freshCaptions(id,optedIn,capture);
           return await optedIn() ? transcript : {error:'interrupted'};
         });
       }
@@ -1316,7 +1334,10 @@
       }
       notify();
       if (msg.type !== 'luna-add' && next?.job !== msg.job) chat.cancel(id,msg.job);
-      if (next?.status === 'queued' && ['luna-add','luna-retry','luna-analyse'].includes(msg.type)) { queue.push(next); void drain(); }
+      if (next?.status === 'queued' && ['luna-add','luna-retry','luna-analyse'].includes(msg.type)) {
+        queue.push({row:next,capture});
+        void drain();
+      }
       if (msg.type === 'luna-retry') return {ok:true,job:next.job};
       return selectVideo({ok:true});
     }

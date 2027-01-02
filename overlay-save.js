@@ -17,7 +17,7 @@ globalThis.MVSOverlaySave = (() => {
     try {
       opening ||= findLibrary(tabs).finally(() => { opening = null; });
       let tab = await opening;
-      const deadline = Date.now() + 12000;
+      const deadline = Date.now() + (video.generate ? 30000 : 12000);
       while (Date.now() < deadline) {
         if (tab.incognito) break;
         if (isLogin(tab.pendingUrl || tab.url)) return {error:'sign_in'};

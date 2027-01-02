@@ -1977,7 +1977,7 @@
   };
 
   const getMessageTimeout = (message) => {
-    if (message?.type === "luna-overlay-web") return message.saveOnly ? 18000 : 150000;
+    if (message?.type === "luna-overlay-web" || message?.type === "luna-overlay-both") return message.saveOnly ? 18000 : 150000;
     if (message?.type === "download-x-video") {
       return 30000;
     }
@@ -2771,18 +2771,20 @@
         ...globalThis.MVSReaderDuration?.capture({ source: card || source, videoUrl: pageUrl, card: Boolean(card) })
       };
       // Start the local request inside the click so Chrome can open the sidebar.
-      const local = destination !== "web" && sendRuntimeMessage({
-        type: "luna-add", ...video, saveOnly, sidebar: !saveOnly && opensSummarySidebar(),
+      const local = destination !== "web", web = destination !== "local";
+      const request = sendRuntimeMessage({
+        type: local && web ? "luna-overlay-both" : web ? "luna-overlay-web" : "luna-add",
+        ...video, saveOnly, sidebar: local && !saveOnly && opensSummarySidebar(),
         watching: !card && window.MVSYouTubeSpeedKeys?.started?.(),
         ...(!card && window.MVSYouTubeSpeedKeys?.position?.())
       });
-      const web = destination !== "local" && sendRuntimeMessage({type:"luna-overlay-web", ...video, saveOnly});
       if (web) {
         setButtonLoading(button);
         showPendingFeedback(saveOnly ? "Saving to Watchlater…" : "Preparing web summary…");
       }
-      const [localResult, webResult] = await Promise.all([local, web]);
-      const response = localResult?.response, remote = webResult?.response;
+      const {response: result} = await request;
+      const response = local && web ? result?.local : result;
+      const remote = local && web ? result?.web : result;
       if (getCurrentContextSource() !== source || getSummaryUrl(source) !== pageUrl || destination !== overlayDestination) return;
       if (web) {
         const ok = remote?.ok && (!local || response?.ok);

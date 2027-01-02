@@ -3,13 +3,30 @@
   if (window.top !== window || location.origin !== 'https://watchlater-library.charlie-36f.workers.dev' ||
       location.pathname !== '/summaries.html' || chrome.extension?.inIncognitoContext) return;
   document.documentElement.setAttribute('data-watchlater-captions','1');
+  // Closing another browser window can skip onFocusChanged. Don't leave
+  // the library marked away after the viewer has returned to it.
+  let away = !document.hasFocus();
+  function focusChanged(state) {
+    away = state !== 'back';
+    document.dispatchEvent(new CustomEvent('watchlater-focus',{detail:state}));
+  }
+  for (const type of ['focus','pointerdown','keydown']) {
+    window.addEventListener(type,event=>{
+      if (away && event.isTrusted && !document.hidden && document.hasFocus()) focusChanged('back');
+    },true);
+  }
   // Only the extension can initiate an overlay save. The page gets one
   // reply port, never access to extension storage or runtime messaging.
   const pending = new Map();
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (sender.id !== chrome.runtime.id || sender.tab || location.pathname !== '/summaries.html') return;
     if (message.type === 'watchlater-focus') {
-      document.dispatchEvent(new CustomEvent('watchlater-focus',{detail:message.state}));
+      focusChanged(message.state);
+      return;
+    }
+    if (message.type === 'watchlater-pip-request') {
+      if (navigator.userActivation.isActive)
+        void chrome.runtime.sendMessage({type:'watchlater-pip-activate',player:message.player}).catch(()=>{});
       return;
     }
     const phase = document.querySelector('.wl-sync')?.dataset.phase;
@@ -27,7 +44,9 @@
       pending.delete(continuation.token);
     }
     const {port1, port2} = new MessageChannel();
-    const timer = setTimeout(() => { port1.close(); reply({error:'unavailable'}); }, 4000);
+    // The signed-in tab is usually in the background. Give a large encrypted
+    // library time to commit the save and issue its one-use transcript token.
+    const timer = setTimeout(() => { port1.close(); reply({error:'unavailable'}); }, video.generate ? 30000 : 4000);
     port1.onmessage = ({data}) => {
       clearTimeout(timer);
       port1.close();
