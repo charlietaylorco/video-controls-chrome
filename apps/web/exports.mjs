@@ -82,13 +82,20 @@ export async function exportContent(app,singleId) {
   const pick=node('details',undefined,'wl-picker');
   const pickTitle=node('summary');
   const filters=node('div',undefined,'wl-sections');
-  filters.append(labeled('Channel',author),labeled('Category',category),labeled('Saved from',days),labeled('Through',end));
+  const queue = MVSQueueFilters(render);
+  const queueBar = node('div',undefined,'wl-queue-filters');
+  queueBar.append(queue.trigger,queue.pills,queue.panel);
+  const queueRows = new Map(rows.filter(row=>row.lists?.queuePosition).map(row=>[row.id,
+    {topic:row.category,lists:row.lists.memberships.map(list=>list.id)}]));
+  queue.update(queueRows.values(),Array.from(lists,([id,name])=>({id,name})));
+  const categoryField=labeled('Category',category);
+  filters.append(labeled('Channel',author),categoryField,labeled('Saved from',days),labeled('Through',end));
   const results=node('div',undefined,'wl-results');
   const selectAll=action('Select all',()=>{excluded.clear();render();},'wl-link');
   const selectNone=action('Clear selection',()=>{excluded=new Set(available.map(r=>r.id));render();},'wl-link');
   const commands=node('div',undefined,'wl-inline');
   commands.append(selectAll,selectNone);
-  pick.append(pickTitle,search,filters,commands,results);
+  pick.append(pickTitle,search,queueBar,filters,commands,results);
   const include=node('fieldset',undefined,'wl-include');
   include.append(node('legend','Include with title and video details'),choices.root);
   const excerpt=node('input');
@@ -148,13 +155,17 @@ export async function exportContent(app,singleId) {
     const source=scope.value==='one'?[records.get(singleId)].filter(Boolean):
       scope.value==='shown'?fromGrid.map(id=>records.get(id)).filter(Boolean):rows;
     const status=['one','shown','all'].includes(scope.value)||scope.value.startsWith('list:')?'':scope.value;
+    const queued=status==='queued';
+    queueBar.hidden=!queued;
+    categoryField.hidden=queued;
     const list=scope.value.startsWith('list:')?scope.value.slice(5):'';
     const after=days.value?new Date(days.value+'T00:00:00').toISOString():'';
     const tomorrow=end.value?new Date(end.value+'T00:00:00'):null;
     if (tomorrow) tomorrow.setDate(tomorrow.getDate()+1);
     const before=tomorrow?.toISOString();
-    available=source.filter(row=>matches(row,{status,list,query:search.value,category:category.value,author:author.value,after,before}));
-    if (status==='queued') available.sort((a,b)=>a.lists.queuePosition-b.lists.queuePosition);
+    const query={status,list,query:search.value,category:queued?'':category.value,author:author.value,after,before};
+    available=source.filter(row=>matches(row,query) && (!queued || queue.matches(queueRows.get(row.id))));
+    if (queued) available.sort((a,b)=>a.lists.queuePosition-b.lists.queuePosition);
     results.replaceChildren();
     function more(start=0) {
       for (const row of available.slice(start,start+80)) {

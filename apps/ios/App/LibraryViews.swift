@@ -114,29 +114,42 @@ enum QueueTab: String, CaseIterable {
 struct QueueView: View {
     @Environment(Session.self) private var session
     @State private var showHidden = false
+    @State private var filter = QueueFilter()
+    @State private var filtering = false
 
     var body: some View {
-        let queue = QueueTab.upNext.videos(in: session.library, includeHidden: showHidden)
-        let progress = QueueTab.inProgress.videos(in: session.library, includeHidden: showHidden)
+        let queued = QueueTab.upNext.videos(in: session.library, includeHidden: showHidden)
+        let unfinished = QueueTab.inProgress.videos(in: session.library, includeHidden: showHidden)
+        let queue = queued.filter(filter.matches)
+        let progress = unfinished.filter(filter.matches)
         let upNext = session.queueTab == .upNext
         let videos = upNext ? queue : progress
         NavigationStack {
             VStack(spacing: 8) {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 7) {
-                        ForEach(QueueTab.allCases, id: \.self) { tab in
-                            LibraryPill(title: tab.rawValue, selected: session.queueTab == tab,
-                                        count: tab == .upNext ? queue.count : progress.count) {
-                                session.queueTab = tab
-                            }
-                            .accessibilityIdentifier(tab == .upNext ? "queue.next" : "queue.progress")
-                        }
-                    }.padding(.horizontal, 16)
-                }.scrollIndicators(.hidden)
+                HStack(spacing: 4) {
+                    ScrollView(.horizontal) {
+                        queueTabs(queue.count, progress.count)
+                    }.scrollIndicators(.hidden)
+                    Button("Filter queue", systemImage: filter.active ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle") {
+                        filtering = true
+                    }
+                    .labelStyle(.iconOnly).font(.title3).frame(width: 44, height: 44)
+                    .padding(.trailing, 10)
+                }
+                .sheet(isPresented: $filtering) {
+                    QueueFilterSheet(filter: $filter, candidates: queued + unfinished, lists: session.library.lists)
+                        .presentationDetents([.medium, .large])
+                }
+                if filter.active {
+                    QueueFilterPills(filter: $filter, lists: session.library.lists)
+                }
                 LibraryCards(videos: videos, numbered: upNext)
                     .id(session.queueTab)
                     .overlay {
-                        if videos.isEmpty {
+                        if videos.isEmpty && filter.active {
+                            ContentUnavailableView("No matching videos", systemImage: "line.3.horizontal.decrease.circle",
+                                description: Text("Remove a filter or choose more categories or lists."))
+                        } else if videos.isEmpty {
                             ContentUnavailableView(upNext ? "Your queue is clear" : "Nothing in progress",
                                 systemImage: upNext ? "list.bullet.rectangle" : "play.circle",
                                 description: Text(upNext ? "Add a video to your queue from Library." :
@@ -151,7 +164,7 @@ struct QueueView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     if upNext, let first = queue.first {
-                        NavigationLink { VideoDetailView(reference: first.reference, queued: true) } label: {
+                        NavigationLink { VideoDetailView(reference: first.reference, queueFilter: filter) } label: {
                             Label("Play queue", systemImage: "play.fill")
                         }
                     }
@@ -165,6 +178,105 @@ struct QueueView: View {
                 }
             }
         }
+    }
+    private func queueTabs(_ queued: Int, _ unfinished: Int) -> some View {
+        HStack(spacing: 7) {
+            ForEach(QueueTab.allCases, id: \.self) { tab in
+                LibraryPill(title: tab.rawValue, selected: session.queueTab == tab,
+                            count: tab == .upNext ? queued : unfinished) {
+                    session.queueTab = tab
+                }
+                .accessibilityIdentifier(tab == .upNext ? "queue.next" : "queue.progress")
+            }
+        }.padding(.horizontal, 16)
+    }
+}
+
+private func categoryTitle(_ key: String) -> String {
+    key.isEmpty ? "Uncategorised" : key.prefix(1).uppercased() + key.dropFirst()
+}
+
+private struct QueueFilterPills: View {
+    @Binding var filter: QueueFilter
+    let lists: [VideoList]
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                ForEach(filter.categories.sorted(), id: \.self) { key in
+                    pill(categoryTitle(key), kind: "category") { filter.categories.remove(key) }
+                }
+                ForEach(filter.lists.sorted(), id: \.self) { id in
+                    pill(lists.first { $0.id == id }?.name ?? "Removed list", kind: "list") { filter.lists.remove(id) }
+                }
+            }.padding(.horizontal, 16)
+        }.scrollIndicators(.hidden)
+    }
+
+    private func pill(_ title: String, kind: String, remove: @escaping () -> Void) -> some View {
+        Button(action: remove) {
+            HStack(spacing: 7) {
+                Text(title).lineLimit(1)
+                Image(systemName: "xmark").font(.caption2.bold())
+            }
+            .font(.subheadline.weight(.medium))
+            .padding(.vertical, 7).padding(.horizontal, 12)
+            .background(.tint.opacity(0.12), in: Capsule())
+            .frame(minHeight: 44).contentShape(Rectangle())
+        }.accessibilityLabel("Remove \(kind) filter · \(title)")
+    }
+}
+
+private struct QueueFilterSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var filter: QueueFilter
+    let candidates: [Video]
+    let lists: [VideoList]
+
+    var body: some View {
+        let categories = filter.categories.union(candidates.map(\.category))
+        let ids = filter.lists.union(candidates.flatMap(\.lists))
+        NavigationStack {
+            List {
+                Section("Categories") {
+                    ForEach(categories.sorted { categoryTitle($0) < categoryTitle($1) }, id: \.self) { key in
+                        choice(categoryTitle(key), key: key, selected: $filter.categories)
+                    }
+                }
+                if !ids.isEmpty {
+                    Section("Lists") {
+                        ForEach(lists.filter { ids.contains($0.id) }) { list in
+                            choice(list.name, key: list.id, selected: $filter.lists)
+                        }
+                        ForEach(filter.lists.subtracting(lists.map(\.id)).sorted(), id: \.self) { id in
+                            choice("Removed list", key: id, selected: $filter.lists)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Queue filters")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Clear all") { filter = QueueFilter() }.disabled(!filter.active)
+                }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }
+    }
+
+    private func choice(_ title: String, key: String, selected: Binding<Set<String>>) -> some View {
+        let checked = selected.wrappedValue.contains(key)
+        return Button {
+            if checked { selected.wrappedValue.remove(key) }
+            else { selected.wrappedValue.insert(key) }
+        } label: {
+            HStack {
+                Text(title).foregroundStyle(.primary)
+                Spacer()
+                if checked { Image(systemName: "checkmark").foregroundStyle(.tint) }
+            }.contentShape(Rectangle())
+        }.accessibilityAddTraits(checked ? .isSelected : [])
     }
 }
 

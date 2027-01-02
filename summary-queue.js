@@ -3,6 +3,9 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   const toggle = document.querySelector('#queue-toggle');
   const menu = document.querySelector('#play-queue');
   const tabs = [...menu.querySelectorAll('[role=tab]')];
+  const filters = MVSQueueFilters(applyFilters);
+  menu.querySelector('.queue-history').before(filters.trigger);
+  menu.querySelector('header').after(filters.pills,filters.panel);
   const upNext = menu.querySelector('#up-next');
   const inProgress = menu.querySelector('#in-progress');
   const list = upNext.querySelector('ol');
@@ -57,6 +60,16 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   const motion = matchMedia('(prefers-reduced-motion: no-preference)');
   let entries = [], items = [], unfinished = [], migrate = false, cancelDrag, owner, byId, lists;
   let hasUnfinished = false;
+  // Keep the saved order (and card positions) independent of this tab's filters.
+  const {active:filtering,matches} = filters;
+  const visible = rows=>filtering() ? rows.filter(matches) : rows;
+  const nextItem = ()=>items.find(matches);
+  const drawFilters = ()=>filters.update([...items,...unfinished],lists);
+  function applyFilters() {
+    update(false);
+    if (!inProgress.hidden) drawProgress();
+    for (const scroll of menu.querySelectorAll('.queue-scroll')) scroll.scrollTop = 0;
+  }
   const ready = chrome.storage.local.get([key,hiddenKey,'summariesQueueDelay','summariesQueuePosition']).then(async data=>{
     includeHidden.checked = data[hiddenKey] === true;
     addFirst = data.summariesQueuePosition === 'top';
@@ -138,7 +151,10 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     // The library already supplies newest saves first for ties and old saves.
     unfinished.sort((a,b)=>(b.lastPlayedAt ?? 0)-(a.lastPlayedAt ?? 0));
     updateToggle();
-    if (!inProgress.hidden && menu.matches(':popover-open')) drawProgress();
+    if (menu.matches(':popover-open')) {
+      drawFilters();
+      if (!inProgress.hidden) drawProgress();
+    }
   }
   function reconcile(prune) {
     const valid = [];
@@ -198,22 +214,30 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   }
   function updateToggle() {
     toggle.hidden = !items.length && !hasUnfinished;
-    if (toggle.hidden) menu.hidePopover();
-    toggle.querySelector('span').textContent = items.length || '';
-    toggle.title = items.length ? 'Up next · ' + items[0].title : 'Queue · In progress';
-    tabs[0].querySelector('span').textContent = items.length;
-    tabs[1].querySelector('span').textContent = unfinished.length;
+    if (toggle.hidden) {
+      menu.hidePopover();
+      if (filtering()) filters.reset();
+    }
+    const queue = visible(items);
+    toggle.querySelector('span').textContent = items.length && filtering() ? queue.length+'/'+items.length : items.length || '';
+    toggle.title = queue.length ? 'Up next · ' + queue[0].title :
+      items.length ? 'Queue · No matches' : 'Queue · In progress';
+    tabs[0].querySelector('span').textContent = queue.length;
+    tabs[1].querySelector('span').textContent = visible(unfinished).length;
   }
   function update(shouldSave = true) {
     if (!confirm.hidden) setConfirm(false);
     if (shouldSave) persist();
-    if (!items.length) {
+    if (!nextItem()) {
       cancelCountdown();
-      if (!upNext.hidden) menu.hidePopover();
+      if (!items.length && !upNext.hidden) menu.hidePopover();
     } else if (pending) showCountdown();
     updateToggle();
     refreshButtons();
-    if (!upNext.hidden && menu.matches(':popover-open')) draw();
+    if (menu.matches(':popover-open')) {
+      if (!upNext.hidden) draw();
+      else drawFilters();
+    }
   }
   function take(id) {
     const index = items.findIndex(row=>row.id === id);
@@ -343,7 +367,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
       persist();
     }
     refreshButtons(node.dataset.video);
-    if (current() === node && items.length && !document.querySelector('dialog[open]')) schedule(node);
+    if (current() === node && nextItem() && !document.querySelector('dialog[open]')) schedule(node);
     if (owner === node) owner = null;
     if (menu.matches(':popover-open')) showCurrent();
   }
@@ -394,10 +418,11 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
       archive.querySelector('span').textContent = MVSSummaryClient.archiveControl(archive,row,change);
       finished.querySelector('.queue-delete').onclick = event=>requestDelete(event,row);
     }
-    const {title,videoUrl,duration} = items[0];
+    const upcomingRow = nextItem();
+    const {title,videoUrl,duration} = upcomingRow;
     upcoming.querySelector('strong').textContent = title;
     upcoming.querySelector('.queue-next-meta').textContent = [
-      MVSLunaInsights.creators(items[0])[0]?.name,MVSReaderCore.formatVideoDuration(duration)
+      MVSLunaInsights.creators(upcomingRow)[0]?.name,MVSReaderCore.formatVideoDuration(duration)
     ].filter(Boolean).join(' · ');
     if (pending.nextUrl !== videoUrl) {
       clearThumbnail();
@@ -467,7 +492,7 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     // inherit from a closed player or a dismissed end screen.
     if (player?.open) return player.rate;
   }
-  function start(row = items[0],seconds) {
+  function start(row = nextItem(),seconds) {
     if (!row) return;
     menu.hidePopover();
     const previous = current();
@@ -500,7 +525,8 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   }
   function showRemaining(playing) {
     const rate = nextRate() ?? 1;
-    const videos = playing ? [playing,...items.filter(row=>row.id !== playing.id)] : items;
+    const queue = visible(items);
+    const videos = playing ? [playing,...queue.filter(row=>row.id !== playing.id)] : queue;
     let total = 0, partial = false;
     for (const row of videos) {
       const point = cards.get(row.id)?.player?.position;
@@ -588,10 +614,12 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     if (playing) describe(now,playing,seconds=>{
       if (current()?.dataset.video === playing.id) resume(playing,seconds);
     });
-    remaining.hidden = !playing && !items.length;
+    const hasNext = !!nextItem();
+    remaining.hidden = !playing && !hasNext;
     if (!remaining.hidden) showRemaining(playing);
-    primary.hidden = !items.length;
-    clear.hidden = !items.length;
+    primary.hidden = clear.hidden = !hasNext;
+    clear.textContent = filtering() ? 'Clear matches' : 'Clear queue';
+    confirm.querySelector('strong').textContent = filtering() ? 'Clear matching videos?' : 'Clear queue?';
     const first = now.hidden && !pending;
     primary.textContent = autoplay ? (first ? 'Play queue' : 'Play next') :
       (first ? 'Open first video' : 'Open next');
@@ -610,9 +638,13 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     play(row,previous,seconds);
   }
   function move(id,index,focusOptions) {
-    const from = items.findIndex(row=>row.id === id);
-    if (from < 0 || index === from || index < 0 || index >= items.length) return;
-    items.splice(index,0,...items.splice(from,1));
+    const queue = items.filter(matches);
+    const from = queue.findIndex(row=>row.id === id);
+    if (from < 0 || index === from || index < 0 || index >= queue.length) return;
+    queue.splice(index,0,...queue.splice(from,1));
+    // Only permute matching slots. Hidden rows keep their exact positions.
+    let i = 0;
+    items = items.map(row=>matches(row) ? queue[i++] : row);
     update();
     list.children[index].querySelector('.move-action').focus(focusOptions);
   }
@@ -620,10 +652,10 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
     const active = document.activeElement;
     const key = active.closest('.queue-resume')?.dataset.key;
     resumeList.replaceChildren();
-    inProgress.querySelector('.queue-empty').textContent = hasUnfinished ?
+    inProgress.querySelector('.queue-empty').textContent = filtering() ? 'No unfinished videos match these filters.' : hasUnfinished ?
       'Your unfinished videos are on hidden lists.' :
       'Videos appear here from 5% watched until you reach 95%.';
-    for (const row of unfinished) {
+    for (const row of visible(unfinished)) {
       const entry = resumeTemplate.content.firstElementChild.cloneNode(true);
       entry.dataset.key = row.id;
       const run = entry.querySelector('.run-action');
@@ -637,16 +669,20 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
   }
   function draw() {
     cancelDrag?.();
+    drawFilters();
     if (!inProgress.hidden) return drawProgress();
     showCurrent();
     list.replaceChildren();
-    for (const [index,row] of items.entries()) {
+    upNext.querySelector('.queue-empty').textContent = filtering() ?
+      'No queued videos match these filters.' : 'Add a video to choose what plays next.';
+    const queue = visible(items);
+    for (const [index,row] of queue.entries()) {
       const entry = template.content.firstElementChild.cloneNode(true);
       entry.dataset.key = row.id;
       const handle = entry.querySelector('.move-action');
       handle.title = 'Drag or use ↑ and ↓ to reorder · Home for top · End for bottom';
       handle.ariaLabel = 'Move ' + row.title;
-      for (const [side,key,target] of [['top','Home',0],['bottom','End',items.length-1]]) {
+      for (const [side,key,target] of [['top','Home',0],['bottom','End',queue.length-1]]) {
         const button = entry.querySelector('.queue-'+side);
         button.ariaLabel = button.title+' · '+row.title;
         button.disabled = index === target;
@@ -667,7 +703,9 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
       drop.onclick = ()=>{
         take(row.id);
         update();
-        list.children[Math.min(index,items.length-1)]?.querySelector('.remove-queued').focus();
+        const neighbor = list.children[Math.min(index,list.children.length-1)];
+        if (neighbor) neighbor.querySelector('.remove-queued').focus();
+        else if (menu.matches(':popover-open')) filters.trigger.focus();
       };
       list.append(entry);
     }
@@ -717,7 +755,11 @@ globalThis.MVSSummaryQueue = function createQueue({cards,play,focus,feedback,lab
       cancel.click();
     }
   });
-  confirm.querySelector('.destructive').onclick = ()=>{ inFlight.clear(); items = []; update(); };
+  confirm.querySelector('.destructive').onclick = ()=>{
+    if (!filtering()) inFlight.clear();
+    items = items.filter(row=>!matches(row));
+    update();
+  };
   primary.onclick = ()=>start();
   function queued(id) { return inFlight.has(id) || items.some(item=>item.id===id); }
   function enqueue({id,savedAt},first=addFirst) {

@@ -3,14 +3,14 @@ import SwiftUI
 struct VideoDetailView: View {
     let reference: VideoReference
     var match: LibraryMatch?
-    var queued = false
+    var queueFilter: QueueFilter?
     @State private var next: VideoReference?
     @State private var speed = 1.0
     @Environment(Session.self) private var session
 
     var body: some View {
         if let video = session.library.find(next ?? reference) {
-            WatchScreen(video:video, match:next == nil ? match : nil, queued:queued, initialSpeed:speed) { item, rate in
+            WatchScreen(video:video, match:next == nil ? match : nil, queueFilter:queueFilter, initialSpeed:speed) { item, rate in
                 speed = rate
                 next = item
             }.id(video.reference)
@@ -31,7 +31,8 @@ private struct WatchScreen: View {
     @Environment(\.verticalSizeClass) private var vertical
     let video: Video
     let match: LibraryMatch?
-    let queued: Bool
+    let queueFilter: QueueFilter?
+    private var queued: Bool { queueFilter != nil }
     let initialSpeed: Double
     let advance: (VideoReference, Double) -> Void
     @State private var player = VideoPlayer()
@@ -310,11 +311,11 @@ private struct WatchScreen: View {
     }
 
     private func finishQueueItem() async {
-        guard queued, player.ended else { return }
+        guard let queueFilter, player.ended else { return }
         do {
             try await session.perform("queue",video.fields.merging(["action":"remove"]) { old,_ in old })
             try await session.refresh()
-            guard let item = session.library.queue.first, item.reference != video.reference else { return }
+            guard let item = session.library.queue.first(where: queueFilter.matches), item.reference != video.reference else { return }
             next = item
             guard session.preferences.autoplay else { return }
             for remaining in (0..<session.preferences.delay).reversed() {
@@ -324,7 +325,7 @@ private struct WatchScreen: View {
             countdown = nil
             if !Task.isCancelled && !player.companion && !dirty && !saving && !focused && player.panel == .summary &&
                 scenePhase == .active && !session.showingWeb && session.youtube == nil &&
-                session.library.queue.first?.reference == item.reference {
+                session.library.queue.first(where: queueFilter.matches)?.reference == item.reference {
                 advance(item.reference,player.rate)
             }
         } catch is CancellationError {} catch { session.notify(error.localizedDescription) }

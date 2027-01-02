@@ -155,6 +155,8 @@ export function matches(row,filters={}) {
       status==='unwatched'?row.watched||row.archived||row.supplemental:status==='archived'?!row.archived:
       status==='active'?row.archived||row.supplemental:status==='watching'?!row.watching:
       status==='reader'?!row.reader:status && status!==row.status) return false;
+  if (filters.categories?.length && !filters.categories.includes(row.category||'Uncategorised')) return false;
+  if (filters.lists?.length && !row.lists?.memberships.some(l=>filters.lists.includes(l.id))) return false;
   return !query || !!searchHit(row,query);
 }
 export function select(records,selected,filters) {

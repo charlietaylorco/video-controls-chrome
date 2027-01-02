@@ -105,12 +105,32 @@ private struct TestStore: InboxStore {
     #expect(try await inbox.entries(for: username).isEmpty)
 }
 
-private func video(_ id: String, lists: [String] = [], queue: Int = 0,
+private func video(_ id: String, category: String = "Science", lists: [String] = [], queue: Int = 0,
                    archived: Bool = false, watching: Bool = false, played: Double = 0) -> Video {
-    Video(id: id, savedAt: 12, title: "Météo & Mountains", author: "Harri", category: "Science",
+    Video(id: id, savedAt: 12, title: "Météo & Mountains", author: "Harri", category: category,
           duration: 125, resume: 42, played: played, watched: false, watching: watching, archived: archived,
           notes: true, chat: false, reviewed: false, summary: false, rating: "", lists: lists, status: "saved",
           queue: queue, playing: false)
+}
+
+@Test func queueFiltersIntersectAfterVisibilityAndKeepPlaybackOrder() {
+    let hidden = VideoList(id: "hidden", name: "Later", hidden: true)
+    let a = video("abcdefghijk", category: "design", lists: ["read"], queue: 1, watching: true)
+    let b = video("1234567890_", category: "travel", lists: ["shortlist",hidden.id], queue: 2, watching: true)
+    let c = video("-----------", category: "", lists: ["shortlist"], queue: 3, watching: true, played: 5)
+    let library = Library(lists: [hidden], items: [c,b,a])
+    var filter = QueueFilter(categories: ["design","travel"], lists: ["shortlist"])
+    #expect(library.queue.first(where: filter.matches) == b)
+    #expect(library.selection(.watching).filter(filter.matches).isEmpty)
+    #expect(library.selection(.watching, includeHidden: true).filter(filter.matches) == [b])
+    filter.lists.insert("read")
+    #expect(library.queue.filter(filter.matches) == [a,b])
+    filter.categories.remove("travel")
+    #expect(library.queue.filter(filter.matches) == [a])
+    filter.categories = [""]
+    #expect(library.queue.filter(filter.matches) == [c])
+    filter = QueueFilter()
+    #expect(library.queue.filter(filter.matches) == [a,b,c])
 }
 
 @Test func nativeLibraryPreservesExplicitQueueAndHiddenListSemantics() {

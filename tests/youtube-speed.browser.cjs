@@ -4050,6 +4050,81 @@ test('Summaries filtering keeps the playing frame and advances its queue outside
   assert.equal(await page.locator('.video').count(),0);
 });
 
+test('Summaries queue filters both tabs by multiple categories and lists without disturbing other positions',async t=>{
+  const {page,worker,ids,menu,order,add,video,card} = await queueFixture(t);
+  await worker.evaluate(async ids=>{
+    const db = MVSLuna.storage(indexedDB);
+    const second = (await db.library({name:'Later'})).id;
+    for (const [i,id] of ids.entries()) await db(id,row=>({...row,
+      topic:['travel','design','design','science',''][i],
+      lists:i===2 ? [] : [i===3 ? second : 'shortlist'],watching:true,resumeSeconds:10,resumeDuration:100,lastPlayedAt:i}));
+  },ids.slice(0,5));
+  t.after(()=>worker.evaluate(async ()=>{
+    const db = MVSLuna.storage(indexedDB);
+    const {id,revision} = (await db.library()).lists.find(list=>list.name==='Later');
+    await db.library({id,revision,remove:true});
+  }));
+  await page.reload();
+  for (const i of [0,1,2,3]) await add(i);
+  await page.fill('#query','dusk');
+  await page.setViewportSize({width:320,height:480});
+  await page.click('#queue-toggle');
+  const filter = menu.getByRole('button',{name:'Filter queue'});
+  const panel = menu.getByRole('dialog',{name:'Queue filters'});
+  const check = name=>panel.getByRole('checkbox',{name,exact:true}).check();
+  const remove = name=>menu.getByRole('button',{name:'Remove '+name}).click();
+  assert.equal(await menu.locator('.queue-filter-pill').count(),0);
+  await filter.click();
+  await check('Design');
+  assert.deepEqual(await order(),[ids[1],ids[2]]);
+  await check('Science');
+  assert.deepEqual(await order(),ids.slice(1,4));
+  await check('Shortlist');
+  assert.deepEqual(await order(),[ids[1]]);
+  await check('Later');
+  if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'queue-choices.png')});
+  await panel.getByText('Done').click();
+  assert.equal(await menu.locator('.queue-filter-pill').count(),4);
+  assert.deepEqual(await order(),[ids[1],ids[3]]);
+  assert.equal(await menu.locator('#in-progress-tab span').innerText(),'2');
+  assert.match(await menu.locator('.queue-remaining').innerText(),/^2 videos · /);
+  assert.ok(await menu.evaluate(el=>el.scrollWidth<=el.clientWidth && el.scrollHeight<=el.clientHeight));
+  if (process.env.MVS_TEST_OUTPUT) await menu.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'queue-filtered.png')});
+  await menu.locator('#in-progress-tab').click();
+  assert.deepEqual(await menu.locator('.queue-resume').evaluateAll(rows=>rows.map(r=>r.dataset.key)),[ids[3],ids[1]]);
+  await menu.locator('#up-next-tab').click();
+  await menu.locator('.move-action').first().press('End');
+  assert.deepEqual(await order(),[ids[3],ids[1]]);
+  await remove('list filter · Later');
+  assert.deepEqual(await order(),[ids[1]]);
+  await filter.click();
+  await panel.getByText('Clear all').click();
+  assert.deepEqual(await order(),[ids[0],ids[3],ids[2],ids[1]]);
+  for (const name of ['Science','Design','Later','Shortlist']) await check(name);
+  await page.keyboard.press('Escape');
+  await panel.waitFor({state:'hidden'});
+  await menu.locator('.primary').click();
+  await video(3).evaluate(v=>{v.currentTime=v.duration;});
+  await video(1).waitFor();
+  await page.waitForFunction(()=>document.querySelector('#up-next-tab span').textContent==='0');
+  await video(1).evaluate(v=>{v.currentTime=v.duration;});
+  await card(1).locator('progress[aria-valuetext=Watched]').waitFor({state:'attached'});
+  assert.equal(await page.textContent('#queue-toggle span'),'0/2');
+  assert.equal(await card(0).locator('iframe').count(),0);
+  await page.click('#queue-toggle');
+  assert.ok(await menu.locator('#up-next .queue-empty').isVisible());
+  assert.ok(await menu.locator('.primary').isHidden());
+  await remove('list filter · Later');
+  await remove('list filter · Shortlist');
+  assert.deepEqual(await order(),[ids[2]]);
+  await menu.locator('.clear-queue').click();
+  await menu.locator('.destructive').click();
+  await remove('category filter · Science');
+  await remove('category filter · Design');
+  assert.deepEqual(await order(),[ids[0]]);
+  assert.equal(await page.inputValue('#query'),'dusk');
+});
+
 test('Summaries queue keeps In progress sorted by actual play, separately from Up next and the grid',async t=>{
   const {page,worker,ids,menu,card,order,video} = await queueFixture(t,{autoplay:false});
   await worker.evaluate(async ids=>{
@@ -4137,8 +4212,14 @@ test('Summaries queue can include hidden lists even with no visible unfinished v
   await page.click('#queue-toggle');
   assert.ok(await control.isChecked());
   assert.equal(await row.count(),1);
+  await menu.getByRole('button',{name:'Filter queue'}).click();
+  await menu.getByRole('checkbox',{name:'Later'}).check();
+  await menu.getByText('Done',{exact:true}).click();
+  assert.equal(await page.textContent('#queue-toggle span'),'');
   await worker.evaluate(()=>chrome.storage.local.set({summariesQueueIncludeHidden:false}));
   await row.waitFor({state:'detached'});
+  await menu.getByRole('button',{name:'Remove list filter · Later'}).click();
+  assert.equal(await row.count(),0);
   assert.ok(!await control.isChecked());
   assert.equal(await page.innerText('#total'),'7 of 8');
 });
