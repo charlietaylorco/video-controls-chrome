@@ -314,8 +314,8 @@ const destination = document.getElementById('overlay-destination');
 if (!globalThis.Watchlater && destination) {
   const hints = {
     local: 'The sparkle summarises in this browser and opens the sidebar on watch pages.',
-    web: 'Save without a summary to Watchlater. Sign in to the web app in this browser first.',
-    both: 'Summarise locally and save the video to Watchlater without a second summary. Sign in to the web app in this browser first.'
+    web: 'Sign in to Watchlater in this browser. The sparkle sends captions when needed and uses your web API key. ⌘-click or Ctrl-click to save only.',
+    both: 'Summarise twice using your local and web keys. This can charge both accounts. Watchlater receives captions when needed. ⌘-click or Ctrl-click to save only.'
   };
   let saved = 'local';
   function renderDestination(value) {

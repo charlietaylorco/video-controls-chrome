@@ -12,7 +12,8 @@ globalThis.MVSOverlaySave = (() => {
       candidates.find(tab => isLogin(tab.pendingUrl || tab.url)) ||
       tabs.create({url:library, active:false});
   }
-  return async (tabs, video) => {
+  const generating = new Map();
+  async function save(tabs, video, readCaptions) {
     try {
       opening ||= findLibrary(tabs).finally(() => { opening = null; });
       let tab = await opening;
@@ -26,7 +27,19 @@ globalThis.MVSOverlaySave = (() => {
           const state = await tabs.sendMessage(tab.id, {type:'overlay-ready'}, {frameId:0}).catch(() => null);
           if (!state) return {error:'reload'};
           if (state.signedOut) return {error:'sign_in'};
-          if (state.ready) return await tabs.sendMessage(tab.id, {type:'overlay-save', video}, {frameId:0});
+          if (state.ready) {
+            const send = continuation => tabs.sendMessage(tab.id, {type:'overlay-save', video, continuation}, {frameId:0});
+            const saved = await send();
+            if (!video.generate || !saved?.ok || saved.summary !== 'captions') return saved;
+            try {
+              const transcript = await readCaptions();
+              if (transcript.error === 'interrupted') return {ok:true,summary:'interrupted'};
+              const result = await send({token:saved.token, transcript});
+              return result?.ok ? result : {error:'changed'};
+            } catch {
+              return {ok:true,summary:'interrupted'};
+            }
+          }
         }
         await new Promise(resolve => setTimeout(resolve, 200));
         tab = await tabs.get(tab.id);
@@ -35,5 +48,12 @@ globalThis.MVSOverlaySave = (() => {
       // A closed tab or an interrupted response cannot confirm a save.
     }
     return {error:'unavailable'};
+  }
+  return (tabs, video, readCaptions) => {
+    if (!video.generate) return save(tabs,video);
+    if (!generating.has(video.id)) {
+      generating.set(video.id,save(tabs,video,readCaptions).finally(()=>generating.delete(video.id)));
+    }
+    return generating.get(video.id);
   };
 })();

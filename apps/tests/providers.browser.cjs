@@ -235,3 +235,46 @@ test('caption translation is optional and never overwrites the file supplied by 
   assert.deepEqual(source,{content:'Nieve Hielo',cues:[[0,0],[6,12]]});
   await remove(page,account);
 });
+
+test('overlay summaries use the web key, preserve existing work and reject stale captions',async t=>{
+  const browser=await open(t),account=testAccount(),requests=[];
+  const {page}=await device(t,browser,{setup:ctx=>ctx.route('**/api/generate',route=>{
+    requests.push(route.request().postDataJSON());
+    return route.fulfill({json:{summary:'- Glaciers flow downhill.'}});
+  })});
+  await login(page,account,true);
+  const video={id:'abcdefghijk',title:'Glaciers',generate:true};
+  const overlay=(item=video,continuation)=>page.evaluate(
+    ([item,continuation])=>Watchlater.saveOverlayVideo(item,continuation),[item,continuation]);
+  const transcript={content:'Snow and ice',cues:[[0,4],[5,8]]};
+  assert.equal((await overlay()).summary,'setup');
+  await menu(page,'Web connections');
+  await current(page).getByLabel('OpenAI API key').fill(key);
+  await button(current(page),'Save connections').click();
+  await page.getByRole('dialog',{name:'Web connections'}).waitFor({state:'hidden'});
+  await button(current(page),'Close').click();
+  assert.equal((await overlay({...video,generate:false})).summary,undefined);
+  const first=await overlay();
+  assert.equal(first.summary,'captions');
+  assert.equal((await overlay(video,{token:first.token})).summary,'no_captions');
+  const {token}=await overlay();
+  const other={...video,id:'abcdefghijl'};
+  assert.equal((await overlay(other,{token,transcript})).error,'changed');
+  assert.equal((await overlay(video,{token,transcript})).summary,'queued');
+  assert.equal((await overlay(video,{token,transcript})).error,'changed');
+  await page.locator('#videos .summary-text').filter({hasText:'Glaciers flow downhill.'}).waitFor();
+  assert.equal((await overlay()).summary,'ready');
+  const stale=await overlay(other);
+  await page.evaluate(async id=>{
+    const send=Watchlater.browser.runtime.sendMessage;
+    const item=(await send({type:'luna-list'})).items.find(v=>v.id===id);
+    await send({type:'luna-delete',pageUrl:item.videoUrl,job:item.job,savedAt:item.savedAt});
+  },other.id);
+  assert.equal((await overlay(other,{token:stale.token,transcript})).error,'changed');
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].key,key);
+  assert.equal(requests[0].data.content,transcript.content);
+  assert.deepEqual(requests[0].data.cues,transcript.cues);
+  await synced(page);
+  await remove(page,account);
+});

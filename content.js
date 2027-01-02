@@ -1977,7 +1977,7 @@
   };
 
   const getMessageTimeout = (message) => {
-    if (message?.type === "luna-overlay-web") return 18000;
+    if (message?.type === "luna-overlay-web") return message.saveOnly ? 18000 : 150000;
     if (message?.type === "download-x-video") {
       return 30000;
     }
@@ -2776,10 +2776,10 @@
         watching: !card && window.MVSYouTubeSpeedKeys?.started?.(),
         ...(!card && window.MVSYouTubeSpeedKeys?.position?.())
       });
-      const web = destination !== "local" && sendRuntimeMessage({type:"luna-overlay-web", ...video});
+      const web = destination !== "local" && sendRuntimeMessage({type:"luna-overlay-web", ...video, saveOnly});
       if (web) {
         setButtonLoading(button);
-        showPendingFeedback("Saving to Watchlater…");
+        showPendingFeedback(saveOnly ? "Saving to Watchlater…" : "Preparing web summary…");
       }
       const [localResult, webResult] = await Promise.all([local, web]);
       const response = localResult?.response, remote = webResult?.response;
@@ -2793,9 +2793,15 @@
           const reason = signIn ? "Sign in, then retry." : remote?.error === "reload" ?
             "Reload Watchlater and retry." : "Web save unconfirmed.";
           showFeedback("error", prefix + reason, webLibrary, signIn ? "Sign in" : "Check");
+        } else if (!saveOnly && !["queued","ready"].includes(remote.summary)) {
+          const issue = remote.summary === "setup" ? "Add a web API key." :
+            remote.summary === "no_captions" ? "Add a transcript on web." :
+            remote.summary === "reload" ? "Reload Watchlater and retry." : "Web summary interrupted.";
+          showFeedback("error", (ok ? local ? "Saved to both. " : "Saved on web. " : "Web only. ") + issue, webLibrary, "View");
         } else if (!ok) showFeedback("error", "Saved on web. Local save failed.", webLibrary, "View");
         else if (response?.sidebarError) showFeedback("error", "Saved to both. Sidebar unavailable.", "#luna", "View");
-        else showFeedback("success", local ? "Saved locally and on web" :
+        else showFeedback("success", remote.summary === "queued" ? (local ? "Saved locally. Web summary queued" : "Web summary queued") :
+          local ? "Saved locally and on web" :
           remote.exists ? "Already in web app" : "Saved to web app", webLibrary, "View");
         return;
       }
@@ -2960,9 +2966,9 @@
     const savedLabel = opensSummarySidebar() ? "Open summary in sidebar" : "Saved in Summaries";
     const label = deletedUrl ? "Deleted from Summaries. Click to summarise again" :
       item ? savedLabel : "Summarise in Watchlater";
-    const action = overlayDestination === "web" ? "Save to Watchlater web app" :
-      overlayDestination === "both" ? (item ? "Saved locally · Save to web app" : "Summarise locally and save to web app") : label;
-    lunaButton.title = item || overlayDestination === "web" ? action : action + " · ⌘-click to save without a summary";
+    const action = overlayDestination === "web" ? "Summarise in Watchlater web app" :
+      overlayDestination === "both" ? (item ? "Saved locally · Summarise on web" : "Summarise locally and on web") : label;
+    lunaButton.title = item && overlayDestination === "local" ? action : action + " · ⌘-click to save without a summary";
     lunaButton.setAttribute("aria-label", action);
     lunaPreview?.update();
   };

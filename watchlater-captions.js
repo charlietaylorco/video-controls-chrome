@@ -5,6 +5,7 @@
   document.documentElement.setAttribute('data-watchlater-captions','1');
   // Only the extension can initiate an overlay save. The page gets one
   // reply port, never access to extension storage or runtime messaging.
+  const pending = new Map();
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (sender.id !== chrome.runtime.id || sender.tab || location.pathname !== '/summaries.html') return;
     const phase = document.querySelector('.wl-sync')?.dataset.phase;
@@ -15,12 +16,27 @@
       return;
     }
     if (message.type !== 'overlay-save' || !ready) return;
+    // Never forward captions after navigation, sign-out or a different save.
+    const {video,continuation} = message;
+    if (continuation) {
+      if (pending.get(continuation.token) !== video.id) { reply({error:'changed'}); return; }
+      pending.delete(continuation.token);
+    }
     const {port1, port2} = new MessageChannel();
     const timer = setTimeout(() => { port1.close(); reply({error:'unavailable'}); }, 4000);
     port1.onmessage = ({data}) => {
       clearTimeout(timer);
       port1.close();
-      reply(data?.ok === true ? {ok:true, exists:data.exists === true} : {error:'unavailable'});
+      if (data?.ok !== true) { reply({error:'unavailable'}); return; }
+      const result = {ok:true, exists:data.exists === true};
+      if (video.generate && ['ready','queued','setup','no_captions','reload'].includes(data.summary)) result.summary = data.summary;
+      if (video.generate && !continuation && data.summary === 'captions' && /^[\da-f-]{36}$/.test(data.token)) {
+        pending.set(data.token,video.id);
+        setTimeout(()=>pending.delete(data.token),180000);
+        result.summary = 'captions';
+        result.token = data.token;
+      }
+      reply(result);
     };
     window.postMessage(message, location.origin, [port2]);
     return true;

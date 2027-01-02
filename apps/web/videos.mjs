@@ -163,6 +163,48 @@ export function installVideos(app) {
     if (generate) return app.library({type:'luna-retry',pageUrl,job:row.job});
     return {...reply,id};
   }
+  // Save first. Only request fresh captions when this account can generate
+  // and has no transcript. A continuation belongs to this document and job.
+  const requests=new Map();
+  async function overlay({id,title,author,durationSeconds,generate},continuation) {
+    if (!/^[\w-]{11}$/.test(id||'')) return {error:'invalid'};
+    const pageUrl='https://www.youtube.com/watch?v='+id;
+    let reply,transcript,job;
+    if (continuation) {
+      const request=requests.get(continuation.token);
+      if (!request || request.id!==id) return {error:'changed'};
+      requests.delete(continuation.token);
+      ({reply,job}=request);
+      transcript=continuation.transcript;
+    } else {
+      reply=await app.library({type:'luna-add',pageUrl,title,author,durationSeconds,saveOnly:true});
+      if (!reply.ok || generate!==true) return reply;
+    }
+    const row=await db(id);
+    if (!row || (continuation && row.job!==job)) return {error:'changed'};
+    if (row.summary) return {...reply,summary:'ready'};
+    if (!['saved','failed'].includes(row.status)) return {...reply,summary:'queued'};
+    const {openai,creator}=await store.personal.get(['openai','creator']);
+    if (!openai) return {...reply,summary:'setup'};
+    const previous=await db.transcript(id,row.job);
+    if (previous.error) return previous;
+    if (!previous.content) {
+      if (!continuation) {
+        const token=crypto.randomUUID();
+        requests.set(token,{id,reply,job:row.job});
+        setTimeout(()=>requests.delete(token),180000);
+        return {...reply,summary:'captions',token};
+      }
+      if (typeof transcript?.content==='string' && transcript.content.trim() && transcript.content.length<=1000000) {
+        const saved=await db.chat(id,row.job,{transcript,onlyIfMissing:true});
+        if (saved.error) return saved;
+      } else if (!creator) return {...reply,summary:'no_captions'};
+    }
+    // The normal queue changes the job atomically, so racing clicks cannot
+    // start two paid jobs for the same save.
+    const result=await app.library({type:'luna-retry',pageUrl,job:row.job});
+    return result.ok ? {...reply,summary:'queued'} : result;
+  }
   async function add(pageUrl) {
     const submit=$('#url-form [type=submit]');
     if (submit.disabled) return {message:'Saving…'};
@@ -213,5 +255,5 @@ export function installVideos(app) {
     }
     return true;
   }
-  return {setup,add,save,attach,ready};
+  return {setup,add,save,overlay,attach,ready};
 }

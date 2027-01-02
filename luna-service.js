@@ -409,20 +409,20 @@
     };
     // Heavy captions and private turns stay out of grid, preview and library reads.
     // Bind each operation to the current generation, including delayed model replies.
-    transact.chat = async (id, job, {transcript, loadSource, edit} = {}) => {
+    transact.chat = async (id, job, {transcript, loadSource, edit, onlyIfMissing} = {}) => {
       const db = await open();
       return new Promise((resolve,reject) => {
         const tx = db.transaction(['videos','library'], transcript || edit ? 'readwrite' : 'readonly');
         const store = tx.objectStore('library'), key = 'chat:' + id;
         const video = tx.objectStore('videos').get(id);
-        const source = loadSource && store.get('transcript:' + id);
+        const source = (loadSource || onlyIfMissing) && store.get('transcript:' + id);
         const request = store.get(key);
         let result = {error:'changed'};
         request.onsuccess = () => {
           const row = video.result;
           if (!row || row.job !== job) return;
           let thread = request.result || {turns:[],revision:''};
-          if (transcript) {
+          if (transcript && !(onlyIfMissing && source.result?.content)) {
             forgetTranscript(id);
             const {content,cues} = transcript;
             store.put({content,cues},'transcript:' + id);
@@ -958,25 +958,30 @@
       if (!await ready || previewing) return {error:'busy'};
       previewing = true;
       try {
-        const result = reading.then(async()=>{
+        return await freshCaptions(id,async()=>{
           const tab = await api.tabs.get(sender.tab.id);
-          if (!tab.active || tab.pendingUrl || !permitted(tab.url)) return {error:'interrupted'};
-          return read(api,{id,videoUrl:'https://www.youtube.com/watch?v='+id});
+          return tab.active && !tab.pendingUrl && permitted(tab.url);
         });
-        reading = result.then(()=>{},()=>{});
-        const data = await result;
-        if (data?.id !== id || typeof data.content !== 'string' || !data.content.trim() || data.content.length > 1000000)
-          return {error:['too_long','interrupted'].includes(data?.error)?data.error:'no_captions'};
-        const cues = [];
-        for (const pair of Array.isArray(data.cues)?data.cues:[]) {
-          if (!Array.isArray(pair)) continue;
-          const [index,seconds] = pair;
-          if (Number.isSafeInteger(index) && index > (cues.at(-1)?.[0] ?? -1) && index < data.content.length &&
-              Number.isSafeInteger(seconds) && seconds >= (cues.at(-1)?.[1] ?? 0) && seconds <= 864000)
-            cues.push([index,seconds]);
-        }
-        return {id,content:data.content,cues};
       } finally { previewing = false; }
+    }
+    async function freshCaptions(id,permitted) {
+      const result = reading.then(async()=>{
+        if (!await permitted()) return {error:'interrupted'};
+        return read(api,{id,videoUrl:'https://www.youtube.com/watch?v='+id});
+      });
+      reading = result.then(()=>{},()=>{});
+      const data = await result;
+      if (data?.id !== id || typeof data.content !== 'string' || !data.content.trim() || data.content.length > 1000000)
+        return {error:['too_long','interrupted'].includes(data?.error)?data.error:'no_captions'};
+      const cues = [];
+      for (const pair of Array.isArray(data.cues)?data.cues:[]) {
+        if (!Array.isArray(pair)) continue;
+        const [index,seconds] = pair;
+        if (Number.isSafeInteger(index) && index > (cues.at(-1)?.[0] ?? -1) && index < data.content.length &&
+            Number.isSafeInteger(seconds) && seconds >= (cues.at(-1)?.[1] ?? 0) && seconds <= 864000)
+          cues.push([index,seconds]);
+      }
+      return {id,content:data.content,cues};
     }
     // Older summaries can acquire bylines without opening tabs or regenerating.
     const lookups = new Map();
@@ -1077,10 +1082,16 @@
       if (msg.type === 'luna-overlay-web') {
         const id = videoUrl && new URL(videoUrl).searchParams.get('v');
         if (!saveWeb || !(youtube || embed) || !/^[\w-]{11}$/.test(id || '')) return {error:'forbidden'};
-        const {overlaySaveDestination} = await api.storage.local.get('overlaySaveDestination');
-        if (!['web','both'].includes(overlaySaveDestination)) return {error:'forbidden'};
-        return saveWeb(api.tabs, {id, title:clean(msg.title,500), author:clean(msg.author,200),
-          durationSeconds:MVSReaderCore.durationSeconds(msg.durationSeconds)});
+        const optedIn = async () => ['web','both'].includes((await api.storage.local.get('overlaySaveDestination')).overlaySaveDestination);
+        if (!await optedIn()) return {error:'forbidden'};
+        const video = {id, title:clean(msg.title,500), author:clean(msg.author,200),
+          durationSeconds:MVSReaderCore.durationSeconds(msg.durationSeconds)};
+        if (msg.saveOnly === false) video.generate = true;
+        return saveWeb(api.tabs,video,async () => {
+          if (!video.generate || !await ready) return {error:'interrupted'};
+          const transcript = await freshCaptions(id,optedIn);
+          return await optedIn() ? transcript : {error:'interrupted'};
+        });
       }
       // Some Chromium builds expose visible documents in inactive tabs.
       // Require the session's nonce, exact URL and a fresh browser-level check.
