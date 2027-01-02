@@ -25,9 +25,9 @@
   // Moving the frame to a different parent would restart YouTube.
   let tracked, pausedFloat, pinned;
   const visibility = new IntersectionObserver(entries=>{
-    for (const {target,intersectionRatio,boundingClientRect} of entries) {
+    for (const {target,intersectionRatio} of entries) {
       if (target !== tracked || pinned) continue;
-      const floating = intersectionRatio < .5 && boundingClientRect.top < 0;
+      const floating = intersectionRatio < .5;
       target.classList.toggle('floating-video',floating);
       if (!floating && pausedFloat) {
         pausedFloat = null;
