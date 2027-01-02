@@ -124,7 +124,12 @@
     if (event.data?.type!=='summary-pip') return;
     const {action,digit,seconds}=event.data;
     const reply=value=>event.ports[0]?.postMessage(value);
-    if (action==='position') return reply(ready?Math.floor(video.currentTime):null);
+    if (action==='position') {
+      if (!ready) return reply(null);
+      if (!event.data.precise) return reply(Math.floor(video.currentTime));
+      if (video.ended) return reply(null);
+      return reply({seconds:player.getCurrentTime(),rate:state===1 && !video.seeking ? video.playbackRate : 0});
+    }
     if (action==='seek'||action==='play-at') return jump(seconds,action==='play-at',reply);
     if (!ready) return;
     if (action==='pause') player.pauseVideo();

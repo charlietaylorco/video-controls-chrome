@@ -2,84 +2,106 @@
 (() => {
   const {send,errors} = MVSSummaryClient;
   const noteLocation = globalThis.Watchlater ? 'Syncs with your library' : 'Only in this browser';
-  // Group short caption cues for reading. Retain the untimed text before
-  // the first cue and use only actual saved times for links.
+  const {prepare,wordAt} = MVSSummaryTranscript;
   function showTranscript(container,row,{content,cues,error}) {
     if (error || !content) {
       container.textContent = error ? errors[error] || errors.storage : 'No transcript saved for this video.';
       return [];
     }
+    const {intro,lines} = prepare(content,cues);
     const fragment = document.createDocumentFragment();
-    const timed = [];
-    for (const [offset,seconds] of cues || []) {
-      const prior = timed.at(-1);
-      if (!Number.isSafeInteger(offset) || offset < 0 || offset >= content.length ||
-          !Number.isSafeInteger(seconds) || seconds < 0 ||
-          prior && (offset <= prior.offset || seconds < prior.seconds)) continue;
-      timed.push({offset,seconds});
-    }
-    const intro = content.slice(0,timed[0]?.offset).trim();
     if (intro) {
       const p = document.createElement('p');
       p.textContent = intro;
       fragment.append(p);
     }
-    let group, paragraph, first;
-    for (const [i,cue] of timed.entries()) {
-      if (!first) {
-        first = cue;
-        paragraph = document.createElement('p');
-        const link = document.createElement('a');
-        link.className = 'chat-time';
-        link.href = row.videoUrl+'&t='+cue.seconds+'s';
-        link.target = '_blank';
-        link.rel = 'noreferrer';
-        link.textContent = MVSLunaPoints.timestamp(cue.seconds);
-        paragraph.append(link,' ');
-        // Let Chromium skip layout for offscreen groups of paragraphs.
+    let group, paragraph;
+    function phrase(cue,text,newParagraph) {
+      if (newParagraph) {
         if (!group || group.childElementCount === 12) {
           group = document.createElement('div');
           fragment.append(group);
         }
+        paragraph = document.createElement('p');
         group.append(paragraph);
-      }
-      const next = timed[i+1];
-      let text = content.slice(cue.offset,next?.offset);
-      if (first === cue) text = text.trimStart();
-      if (!next || next.seconds-first.seconds >= 20 || next.offset-first.offset >= 280) {
-        text = text.trimEnd();
-        first = null;
-      }
-      cue.element = document.createElement('span');
-      cue.element.textContent = text;
-      paragraph.append(cue.element);
+      } else if (cue.space) paragraph.append(' ');
+      const link = document.createElement('a');
+      link.href = row.videoUrl+'&t='+cue.seconds+'s';
+      link.target = '_blank';
+      link.rel = 'noreferrer';
+      link.textContent = text;
+      paragraph.append(link);
+      return link;
+    }
+    for (const cue of lines) {
+      cue.element = phrase(cue,cue.text.slice(0,cue.split).trimEnd(),cue.paragraph);
+      if (cue.split) cue.tail = phrase(cue,cue.text.slice(cue.split),true);
     }
     container.replaceChildren(fragment);
-    return timed;
+    return lines;
   }
 
   // Read only the matching player while a timed transcript is on screen.
   function followTranscript(container,resume,readTime) {
-    let cues = [], active, visible, timer, request = 0, scrollTop = 0, lineTop, paused = false;
-    function captionAt(seconds) {
-      if (!Number.isFinite(seconds)) return;
-      // The last cue at or before the playhead, including after a backward seek.
+    let cues = [], active, spoken, visible, timer, request = 0, scrollTop = 0, lineTop, paused = false;
+    function mark(link,on) {
+      if (!link) return;
+      const paragraph = link.parentElement;
+      paragraph.classList.toggle('speaking',on);
+      paragraph.parentElement.classList.toggle('speaking',on);
+      if (on) link.setAttribute('aria-current','time');
+      else {
+        link.removeAttribute('aria-current');
+        if (link.childElementCount) link.textContent = link.textContent;
+      }
+    }
+    function paint(seconds) {
+      // Find the last cue at or before the playhead, even after a reverse seek.
       let low = 0, high = cues.length;
       while (low < high) {
         const mid = Math.floor((low+high)/2);
         if (cues[mid].seconds <= seconds) low = mid+1;
         else high = mid;
       }
-      return cues[low-1]?.element;
+      const cue = cues[low-1];
+      const end = cue && wordAt(cue,cues[low],seconds);
+      const tail = cue?.tail && end > cue.split;
+      const link = tail ? cue.tail : cue?.element;
+      const offset = tail ? end-cue.split : end;
+      container.classList.toggle('before-first',!link && Number.isFinite(seconds));
+      if (active === link && spoken === offset) return;
+      if (active !== link) {
+        mark(active,false);
+        active = link;
+        mark(active,true);
+        resume.hidden = !paused || !active;
+      }
+      spoken = offset;
+      if (!active) return;
+      // Only the current phrase needs two runs, even on a two-hour video.
+      const text = active.textContent;
+      if (offset < text.length) {
+        const rest = document.createElement('span');
+        rest.textContent = text.slice(offset);
+        active.replaceChildren(text.slice(0,offset),rest);
+      } else if (active.childElementCount) active.textContent = text;
+      if (!paused) reveal();
     }
     function reveal() {
       if (!active) return;
-      const box = container.getBoundingClientRect(), line = active.getBoundingClientRect();
-      lineTop = line.top - box.top;
+      const box = container.getBoundingClientRect();
+      let line = active.getBoundingClientRect();
+      // A single imported cue can be taller than the entire transcript.
+      if (line.height > box.height) {
+        const range = document.createRange();
+        range.selectNodeContents(active.firstChild);
+        line = Array.from(range.getClientRects()).at(-1) || line;
+      }
+      lineTop = active.getBoundingClientRect().top-box.top;
       if (line.top >= box.top && line.bottom <= box.bottom) return;
       // Keep the outer panel and the video in place.
       const before = container.scrollTop;
-      container.scrollTop += lineTop - box.height*.3;
+      container.scrollTop += line.top-box.top - Math.min(box.height*.3,Math.max(0,box.height-line.height));
       scrollTop = container.scrollTop;
       lineTop -= scrollTop-before;
     }
@@ -91,9 +113,12 @@
       paused = true;
       resume.hidden = !active;
     };
-    resume.onclick = ()=>{
+    function rejoin() {
       paused = false;
       resume.hidden = true;
+    }
+    resume.onclick = ()=>{
+      rejoin();
       container.focus({preventScroll:true});
       reveal();
     };
@@ -102,17 +127,25 @@
       const ticket = ++request;
       if (!visible || document.hidden || !cues.length) return;
       async function tick() {
-        const seconds = await readTime();
+        const clock = await readTime(true);
         if (ticket !== request) return;
-        const next = captionAt(seconds);
-        if (next !== active) {
-          active?.removeAttribute('aria-current');
-          active = next;
-          active?.setAttribute('aria-current','time');
-          resume.hidden = !paused || !active;
-          if (!paused) reveal();
+        const seconds = Number.isFinite(clock?.seconds) ? clock.seconds : undefined;
+        const rate = Number.isFinite(clock?.rate) && clock.rate > 0 ? clock.rate : 0;
+        paint(seconds);
+        // Use fractional playhead samples, interpolating only until the next
+        // poll. Paused players and unavailable videos need no animation.
+        if (!rate || seconds === undefined) {
+          timer = setTimeout(tick,400);
+          return;
         }
-        timer = setTimeout(tick,500);
+        const sampled = performance.now();
+        function advance() {
+          const elapsed = performance.now()-sampled;
+          if (elapsed >= 390) return void tick();
+          paint(seconds+elapsed*rate/1000);
+          timer = setTimeout(advance,80);
+        }
+        timer = setTimeout(advance,80);
       }
       void tick();
     }
@@ -121,14 +154,15 @@
       sync();
     }).observe(container);
     document.addEventListener('visibilitychange',sync);
-    return (next = [])=>{
+    function set(next = []) {
       cues = next;
-      active = undefined;
-      paused = false;
-      resume.hidden = true;
+      active = spoken = undefined;
+      rejoin();
+      container.classList.remove('before-first');
       container.scrollTop = scrollTop = 0;
       sync();
-    };
+    }
+    return {set,rejoin};
   }
   function create({refresh,beforeOpen,watch,collapsed,onToggle,onPadToggle,readTime}) {
     const host = document.querySelector('#video-tools');
@@ -343,10 +377,10 @@
     let enabled = false, readId = 0;
     async function readTranscript() {
       const ticket = ++readId;
-      follow();
+      follow.set();
       transcript.textContent = 'Loading saved transcript…';
       const result = await send('transcript',{pageUrl:row.videoUrl,job:row.job});
-      if (ticket === readId) follow(showTranscript(transcript,row,result));
+      if (ticket === readId) follow.set(showTranscript(transcript,row,result));
     }
     function setTranscript(open) {
       transcript.hidden = !open;
@@ -354,7 +388,7 @@
       if (open) void readTranscript();
       else {
         readId++;
-        follow();
+        follow.set();
         transcript.replaceChildren();
       }
       layout();
@@ -401,6 +435,11 @@
     transcript.onclick = event=>{
       const link = event.target.closest('a');
       if (!link || event.button || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      if (!getSelection().isCollapsed) {
+        event.preventDefault();
+        return;
+      }
+      follow.rejoin();
       const seconds = parseInt(new URL(link.href).searchParams.get('t'),10);
       if (watch?.(row,link,seconds)) event.preventDefault();
     };
@@ -788,7 +827,7 @@
     const isPeek = ()=>panelMode() === 'overlay' && !panel.classList.contains('from-summary');
     const player = row=>reviewPlayer || getPlayer(row.id);
     const tools = create({refresh,onToggle:syncButtons,
-      readTime:()=>player(current)?.readTime(),
+      readTime:precise=>player(current)?.readTime(precise),
       watch:(row,link,seconds)=>player(row)?.seek(link,seconds),beforeOpen:show,onPadToggle(open) {
       // Only peeks with the usual layout share a Scratchpad preference.
       if (!isPeek() || needsScratchpad(current)) return;

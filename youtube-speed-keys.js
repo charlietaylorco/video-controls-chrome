@@ -79,7 +79,8 @@
     if (message.type === 'summary-position' || message.type === 'summary-note-time') {
       const at = Math.floor(video.currentTime);
       if (!video.ended && Number.isFinite(video.duration) && at >= 0 && at < video.duration) {
-        if (message.type === 'summary-note-time') return reply({ok:true,seconds:at});
+        if (message.type === 'summary-note-time') return reply({ok:true,seconds:at,
+          clock:{seconds:video.currentTime,rate:video.paused || video.seeking || video.readyState < 3 ? 0 : video.playbackRate}});
         transfer = {video,url:window.location.href,token:crypto.randomUUID()};
         return reply({ok:true,seconds:at,token:transfer.token});
       }

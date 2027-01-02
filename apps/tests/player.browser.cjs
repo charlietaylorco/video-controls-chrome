@@ -166,3 +166,48 @@ test('retry recovers from a blocked YouTube API without leaving the expanded vid
   assert.equal(loads,2);
   await remove(page,account);
 });
+
+test('web captions follow words, pause for reading and seek by phrase without time labels',async t=>{
+  const browser=await open(t),account=testAccount();
+  const {page}=await device(t,browser,{setup:async context=>{
+    await context.route(playerOrigin+'/**',route=>route.continue());
+    await context.route('https://www.youtube.com/iframe_api',route=>route.fulfill({contentType:'text/javascript',body:youtube}));
+  }});
+  await login(page,account,true);
+  await page.evaluate(()=>Watchlater.browser.storage.local.set({summariesShowTranscript:true}));
+  await page.click('#add');
+  await page.fill('#url','https://youtu.be/abcdefghijk');
+  await page.click('#url-form summary');
+  await page.fill('#url-form textarea',[
+    '0:00 We followed the path',
+    '0:02 through the woods.',
+    '0:20 The sun was setting',
+    '0:22 beyond the horizon.',
+    ...Array.from({length:30},(_,i)=>'1:'+String(i).padStart(2,'0')+' The evening light fell across the valley.')
+  ].join('\n'));
+  await page.click('#url-form [type=submit]');
+  await page.click('#videos .thumbnail-link');
+  await page.locator('.wl-speeds').waitFor();
+  const frame=page.frame({url:url=>url.origin===playerOrigin});
+  await frame.evaluate(()=>{testPlayer.playVideo();testPlayer.position=.75;testPlayer.pauseVideo();});
+  await page.click('#videos .open-scratchpad');
+  await page.click('#transcript-toggle');
+  const transcript=page.locator('#transcript'),active=transcript.locator('[aria-current=time]');
+  await active.waitFor();
+  assert.equal(await transcript.locator('p').first().innerText(),'We followed the path through the woods.');
+  assert.equal(await active.evaluate(el=>el.firstChild.data),'We followed ');
+  assert.equal(await active.locator('span').innerText(),'the path');
+  assert.doesNotMatch(await transcript.innerText(),/\d+:\d\d/);
+  await screenshot(page,'caption-words');
+  await frame.evaluate(()=>testPlayer.position=86.6);
+  await page.waitForFunction(()=>document.querySelector('#transcript').scrollTop>0);
+  await transcript.press('Home');
+  await page.locator('#follow-playback').waitFor();
+  await page.waitForFunction(()=>document.querySelector('#transcript').scrollTop===0);
+  await transcript.getByText('through the woods.').click();
+  await frame.waitForFunction(()=>testPlayer.position===2);
+  await active.filter({hasText:'through the woods.'}).waitFor();
+  assert.ok(await page.locator('#follow-playback').isHidden());
+  assert.equal(await frame.evaluate(()=>testPlayer.state),2);
+  await remove(page,account);
+});
