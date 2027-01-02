@@ -7,7 +7,7 @@ export { Library } from './library.mjs';
 
 const access = new Set(['start','create','login','open-recovery','recover']);
 const providers = new Set(['generate','chat','metadata','reader','raindrop','channels','captions']);
-const library = new Set(['status','devices','logout','revoke','password','recovery','delete','read','write','cancel','confirm','agents']);
+const library = new Set(['status','devices','logout','revoke','password','recovery','delete','read','write','cancel','confirm','agents','shares']);
 
 async function agentRequest(request,env,url,auth=request.headers.get('Authorization')) {
   const origin=request.headers.get('Origin');
@@ -57,6 +57,14 @@ export default {
       if (request.headers.get('Origin') !== url.origin || request.headers.get('X-Watchlater') !== '1' ||
           !['same-origin','none',null].includes(request.headers.get('Sec-Fetch-Site'))) return fail('origin',403);
       const op = url.pathname.slice('/api/'.length);
+      if (op==='quick-save') {
+        // A device grant can only deposit one fixed-size encrypted link.
+        const input=await readJSON(request,1024);
+        if (typeof input?.name!=='string'||!namePattern.test(input.name)) return fail('invalid');
+        const ip=request.headers.get('CF-Connecting-IP')||'local';
+        if (!(await env.AGENT_LIMIT.limit({key:'share:'+ip})).success) return fail('rate',429);
+        return env.LIBRARIES.getByName(input.name).fetch(url,{method:'POST',body:JSON.stringify(input)});
+      }
       if (access.has(op)) {
         const ip = request.headers.get('CF-Connecting-IP') || 'local';
         if (!(await env.AUTH_LIMIT.limit({key:'ip:' + ip})).success) return fail('rate',429);

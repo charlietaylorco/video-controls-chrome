@@ -315,3 +315,57 @@ test('overlay destination defaults to local, switches live, and reports partial 
   assert.ok(!await row('webFail0001'));
   assert.equal(opened,2);
 });
+
+test('one confirmed batch reads only the selected shared videos without generating a summary',async t=>{
+  const {page,context}=await install(t,'');
+  const other='12345678901', opened=[];
+  await context.route(host+'/**',route=>{
+    const file=new URL(route.request().url()).pathname.slice(1);
+    if (file==='summaries.html') return route.fulfill({contentType:'text/html',body:`
+      <header class="page-header"></header>
+      <script type="module">
+        import {offerCaptions} from '/shares.mjs';
+        import {installVideos} from '/videos.mjs';
+        window.Watchlater={browser:{runtime:{onMessage:{addListener(){}}}}};
+        window.saved=[];
+        const db={
+          library:async()=>({lists:[{id:'private',hidden:true}],items:[
+            {id:'abcdefghijk',job:'first',needsCaptions:true},
+            {id:'12345678901',job:'second',needsCaptions:true},
+            {id:'xxxxxxxxxxx',needsCaptions:true,lists:['private']}
+          ]}),
+          chat:async(id,job,{transcript,onlyIfMissing})=>{saved.push({id,job,transcript,onlyIfMissing});return {};}
+        };
+        const app={db,emit(){},toast(){}};
+        offerCaptions({...app,videos:installVideos(app)});
+      </script>`});
+    if (!['shares.mjs','api.mjs','crypto.mjs','records.mjs','videos.mjs','transcripts.mjs','ui.mjs'].includes(file))
+      return route.abort();
+    return route.fulfill({contentType:'text/javascript',path:path.join(__dirname,'../apps/web',file)});
+  });
+  await context.route('https://www.youtube.com/watch**',r=>{
+    const video=new URL(r.request().url()).searchParams.get('v');
+    opened.push(video);
+    return r.fulfill({contentType:'text/html',body:youtube.replaceAll(id,video)});
+  });
+  await page.goto(host+'/summaries.html');
+  await page.bringToFront();
+  const button=page.getByText('Read captions',{exact:true});
+  let prompts=0;
+  page.on('dialog',async dialog=>{
+    assert.ok(dialog.message().includes(id) && dialog.message().includes(other));
+    assert.ok(!dialog.message().includes('xxxxxxxxxxx'));
+    if (++prompts===1) await dialog.dismiss(); else await dialog.accept();
+  });
+  await button.evaluate(node=>node.click());
+  assert.equal(prompts,0);
+  await button.click();
+  assert.deepEqual(opened,[]);
+  await button.click();
+  await page.waitForFunction(()=>saved.length===2);
+  assert.deepEqual(opened,[id,other]);
+  assert.equal(prompts,2);
+  const saved=await page.evaluate(()=>window.saved);
+  assert.deepEqual(saved.map(r=>[r.id,r.job,r.onlyIfMissing]),[[id,'first',true],[other,'second',true]]);
+  assert.match(saved[0].transcript.content,/Winter/);
+});

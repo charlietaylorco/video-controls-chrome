@@ -81,9 +81,10 @@ private struct KeychainInboxStore: InboxStore {
 // The account ID prevents delivery to a recreated or switched account.
 actor ShareInbox {
     enum Issue: LocalizedError {
-        case unavailable, changed, storage
+        case unavailable, changed, storage, invalid
         var errorDescription: String? {
             switch self {
+            case .invalid: "Choose a YouTube video, Short or live stream to save."
             case .unavailable: "Open Watchlater and sign in before sharing a video."
             case .changed: "The active account changed. Reopen Watchlater and try again."
             case .storage: "Couldn’t access shared links. Unlock your device and open Watchlater again."
@@ -92,6 +93,7 @@ actor ShareInbox {
     }
 
     private let target = "destination"
+    private let grantKey = "quick-save"
     private let settings = "playback"
     private var store: any InboxStore
 
@@ -111,11 +113,13 @@ actor ShareInbox {
     func select(_ account: Account?, discardPending: Bool = false) throws {
         if let account {
             if try account != destination() {
+                try store.remove(grantKey)
                 try store.remove(settings)
                 try store.put(target, JSONEncoder().encode(account))
             }
         } else {
             try store.remove(target)
+            try store.remove(grantKey)
             try store.remove(settings)
             if discardPending {
                 for key in try store.read(nil).keys where UUID(uuidString: key) != nil {
@@ -136,15 +140,40 @@ actor ShareInbox {
         return try JSONDecoder().decode(SafariPreferences.self, from: data)
     }
 
-    func append(_ link: VideoLink, title: String, to account: Account) throws {
+    func authorize(_ grant: ShareGrant, for account: Account) throws {
+        guard try destination() == account else { throw Issue.changed }
+        try store.put(grantKey, JSONEncoder().encode(grant))
+    }
+
+    enum Delivery { case sent, local }
+
+    func save(_ link: VideoLink, to account: Account, created: Date = Date(),
+              send: @Sendable (QuickSave) async throws -> Void = { try await $0.send() }) async throws -> Delivery {
+        let entry = try append(link, title: "", to: account, created: created)
+        guard let data = try store.read(grantKey)[grantKey],
+              let grant = try? JSONDecoder().decode(ShareGrant.self, from: data) else { return .local }
+        guard try destination() == account else { throw Issue.changed }
+        do {
+            try await send(QuickSave(link: link, created: created, user: account, grant: grant))
+        } catch {
+            guard try destination() == account else { throw Issue.changed }
+            return .local
+        }
+        try remove(entry)
+        return .sent
+    }
+
+    @discardableResult
+    func append(_ link: VideoLink, title: String, to account: Account, created: Date = Date()) throws -> IncomingSave {
         guard try destination() == account else { throw Issue.changed }
         let entry = IncomingSave(account: account, url: link.url,
-            title: String(decoding: title.trimmingCharacters(in: .whitespacesAndNewlines).utf16.prefix(500), as: UTF16.self))
+            title: String(decoding: title.trimmingCharacters(in: .whitespacesAndNewlines).utf16.prefix(500), as: UTF16.self), created: created)
         try store.put(entry.id.uuidString, JSONEncoder().encode(entry))
         guard try destination() == account else {
             try remove(entry)
             throw Issue.changed
         }
+        return entry
     }
 
     func entries(for account: Account) throws -> [IncomingSave] {

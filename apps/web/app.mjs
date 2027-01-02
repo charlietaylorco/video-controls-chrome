@@ -1,5 +1,6 @@
 import {login,loginPage,destination} from './auth.mjs';
 import {identity,openStore} from './store.mjs';
+import {collectShares,offerCaptions} from './shares.mjs';
 import {Sync} from './sync.mjs';
 import {accountActions} from './account.mjs';
 import {runtime} from './runtime.mjs';
@@ -84,6 +85,7 @@ function navigation(app) {
     app.statusChanged?.();
     app.iosStatus?.();
     if (status) app.agents?.observe(status);
+    if (phase==='synced') void app.collectShares?.(status);
     if (['signed_out','account_changed'].includes(phase)) access(app.account);
   };
 }
@@ -254,6 +256,9 @@ async function boot() {
   document.body.removeAttribute('data-loading');
   sync.watch();
   installIOS(app);
+  if (!nativeClient && screen==='summaries') offerCaptions(app);
+  app.collectShares=collectShares(app);
+  void app.collectShares(app.state.status);
   if (app.state.phase==='conflict') app.actions.review(app.state.error);
   else if (connecting) await app.agents.connect(authorization);
   window.dispatchEvent(new Event('watchlater-ready'));

@@ -6,9 +6,11 @@ The [product guide](../apps/README.md) covers restore, account recovery, permiss
 
 | Component | Evidence |
 | --- | --- |
-| [Library](https://watchlater-library.charlie-36f.workers.dev/) | Worker `watchlater-library` version `fc7606ac-c9ca-48b5-8c04-5d70b89c2b95`. The public build from `77dcb4e` has offline hash `97eb749ee0b8a11d`. |
+| [Library](https://watchlater-library.charlie-36f.workers.dev/) | Worker `watchlater-library` version `8d67505a-72dc-46f7-8218-5ae2efb5da0a`. The public build from `92fde14` has offline hash `bf52f005d0a4c564`. |
 | [Player](https://watchlater-player.charlie-36f.workers.dev/) | Worker `watchlater-player` version `ae305bc1-b09b-4ae8-92e7-b7464b2e1e04`. Use the Library to load it. The player expects a trusted parent. |
-| Chrome 1.38.2 (local build) | `/Volumes/Storage/DevCaches/watchlater/video-speed-chrome/web-save-pip-01a2c944/chrome/watchlater-chrome-1.38.2.zip` has SHA-256 `4b93362e18f6a8e0257ce9ffd8d2d1cb404b67df55c24d593e14c3a548c3a583`. Clean rebuild matched. No store submission. |
+| Chrome 1.39.0 (local build) | `/Volumes/Storage/DevCaches/watchlater/video-speed-chrome/quick-share-01a2d692/local/chrome/watchlater-chrome-1.39.0.zip` has SHA-256 `db795aba154d40f64b2ff2310b13a6bed564970eced4ea8bee3bf40d3cd48136`. Clean rebuild matched. Tested unpacked in Chromium. |
+| iOS 1.0.0 (8) | Signed development Release installed and launched on the paired iPhone. The Shortcuts metadata and action icon mask were checked in the built product. |
+| Chrome 1.38.2 (previous build) | `/Volumes/Storage/DevCaches/watchlater/video-speed-chrome/web-save-pip-01a2c944/chrome/watchlater-chrome-1.38.2.zip` has SHA-256 `4b93362e18f6a8e0257ce9ffd8d2d1cb404b67df55c24d593e14c3a548c3a583`. Clean rebuild matched. No store submission. |
 | Chrome 1.38.1 (previous build) | `/Volumes/Storage/DevCaches/watchlater/video-speed-chrome/web-pip-captions-01a2c944/chrome/watchlater-chrome-1.38.1.zip` has SHA-256 `1525754b0c0493eaa329aeba87eaaeb429eb2009902360524dde14980d98e80f`. Clean rebuild matched. No store submission. |
 | Chrome 1.38.0 (previous build) | `/Volumes/Storage/DevCaches/watchlater/video-speed-chrome/overlay-destination-01a2c944/chrome/web-summaries/watchlater-chrome-1.38.0.zip` has SHA-256 `86bca5e8a999002f4df9af487714fadb48501a23f0be518dbf09642023ac96ac`. The clean rebuild matched. No store submission. |
 | Chrome 1.36.1 (previous build) | `/Volumes/Storage/DevCaches/watchlater/video-speed-chrome/queue-main-01a2c944/chrome/watchlater-chrome-1.36.1.zip` has SHA-256 `056dacaacc6ca6f05b4675ff831f631cdd5e5c8f7a8a1954e8c6dfa3f3423cee`. Tested unpacked in a clean profile. No store submission. |
@@ -18,6 +20,12 @@ The [product guide](../apps/README.md) covers restore, account recovery, permiss
 On YouTube, the sparkle defaults to Local extension. Web app uses its own OpenAI key and Both generates independently in each library. Both can use credits twice. Command-click or Ctrl-click saves without generation. The signed-in Watchlater player keeps the extension’s speed controls and hides its local save buttons. An account does not automatically sync the Chrome profile. Bring it across with an encrypted backup. Any older Recent saves pairing is independent. Web and iOS then sync independently of Chrome. Selective import keeps existing and previously deleted entries unchanged. Save a separate backup before replacing an account. Passwords, recovery codes, sessions, device-only helper credentials and agent grants are separate from a portable backup.
 
 Only the signed-in client can publish selected fields to agents. A stale publication pauses access. The Worker can decrypt that selection when serving an authorised agent. Agent proposals require a decision from the account owner. Avoid sharing token values in diagnostics. Provider calls can use API credits.
+
+## Background sharing
+
+- [PR #141](https://github.com/charlietaylorco/video-controls-chrome/pull/141) adds an encrypted submission queue. The iPhone needs one signed-in online launch to register a device key. The app icon, action row and Shortcut share the same delivery path. A receiving client saves the original timestamp and acknowledges the link after sync. Offline shares fall back to the local Keychain. The Safari popup keeps its existing local flow.
+- The live Library passed the closed-phone browser test, 68 asset checks, both client checks, offline relaunch and conflict recovery. Signed Catalyst passed the live CryptoKit and Keychain tests. The confirmed two-video caption test used synthetic YouTube pages. Physical share sheet appearance and a real Shortcuts invocation remain manual checks.
+- The live upgrade check saw only the old cache during rollout. A loopback replay with both exact production shells preserved the offline note on another device and reopened offline under the new version. Previous Library Worker `fc7606ac-c9ca-48b5-8c04-5d70b89c2b95` used offline hash `97eb749ee0b8a11d`. Player unchanged.
 
 ## Web navigation, captions and PiP
 

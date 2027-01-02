@@ -124,3 +124,5 @@ html:not([data-watchlater-captions="1"]) .wl-read-captions { display:none }
 @media(max-width:540px){
   .wl-export .wl-sections:has(select) { grid-template-columns:minmax(0,1fr) }
 }
+.wl-shared:not([hidden]) { display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; font-size:14px }
+.wl-shared span { margin-right:auto }

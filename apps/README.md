@@ -26,7 +26,7 @@ The web and Apple apps sync when signed in to the same account. Browser permissi
 
 | Task | Web | iPhone and iPad | Chrome and Helium |
 | --- | --- | --- | --- |
-| Save a video | **Library → Add video** or share to the installed web app | Use **+** in Library or share to Watchlater. Open the app to finish pending shares. | Choose **Settings → Video overlay → Save videos to**. Local is the default. Web uses the signed-in account’s key. Both can use credits twice. |
+| Save a video | **Library → Add video** or share to the installed web app | Use **+** in Library, the **Watchlater** share icon or **Save to Watch Later**. Online shares sync without reopening the app. | Choose **Settings → Video overlay → Save videos to**. Local is the default. Web uses the signed-in account’s key. Both can use credits twice. |
 | Watch and find a passage | In **Library**, use **Search in**, open a video or start the queue. | Tap a card in **Library** or start **Queue**. Switch between Summary, Captions, Notes and Chat below the player. | Open **Summaries**. YouTube pages also have the browser side panel. |
 | Review and organise | Use the Library controls for lists, filters, review, Ask, takeaways, insights and history. | Use **Lists** or **More**. Find Watchlater history in **More → Insights**. | Use the same controls in **Summaries**. |
 | Use Reader or channel feeds | Save to Reader from a video card. Browse feeds in the extension or on iOS. | **More → Recent saves** and **More → YT Lists** | Open either page in the extension. |
@@ -133,7 +133,7 @@ Use [the local library](http://127.0.0.1:8797). Stop both processes before repla
 
 See the [iOS release guide](ios/RELEASE.md) for the device checklist, suggested listing and review handoff.
 
-Open [Watchlater.xcodeproj](ios/Watchlater.xcodeproj) with a recent Xcode and the iOS SDK. The deployment target is iOS 18. Set `DEVELOPMENT_TEAM = your_team_id` in the ignored `apps/ios/Config/Local.xcconfig`. Automatic development signing uses the app ID `co.charlietaylor.watchlater`, the Share and Safari suffixes and the shared Keychain entitlement. Keep signing material in Keychain. The committed project is generated from `ios/project.yml`. After changing file membership, run `xcodegen generate --spec project.yml` from `apps/ios` and commit the resulting project changes.
+Open [Watchlater.xcodeproj](ios/Watchlater.xcodeproj) with a recent Xcode and the iOS SDK. The deployment target is iOS 18. Set `DEVELOPMENT_TEAM = your_team_id` in the ignored `apps/ios/Config/Local.xcconfig`. Automatic development signing uses the app ID `co.charlietaylor.watchlater`, the Share, QuickSave and Safari suffixes and the shared Keychain entitlement. Keep signing material in Keychain. The committed project is generated from `ios/project.yml`. After changing file membership, run `xcodegen generate --spec project.yml` from `apps/ios` and commit the resulting project changes.
 
 ```sh
 ./apps/ios/script/xcode.sh -destination 'generic/platform=iOS' -configuration Release build
@@ -141,7 +141,13 @@ Open [Watchlater.xcodeproj](ios/Watchlater.xcodeproj) with a recent Xcode and th
 ./script/build_and_run.sh --verify
 ```
 
-The last command launches the Mac Catalyst build for development. To use the iOS Share extension, sign in to the app and share a YouTube URL to Watchlater. Review the destination before adding it. For Safari, see **More → Watchlater for Safari**. Shortcuts can open Add video, Library search and Queue. The Safari extension is included on iOS and iPadOS only.
+The last command launches the Mac Catalyst build for development. Open Watchlater online once after installing and sign in. Share a YouTube video, Short or live stream to the **Watchlater** icon or **Save to Watch Later** action. Both save immediately to the current account. The **Save to Watch Later** Shortcut takes a video URL and runs in the background. For a custom title, use **+** in Library.
+
+The phone sends an encrypted video ID and the original share time using a device credential limited to deposits. The next active library collects the link on open, focus or regular sync. It acknowledges the deposit after the library syncs. Existing saves keep their notes and timestamps. If the sheet says **Saved on this device**, open the iPhone app online to finish syncing. Signing out clears pending local shares.
+
+With Minimal Video Speed 1.39 or later in Chrome or Helium, select **Read captions** in the web library to confirm up to five shared videos at a time. Keep the tab active while muted YouTube tabs open in sequence. Available captions sync without an API key. Missing captions can still be added manually. This never generates a paid summary.
+
+For Safari, see **More → Watchlater for Safari**. Shortcuts can open Add video, Library search and Queue. The Safari extension is included on iOS and iPadOS only.
 
 ## Verification
 

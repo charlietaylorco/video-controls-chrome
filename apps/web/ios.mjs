@@ -197,7 +197,7 @@ export function installIOS(app) {
     if (op==='save') {
       const key=externalId(input.url);
       if (!key) throw problem('video_url');
-      const saved=await app.videos.save(videoURL(key),{name:String(input.title||'').slice(0,500),
+      const saved=await app.videos.save(videoURL(key),{name:String(input.title||'').slice(0,500),sharedAt:input.sharedAt,
         transcript:text?.trim()?parseTranscript(text):undefined,generate:input.generate===true});
       if (!saved.ok) return {ok:false,message:saved.message||explain(problem(saved.error))};
       return {id:key,exists:!!saved.exists};

@@ -221,6 +221,39 @@ final class WatchlaterTests: XCTestCase {
     }
 
     @MainActor
+    func testEncryptedQuickSave() async throws {
+        let session = Session(isolated: true)
+        let window = try display(session, compact: false)
+        defer { window.isHidden = true }
+        try await waitForLogin(session)
+        let name = "ios_" + UUID().uuidString.prefix(18).lowercased()
+        let password = "Test account " + UUID().uuidString
+        let registration = try await script(session.web, """
+          const {registration} = await import('/crypto.mjs')
+          const {key, ...params} = await registration(name, password)
+          return JSON.stringify(params)
+        """, fields: ["name": name, "password": password])
+        let fixture = try await TemporaryLibrary.create(Data(registration.utf8))
+        addTeardownBlock { try await fixture.remove() }
+        try await signIn(session, account: name, password: password)
+        let account = try XCTUnwrap(session.account)
+        let grant = try await session.native("shareGrant", as: ShareGrant.self)
+        let inbox = try ShareInbox.shared(service: "co.charlietaylor.watchlater.test." + UUID().uuidString)
+        addTeardownBlock { try await inbox.select(nil, discardPending: true) }
+        try await inbox.select(account)
+        try await inbox.authorize(grant, for: account)
+        let link = try XCTUnwrap(VideoLink(id: "M7lc1UVf-VE"))
+        let date = Date(timeIntervalSince1970: 1_750_000_001)
+        let delivery = try await inbox.save(link, to: account, created: date)
+        XCTAssertEqual(delivery, .sent)
+        let pending = try await inbox.entries(for: account)
+        XCTAssertTrue(pending.isEmpty)
+        try await session.refresh(sync: true)
+        try await wait("the encrypted share") { session.library.items.first?.id == link.id }
+        XCTAssertEqual(session.library.items.first?.saved, date)
+    }
+
+    @MainActor
     func testAccountLibraryAndEdits() async throws {
         try await exerciseLibrary(compact: false)
     }

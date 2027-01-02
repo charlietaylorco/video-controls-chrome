@@ -5,11 +5,25 @@ const input = JSON.parse(payload);
 const reply = fields => JSON.stringify({ok:true,...fields});
 const fail = message => reply({ok:false,message});
 const {identity} = await import('/store.mjs');
-if ((await identity())?.id !== input.account) return fail('Your account changed. Reopen the library.');
+const currentAccount = await identity();
+if (currentAccount?.id !== input.account) return fail('Your account changed. Reopen the library.');
 const {runtime,storage} = Watchlater.browser;
 const send = (type, fields={}) => runtime.sendMessage({...fields,type:'luna-'+type});
 const {id,savedAt,op} = input;
 const pageUrl = 'https://www.youtube.com/watch?v='+id;
+// Install the write-only grant even when the previous offline web shell
+// still controls this document. Only the random share key leaves WebKit.
+if (op==='shareGrant') {
+    const {api}=await import('/api.mjs');
+    const {newToken}=await import('/crypto.mjs');
+    const token=newToken(),key=crypto.getRandomValues(new Uint8Array(32));
+    const iv=crypto.getRandomValues(new Uint8Array(12));
+    const additionalData=new TextEncoder().encode('watchlater/share/1/'+input.account+'/key');
+    const sealed=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData},currentAccount.key,key);
+    const wrapped=[...iv,...new Uint8Array(sealed)].map(n=>n.toString(16).padStart(2,'0')).join('');
+    await api('shares',{action:'register',token,wrapped},currentAccount);
+    return reply({key:btoa(String.fromCharCode(...key)),token});
+}
 if (op==='playback'||op==='viewed') {
     const {account,v,op:type,...event}=input;
     const result=await send(type,{...event,pageUrl});

@@ -156,7 +156,7 @@ export function installVideos(app) {
       summarise.onchange();
     });
   }
-  async function save(pageUrl,{name='',transcript,generate=false}={}) {
+  async function save(pageUrl,{name='',transcript,generate=false,sharedAt}={}) {
     const id=pageUrl && new URL(pageUrl).searchParams.get('v');
     if (!id||id.length!==11) return {error:'invalid'};
     const old=await db(id);
@@ -171,7 +171,7 @@ export function installVideos(app) {
     }
     const details=old || !navigator.onLine ? {} : await provider.metadata({id},true).catch(()=>({}));
     const reply=await app.library({type:'luna-add',pageUrl,title:name.trim()||details.title,author:details.author,
-      durationSeconds:details.duration,saveOnly:true});
+      durationSeconds:details.duration,saveOnly:true,sharedAt});
     if (!reply.ok) return reply;
     const row=await db(id);
     if (!row) return {error:'changed'};
@@ -292,5 +292,13 @@ export function installVideos(app) {
     await attach(row,msg.type==='luna-retry');
     return 'no_captions';
   }
-  return {setup,add,save,overlay,attach,prepare};
+  async function saveCaptions({id,job},result) {
+    if (!validCaptions(result,id)) return false;
+    const {content,cues}=result;
+    const saved=await db.chat(id,job,{transcript:{content,cues},onlyIfMissing:true});
+    if (saved.error) return false;
+    app.emit({type:'luna-changed'});
+    return true;
+  }
+  return {setup,add,save,overlay,attach,prepare,saveCaptions};
 }
