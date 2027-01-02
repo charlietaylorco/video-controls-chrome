@@ -92,8 +92,20 @@ final class Session: NSObject {
     }
     var selection = SectionTab.library
     var search = ""
+    var searchPresented = false
     var libraryPath: [VideoReference] = []
-    @ObservationIgnored weak var activePlayer: VideoPlayer?
+    var activePlayer: VideoPlayer? {
+        willSet {
+            if activePlayer !== newValue { activePlayer?.stop() }
+        }
+    }
+
+    func expandPlayer() {
+        guard let player = activePlayer, player.minimized else { return }
+        selection = .library
+        libraryPath = [player.reference]
+    }
+
     var composer: Composer?
     var problem: WatchlaterIssue?
     var export: ExportFile? {
@@ -163,6 +175,7 @@ final class Session: NSObject {
 
     func fail(_ message: String) {
         loading = false
+        activePlayer = nil
         state = .failed(message)
         watchdog?.cancel()
     }
@@ -241,6 +254,7 @@ final class Session: NSObject {
         requested = nil
         showingWeb = false
         toolTitle = nil
+        activePlayer = nil
         library = .empty
         publishedPlayback = nil
         preferences = DisplayPreferences()
@@ -249,6 +263,7 @@ final class Session: NSObject {
         selection = .library
         queueTab = .upNext
         search = ""
+        searchPresented = false
         libraryPath = []
         composer = nil
         youtube = nil
@@ -340,6 +355,7 @@ final class Session: NSObject {
         let snapshot = try await invoke(sync ? "sync" : "library", [:], as: Library.self)
         guard serial == reloading else { return }
         library = snapshot
+        if let activePlayer, snapshot.find(activePlayer.reference) == nil { self.activePlayer = nil }
         if let inbox, let account, let playback = snapshot.playback, publishedPlayback != playback {
             await destinationTask?.value
             guard self.account == account && serial == reloading else { return }
@@ -371,6 +387,19 @@ final class Session: NSObject {
         fields["query"] = query
         fields["start"] = start
         return try await invoke("transcript", fields, as: TranscriptPage.self)
+    }
+
+    func reorderQueue(_ order: QueueOrder) async throws {
+        guard order.changed else { return }
+        do {
+            _ = try await native("reorderQueue", [
+                "expected": order.original.map(\.fields), "order": order.rows.map(\.id)
+            ], as: Receipt.self)
+        } catch {
+            try? await refresh()
+            throw error
+        }
+        try await refresh()
     }
 
     func modify(_ video: Video, _ op: String, _ fields: [String: Any]) {

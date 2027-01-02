@@ -326,10 +326,23 @@ final class WatchlaterTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(400))
         try capture(window, name: "Compact library")
         session.compactLibrary = false
+        func queryField(_ view: UIView) -> UITextField? {
+            if view is WKWebView { return nil }
+            if let field = view as? UITextField { return field }
+            for child in view.subviews {
+                if let field = queryField(child) { return field }
+            }
+            return nil
+        }
+        XCTAssertNil(queryField(window))
+        session.searchPresented = true
+        try await wait("focused library search") { queryField(window)?.isFirstResponder == true }
         session.search = "introduction"
         try await Task.sleep(for: .milliseconds(850))
         try capture(window, name: "Search captions")
         session.search = ""
+        session.searchPresented = false
+        try await wait("collapsed library search") { queryField(window) == nil }
         session.selection = .queue
         try await Task.sleep(for: .milliseconds(400))
         try capture(window, name: "Up next")
@@ -373,6 +386,39 @@ final class WatchlaterTests: XCTestCase {
             print("Watchlater test confirmed actual playback before opening Notes.")
             try await Task.sleep(for: .seconds(3))
             XCTAssertTrue(player.playing && player.seconds > 36)
+            let before = player.seconds
+            session.libraryPath.removeAll()
+            try await wait("mini-player after Back") {
+                player.minimized && player.miniFrame.width > 100 && surface.bounds.width < 200
+            }
+            try await wait("continued playback while browsing") { player.playing && player.seconds > before }
+            XCTAssertTrue(session.activePlayer === player && player.surface === surface)
+            session.searchPresented = true
+            try await wait("search while watching") { queryField(window)?.isFirstResponder == true }
+            if let field = queryField(window) {
+                let searchFrame = field.convert(field.bounds, to: window)
+                XCTAssertFalse(searchFrame.intersects(surface.convert(surface.bounds, to: window)))
+            }
+            session.searchPresented = false
+            try await Task.sleep(for: .milliseconds(550))
+            try capture(window, name: "Library mini-player")
+            session.selection = .queue
+            try await wait("playing on another tab") { player.seconds > before + 2 }
+            XCTAssertTrue(player.minimized && player.surface === surface && surface.window === window)
+            let frame = surface.convert(surface.bounds, to: window)
+            XCTAssertTrue(window.bounds.contains(frame))
+            try capture(window, name: "Queue mini-player")
+            player.send("pause")
+            try await wait("pause while browsing") { !player.playing && player.minimized }
+            player.send("play")
+            try await wait("resume while browsing") { player.playing && player.minimized }
+            session.expandPlayer()
+            try await wait("restore the same playing surface") {
+                !player.minimized && player.playing && surface.bounds.width > 280
+            }
+            XCTAssertEqual(session.selection, .library)
+            XCTAssertEqual(session.libraryPath, [video.reference])
+            XCTAssertTrue(session.activePlayer === player && player.surface === surface)
         }
         func checkPlayer(_ name: String) async throws {
             try await Task.sleep(for: .milliseconds(550))
@@ -525,12 +571,48 @@ final class WatchlaterTests: XCTestCase {
         XCTAssertEqual(restored.text, revised.text)
         XCTAssertEqual(session.library.queue.first?.id, video.id)
         print("Watchlater test restored the native backup, including notes and queue.")
+        if ProcessInfo.processInfo.environment["WATCHLATER_CHROME_TRANSFER"] == nil {
+            try await checkReordering(session, window: window)
+        }
         #if targetEnvironment(macCatalyst)
         // Only the explicit end-to-end driver passes a synthetic Chrome file.
         if !compact, let path = ProcessInfo.processInfo.environment["WATCHLATER_CHROME_TRANSFER"] {
             try await roundTrip(session, account: account, password: password, path: path)
         }
         #endif
+    }
+
+    @MainActor
+    private func checkReordering(_ session: Session, window: UIWindow) async throws {
+        for (id, title) in [("aqz-KE-bpKQ", "Big Buck Bunny"), ("YE7VzlLtp-4", "Big Buck Bunny trailer")] {
+            try await session.perform("save", ["url": "https://youtu.be/" + id, "title": title])
+            try await session.refresh()
+            let item = try XCTUnwrap(session.library.items.first { $0.id == id })
+            try await session.perform("queue", item.fields.merging(["action": "last"]) { old, _ in old })
+        }
+        try await session.refresh()
+        let queue = session.library.queue
+        guard queue.count == 3 else { return XCTFail("Expected three queued videos") }
+        let editor = UIHostingController(rootView: QueueOrderEditor(order: QueueOrder(queue)).environment(session))
+        window.rootViewController?.present(editor, animated: false)
+        try await Task.sleep(for: .milliseconds(600))
+        try capture(window, name: "Reorder queue")
+        editor.dismiss(animated: false)
+        var draft = QueueOrder([queue[0], queue[2]])
+        XCTAssertFalse(draft.changed)
+        draft.move(IndexSet(integer: 0), to: 2)
+        XCTAssertTrue(draft.changed)
+        try await session.reorderQueue(draft)
+        try await session.refresh(sync: true)
+        let expected = [queue[2], queue[1], queue[0]].map(\.reference)
+        XCTAssertEqual(session.library.queue.map(\.reference), expected)
+        do {
+            try await session.reorderQueue(draft)
+            XCTFail("Accepted a stale queue order")
+        } catch let issue as WatchlaterIssue {
+            XCTAssertTrue(issue.message.contains("queue changed"), issue.message)
+        }
+        XCTAssertEqual(session.library.queue.map(\.reference), expected)
     }
 
     @MainActor

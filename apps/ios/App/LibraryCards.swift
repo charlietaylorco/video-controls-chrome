@@ -57,7 +57,6 @@ struct LibraryCards: View {
     @Environment(Session.self) private var session
     @Environment(\.dynamicTypeSize) private var typeSize
     let videos: [Video]
-    var filter: Binding<Library.Filter>?
     var numbered = false
     var search = false
     var searching = false
@@ -81,22 +80,12 @@ struct LibraryCards: View {
             }
         }
         .background(palette.canvas)
+        .scrollDismissesKeyboard(.interactively)
         .refreshable { await session.pullToRefresh() }
     }
 
     private var header: some View {
         VStack(spacing: 10) {
-            if let filter, !search {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 7) {
-                        ForEach(Library.Filter.allCases) { item in
-                            LibraryPill(title: item.rawValue, selected: filter.wrappedValue == item) {
-                                filter.wrappedValue = item
-                            }
-                        }
-                    }.padding(.horizontal, 16)
-                }.scrollIndicators(.hidden)
-            }
             HStack {
                 Text("\(videos.count) \(videos.count == 1 ? "video" : "videos")")
                 if searching { ProgressView().controlSize(.small) }

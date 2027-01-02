@@ -20,6 +20,25 @@ if (op==='preferences') {
     if (names.includes(input.name)) await storage.local.set({[input.name]:input.value});
     return reply(await storage.local.get(names));
 }
+if (op==='reorderQueue') {
+    const {expected,order}=input;
+    const change=async()=>{
+        const {summariesQueue=[]}=await storage.local.get('summariesQueue');
+        const ids=new Set(expected.map(row=>row.id));
+        const visible=summariesQueue.filter(row=>ids.has(row.id));
+        if (ids.size!==expected.length || visible.length!==expected.length ||
+            order.length!==ids.size || new Set(order).size!==ids.size || order.some(id=>!ids.has(id)) ||
+            visible.some((row,i)=>row.playingIn || row.id!==expected[i].id || row.savedAt!==expected[i].savedAt))
+            return fail('Your queue changed. Close the editor and try again.');
+        // Match web drag behaviour. Keep filtered and in-flight entries in their slots.
+        const entries=new Map(visible.map(row=>[row.id,row]));
+        let i=0;
+        const next=summariesQueue.map(row=>ids.has(row.id)?entries.get(order[i++]):row);
+        await storage.local.set({summariesQueue:next});
+        return reply();
+    };
+    return navigator.locks?navigator.locks.request('queue-'+input.account,change):change();
+}
 if (op==='history') {
     const {visits}=await send('history',{action:'list'});
     return reply({visits:visits.slice(0,500).map(({id,start,title,parts})=>({

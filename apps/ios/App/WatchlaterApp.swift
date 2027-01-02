@@ -36,12 +36,13 @@ struct RootView: View {
             if session.state == .login && !session.showingWeb { SignInView() }
             if session.state == .ready {
                 TabView(selection: $model.selection) {
-                    Tab("Library", systemImage: "play.rectangle.on.rectangle", value: .library) { LibraryView() }
-                    Tab("Queue", systemImage: "list.bullet.rectangle", value: .queue) { QueueView() }
-                    Tab("Lists", systemImage: "folder", value: .lists) { ListsView() }
-                    Tab("More", systemImage: "ellipsis.circle", value: .more) { MoreView() }
+                    Tab("Library", systemImage: "play.rectangle.on.rectangle", value: .library) { LibraryView().playerInset(.library) }
+                    Tab("Queue", systemImage: "list.bullet.rectangle", value: .queue) { QueueView().playerInset(.queue) }
+                    Tab("Lists", systemImage: "folder", value: .lists) { ListsView().playerInset(.lists) }
+                    Tab("More", systemImage: "ellipsis.circle", value: .more) { MoreView().playerInset(.more) }
                         .badge(session.requestCount)
                 }
+                .overlay { PlaybackLayer() }
                 .accessibilityHidden(session.showingWeb)
                 .allowsHitTesting(!session.showingWeb)
                 .id(session.account?.id)
@@ -149,6 +150,8 @@ struct RootView: View {
             session.selection = .queue
         case .search(let query):
             session.selection = .library
+            session.libraryPath.removeAll()
+            session.searchPresented = true
             session.search = query
         case .add(let url): session.composer = .video(url)
         }
