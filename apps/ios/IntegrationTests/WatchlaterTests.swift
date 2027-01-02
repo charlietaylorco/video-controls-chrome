@@ -593,10 +593,13 @@ final class WatchlaterTests: XCTestCase {
         try await session.refresh()
         let queue = session.library.queue
         guard queue.count == 3 else { return XCTFail("Expected three queued videos") }
+        session.closeWeb()
+        session.selection = .queue
+        session.queueTab = .upNext
         let editor = UIHostingController(rootView: QueueOrderEditor(order: QueueOrder(queue)).environment(session))
         window.rootViewController?.present(editor, animated: false)
         try await Task.sleep(for: .milliseconds(600))
-        try capture(window, name: "Reorder queue")
+        try capture(try XCTUnwrap(editor.view.window), name: "Reorder queue")
         editor.dismiss(animated: false)
         var draft = QueueOrder([queue[0], queue[2]])
         XCTAssertFalse(draft.changed)
@@ -613,6 +616,62 @@ final class WatchlaterTests: XCTestCase {
             XCTAssertTrue(issue.message.contains("queue changed"), issue.message)
         }
         XCTAssertEqual(session.library.queue.map(\.reference), expected)
+        try await checkBrowsing(session, queue: queue, window: window)
+    }
+
+    @MainActor
+    private func checkBrowsing(_ session: Session, queue: [Video], window: UIWindow) async throws {
+        session.selection = .library
+        session.libraryPath = [queue[0].reference]
+        try await wait("player for preview test") {
+            session.activePlayer?.ready == true || session.activePlayer?.failed == true
+        }
+        let current = try XCTUnwrap(session.activePlayer)
+        if current.failed {
+            let blocked = try await Self.playerAPIUnreachable()
+            XCTAssertTrue(blocked)
+            return
+        }
+        let surface = try XCTUnwrap(current.surface)
+        current.send("toggle-mute")
+        current.seek(5)
+        try await wait("play before opening another page") { current.playing && current.seconds >= 6 }
+        session.libraryPath = []
+        try await wait("return to Library") { current.minimized && surface.bounds.width < 200 }
+        session.preferences.summariesQueueAutoplay = true
+        session.libraryPath = [queue[1].reference]
+        try await Task.sleep(for: .seconds(1))
+        guard session.activePlayer === current && current.surface === surface && current.minimized else {
+            return XCTFail("Opening a second video replaced the playing mini-player")
+        }
+        let before = current.seconds
+        try await wait("playback on another video page") { current.playing && current.seconds > before }
+        let preview = try XCTUnwrap(session.previewPlayer)
+        XCTAssertEqual(preview.reference, queue[1].reference)
+        XCTAssertNil(preview.surface)
+        try capture(window, name: "Browsing another video")
+        preview.panel = .notes
+        try await Task.sleep(for: .milliseconds(450))
+        XCTAssertTrue(current.playing && session.activePlayer === current)
+        session.previewHasDraft = true
+        session.expandPlayer()
+        XCTAssertEqual(session.libraryPath, [queue[1].reference])
+        session.previewHasDraft = false
+        session.libraryPath = []
+        try await wait("dismiss preview without stopping playback") {
+            session.previewPlayer == nil && current.playing && current.surface === surface
+        }
+        session.preferences.summariesQueueAutoplay = false
+        session.libraryPath = [queue[2].reference]
+        try await wait("second preview") { session.previewPlayer?.reference == queue[2].reference }
+        let replacement = try XCTUnwrap(session.previewPlayer)
+        XCTAssertFalse(replacement.autoplay)
+        session.playPreview(at: 12)
+        XCTAssertTrue(session.activePlayer === replacement && replacement.autoplay)
+        XCTAssertEqual(replacement.seconds, 12)
+        XCTAssertNil(current.surface)
+        XCTAssertNil(session.previewPlayer)
+        session.libraryPath = []
     }
 
     @MainActor

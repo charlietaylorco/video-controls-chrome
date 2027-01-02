@@ -100,8 +100,26 @@ final class Session: NSObject {
         }
     }
 
+    // A second page can read its own notes and transcript without mounting
+    // another WebKit surface or changing the current playback session.
+    var previewPlayer: VideoPlayer? {
+        didSet { if previewPlayer !== oldValue { previewHasDraft = false } }
+    }
+    var previewHasDraft = false
+
+    func playPreview(at seconds: Int? = nil) {
+        guard let previewPlayer else { return }
+        previewPlayer.preparePlayback(at: seconds)
+        activePlayer = previewPlayer
+        self.previewPlayer = nil
+    }
+
     func expandPlayer() {
         guard let player = activePlayer, player.minimized else { return }
+        guard !previewHasDraft else {
+            notify("Save or discard your Scratchpad changes first.")
+            return
+        }
         selection = .library
         libraryPath = [player.reference]
     }
@@ -176,6 +194,7 @@ final class Session: NSObject {
     func fail(_ message: String) {
         loading = false
         activePlayer = nil
+        previewPlayer = nil
         state = .failed(message)
         watchdog?.cancel()
     }
@@ -255,6 +274,7 @@ final class Session: NSObject {
         showingWeb = false
         toolTitle = nil
         activePlayer = nil
+        previewPlayer = nil
         library = .empty
         publishedPlayback = nil
         preferences = DisplayPreferences()

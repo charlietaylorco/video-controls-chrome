@@ -47,7 +47,7 @@ final class VideoPlayer: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     private(set) var ended = false
     let reference: VideoReference
     let queueFilter: QueueFilter?
-    let autoplay: Bool
+    private(set) var autoplay: Bool
     var minimized = false
     var inlineFrame = CGRect.zero
     var miniFrame = CGRect.zero
@@ -116,6 +116,11 @@ final class VideoPlayer: NSObject, WKScriptMessageHandler, WKNavigationDelegate 
     }
 
     func retry() { load(autoplay: true) }
+
+    func preparePlayback(at time: Int?) {
+        if let time { seconds = time }
+        autoplay = true
+    }
 
     private func unavailable() {
         flush()

@@ -41,6 +41,7 @@ private struct WatchScreen: View {
     @State var player: VideoPlayer
     let advance: (VideoReference, Double) -> Void
     private var queued: Bool { player.queueFilter != nil }
+    private var previewing: Bool { session.previewPlayer === player }
     @State private var details: VideoDetails?
     @State private var draft = ""
     @State private var issue: String?
@@ -138,10 +139,27 @@ private struct WatchScreen: View {
             else { await read() }
         }
         .onAppear {
+            if let current = session.activePlayer, current.minimized, current !== player, !queued {
+                session.previewPlayer = player
+                return
+            }
             player.minimized = false
             session.activePlayer = player
         }
+        .onChange(of: dirty || saving) { _, editing in
+            if previewing { session.previewHasDraft = editing }
+        }
+        .onChange(of: session.activePlayer?.reference) { _, reference in
+            // The queue may have advanced to the video being browsed.
+            if previewing, reference == video.reference, let current = session.activePlayer {
+                current.panel = player.panel
+                player = current
+                current.minimized = false
+                session.previewPlayer = nil
+            }
+        }
         .onDisappear {
+            if previewing { session.previewPlayer = nil }
             guard session.activePlayer === player, session.youtube == nil else { return }
             player.flush()
             if player.playing && !player.companion && !player.ended && !player.failed {
@@ -159,7 +177,21 @@ private struct WatchScreen: View {
         ZStack {
             Color.black
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { player.inlineFrame = $0 }
-            if player.failed {
+            if previewing {
+                Button { session.playPreview() } label: {
+                    ZStack {
+                        Thumbnail(video: video, flat: true, cover: true)
+                        Label(player.seconds > 0 ? "Play from \(Video.clock(Double(player.seconds)))" : "Play",
+                              systemImage: "play.fill")
+                            .font(.headline).foregroundStyle(.white)
+                            .padding(.horizontal, 18).frame(minHeight: 46)
+                            .background(.black.opacity(0.8), in: Capsule())
+                    }.frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Play \(video.title)")
+                .accessibilityIdentifier("player.playPreview")
+            } else if player.failed {
                 VStack(spacing:10) {
                     Text("Video unavailable").font(.headline)
                     HStack {
@@ -184,7 +216,8 @@ private struct WatchScreen: View {
     }
 
     private func seek(_ seconds: Int) {
-        if player.companion { handoff(at: seconds) }
+        if previewing { session.playPreview(at: seconds) }
+        else if player.companion { handoff(at: seconds) }
         else { player.seek(seconds) }
     }
 
@@ -193,6 +226,10 @@ private struct WatchScreen: View {
         let destination = YouTubeDestination(link: link, seconds: seconds)
         let alreadyExternal = player.companion
         if !alreadyExternal { player.beginHandoff() }
+        if previewing {
+            session.previewPlayer = nil
+            session.activePlayer = player
+        }
         UIApplication.shared.open(destination.url) { opened in
             if !opened {
                 if !alreadyExternal { player.endHandoff() }
@@ -209,8 +246,8 @@ private struct WatchScreen: View {
             Button("Watch with YouTube PiP", systemImage: "pip") { explainPiP = true }
             #endif
             Button("Watch on YouTube", systemImage:"play.rectangle") { openYouTube() }
-            Button("Restart", systemImage:"backward.end") { player.seek(0) }
-            Button("Retry player",systemImage:"arrow.clockwise") { player.retry() }
+            Button("Restart", systemImage:"backward.end") { seek(0) }
+            if !previewing { Button("Retry player",systemImage:"arrow.clockwise") { player.retry() } }
         }
         Divider()
         Menu("Lists",systemImage:"folder") {
