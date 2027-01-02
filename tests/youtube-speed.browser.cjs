@@ -6159,6 +6159,43 @@ test('Summaries floating controls open expanded and theatre views without reload
   assert.ok(await original.evaluate(v=>v.isConnected && v.paused));
 });
 
+test('Summaries floats a playing video when scrolling up to a newer save and restores it inline',async t=>{
+  const {page,worker,ids} = await reviewFixture(t,{review:false});
+  await page.setViewportSize({width:480,height:640});
+  await page.route('https://www.youtube.com/embed/**',route=>route.fulfill({contentType:'text/html',body:floatingMedia}));
+  const card = page.locator('.video[data-video="'+ids[0]+'"]');
+  const media = card.locator('.video-media'), title = card.locator('.return-video');
+  await card.locator('.thumbnail-link').click();
+  const original = await card.frameLocator('iframe').locator('video').elementHandle();
+  await original.evaluate(v=>v.play());
+
+  const newer = 'newer000001';
+  ids.push(newer);
+  await worker.evaluate(async ({first,id})=>{
+    const db = MVSLuna.storage(indexedDB);
+    const {savedAt} = await db(first);
+    await db(id,()=>({
+      id,job:id,status:'ready',videoUrl:'https://www.youtube.com/watch?v='+id,
+      title:'Newer lesson',summary:'A new save.',savedAt:savedAt+1000
+    }));
+    await chrome.runtime.sendMessage({type:'luna-changed'});
+  },{first:ids[0],id:newer});
+  await page.locator('.video:first-child[data-video="'+newer+'"]').waitFor();
+  const center = ()=>media.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+  await center();
+  await title.waitFor({state:'hidden'});
+  await page.evaluate(()=>scrollTo(0,0));
+  assert.ok(await media.evaluate(el=>el.getBoundingClientRect().top>=innerHeight));
+  await title.waitFor();
+  assert.ok(await card.locator('iframe').evaluate(el=>{
+    const box = el.getBoundingClientRect();
+    return box.top>=0 && box.bottom<=innerHeight && getComputedStyle(el).position==='fixed';
+  }));
+  await center();
+  await title.waitFor({state:'hidden'});
+  assert.ok(await original.evaluate(v=>v.isConnected && !v.paused && v.currentTime>0));
+});
+
 test('Summaries pins the most recently playing grid video through scrolling, pause and close',async t=>{
   const {page,ids,worker} = await reviewFixture(t,{review:false,extra:18});
   t.after(()=>worker.evaluate(()=>chrome.storage.local.remove('summariesColumns')));
