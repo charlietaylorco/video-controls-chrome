@@ -137,7 +137,7 @@ function sharedScreens(app) {
       const pip=$('#summaries-auto-pip').closest('label').querySelector('.setting-hint');
       pip.textContent='Both automatic modes need the Minimal Video Speed extension in Chrome or Helium. Click in the player before switching tabs or windows.';
     }
-    const explanation=node('p','The − and + controls use your speed step and the speeds YouTube offers for each video. Website overlays, hover controls and focus rules travel with your backup for use in the extension.','wl-hint');
+    const explanation=node('p','Use the video overlay or YouTube’s settings to change playback speed. Your backup includes overlay settings, hover controls and focus rules for the extension.','wl-hint');
     $('#playback .section-heading').after(explanation);
     if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
   }

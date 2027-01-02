@@ -156,7 +156,7 @@
       return;
     }
     if (event.data.type === 'summary-buffering') return showFallback?.(event.data.seconds);
-    attempt.controls?.update(event.data);
+    attempt.retry?.update(event.data);
     const {playing:active,pip,watching,rate,duration} = event.data;
     if (Number.isFinite(duration) && duration > 0) attempt.duration = duration;
     if (Number.isFinite(rate) && rate > 0 && rate !== attempt.rate) {
@@ -455,13 +455,13 @@
     if (back) {
       media.append(back.parentElement);
       // Keep the card controls in place and route both sets through the same handlers.
-      for (const control of [expand,theatre]) {
+      for (const control of [expand,theatre,close]) {
         const button = control.cloneNode(true);
-        button.className = 'floating-view';
+        button.className = control === close ? 'floating-close' : 'floating-view';
         button.removeAttribute('aria-pressed');
         button.onclick = ()=>{
           control.click();
-          media.focus({preventScroll:true});
+          if (control !== close) media.focus({preventScroll:true});
         };
         back.parentElement.append(button);
       }
@@ -515,7 +515,7 @@
       if (!current) return;
       flushPosition(sources.get(current.frame));
       forget(current.frame);
-      current.controls?.remove();
+      current.retry?.remove();
       current.frame?.remove();
       current.release?.();
       current = null;
@@ -624,7 +624,7 @@
         syncThumbnail();
         badge.hidden = true;
         media.append(frame);
-        if (hosted) attempt.controls = Watchlater.playbackControls?.(parent,rate=>sendQueueRate(frame,rate),()=>{
+        if (hosted) attempt.retry = Watchlater.playerRetry(parent,()=>{
           if (current !== attempt) return;
           // Recreate the frame here so the player still sees its trusted
           // parent as referrer. The failed frame may never answer a seek.

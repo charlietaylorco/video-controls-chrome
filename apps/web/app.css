@@ -76,24 +76,14 @@ body[data-ios][data-screen=feed] .app { min-height:100dvh }
 .wl-menu button:hover { color:var(--focus) }
 .wl-settings-actions { margin:12px 0; justify-content:start; flex-wrap:wrap }
 .wl-work { padding:10px 14px; background:var(--surface); border:1px solid var(--line); margin-bottom:12px; border-radius:12px }
-.wl-speeds { display:flex; gap:4px; flex-wrap:wrap; margin:7px 0; align-items:center }
-.wl-speeds :is(button,select),.wl-retry-player {
-  border:0; font:550 13px/1.2 system-ui,sans-serif; font-variant-numeric:tabular-nums;
-  min-height:32px; min-width:34px; border-radius:8px; background:var(--chip); color:var(--text);
-  padding:4px 7px; cursor:pointer; text-align:center
+.wl-retry-player {
+  border:0; font:550 13px/1.2 system-ui,sans-serif; margin:6px 0; min-height:44px;
+  border-radius:8px; background:var(--chip); color:var(--text); padding:4px 14px; cursor:pointer; text-align:center
 }
-.wl-retry-player { margin:6px 0; min-height:44px; padding-inline:14px }
 .wl-retry-player:hover { box-shadow:inset 0 0 0 1px var(--muted) }
-.wl-speeds button:is(:first-child,:nth-child(3)) { font-size:18px }
-.wl-speeds button[aria-pressed=true] { background:var(--accent); color:var(--accent-text) }
-.wl-speeds button:hover:enabled { box-shadow:inset 0 0 0 1px var(--muted) }
-.wl-speeds button:disabled { opacity:.45; cursor:default }
-.wl-speeds select { padding-inline:4px }
 @media (pointer:coarse) {
-  .wl-speeds :is(button,select) { min-height:42px; min-width:40px }
-  .wl-speeds select { font-size:16px }
   /* WebKit's native menu uses its own min-height and padding. */
-  .wl-stack select,.wl-speeds select { height:max(44px,2.75em) }
+  .wl-stack select { height:max(44px,2.75em) }
   .wl-dialog footer button,.wl-dialog .wl-check { min-height:44px }
   .wl-dialog .wl-sections:has(> .wl-check) { row-gap:2px }
   .wl-dialog .wl-close { position:relative }
