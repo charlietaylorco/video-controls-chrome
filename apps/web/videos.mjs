@@ -9,6 +9,33 @@ function transcriptText({content,cues=[]}) {
   if (cues[0][0]>0) lines.unshift(content.slice(0,cues[0][0]).trim());
   return lines.join('\n');
 }
+function validCaptions(result,id) {
+  const {content,cues}=result||{};
+  return result?.id===id && typeof content==='string' && content.trim() && content.length<=1000000 &&
+    Array.isArray(cues) && cues.length<=content.length && cues.every((pair,i)=>Array.isArray(pair)&&pair.length===2 &&
+      Number.isSafeInteger(pair[0]) && pair[0]>(cues[i-1]?.[0]??-1) && pair[0]<content.length &&
+      Number.isSafeInteger(pair[1]) && pair[1]>=(cues[i-1]?.[1]??0) && pair[1]<=864000);
+}
+// Only a companion that saw the matching trusted click can accept the request.
+function retryCaptions(id) {
+  return new Promise(resolve=>{
+    const request=crypto.randomUUID();
+    const finish=value=>{
+      clearTimeout(timer);
+      document.removeEventListener('watchlater-retry-result',receive);
+      resolve(value);
+    };
+    const receive=event=>{
+      let data;
+      try {data=JSON.parse(event.detail);} catch {return;}
+      if (data?.request===request) finish(data.result);
+    };
+    const timer=setTimeout(()=>finish({error:'interrupted'}),65000);
+    document.addEventListener('watchlater-retry-result',receive);
+    const event=new CustomEvent('watchlater-retry-captions',{cancelable:true,detail:JSON.stringify({id,request})});
+    if (document.dispatchEvent(event)) finish(null);
+  });
+}
 function transcriptField(video) {
   const label=node('label','Transcript'), editor=node('textarea');
   editor.rows=5;
@@ -56,10 +83,7 @@ function transcriptField(video) {
     if (result?.error==='cancelled') return finish('Cancelled. No changes made.');
     if (result?.error==='busy') return finish('The extension is reading another video. Try again soon.');
     const {content,cues}=result||{};
-    if (result?.id!==pending.id || typeof content!=='string' || !content.trim() || content.length>1000000 ||
-        !Array.isArray(cues) || cues.length>content.length || !cues.every((pair,i)=>Array.isArray(pair)&&pair.length===2 &&
-          Number.isSafeInteger(pair[0]) && pair[0]>(cues[i-1]?.[0]??-1) && pair[0]<content.length &&
-          Number.isSafeInteger(pair[1]) && pair[1]>=(cues[i-1]?.[1]??0) && pair[1]<=864000))
+    if (!validCaptions(result,pending.id))
       return finish('Couldn’t read captions. Check the video on YouTube or paste the text.');
     source.value='';
     editor.value=transcriptText({content,cues});
@@ -163,8 +187,8 @@ export function installVideos(app) {
     if (generate) return app.library({type:'luna-retry',pageUrl,job:row.job});
     return {...reply,id};
   }
-  // Save first. Only request fresh captions when this account can generate
-  // and has no transcript. A continuation belongs to this document and job.
+  // Keep captions even when the key will be configured later. A continuation
+  // belongs to this document and job. Save-only clicks never reach this step.
   const requests=new Map();
   async function overlay({id,title,author,durationSeconds,generate},continuation) {
     if (!/^[\w-]{11}$/.test(id||'')) return {error:'invalid'};
@@ -185,7 +209,6 @@ export function installVideos(app) {
     if (row.summary) return {...reply,summary:'ready'};
     if (!['saved','failed'].includes(row.status)) return {...reply,summary:'queued'};
     const {openai,creator}=await store.personal.get(['openai','creator']);
-    if (!openai) return {...reply,summary:'setup'};
     const previous=await db.transcript(id,row.job);
     if (previous.error) return previous;
     if (!previous.content) {
@@ -198,8 +221,10 @@ export function installVideos(app) {
       if (typeof transcript?.content==='string' && transcript.content.trim() && transcript.content.length<=1000000) {
         const saved=await db.chat(id,row.job,{transcript,onlyIfMissing:true});
         if (saved.error) return saved;
+        app.emit({type:'luna-changed'});
       } else if (!creator) return {...reply,summary:'no_captions'};
     }
+    if (!openai) return {...reply,summary:'setup'};
     // The normal queue changes the job atomically, so racing clicks cannot
     // start two paid jobs for the same save.
     const result=await app.library({type:'luna-retry',pageUrl,job:row.job});
@@ -218,7 +243,7 @@ export function installVideos(app) {
     } catch (error) {return {message:explain(error)};}
     finally {submit.disabled=false;submit.textContent=label;}
   }
-  async function attach(row) {
+  async function attach(row,generate=false) {
     const previous=await db.transcript(row.id,row.job);
     if (previous.error) return;
     const d=dialog(previous.content?'Edit transcript':'Add transcript',row.title);
@@ -231,29 +256,41 @@ export function installVideos(app) {
     }
     const initial=input.editor.value;
     d.body.append(input.wrapper);
-    d.setAction('Save transcript',async()=>{
+    d.setAction(generate?'Save and generate summary':'Save transcript',async()=>{
       if (initial && initial===input.editor.value) return d.root.close();
       const transcript=input.read();
       const before=await db.transcript(row.id,row.job);
       if (!MVSBackup.equal(previous,before)) throw problem('changed');
       const saved=await db.chat(row.id,row.job,{transcript});
       if (saved.error) throw problem(saved.error);
+      if (generate) {
+        const result=await app.library({type:'luna-retry',pageUrl:row.videoUrl,job:row.job});
+        if (!result.ok) throw problem(result.error);
+      }
       d.root.close();
       app.emit({type:'luna-changed'});
       app.toast('Transcript saved.');
     });
     d.show();
   }
-  async function ready(msg) {
+  async function prepare(msg) {
     const id=new URL(msg.pageUrl).searchParams.get('v');
     const {openai,creator}=await store.personal.get(['openai','creator']);
-    if (!openai) {app.actions.connections();return false;}
-    if (!creator && !(await db.transcript(id,msg.job)).content) {
-      const row=await db(id);
-      if (row) await attach(row);
-      return false;
+    if (!openai) {app.actions.connections();return 'missing_key';}
+    const previous=await db.transcript(id,msg.job);
+    if (previous.error) return previous.error;
+    if (previous.content || creator) return;
+    const result=await retryCaptions(id);
+    if (validCaptions(result,id)) {
+      const saved=await db.chat(id,msg.job,{transcript:result,onlyIfMissing:true});
+      return saved.error;
     }
-    return true;
+    if (result?.error==='cancelled') return 'caption_cancelled';
+    if (result?.error==='busy') return 'caption_busy';
+    const row=await db(id);
+    if (row?.job!==msg.job) return 'changed';
+    await attach(row,msg.type==='luna-retry');
+    return 'no_captions';
   }
-  return {setup,add,save,overlay,attach,ready};
+  return {setup,add,save,overlay,attach,prepare};
 }

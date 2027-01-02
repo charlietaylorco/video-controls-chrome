@@ -48,6 +48,52 @@ async function until(page,predicate) {
     await page.waitForTimeout(50);
   }
 }
+test('web PiP settings distinguish tabs, windows and brief focus changes',async t=>{
+  const browser=await open(t),account=testAccount();
+  const {page}=await device(t,browser,{setup:async context=>{
+    await context.route(playerOrigin+'/**',route=>route.continue());
+    await context.route('https://www.youtube.com/iframe_api',route=>route.fulfill({contentType:'text/javascript',body:youtube}));
+  }});
+  await login(page,account,true);
+  await page.click('#add');
+  await page.fill('#url','https://www.youtube.com/watch?v=abcdefghijk');
+  await page.click('#url-form [type=submit]');
+  await page.click('#videos .thumbnail-link');
+  const embed=page.frame({url:url=>url.origin===playerOrigin})||await page.waitForEvent('framenavigated',{predicate:f=>f.url().startsWith(playerOrigin)});
+  await embed.waitForFunction(()=>globalThis.testPlayer);
+  await embed.evaluate(()=>{
+    window.pipActions=[];
+    window.addEventListener('message',({data})=>{
+      if (data?.type==='summary-pip') pipActions.push(data.action);
+    });
+    testPlayer.playVideo();
+  });
+  await until(page,r=>r.watching);
+  const focus=detail=>page.evaluate(detail=>document.dispatchEvent(new CustomEvent('watchlater-focus',{detail})),detail);
+  const preferences=(tab,win)=>page.evaluate(([summariesAutoPip,summariesWindowPip])=>
+    Watchlater.browser.storage.local.set({summariesAutoPip,summariesWindowPip}),[tab,win]);
+  await preferences(false,true);
+  await focus('back');
+  await focus('tab');
+  await focus('back');
+  await focus('window');
+  await focus('back');
+  await page.waitForTimeout(450);
+  const leaves=()=>embed.evaluate(()=>pipActions.filter(a=>a==='leave').length);
+  assert.equal(await leaves(),0);
+  await focus('window');
+  await embed.waitForFunction(()=>pipActions.includes('leave'));
+  await focus('back');
+  await preferences(true,false);
+  await focus('window');
+  await page.waitForTimeout(450);
+  assert.equal(await leaves(),1);
+  await focus('back');
+  await focus('tab');
+  await embed.waitForFunction(()=>pipActions.filter(a=>a==='leave').length===2);
+  await remove(page,account);
+});
+
 test('the cross-origin player reports progress, speeds, jumps, completion and real viewing history',async t=>{
   const browser=await open(t),account=testAccount();
   const {page}=await device(t,browser,{setup:async context=>{

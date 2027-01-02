@@ -13,9 +13,7 @@
     "params": {"url": "url", "text": "text"}
   },
   "shortcuts": [
-    {"name":"Add video","url":"/summaries.html?add"},
-    {"name":"Recent saves","url":"/watch.html"},
-    {"name":"YT Lists","url":"/feed.html"}
+    {"name":"Add video","url":"/summaries.html?add"}
   ],
   "background_color": "#f5f6f8",
   "theme_color": "#202125",

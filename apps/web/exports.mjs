@@ -20,9 +20,10 @@ function seconds(field,fallback) {
   if (!/^\d{1,7}(?::[0-5]\d){0,2}$/.test(value)) return NaN;
   return value.split(':').reduce((total,part)=>total*60+Number(part),0);
 }
-export function sectionChoices(active=defaultSections) {
+export function sectionChoices(active=defaultSections,includeReader=false) {
   const root=node('div',undefined,'wl-sections'),checks=[];
   for(const [name,label] of Object.entries(sections)) {
+    if (name==='reader' && !includeReader) continue;
     const input=node('input');
     input.type='checkbox';
     input.value=name;
@@ -46,7 +47,11 @@ export async function exportContent(app,singleId) {
   d.body.append(loading);
   d.show();
   let rows;
-  try {rows=libraryView(await app.actions.capture(false));}
+  const includeReader=Boolean(app.backupLink || document.body.dataset.ios);
+  try {
+    const profile=await app.actions.capture(false);
+    rows=libraryView(includeReader?profile:{...profile,reader:{items:[],summaries:[]}});
+  }
   catch(error){
     loading.remove();
     d.message.textContent=app.backupLink?'Couldn’t read the local library. Reload the extension and reopen this tab.':explain(error);
@@ -60,12 +65,12 @@ export async function exportContent(app,singleId) {
     ...(singleId?[['one','This video']]:[]),
     ...(fromGrid?.length?[['shown','Current results ('+fromGrid.length+')']]:[]),
     ['all','All content'],['active','Library without Archive'],['queued','Queue'],['unwatched','To watch'],
-    ['watched','Watched'],['archived','Archive'],['reader','Recent saves'],
+    ['watched','Watched'],['archived','Archive'],...(includeReader?[['reader','Recent saves']]:[]),
     ...[...lists].map(([id,name])=>['list:'+id,'List · '+name])
   ];
   const scope=select('scope',scopes);
   const type=select('format',Object.entries(formats).map(([id,[title]])=>[id,title]));
-  const choices=sectionChoices();
+  const choices=sectionChoices(defaultSections,includeReader);
   const search=node('input');
   search.type='search';
   search.maxLength=300;

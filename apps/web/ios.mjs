@@ -8,6 +8,7 @@ import {sha} from './access.mjs';
 // Swift checks the HTTPS origin, main frame and protocol on every event. The
 // bridge never serialises raw database rows, login credentials or agent keys.
 const bridge=globalThis.top===globalThis && globalThis.webkit?.messageHandlers?.watchlater;
+export const nativeClient=Boolean(bridge);
 const tell=(event,data)=>bridge?.postMessage(JSON.stringify({v:1,event,...data}));
 export const loggedOut=locked=>tell('login',{message:locked?'locked':'signedOut'});
 export const failed=error=>tell('failure',{message:explain(error)});

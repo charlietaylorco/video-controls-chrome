@@ -8,6 +8,10 @@
   const pending = new Map();
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (sender.id !== chrome.runtime.id || sender.tab || location.pathname !== '/summaries.html') return;
+    if (message.type === 'watchlater-focus') {
+      document.dispatchEvent(new CustomEvent('watchlater-focus',{detail:message.state}));
+      return;
+    }
     const phase = document.querySelector('.wl-sync')?.dataset.phase;
     const signedOut = phase === 'signed_out' || phase === 'account_changed';
     const ready = !signedOut && !document.body.hasAttribute('data-loading');
@@ -41,9 +45,31 @@
     window.postMessage(message, location.origin, [port2]);
     return true;
   });
+  // A card checks its stored transcript asynchronously. Remember only the
+  // trusted Generate/Retry click for that video and consume it once.
+  let retry;
+  document.addEventListener('watchlater-retry-captions',async event=>{
+    let data;
+    try { data=JSON.parse(event.detail); } catch { return; }
+    if (!retry || document.hidden || location.pathname !== '/summaries.html' ||
+        retry.id !== data?.id || performance.now() > retry.until || !/^[\da-f-]{36}$/.test(data.request)) return;
+    retry=null;
+    event.preventDefault();
+    const {id,request}=data;
+    const respond=result=>document.dispatchEvent(new CustomEvent('watchlater-retry-result',{
+      detail:JSON.stringify({request,result})
+    }));
+    if (!window.confirm('Read captions and generate a Watchlater summary?\n\nhttps://www.youtube.com/watch?v='+id+
+      '\n\nA muted YouTube tab will open briefly. Watchlater will save the transcript and use your web OpenAI credits.'))
+      return respond({error:'cancelled'});
+    try { respond(await chrome.runtime.sendMessage({type:'luna-web-captions',id})); }
+    catch { respond({error:'interrupted'}); }
+  });
   // Caption requests require a real click and confirmation in browser UI.
   document.addEventListener('click',async event=>{
     if (!event.isTrusted || event.button !== 0 || document.hidden) return;
+    const retryId=event.target.closest?.('button[data-caption-retry]')?.dataset.captionRetry;
+    retry=/^[\w-]{11}$/.test(retryId||'') ? {id:retryId,until:performance.now()+3000} : null;
     const button = event.target.closest?.('button[data-caption-request]');
     if (!button || !button.isConnected) return;
     const {captionRequest:request,videoId:id} = button.dataset;

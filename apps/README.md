@@ -29,8 +29,8 @@ The web and Apple apps sync when signed in to the same account. Browser permissi
 | Save a video | **Library → Add video** or share to the installed web app | Use **+** in Library or share to Watchlater. Open the app to finish pending shares. | Choose **Settings → Video overlay → Save videos to**. Local is the default. Web uses the signed-in account’s key. Both can use credits twice. |
 | Watch and find a passage | In **Library**, use **Search in**, open a video or start the queue. | Tap a card in **Library** or start **Queue**. Switch between Summary, Captions, Notes and Chat below the player. | Open **Summaries**. YouTube pages also have the browser side panel. |
 | Review and organise | Use the Library controls for lists, filters, review, Ask, takeaways, insights and history. | Use **Lists** or **More**. Find Watchlater history in **More → Insights**. | Use the same controls in **Summaries**. |
-| Use Reader or channel feeds | **Recent saves** and **YT Lists** | **More → Recent saves** and **More → YT Lists** | Open either page in the extension. |
-| Save readable notes | **Account → Export content** or the video menu | **More → Export content** or press and hold a Library row. Choose a destination in the share sheet. | **View settings → Export content** in Summaries, the video menu or extension options |
+| Use Reader or channel feeds | Save to Reader from a video card. Browse feeds in the extension or on iOS. | **More → Recent saves** and **More → YT Lists** | Open either page in the extension. |
+| Save readable notes | **View settings → Export content** or the video menu | **More → Export content** or press and hold a Library row. Choose a destination in the share sheet. | **View settings → Export content** in Summaries, the video menu or extension options |
 | Control agent access | **Account → Agents & API** | **More → Agents & API** and **Agent requests** | Transfer the selected library to an account first. |
 | Control playback on other sites | The web player supports speeds offered by YouTube. | Enable **Watchlater for Safari** and grant site access. In its popup, use **Copy settings from Watchlater** for playback and Focus. | Use the extension overlay, shortcuts, hover zones, YouTube Focus and site integrations. |
 
@@ -38,7 +38,10 @@ The Chrome extension handles X/Twitter downloads and the macOS Downie handoff. T
 
 ## Watch, review and annotate
 
-Open **Library** to use the extension’s Summaries layouts, filters, lists, review flow, player, queue, timeline, playback speed, Scratchpads, takeaways, history, Ask and chat. **Recent saves** opens Reader history. **YT Lists** manages channel feeds. Under **Settings**, choose appearance, prompts and playback preferences, then connect Reader and Raindrop if you use them.
+Open **Library** to use the extension’s Summaries layouts, filters, lists, review flow, player, queue, timeline, playback speed, Scratchpads, takeaways, history, Ask and chat. On the web, open **View settings** using the sliders beside the filters. The menu ends with sync status and your username. Select your username to open **Account**, or **Summaries settings** for prompts, playback and connections. Old browser links to Recent saves and YT Lists return to Summaries. The extension and iOS still have those tools and backups retain their data.
+
+- Automatic picture-in-picture on the web needs the current Chrome or Helium extension. Click inside the video before switching. The tab and window controls are independent. Click back in the library to restore inline playback.
+- A normal YouTube overlay save to Web or Both keeps available captions even before you add a web key. For a previous save without captions, choose **Generate summary** and confirm the extension request. When YouTube has no accessible transcript, you can paste or import one.
 
 - **Add video** accepts a YouTube video, Short or live link. Saving without a summary needs no AI key. A thumbnail, title lookup or playback can contact YouTube. After a connection drop, choose **Retry player** to reopen the video at the last reported position and speed. Some videos cannot play embedded. Use the YouTube link on the card in that case.
 - In **Queue** on the web, iPhone, iPad or Mac, tap the filter icon to choose multiple **Categories** and **Lists** for **Up next** and **In progress**. With both groups active, videos must match one of the selected categories and belong to at least one selected list. Tap any pill to remove it. **Play queue** plays matching videos in order and stops after the last match.

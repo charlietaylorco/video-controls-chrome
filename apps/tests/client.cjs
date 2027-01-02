@@ -12,13 +12,20 @@ const playerOrigin=deployed?origin.replace('watchlater-library.','watchlater-pla
   localTLS?'https://127.0.0.1:8800':'http://127.0.0.1:8798';
 const button=(page,name)=>page.getByRole('button',{name,exact:true});
 const current=page=>page.locator('dialog.wl-dialog[open]').last();
+const showAccount=async page=>{
+  if (await page.locator('#themes .wl-user').count() && !await page.locator('#themes').isVisible())
+    await page.locator('#view-toggle').click();
+};
 const menu=async(page,label)=>{
   if (!await page.locator('.wl-menu').count()) {
     if (await page.locator('body[data-ios]').count()) {
       await page.evaluate(()=>window.watchlaterIOS.dispatch({
         op:'open',action:'account',v:1,account:window.events.find(e=>e.event==='ready').id
       }));
-    } else await page.locator('.wl-user').click();
+    } else {
+      await showAccount(page);
+      await page.locator('.wl-user').click();
+    }
   }
   await page.locator('.wl-menu button').filter({hasText:label}).click();
 };
@@ -122,4 +129,4 @@ async function remove(page,account) {
   });
   if (await outcome.getAttribute('id')!=='wl-login') throw Error('Delete account failed. '+await outcome.innerText());
 }
-module.exports={open,device,login,remove,testAccount,button,synced,screenshot,menu,current,origin,localTLS,playerOrigin};
+module.exports={showAccount,open,device,login,remove,testAccount,button,synced,screenshot,menu,current,origin,localTLS,playerOrigin};

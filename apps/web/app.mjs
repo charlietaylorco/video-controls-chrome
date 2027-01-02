@@ -5,7 +5,7 @@ import {accountActions} from './account.mjs';
 import {runtime} from './runtime.mjs';
 import {agents} from './agents.mjs';
 import {validId,videoURL} from './records.mjs';
-import {installIOS,loggedOut,failed} from './ios.mjs';
+import {nativeClient,installIOS,loggedOut,failed} from './ios.mjs';
 import {$,node,action,dialog,explain} from './ui.mjs';
 
 const screen=document.body.dataset.screen;
@@ -16,36 +16,53 @@ function access(account) {
   if (dialogOpen) dialogOpen.close();
   location.replace('/?'+new URLSearchParams({unlock:'1',next:location.pathname+location.search+location.hash}));
 }
-function navigation(app) {
-  const header=node('header',undefined,'wl-top');
-  const bar=node('div',undefined,'wl-bar');
-  const brand=node('a','Watchlater','wl-brand');
-  brand.href='/summaries.html';
-  const icon=node('img');
-  icon.src='/icons/watchlater-64.png';
-  icon.alt='';
-  brand.prepend(icon);
-  const nav=node('nav');
-  nav.ariaLabel='Watchlater';
-  for(const [path,label] of [['summaries','Library'],['watch','Recent saves'],['feed','YT Lists'],['options','Settings']]) {
-    const link=node('a',label);
-    link.href='/'+path+'.html';
-    if (path===screen) link.setAttribute('aria-current','page');
-    nav.append(link);
+// Keep the menu beside its button even when the contents need to scroll.
+function anchorSettings(menu,trigger) {
+  function position() {
+    const {right,bottom}=trigger.getBoundingClientRect();
+    const width=Math.min(parseFloat(getComputedStyle(menu).getPropertyValue('--width')),innerWidth-24);
+    const top=Math.max(12,Math.min(bottom+6,innerHeight-180));
+    menu.style.left=Math.max(12,Math.min(right-width,innerWidth-width-12))+'px';
+    menu.style.top=top+'px';
+    menu.style.maxHeight=innerHeight-top-12+'px';
   }
+  menu.addEventListener('beforetoggle',event=>{
+    if (event.newState==='open') {
+      position();
+      window.addEventListener('resize',position);
+      window.addEventListener('scroll',position);
+    } else {
+      window.removeEventListener('resize',position);
+      window.removeEventListener('scroll',position);
+    }
+  });
+}
+function navigation(app) {
+  const row=node('div',undefined,'wl-account-row');
   const sync=action('Syncing…',()=>{
     if (app.state.phase==='conflict') return app.actions.review(app.state.error);
     if (app.state.phase==='synced') return app.sync.sync().catch(()=>{});
     app.actions.open();
   },'wl-sync');
-  const profile=action(app.account.name,()=>app.actions.open(),'wl-user');
+  const profile=action('',()=>app.actions.open(),'wl-user');
   profile.ariaLabel='Account for '+app.account.name;
   profile.setAttribute('aria-haspopup','dialog');
   profile.title=profile.ariaLabel;
-  profile.prepend(node('span',app.account.name.at(0).toUpperCase()));
-  bar.append(brand,nav,sync,profile);
-  header.append(bar);
-  document.body.prepend(header);
+  profile.append(node('span',app.account.name.at(0).toUpperCase()),node('bdi',app.account.name));
+  row.append(sync,profile);
+  if (nativeClient) {
+    // Swift presents its own account and sync controls.
+    row.hidden=true;
+    document.body.append(row);
+  } else if (screen==='summaries') {
+    const menu=$('#themes');
+    menu.append(row);
+    anchorSettings(menu,$('#view-toggle'));
+  } else {
+    const link=$('.library-link');
+    link.firstChild.textContent='Back to library ';
+    $('.sidebar').append(link,row);
+  }
   const toast=node('div',undefined,'wl-toast');
   toast.setAttribute('role','status');
   toast.hidden=true;
@@ -87,11 +104,12 @@ function sharedScreens(app) {
       void actions.exportContent();
     };
     Object.assign(MVSSummaryClient.errors,{
-      setup:'Finish setting up captions and your OpenAI key, then try again.',
+      caption_cancelled:'Caption request cancelled. No summary was generated.',
+      caption_busy:'The extension is reading another video. Try again shortly.',
       helper:'Couldn’t reach the summary service. Check your connection and retry.',
       missing_key:'Check your OpenAI key in Account → Web connections.',
       interrupted:'This summary was interrupted. Retry when you’re ready.',
-      no_captions:'Use Edit transcript in the video menu to add captions, then retry.'
+      no_captions:'No captions available. Read them with the extension or add a transcript.'
     });
     const restored=sessionStorage.getItem('watchlater-restored');
     if (restored!==null) {
@@ -113,6 +131,10 @@ function sharedScreens(app) {
     const group=node('div',undefined,'wl-settings-actions');
     group.append(action('Web connections',actions.connections,'save-button'),action('Agents & API',app.agents.open,'save-button'),action('Manage account',actions.open,'save-button'));
     $('#connections .section-heading').after(group);
+    if (!nativeClient) {
+      const pip=$('#summaries-auto-pip').closest('label').querySelector('.setting-hint');
+      pip.textContent='Both automatic modes need the Minimal Video Speed extension in Chrome or Helium. Click in the player before switching tabs or windows.';
+    }
     const explanation=node('p','The − and + controls use your speed step and the speeds YouTube offers for each video. Website overlays, hover controls and focus rules travel with your backup for use in the extension.','wl-hint');
     $('#playback .section-heading').after(explanation);
     if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
@@ -131,7 +153,7 @@ async function pausedWork(app) {
     if (checking) return checking;
     if (!await inspect()) return true;
     checking=new Promise(resolve=>{
-      const d=dialog('Resume Reader actions?','Your saved queue may include moves and deletions. Review the actions in Recent saves first. Resuming will send them to Reader with your saved token.');
+      const d=dialog('Resume Reader actions?','Your saved queue may include moves and deletions. Review queued actions in the extension before continuing. Resuming will send them to Reader with your saved token.');
       d.setAction('Resume Reader actions',async()=>{
         readerAllowed=true;
         await Promise.all([provider.watch.resume(),provider.reader.resume()]);
@@ -164,6 +186,8 @@ async function pausedWork(app) {
   $('.page-header').after(notice);
 }
 async function boot() {
+  // These tools still back native iOS workspaces. Retire old web bookmarks.
+  if (!nativeClient && (screen==='watch' || screen==='feed')) return location.replace('/summaries.html');
   if (!globalThis.crypto?.subtle || !globalThis.indexedDB || !globalThis.CompressionStream)
     throw Error('unsupported');
   // Older WebKit versions lack RegExp.escape. Search terms are inserted only

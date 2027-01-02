@@ -15,10 +15,10 @@
   const history=MVSWatchSessionTracker(()=>video,(part,flush)=>send('summary-viewed',{part,flush}));
   const observe=type=>history.observe({target:video,type});
   let player,ready=false,played=false,state=-1,pendingRate,latest,cancelSeek,seek,started=false;
-  let failed=false,tick;
+  let failed=false,tick,pip=false;
   const startup=setTimeout(fail,16000);
   const rates=()=>ready?player.getAvailablePlaybackRates()||[]:[];
-  const status=(detail={})=>send('summary-playback',{playing:state===1,rate:video.playbackRate,rates:rates(),duration:video.duration,...detail});
+  const status=(detail={})=>send('summary-playback',{playing:state===1,pip,rate:video.playbackRate,rates:rates(),duration:video.duration,...detail});
   function fail() {
     if (failed) return;
     failed=true;
@@ -118,11 +118,22 @@
     if (play) player.playVideo();
   }
   const jumps={rewind:-5,forward:5,'rewind-ten':-10,'forward-ten':10};
+  const youtube='https://www.youtube.com';
   addEventListener('message',event=>{
+    if (event.origin===youtube && event.data?.type==='watchlater-pip' &&
+        event.source===player?.getIframe?.()?.contentWindow && typeof event.data.pip==='boolean') {
+      pip=event.data.pip;
+      status();
+      return;
+    }
     if (event.source!==parent||event.origin!==app) return;
     if (event.data?.type==='summary-queue-rate') return rate(event.data.rate);
     if (event.data?.type!=='summary-pip') return;
     const {action,digit,seconds}=event.data;
+    if (['leave','return','restore'].includes(action)) {
+      player?.getIframe?.()?.contentWindow?.postMessage({type:'watchlater-pip',action},youtube);
+      return;
+    }
     const reply=value=>event.ports[0]?.postMessage(value);
     if (action==='position') {
       if (!ready) return reply(null);

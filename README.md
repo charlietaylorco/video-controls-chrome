@@ -12,9 +12,9 @@ The web and iOS apps share an encrypted library. The Chrome and Helium extension
 
 In the extension, choose **Settings → Video overlay → Save videos to**. **Local extension** is the default. **Web app** uses the web library and its own OpenAI key, even without a local key. **Both** generates summaries independently and can use credits twice. Command-click or Ctrl-click saves without requesting a summary at either destination.
 
-For web summaries, sign in to Watchlater in the same browser profile and add your OpenAI key under **Account → Web connections**. The sparkle reuses a library tab or opens one in the background. Leave it open while the summary runs. The extension sends the video ID, title, channel and duration. When the web app needs captions, the extension reads them in a temporary YouTube tab and sends the timed transcript. The app handles generation and encrypted sync. Local notes, chats and API keys stay in the extension.
+For web summaries, sign in to Watchlater in the same browser profile and add your OpenAI key under **View settings → your username → Web connections**. The sparkle reuses a library tab or opens one in the background. Leave it open while the summary runs. The extension sends the video ID, title, channel and duration. When the web app needs captions, the extension reads them in a temporary YouTube tab and sends the timed transcript. The app handles generation and encrypted sync. Local notes, chats and API keys stay in the extension.
 
-The setting only affects future sparkle clicks. If setup or captions are missing, the video stays saved. Click again after setup to summarise a saved-only web video. Existing web summaries are preserved. If one destination fails, the other save stands.
+The setting only affects future sparkle clicks. If setup or captions are missing, the video stays saved. Available captions from a normal save are kept even before you add a web key. For an earlier save, click **Generate summary** on the web card and confirm the caption request if prompted. Existing web summaries are preserved. If one destination fails, the other save stands.
 
 See the [product, setup and release guide](apps/README.md), [privacy and recovery help](https://watchlater-library.charlie-36f.workers.dev/privacy.html) and [agent guide](https://watchlater-library.charlie-36f.workers.dev/agents.html).
 
