@@ -25,7 +25,7 @@ function fixture({ read = async () => sample, generate = async () => ({ summary:
     db = MVSLuna.storage(new IDBFactory()), browser = api } = {}) {
   const service = MVSLuna.create(browser, db, read, generate, lookup);
   const call = (action, fields={}, from=sender) => service.handle({ type:'luna-'+action, pageUrl:video, ...fields }, from);
-  return { db, call, async wait(status) {
+  return { db, call, service, async wait(status) {
     for (let i=0; i<200; i++) {
       const [row] = await db();
       if (row?.status === status) return row;
@@ -65,6 +65,32 @@ test('web overlay sends only video metadata from eligible YouTube frames after e
   const expected={id:'abcdefghijk',title:'Snow',author:'North',durationSeconds:68};
   assert.deepEqual(sent,[expected,expected]);
   assert.deepEqual(await db(),[]);
+});
+
+test('Both shares fresh captions, retries a missing transcript once and respects interruptions',async()=>{
+  const id='abcdefghijk';
+  for (const first of ['success','no_captions','interrupted']) {
+    let reads=0,generated=0;
+    const local={get:async()=>({overlaySaveDestination:'both'}),set:async()=>{}};
+    const {service,wait}=fixture({
+      browser:{...api,storage:{...api.storage,local}},
+      read:async()=>{
+        if (++reads===1 && first!=='success') return {error:first};
+        return {id,content:'New captions',cues:[[0,2]],description:'Local metadata'};
+      },
+      generate:async()=>{generated++;return {summary:'Local summary'};}
+    });
+    const save=async(_,data,read)=>{
+      assert.deepEqual(data,{id,title:'',author:'',durationSeconds:null,generate:true});
+      return read();
+    };
+    const result=await service.handle({type:'luna-overlay-both',pageUrl:video,saveOnly:false},source,save);
+    assert.ok(result.local.ok);
+    assert.deepEqual(result.web,first==='interrupted'?{error:first}:{id,content:'New captions',cues:[[0,2]]});
+    await wait(first==='success'?'ready':'failed');
+    assert.equal(reads,first==='no_captions'?2:1);
+    assert.equal(generated,first==='success'?1:0);
+  }
 });
 
 test('the web caption companion accepts only the active first-party top frame and sends no saved or generated data',async()=>{

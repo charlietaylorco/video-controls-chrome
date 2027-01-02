@@ -35,7 +35,7 @@ test('web automatic PiP follows a tab switch through the isolated player into Yo
     <iframe width="800" height="450" allow="picture-in-picture" src="${player}/?video=${id}"></iframe>
     <script>
       document.addEventListener('watchlater-focus',({detail})=>{
-        if (detail==='tab') frames[0].postMessage({type:'summary-pip',action:'leave'},'${player}');
+        frames[0].postMessage({type:'summary-pip',action:detail==='back'?'return':'leave'},'${player}');
       });
     </script>`)));
   await context.route(player+'/**',route=>{
@@ -72,6 +72,19 @@ test('web automatic PiP follows a tab switch through the isolated player into Yo
   await worker.evaluate(()=>chrome.tabs.create({url:'about:blank',active:true}));
   const video=embed.locator('video[data-pip]');
   await video.waitFor({state:'attached'});
+  assert.ok(await video.evaluate(v=>document.pictureInPictureElement===v && !v.paused));
+  await page.bringToFront();
+  await video.evaluate(async v=>{
+    await document.exitPictureInPicture();
+    delete v.dataset.pip;
+    await v.play();
+  });
+  // The original play gesture has expired. Only the library has a new
+  // gesture, and postMessage alone cannot transfer it into YouTube.
+  await page.waitForTimeout(5500);
+  await page.mouse.click(900,500);
+  await worker.evaluate(()=>chrome.tabs.create({url:'about:blank',active:true}));
+  await video.waitFor({state:'attached',timeout:4000});
   assert.ok(await video.evaluate(v=>document.pictureInPictureElement===v && !v.paused));
 });
 
@@ -251,8 +264,10 @@ test('overlay destination defaults to local, switches live, and reports partial 
   assert.equal(opened,1);
   await destination.selectOption('web');
   await library.evaluate(()=>{
-    window.Watchlater.saveOverlayVideo=(video,continuation)=>{
+    window.Watchlater.saveOverlayVideo=async(video,continuation)=>{
       receipts.push({video,continuation});
+      // A busy signed-in tab can commit after the old four-second deadline.
+      if (video.id==='bothRead001' && !continuation) await new Promise(resolve=>setTimeout(resolve,4300));
       return continuation ? {ok:true,summary:'queued'} : {ok:true,summary:'captions',token:crypto.randomUUID()};
     };
   });
@@ -263,6 +278,34 @@ test('overlay destination defaults to local, switches live, and reports partial 
   assert.deepEqual(finish.continuation.transcript,{id:'caption0012',content:'Fresh snow',cues:[[0,4]]});
   assert.ok(!await row('caption0012'));
   await destination.selectOption('both');
+  await worker.evaluate(()=>{
+    chrome.runtime.sendNativeMessage=async (_,data)=>data.task==='translate' ?
+      {lines:data.lines} : {summary:'Independent local summary',topic:'science'};
+  });
+  let reads=0;
+  const prompts=[];
+  for (const p of [watch,library]) p.on('dialog',async d=>{prompts.push(d.message());await d.dismiss();});
+  await context.route('https://www.youtube.com/watch?v=bothRead001*',route=>{
+    if (route.request().frame().page()===watch) return route.fallback();
+    // A second read can fail even though YouTube supplied a full transcript
+    // on the first request. Only the single fresh read belongs to this click.
+    if (++reads===1) return route.fallback();
+    return route.abort();
+  });
+  await click('bothRead001','Saved locally. Web summary queued',[]);
+  const pair=await library.evaluate(()=>receipts.slice(-2));
+  assert.equal(pair[0].video.id,'bothRead001');
+  assert.deepEqual(pair[1].continuation.transcript,{id:'bothRead001',content:'Fresh snow',cues:[[0,4]]});
+  assert.equal(reads,1);
+  assert.deepEqual(prompts,[]);
+  await worker.evaluate(async()=>{
+    const db=MVSLuna.storage(indexedDB);
+    for (let n=0;n<100;n++) {
+      if ((await db('bothRead001'))?.status==='ready') return;
+      await new Promise(resolve=>setTimeout(resolve,50));
+    }
+  });
+  assert.equal((await row('bothRead001')).summary,'Independent local summary');
   await library.close();
   loggedIn=false;
   await click('bothFail001','Saved locally. Sign in, then retry.');

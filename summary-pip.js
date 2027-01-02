@@ -14,13 +14,17 @@
   function picture(action) {
     if (action === 'leave') {
       away = true;
-      void popOut();
+      void popOut(web);
     } else if (action === 'return') {
       away = false;
       if (automatic?.paused) restore();
     } else if (action === 'restore') restore();
   }
   if (web) {
+    chrome.runtime.onMessage.addListener((message,sender)=>{
+      if (sender.id === chrome.runtime.id && !sender.tab && message?.type === 'watchlater-pip-activate' && away)
+        void popOut();
+    });
     const reportPip = () => parent.postMessage({type:'watchlater-pip',pip:!!document.pictureInPictureElement},hosted);
     document.addEventListener('enterpictureinpicture',reportPip,true);
     document.addEventListener('leavepictureinpicture',()=>{ automatic = null; reportPip(); },true);
@@ -91,7 +95,7 @@
   function resumeInline(event) {
     if (automatic && event.isTrusted && !document.hidden) restore();
   }
-  async function popOut() {
+  async function popOut(askLibrary = false) {
     const video = playing();
     if (pending || !video || document.pictureInPictureElement || document.fullscreenElement ||
         !document.pictureInPictureEnabled || video.disablePictureInPicture || !video.requestPictureInPicture ||
@@ -101,7 +105,12 @@
       await video.requestPictureInPicture();
       automatic = video;
       if (!away) restore();
-    } catch { /* A recent user gesture may be required. Keep inline playback unchanged. */ }
+    } catch (error) {
+      // postMessage can't carry a library click into the cross-origin
+      // iframe. Ask once for an existing gesture in the top document.
+      if (askLibrary && away && error.name === 'NotAllowedError')
+        void chrome.runtime.sendMessage({type:'watchlater-pip-request'}).catch(()=>{});
+    }
     finally { pending = false; }
   }
   // Listen before the embed finishes loading so an early Play click counts.

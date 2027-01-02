@@ -10,7 +10,7 @@ Control playback speed on HTML5 videos, including embedded players. Hover a vide
 
 The web and iOS apps share an encrypted library. The Chrome and Helium extension keeps its existing local profile. You choose when to transfer it. Restoring a web backup into Chrome works in the other direction too. The older Recent saves website and its pairing are separate.
 
-In the extension, choose **Settings → Video overlay → Save videos to**. **Local extension** is the default. **Web app** uses the web library and its own OpenAI key, even without a local key. **Both** generates summaries independently and can use credits twice. Command-click or Ctrl-click saves without requesting a summary at either destination.
+In the extension, choose **Settings → Video overlay → Save videos to**. **Local extension** is the default. **Web app** uses the web library and its own OpenAI key, even without a local key. With **Both**, a normal sparkle click reads YouTube captions once and each library generates its own summary automatically. This can use credits twice. Command-click or Ctrl-click saves without requesting a summary at either destination.
 
 For web summaries, sign in to Watchlater in the same browser profile and add your OpenAI key under **View settings → your username → Web connections**. The sparkle reuses a library tab or opens one in the background. Leave it open while the summary runs. The extension sends the video ID, title, channel and duration. When the web app needs captions, the extension reads them in a temporary YouTube tab and sends the timed transcript. The app handles generation and encrypted sync. Local notes, chats and API keys stay in the extension.
 

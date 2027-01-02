@@ -487,6 +487,21 @@ const pickTargetUrl = (message, sender) => {
 };
 
 function handleRequest(message, sender, sendResponse) {
+  // A recent interaction with the library can reach its nested YouTube
+  // player via extension messaging. Route only within the requesting tab.
+  if (message?.type === 'watchlater-pip-request' || message?.type === 'watchlater-pip-activate') {
+    const library = /^https:\/\/watchlater-library\.charlie-36f\.workers\.dev\/summaries\.html(?:[?#]|$)/;
+    if (sender.id !== chrome.runtime.id || !library.test(sender.tab?.url) || sender.tab.incognito ||
+        sender.documentLifecycle && sender.documentLifecycle !== 'active') return;
+    if (message.type === 'watchlater-pip-request' && sender.frameId > 0 && sender.documentId &&
+        sender.url?.startsWith('https://www.youtube.com/embed/')) {
+      void chrome.tabs.sendMessage(sender.tab.id,{type:message.type,player:sender.documentId},{frameId:0}).catch(()=>{});
+    } else if (message.type === 'watchlater-pip-activate' && sender.frameId === 0 && library.test(sender.url) &&
+        typeof message.player === 'string' && message.player) {
+      void chrome.tabs.sendMessage(sender.tab.id,{type:message.type},{documentId:message.player}).catch(()=>{});
+    }
+    return;
+  }
   if (message?.type?.startsWith('luna-') && message.type !== 'luna-changed') {
     luna.handle(message, sender, globalThis.MVSOverlaySave).then(sendResponse, () => sendResponse({ error: 'storage' }));
     return true;
