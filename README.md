@@ -152,9 +152,9 @@ Drag the panel’s left edge to resize it, or focus the handle and press **←**
 
 In expanded view, click Chat or Scratchpad on a summary to keep the panel open. Edge peeks stay off until you close it. In theatre mode, opening tools from a summary below the pinned video keeps them below the picture.
 
-Turn on **Settings → Summaries → Show transcript** to add **Transcript** below Scratchpad in Summaries, Review and the sidebar. Open it to read the full caption text stored in this browser. Timestamps jump to the video when available. Older saves and videos saved without a summary may have no stored captions. Opening the viewer never fetches captions or uses API credits. Turning it off hides the viewer and leaves the saved captions available for chat.
+Turn on **Settings → Summaries → Show transcript** to add **Transcript** below Scratchpad in Summaries, Review and the sidebar. Open it to read the full caption text stored in this browser. Click any timed phrase to jump to that moment. The transcript hides time labels and uses on-device sentence detection and pauses to group phrases into paragraphs. Older saves and videos saved without a summary may have no stored captions. Opening the viewer never fetches captions or uses API credits. Turning it off hides the viewer and leaves the saved captions available for chat.
 
-When the matching video is open, a timed transcript highlights the current caption and scrolls to keep it in view. Scroll the transcript yourself to read ahead or look back. The highlight keeps moving, but the text stays where you left it until you click **Follow playback**.
+When the matching video is open, the transcript follows playback and dims upcoming words. Word timing is estimated between saved caption starts. Scroll to read ahead or look back while highlighting continues. Click **Follow playback** to return to the current phrase, or click a timed phrase to seek and resume following.
 
 In expanded view, you can open Chat or Scratchpad for another video while the pinned video keeps playing. The panel shows the selected video’s thumbnail and title. Click either to scroll to its summary. Unsent questions stay with their videos in the current tab.
 

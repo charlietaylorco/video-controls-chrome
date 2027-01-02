@@ -2170,7 +2170,19 @@ test('Summaries follows individual transcript cues until a manual scroll and res
   const transcript = page.locator('#transcript'), follow = page.locator('#follow-playback');
   const active = n=>transcript.locator('[aria-current=time]').filter({hasText:'Passage '+n+'.'});
   await active(2).waitFor();
-  await video(0).evaluate(v=>v.currentTime=17);
+  assert.equal(await active(2).evaluate(el=>el.firstChild.data),'Passage ');
+  assert.ok(!/\d+:\d\d/.test(await transcript.innerText()));
+  await video(0).evaluate(v=>v.currentTime=2.5);
+  await page.waitForFunction(()=>document.querySelector('#transcript [aria-current=time]')?.firstChild.data.includes('photographer'));
+  assert.deepEqual(await active(2).evaluate(el=>{
+    const color=node=>getComputedStyle(node).color;
+    const links=el.closest('section').querySelectorAll('a');
+    return [color(links[0])===color(el),color(el)!==color(el.lastChild),color(el.lastChild)===color(links[17])];
+  }),[true,true,true]);
+  // The real media clock should also advance the reader between manual seeks.
+  await video(0).evaluate(v=>{ v.playbackRate=1.5; return v.play(); });
+  await active(4).waitFor();
+  await video(0).evaluate(v=>{ v.pause(); v.currentTime=17; });
   await active(17).waitFor();
   const top = ()=>transcript.evaluate(el=>el.scrollTop);
   assert.ok(await top()>0);
@@ -2271,12 +2283,12 @@ test('Summaries shows saved transcripts on demand in the library, sidebar and Re
   await toggle.check();
   await sidebar.click('#transcript-toggle');
   await sidebar.locator('#transcript a').last().waitFor();
-  assert.deepEqual(await sidebar.locator('#transcript a').allTextContents(),['0:00','0:25']);
+  assert.deepEqual(await sidebar.locator('#transcript a').allTextContents(),['Opening.','The first example.','A new perspective.']);
   await page.bringToFront();
   await page.click('#chat-toggle');
   await page.click('#transcript-toggle');
   await page.locator('#transcript a').last().waitFor();
-  assert.equal(await page.locator('#transcript p').first().innerText(),'0:00 Opening. The first example.');
+  assert.deepEqual(await page.locator('#transcript p').allInnerTexts(),['Opening.','The first example.','A new perspective.']);
   assert.ok(await page.locator('#video-chat').isVisible() && await page.locator('#notes').isVisible());
   if (process.env.MVS_TEST_OUTPUT) await page.screenshot({path:path.join(process.env.MVS_TEST_OUTPUT,'transcript.png'),animations:'disabled'});
   await page.locator('#transcript a').last().click();
@@ -9417,7 +9429,10 @@ test('Summaries modified title click opens a tab with the matching sidebar and s
   await page.waitForFunction(()=>watchPanel().document.querySelector('.note-suggestion')?.textContent==='Watch the light. Tab');
   await page.evaluate(()=>watchPanel().document.querySelector('#transcript-toggle').click());
   await page.waitForFunction(()=>watchPanel().document.querySelector('#transcript [aria-current=time]')?.textContent==='Watch the light.');
-  await watch.evaluate(()=>testPlayer.currentTime=15);
+  await page.evaluate(()=>watchPanel().document.querySelector('#transcript a[href$="&t=60s"]').click());
+  await watch.waitForFunction(()=>testPlayer.currentTime===60 && !testPlayer.seeking);
+  await watch.evaluate(()=>testPlayer.currentTime=.7);
+  await page.waitForFunction(()=>watchPanel().document.querySelector('#transcript [aria-current=time]')?.firstChild.data==='Watch the ');
   await page.evaluate(()=>watchPanel().document.querySelector('.note-times a').click());
   await watch.waitForFunction(()=>testPlayer.currentTime===9 && !testPlayer.seeking);
   await page.evaluate(()=>watchPanel().document.querySelector('.moment strong').click());

@@ -215,14 +215,14 @@
         await chrome.tabs.remove(tabId);
     } catch { /* The original watch tab may have closed or navigated. */ }
   }
-  async function requestPlayer(frame,action,seconds) {
+  async function requestPlayer(frame,action,seconds,precise = false) {
     if (hosted && frame.closest('.video-media')?.hasAttribute('aria-busy')) return action === 'position' ? null : 'unloaded';
     const {port1,port2} = new MessageChannel();
     try {
       return await new Promise(resolve=>{
         const timer = setTimeout(()=>resolve(null),action === 'position' ? 350 : 9000);
         port1.onmessage = event=>{ clearTimeout(timer); resolve(event.data); };
-        frame.contentWindow.postMessage({type:'summary-pip',action,seconds},youtube,[port2]);
+        frame.contentWindow.postMessage({type:'summary-pip',action,seconds,precise},youtube,[port2]);
       });
     } finally { port1.close(); }
   }
@@ -690,11 +690,13 @@
         return seconds === undefined ? openPlayer(thumb,0,options) : playAt(seconds,options);
       },
       get duration() { return duration(); },
-      async readTime() {
+      async readTime(precise = false) {
         const frame = current?.frame;
         if (!frame?.isConnected) return;
-        const seconds = await requestPlayer(frame,'position');
-        if (frame === current?.frame) return seconds;
+        const value = await requestPlayer(frame,'position',undefined,precise);
+        if (frame !== current?.frame) return;
+        // Older player frames can still report a whole-second position.
+        return precise && Number.isFinite(value) ? {seconds:value} : value;
       },
       get open() { return !!current && current.started !== false && !error.isConnected; },
       get started() { return current?.started === true; },

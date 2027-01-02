@@ -250,12 +250,15 @@
     control(event.data.action,event.data,event.ports[0]);
   });
 
-  function control(action,{digit,seconds} = {},port) {
+  function control(action,{digit,seconds,precise} = {},port) {
     const video = playerVideo();
     const ad = video?.closest('.ad-showing, .ad-interrupting');
     const ready = video?.readyState && !ad;
     if (action === 'position') {
-      port?.postMessage(ready ? Math.floor(video.currentTime) : null);
+      if (!ready || (precise && video.ended)) return port?.postMessage(null);
+      port?.postMessage(precise ? {
+        seconds:video.currentTime,rate:video.paused || video.seeking || video.readyState < 3 ? 0 : video.playbackRate
+      } : Math.floor(video.currentTime));
     } else if (action === 'seek' || action === 'play-at') {
       seek(video,seconds,port,action === 'play-at');
     } else if (action === 'pause') {

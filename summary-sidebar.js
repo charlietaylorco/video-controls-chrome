@@ -33,7 +33,7 @@
   // Keep ordinary links for other videos and modified clicks. Never navigate
   // the watch tab itself, so the page, playback state and drafts survive.
   document.addEventListener('click',async event=>{
-    const link = event.target.closest('a.moment, .verdict a, a.chat-time, .note-times a');
+    const link = event.target.closest('a.moment, .verdict a, a.chat-time, .note-times a, #transcript a');
     if (!link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey ||
         event.shiftKey || event.altKey || !watchUrl || MVSReaderCore.canonical(link.href) !== watchUrl) return;
     const match = link.href.match(/&t=(\d+)s$/);
@@ -47,7 +47,10 @@
   });
 
   const tools = MVSSummaryTools.create({refresh,
-    readTime:async ()=>(await watchPlayer(pageUrl,'summary-note-time'))?.seconds});
+    readTime:async precise=>{
+      const result = await watchPlayer(pageUrl,'summary-note-time');
+      return precise ? result?.clock ?? result : result?.seconds;
+    }});
   const {chat,expand} = tools;
 
   function clearVideo() {
