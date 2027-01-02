@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {open,device,login,remove,testAccount,button,synced,screenshot,current,origin,localTLS}=require('./client.cjs');
+const {showAccount,open,device,login,remove,testAccount,button,synced,screenshot,current,origin,localTLS}=require('./client.cjs');
 const net=require('node:net');
 const {once}=require('node:events');
 
@@ -66,7 +66,7 @@ test('offline relaunch, conflict review, sync, and sign out preserve private dat
   assert.equal(await a.page.evaluate(()=>fetch('/api/status',{cache:'no-store'}).then(()=>true,()=>false)),false);
   await a.page.reload();
   await a.page.waitForSelector('body[data-screen=summaries]:not([data-loading])');
-  await a.page.locator('.wl-sync[data-phase=offline]').waitFor();
+  await a.page.locator('.wl-sync[data-phase=offline]').waitFor({state:'attached'});
   // The installed share target should work even without a network. Opening
   // a share must not itself write a record or select the paid action.
   await a.page.evaluate(()=>{
@@ -107,6 +107,7 @@ test('offline relaunch, conflict review, sync, and sign out preserve private dat
   await pad(b.page,'A separate field note');
   await synced(b.page);
   await a.offline(false);
+  await showAccount(a.page);
   await a.page.locator('.wl-sync[data-phase=conflict]').click();
   const d=current(a.page);
   await d.locator('details').first().locator('summary').click();
@@ -126,6 +127,7 @@ test('offline relaunch, conflict review, sync, and sign out preserve private dat
   await prefs(a,{firstSpeed:1.25,secondSpeed:1.75});
   await synced(a.page);
   await b.context.setOffline(false);
+  await showAccount(b.page);
   await b.page.locator('.wl-sync[data-phase=conflict]').click();
   const multi=current(b.page);
   await button(multi,'All from cloud').click();
@@ -144,6 +146,7 @@ test('offline relaunch, conflict review, sync, and sign out preserve private dat
   await a.page.reload();
   await synced(a.page);
   assert.deepEqual(await prefs(a),{firstSpeed:2.5,secondSpeed:1.75});
+  await showAccount(a.page);
   await a.page.locator('.wl-user').click();
   await a.page.locator('.wl-menu').getByText('Sign out').click();
   await button(current(a.page),'Sign out').click();

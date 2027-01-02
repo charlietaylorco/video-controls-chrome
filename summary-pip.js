@@ -1,8 +1,35 @@
-// Only the direct YouTube embed in our extension can control its own video.
+// The hosted player gets PiP controls only. Playback, position and history
+// still belong to its YouTube API player on the isolated player origin.
 (() => {
-  if (window === window.top || window.parent !== window.top) return;
+  if (window === window.top) return;
+  const hosted = 'https://watchlater-player.charlie-36f.workers.dev';
+  const ancestors = location.ancestorOrigins;
+  const web = ancestors.length === 2 && ancestors[0] === hosted &&
+    ancestors[1] === 'https://watchlater-library.charlie-36f.workers.dev';
   const origin = chrome.runtime.getURL('').slice(0,-1);
-  if (location.ancestorOrigins[0] !== origin) return;
+  if (!web && (window.parent !== window.top || ancestors[0] !== origin)) return;
+  let away = false, automatic, pending;
+  window.addEventListener('pointerdown',resumeInline,true);
+  window.addEventListener('keydown',resumeInline,true);
+  function picture(action) {
+    if (action === 'leave') {
+      away = true;
+      void popOut();
+    } else if (action === 'return') {
+      away = false;
+      if (automatic?.paused) restore();
+    } else if (action === 'restore') restore();
+  }
+  if (web) {
+    const reportPip = () => parent.postMessage({type:'watchlater-pip',pip:!!document.pictureInPictureElement},hosted);
+    document.addEventListener('enterpictureinpicture',reportPip,true);
+    document.addEventListener('leavepictureinpicture',()=>{ automatic = null; reportPip(); },true);
+    window.addEventListener('message',event=>{
+      if (event.source === parent && event.origin === hosted && event.data?.type === 'watchlater-pip')
+        picture(event.data.action);
+    });
+    return;
+  }
   // Review and the grid can have the same YouTube URL open simultaneously.
   const instance = crypto.randomUUID();
   const playerVideo = () => document.querySelector('#movie_player video.html5-main-video') || document.querySelector('video');
@@ -18,7 +45,6 @@
   window.MVSSummaryPosition(contentVideo,(point,flush)=>window.parent.postMessage({type:'summary-position',...point,flush},origin),true);
   window.MVSWatchSession(contentVideo,(part,flush)=>window.parent.postMessage({type:'summary-viewed',part,flush},origin));
   const jumps = {rewind:-5, forward:5, 'rewind-ten':-10, 'forward-ten':10};
-  let away = false, automatic, pending;
   const baseRate = video=>window.MVSYouTubeSpeedKeys.baseRate?.(video) ?? video.playbackRate;
   // A poster may load or replace its media on Play. Keep the speed through
   // that first content start, without changing the media element's default.
@@ -65,8 +91,6 @@
   function resumeInline(event) {
     if (automatic && event.isTrusted && !document.hidden) restore();
   }
-  window.addEventListener('pointerdown',resumeInline,true);
-  window.addEventListener('keydown',resumeInline,true);
   async function popOut() {
     const video = playing();
     if (pending || !video || document.pictureInPictureElement || document.fullscreenElement ||
@@ -281,14 +305,6 @@
       const play = posterPlay();
       if (play) return play.click();
       if (video) void video.play().catch(()=>{});
-    } else if (action === 'leave') {
-      away = true;
-      void popOut();
-    } else if (action === 'return') {
-      away = false;
-      if (automatic?.paused) restore();
-    } else if (action === 'restore') {
-      restore();
-    }
+    } else picture(action);
   }
 })();

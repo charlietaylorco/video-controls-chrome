@@ -81,7 +81,10 @@ export function runtime(app) {
       return {ok:true};
     }
     if (msg.type.startsWith('luna-')) {
-      if (['luna-retry','luna-analyse'].includes(msg.type) && !await app.videos.ready(msg)) return {error:'setup'};
+      if (['luna-retry','luna-analyse'].includes(msg.type)) {
+        const error=await app.videos.prepare(msg);
+        if (error) return {error};
+      }
       return library(msg);
     }
     if (msg.type==='viewing-timer') {

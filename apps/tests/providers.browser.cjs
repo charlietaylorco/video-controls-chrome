@@ -10,7 +10,52 @@ const rss='<?xml version="1.0"?><feed xmlns:yt="http://www.youtube.com/xml/schem
   '<link rel="alternate" href="'+pageUrl+'"/><author><name>Polar fieldwork</name></author>'+
   '<yt:duration seconds="578"/><published>2026-12-20T00:01:00Z</published></entry></feed>';
 
-test('Reader and Raindrop settings, card saves and recent saves work through the authenticated gateway',async t=>{
+async function nativeTools(page) {
+  await page.addInitScript(()=>{
+    window.events=[];
+    window.webkit={messageHandlers:{watchlater:{postMessage:payload=>window.events.push(JSON.parse(payload))}}};
+  });
+}
+
+test('web library anchors settings and retires both standalone tools',async t=>{
+  const browser=await open(t),account=testAccount();
+  const {page}=await device(t,browser);
+  await login(page,account,true);
+  for (const path of ['/watch.html?from=home','/feed.html#list']) {
+    await page.goto(origin+path);
+    await page.waitForURL(origin+'/summaries.html');
+    await synced(page);
+  }
+  assert.equal(await page.locator('.wl-top,a[href*="watch.html"],a[href*="feed.html"]').count(),0);
+  const shortcuts=await page.evaluate(async()=> (await (await fetch('/app.webmanifest')).json()).shortcuts);
+  assert.deepEqual(shortcuts.map(s=>s.url),['/summaries.html?add']);
+  for(const [width,height] of [[1440,760],[390,660]]) {
+    await page.setViewportSize({width,height});
+    const trigger=page.locator('#view-toggle'),menu=page.locator('#themes');
+    await trigger.click();
+    await menu.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
+    const rect=await menu.boundingBox(),anchor=await trigger.boundingBox();
+    assert.ok(Math.abs(rect.y-anchor.y-anchor.height-6)<2);
+    assert.ok(Math.abs(rect.x+rect.width-anchor.x-anchor.width)<2);
+    assert.ok(rect.y+rect.height<=height && rect.x>=0);
+    await menu.locator('.wl-sync').waitFor();
+    await menu.locator('.wl-user').getByText(account.name,{exact:true}).waitFor();
+    await menu.evaluate(el=>el.scrollTop=el.scrollHeight);
+    await screenshot(page,'settings-'+width);
+    await page.keyboard.press('Escape');
+  }
+  await page.click('#view-toggle');
+  await page.click('#themes #export-content');
+  await current(page).locator('select').first().waitFor();
+  assert.equal(await current(page).locator('[value=reader]').count(),0);
+  await page.keyboard.press('Escape');
+  await page.goto(origin+'/options.html');
+  await synced(page);
+  await page.locator('.sidebar a.library-link').waitFor();
+  await remove(page,account);
+});
+
+test('Reader and Raindrop card saves work on web and Reader records remain available on iOS',async t=>{
   const browser=await open(t),account=testAccount(),requests=[];
   const readerId='01reader000fields',title='A northern crossing';
   let currentNote='My Reader note';
@@ -95,6 +140,7 @@ test('Reader and Raindrop settings, card saves and recent saves work through the
   await d.waitFor({state:'hidden'});
   assert.deepEqual(requests.filter(r=>r.method==='PATCH').map(r=>JSON.parse(r.body)),[{notes:'An edit in Reader + my draft 🌱'}]);
   await synced(page);
+  await nativeTools(page);
   await page.goto(origin+'/watch.html');
   await page.locator('#videos').getByText(title,{exact:true}).first().waitFor();
   await button(page,'Reader document').click();
@@ -106,13 +152,14 @@ test('Reader and Raindrop settings, card saves and recent saves work through the
   await remove(page,account);
 });
 
-test('a hosted YT List can add a channel, show its feed, reload, and undo removal',async t=>{
+test('an iOS YT List can add a channel, show its feed, reload, and undo removal',async t=>{
   const browser=await open(t),account=testAccount(),requests=[];
   const {page}=await device(t,browser,{width:390,height:844,mobile:true,setup:ctx=>ctx.route('**/api/channels',route=>{
     requests.push(route.request().postDataJSON());
     return route.fulfill({contentType:'application/xml',body:rss});
   })});
   await login(page,account,true);
+  await nativeTools(page);
   await page.goto(origin+'/feed.html');
   await page.click('#create-list');
   await page.locator('.input:visible').first().fill('Fieldwork');
@@ -247,7 +294,11 @@ test('overlay summaries use the web key, preserve existing work and reject stale
   const overlay=(item=video,continuation)=>page.evaluate(
     ([item,continuation])=>Watchlater.saveOverlayVideo(item,continuation),[item,continuation]);
   const transcript={content:'Snow and ice',cues:[[0,4],[5,8]]};
-  assert.equal((await overlay()).summary,'setup');
+  const beforeKey={...video,id:'abcdefghijm'};
+  const start=await overlay(beforeKey);
+  assert.equal(start.summary,'captions');
+  assert.equal((await overlay(beforeKey,{token:start.token,transcript})).summary,'setup');
+  assert.equal(requests.length,0);
   await menu(page,'Web connections');
   await current(page).getByLabel('OpenAI API key').fill(key);
   await button(current(page),'Save connections').click();
@@ -275,6 +326,10 @@ test('overlay summaries use the web key, preserve existing work and reject stale
   assert.equal(requests[0].key,key);
   assert.equal(requests[0].data.content,transcript.content);
   assert.deepEqual(requests[0].data.cues,transcript.cues);
+  assert.equal((await overlay(beforeKey)).summary,'queued');
+  await page.locator('#videos .summary-text').filter({hasText:'Glaciers flow downhill.'}).nth(1).waitFor();
+  assert.equal(requests.length,2);
+  assert.deepEqual(requests[1].data.cues,transcript.cues);
   await synced(page);
   await remove(page,account);
 });

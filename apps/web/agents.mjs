@@ -160,7 +160,7 @@ export function agents(app) {
     const days=choice('Expires in',[[30,'30 days'],[7,'7 days'],[1,'1 day'],...(request?[]:[[90,'90 days'],[365,'1 year']])]);
     const controls=node('div',undefined,'wl-sections');
     controls.append(target.el,days.el);
-    const choices=sectionChoices(request?[]:['summaries']);
+    const choices=sectionChoices(request?[]:['summaries'],Boolean(document.body.dataset.ios));
     d.body.append(controls,node('strong','Read with video details'),
       node('p','Video details include titles, links, channels, dates, categories, ratings and watch status. Playback positions and times require viewing history.','wl-muted'),choices.root);
     const changes=node('details');

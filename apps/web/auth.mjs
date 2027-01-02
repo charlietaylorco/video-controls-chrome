@@ -1,3 +1,4 @@
+import {nativeClient} from './ios.mjs';
 import {api,signIn,problem} from './api.mjs';
 import {validName,normalizeName} from './crypto.mjs';
 import {identity,forget,openStore,checkDeviceStorage} from './store.mjs';
@@ -7,7 +8,8 @@ import {resetPassword} from './recovery.mjs';
 export function destination() {
   const url=new URL(location.href);
   const next=url.searchParams.get('next');
-  return /^\/(summaries|watch|options|feed)\.html([?#].*)?$/.test(next||'')?next:'/summaries.html';
+  if (nativeClient && /^\/(watch|feed)\.html([?#].*)?$/.test(next||'')) return next;
+  return /^\/(summaries|options)\.html([?#].*)?$/.test(next||'')?next:'/summaries.html';
 }
 export function loginPage(next=location.pathname+location.search+location.hash) {
   location.replace('/?'+new URLSearchParams({next}));

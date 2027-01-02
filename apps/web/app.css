@@ -27,10 +27,8 @@ body[data-screen=feed] {
   --muted:var(--text-muted); --line:var(--border); --chip:var(--surface-muted); --accent-text:white;
   --error:light-dark(#ad342f,#ffb4ab); --focus:light-dark(#3159ac,#9fbbff)
 }
-body[data-screen=feed] .app { min-height:calc(100dvh - 58px) }
 body[data-screen=options] .app-header { display:none }
 body:not([data-downie]) :is(.downie-action,.card-destination-action[data-action=downie]) { display:none!important }
-body[data-ios] .wl-top { display:none }
 body[data-ios][data-screen=feed] .app { min-height:100dvh }
 .wl-auth { width:min(402px,calc(100% - 36px)); text-align:center; margin:36px 0 }
 .wl-auth h1 { font-size:33px; letter-spacing:-1.25px; line-height:1.2; margin:12px 0 6px }
@@ -46,22 +44,27 @@ body[data-ios][data-screen=feed] .app { min-height:100dvh }
 .wl-modes { display:grid; grid-template-columns:1fr 1fr; border-radius:11px; padding:3px; background:var(--chip) }
 .wl-modes button { border:1px solid transparent; color:var(--muted); background:transparent; font-size:13px }
 .wl-modes button[aria-pressed=true] { background:var(--surface); color:var(--text); box-shadow:0 1px 4px #15161915 }
-.wl-top { color:var(--text); border-bottom:1px solid var(--line); background:var(--surface) }
-.wl-bar { display:flex; align-items:center; gap:22px; padding:9px 30px; max-width:1160px; margin:auto; min-height:57px;
-  font:500 13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif }
-body:has(.videos[data-columns="3"]) .wl-bar,body[data-screen=feed] .wl-bar { max-width:1520px }
-.wl-bar a,.wl-back { color:inherit; text-decoration:none }
-.wl-bar .wl-brand,.wl-privacy .wl-back { display:inline-flex; align-items:center; gap:8px; font-size:17px; font-weight:650; letter-spacing:-.6px; text-decoration:none }
-.wl-brand img { width:30px; height:30px }
-.wl-bar nav { display:flex; gap:3px; align-items:center; overflow:auto; scrollbar-width:none }
-.wl-bar nav a { padding:8px 12px; white-space:nowrap; color:var(--muted); border-radius:9px }
-.wl-bar nav a:is(:hover,[aria-current=page]) { background:var(--chip); color:var(--text) }
-.wl-bar button { padding:0; background:transparent; border:none; font-size:13px; display:flex; align-items:center; gap:7px }
-.wl-bar .wl-sync { margin-left:auto; color:var(--muted); white-space:nowrap; font-weight:450; font-size:12px }
+.wl-back { color:inherit; text-decoration:none }
+.wl-privacy .wl-back { display:inline-flex; align-items:center; gap:8px; font-size:17px; font-weight:650; letter-spacing:-.6px }
+#themes { inset:auto; margin:0; position-try-fallbacks:none; overflow:auto; scroll-padding-bottom:56px }
+.wl-account-row { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;
+  border-top:1px solid var(--line); margin-top:10px; padding-top:10px }
+#themes .wl-account-row { position:sticky; bottom:-10px; margin:10px -10px -10px; padding:10px 14px; background:var(--surface) }
+.sidebar .library-link { margin:16px 12px 4px }
+.wl-account-row button { padding:3px; background:transparent; border:none; font:inherit; font-size:13px;
+  display:flex; align-items:center; gap:7px; color:var(--text); border-radius:7px; cursor:pointer }
+.wl-account-row button:hover { background:var(--chip) }
+.wl-account-row .wl-sync { color:var(--muted); white-space:nowrap; font-weight:450; font-size:12px }
+.wl-account-row .wl-inbox { width:100%; justify-content:center; background:var(--chip); padding:7px; font-size:12px }
+.wl-account-row .wl-user { min-width:0; flex:1; justify-content:flex-end; font-weight:600 }
+.wl-user bdi { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#view-toggle { position:relative }
+#view-toggle:has(+ #themes :is(.wl-inbox:not([hidden]),.wl-sync:is([data-phase=conflict],[data-phase=full],[data-phase=offline])))::after {
+  content:""; position:absolute; top:1px; right:1px; width:7px; height:7px; border-radius:50%; background:light-dark(#b86411,#ffc363)
+}
 .wl-sync::before { content:""; width:7px; height:7px; background:light-dark(#b86411,#ffc363); border-radius:50% }
 .wl-sync[data-phase=synced]::before { background:light-dark(#32825a,#73cf9c) }
 .wl-sync:is([data-phase=uploading],[data-phase=syncing],[data-phase=pending])::before { background:var(--focus) }
-.wl-user { max-width:150px; overflow:hidden; text-overflow:ellipsis }
 .wl-user span { width:29px; height:29px; display:grid; place-items:center; border-radius:50%; background:var(--chip); color:var(--text); flex:none; font-weight:650 }
 .wl-stack .wl-counts { display:grid; grid-template-columns:1fr auto; margin:0; font-variant-numeric:tabular-nums }
 .wl-counts :is(dt,dd) { margin:0; padding:5px; border-bottom:1px solid var(--line) }
@@ -72,12 +75,6 @@ body:has(.videos[data-columns="3"]) .wl-bar,body[data-screen=feed] .wl-bar { max
 .wl-menu button span { color:var(--muted); font-size:18px }
 .wl-menu button:hover { color:var(--focus) }
 .wl-settings-actions { margin:12px 0; justify-content:start; flex-wrap:wrap }
-.wl-bar .wl-inbox { margin-left:auto; font-weight:580; background:var(--chip); padding:7px 10px; font-size:12px }
-.wl-bar .wl-inbox:not([hidden]) + .wl-sync { margin-left:0 }
-@media(max-width:720px){
-  .wl-bar:has(.wl-inbox:not([hidden])) { flex-wrap:wrap }
-  .wl-bar .wl-inbox { font-size:11px; padding:4px 7px }
-}
 .wl-work { padding:10px 14px; background:var(--surface); border:1px solid var(--line); margin-bottom:12px; border-radius:12px }
 .wl-speeds { display:flex; gap:4px; flex-wrap:wrap; margin:7px 0; align-items:center }
 .wl-speeds :is(button,select),.wl-retry-player {
@@ -116,30 +113,14 @@ html:not([data-watchlater-captions="1"]) .wl-read-captions { display:none }
 #new-video .wl-check input { width:17px; height:17px; padding:0 }
 #new-video .wl-stack .wl-link { min-height:20px }
 #new-video .wl-hint { margin:-6px 0 0 }
-@media(max-width:840px){
-  .wl-bar { padding:8px 16px; gap:11px }
-  .wl-user { max-width:29px }
-  .wl-bar nav a { padding:8px }
-}
 @media(max-width:670px){
-  .wl-bar { flex-wrap:wrap; row-gap:3px; padding:6px 14px 8px }
-  .wl-bar nav { order:4; width:100%; justify-content:space-between; gap:0 }
-  .wl-bar nav a { font-size:13px; text-align:center; flex:auto; padding:9px 4px }
-  .wl-brand img { width:25px; height:25px }
-  .wl-bar .wl-brand { font-size:16px }
   .wl-card { padding:19px }
   .wl-dialog.wl-dialog { padding:18px }
   body[data-screen] :is(input:not([type=checkbox],[type=radio]),textarea) { font-size:16px }
   body[data-screen=feed] .list-search,body[data-screen=feed] .sidebar-footer { width:100%; max-width:none }
   body[data-screen=feed] .main { padding:22px 16px }
   .wl-dialog footer button { flex:auto }
-  .wl-user { max-width:31px }
-  body[data-screen=feed] .app { min-height:calc(100dvh - 90px) }
 }
 @media(max-width:540px){
   .wl-export .wl-sections:has(select) { grid-template-columns:minmax(0,1fr) }
-}
-@media(max-width:360px){
-  .wl-bar nav a { font-size:12px }
-  .wl-bar .wl-sync { font-size:11px }
 }

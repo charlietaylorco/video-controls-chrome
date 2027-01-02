@@ -334,7 +334,28 @@
     if (changes.summariesAutoPip) tabPip = changes.summariesAutoPip.newValue !== false;
     if (changes.summariesWindowPip) windowPip = changes.summariesWindowPip.newValue;
   });
-  chrome.tabs.getCurrent().then(tab=>{
+  if (hosted) {
+    // A tab can stay visible when another window takes focus. The
+    // companion reports both kinds of switch even with focus in YouTube.
+    let away=!document.hasFocus(), timer;
+    function leave(enabled) {
+      if (away) return;
+      away=true;
+      const frame=[...playing].at(-1);
+      if (enabled && !inPip.size && !document.fullscreenElement && frame?.isConnected) tell(frame,'leave');
+    }
+    document.addEventListener('watchlater-focus',({detail})=>{
+      clearTimeout(timer);
+      if (detail==='window') timer=setTimeout(()=>leave(windowPip ?? tabPip),350);
+      if (detail==='tab') leave(tabPip);
+      if (detail!=='back' || !away) return;
+      away=false;
+      for (const frame of document.querySelectorAll('.video-media iframe')) {
+        tell(frame,'return');
+        if (!tabPip && !(windowPip ?? tabPip)) tell(frame,'restore');
+      }
+    });
+  } else chrome.tabs.getCurrent().then(tab=>{
     if (!tab) return;
     let active = tab.active, currentWindow = tab.windowId;
     let focused, timer, away = false;

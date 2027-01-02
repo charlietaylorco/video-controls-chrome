@@ -27,6 +27,54 @@ test('watching on the web keeps extension speed controls without opening a secon
   }
 });
 
+test('web automatic PiP follows a tab switch through the isolated player into YouTube',async t=>{
+  const {context,page,worker}=await install(t,'');
+  const player=host.replace('watchlater-library.','watchlater-player.');
+  const html=body=>({contentType:'text/html',body});
+  await context.route(host+'/summaries.html',r=>r.fulfill(html(`
+    <iframe width="800" height="450" allow="picture-in-picture" src="${player}/?video=${id}"></iframe>
+    <script>
+      document.addEventListener('watchlater-focus',({detail})=>{
+        if (detail==='tab') frames[0].postMessage({type:'summary-pip',action:'leave'},'${player}');
+      });
+    </script>`)));
+  await context.route(player+'/**',route=>{
+    const name=new URL(route.request().url()).pathname.slice(1)||'index.html';
+    if (!['index.html','watch-session.js','player.js'].includes(name)) return route.abort();
+    return route.fulfill({path:path.join(__dirname,'..',name==='watch-session.js'?'':'apps/player',name)});
+  });
+  await context.route('https://www.youtube.com/iframe_api',r=>r.fulfill({contentType:'text/javascript',body:`
+    window.YT={Player:class {
+      constructor(id){
+        this.frame=document.createElement('iframe');
+        this.frame.allow='picture-in-picture';
+        this.frame.src='https://www.youtube.com/embed/${id}';
+        document.getElementById(id).replaceWith(this.frame);
+      }
+      getIframe(){return this.frame}
+    }};
+    window.onYouTubeIframeAPIReady();`}));
+  await context.route('https://www.youtube.com/embed/**',r=>r.fulfill(html(`
+    <video width="760" height="410" muted playsinline></video>
+    <script>
+      const video=document.querySelector('video'),canvas=document.createElement('canvas');
+      setInterval(()=>canvas.getContext('2d').fillRect(0,0,100,100),100);
+      video.srcObject=canvas.captureStream(10);
+      video.onclick=()=>video.play();
+      video.onplaying=()=>video.dataset.playing='true';
+      video.onenterpictureinpicture=()=>video.dataset.pip='true';
+    </script>`)));
+  await page.goto(host+'/summaries.html');
+  await page.bringToFront();
+  const embed=page.frameLocator('iframe').frameLocator('iframe');
+  await embed.locator('video').click();
+  await embed.locator('video[data-playing]').waitFor();
+  await worker.evaluate(()=>chrome.tabs.create({url:'about:blank',active:true}));
+  const video=embed.locator('video[data-pip]');
+  await video.waitFor({state:'attached'});
+  assert.ok(await video.evaluate(v=>document.pictureInPictureElement===v && !v.paused));
+});
+
 // Only fixture HTML is loaded. The content script, extension service worker,
 // temporary tab and hosted editor are the actual production implementations.
 const form='<!doctype html><html><meta charset="utf-8"><body><dialog open id="new-video"><form id="url-form">'+
@@ -90,6 +138,37 @@ test('an explicit click can preview captions from Chrome in the hosted editor wi
     videos:(await MVSLuna.storage(indexedDB)()).length,
     tabs:(await chrome.tabs.query({url:'https://www.youtube.com/watch*'})).length
   })),{videos:0,tabs:0});
+});
+
+test('caption retry needs one trusted click for the matching video and confirmation',async t=>{
+  const {context,page}=await install(t,'');
+  await context.route(host+'/summaries.html',route=>route.fulfill({contentType:'text/html',
+    body:'<button data-caption-retry="'+id+'">Generate summary</button>'}));
+  await context.route('https://www.youtube.com/watch**',route=>route.fulfill({contentType:'text/html',body:youtube}));
+  await page.goto(host+'/summaries.html');
+  await page.bringToFront();
+  const request=video=>page.evaluate(id=>new Promise(resolve=>{
+    const detail=JSON.stringify({id,request:crypto.randomUUID()});
+    const receive=e=>resolve(JSON.parse(e.detail).result);
+    document.addEventListener('watchlater-retry-result',receive,{once:true});
+    if(document.dispatchEvent(new CustomEvent('watchlater-retry-captions',{detail,cancelable:true}))) {
+      document.removeEventListener('watchlater-retry-result',receive);
+      resolve(null);
+    }
+  }),video);
+  await page.locator('button[data-caption-retry]').evaluate(b=>b.click());
+  assert.equal(await request(id),null);
+  await page.click('button[data-caption-retry]');
+  assert.equal(await request('12345678901'),null);
+  page.once('dialog',d=>d.dismiss());
+  assert.equal((await request(id)).error,'cancelled');
+  assert.equal(await request(id),null);
+  await page.click('button[data-caption-retry]');
+  page.once('dialog',d=>d.accept());
+  const result=await request(id);
+  assert.equal(result.id,id);
+  assert.deepEqual(result.cues.map(pair=>pair[1]),[4,68]);
+  assert.equal(await request(id),null);
 });
 
 test('overlay destination defaults to local, switches live, and reports partial saves',async t=>{

@@ -6,9 +6,10 @@ The [product guide](../apps/README.md) covers restore, account recovery, permiss
 
 | Component | Evidence |
 | --- | --- |
-| [Library](https://watchlater-library.charlie-36f.workers.dev/) | Worker `watchlater-library` version `5d4965fd-271c-4c72-9f4c-67b5374b804a`. The public build from `9cfb824` has offline hash `238ce4183d115400`. |
-| [Player](https://watchlater-player.charlie-36f.workers.dev/) | Worker `watchlater-player` version `dc89bff4-c498-429b-a069-8ad510d1b04b`. Use the Library to load it. The player expects a trusted parent. |
-| Chrome 1.38.0 (local build) | `/Volumes/Storage/DevCaches/watchlater/video-speed-chrome/overlay-destination-01a2c944/chrome/web-summaries/watchlater-chrome-1.38.0.zip` has SHA-256 `86bca5e8a999002f4df9af487714fadb48501a23f0be518dbf09642023ac96ac`. The clean rebuild matched. No store submission. |
+| [Library](https://watchlater-library.charlie-36f.workers.dev/) | Worker `watchlater-library` version `fc7606ac-c9ca-48b5-8c04-5d70b89c2b95`. The public build from `77dcb4e` has offline hash `97eb749ee0b8a11d`. |
+| [Player](https://watchlater-player.charlie-36f.workers.dev/) | Worker `watchlater-player` version `ae305bc1-b09b-4ae8-92e7-b7464b2e1e04`. Use the Library to load it. The player expects a trusted parent. |
+| Chrome 1.38.1 (local build) | `/Volumes/Storage/DevCaches/watchlater/video-speed-chrome/web-pip-captions-01a2c944/chrome/watchlater-chrome-1.38.1.zip` has SHA-256 `1525754b0c0493eaa329aeba87eaaeb429eb2009902360524dde14980d98e80f`. Clean rebuild matched. No store submission. |
+| Chrome 1.38.0 (previous build) | `/Volumes/Storage/DevCaches/watchlater/video-speed-chrome/overlay-destination-01a2c944/chrome/web-summaries/watchlater-chrome-1.38.0.zip` has SHA-256 `86bca5e8a999002f4df9af487714fadb48501a23f0be518dbf09642023ac96ac`. The clean rebuild matched. No store submission. |
 | Chrome 1.36.1 (previous build) | `/Volumes/Storage/DevCaches/watchlater/video-speed-chrome/queue-main-01a2c944/chrome/watchlater-chrome-1.36.1.zip` has SHA-256 `056dacaacc6ca6f05b4675ff831f631cdd5e5c8f7a8a1954e8c6dfa3f3423cee`. Tested unpacked in a clean profile. No store submission. |
 | Chrome 1.34.0 (previous build) | `/Volumes/Storage/DevCaches/watchlater/video-speed-chrome/chrome/release-a37f726/watchlater-chrome-1.34.0.zip` has SHA-256 `b768cc18ae2e626db55fba9ff176bf98928aadbc716befe2717e250f41151c6d`. The clean release build produced the same ZIP. |
 | iOS 1.0.0 (1) | `/Volumes/Storage/Xcode/Archives/video-speed-chrome/Watchlater-1.0-bcd57cc.xcarchive` and `/Volumes/Storage/DevCaches/watchlater/video-speed-chrome/ios/bcd57cc/Watchlater-1.0-development.ipa`. IPA SHA-256 `2bc57985e11b25b93789a8738dae40cb462c7a70c5d11432b40c246c69c58171`. Signed for development. The earliest of the three embedded provisioning profiles expires on 28 August 2027. |
@@ -16,6 +17,13 @@ The [product guide](../apps/README.md) covers restore, account recovery, permiss
 On YouTube, the sparkle defaults to Local extension. Web app uses its own OpenAI key and Both generates independently in each library. Both can use credits twice. Command-click or Ctrl-click saves without generation. The signed-in Watchlater player keeps the extension’s speed controls and hides its local save buttons. An account does not automatically sync the Chrome profile. Bring it across with an encrypted backup. Any older Recent saves pairing is independent. Web and iOS then sync independently of Chrome. Selective import keeps existing and previously deleted entries unchanged. Save a separate backup before replacing an account. Passwords, recovery codes, sessions, device-only helper credentials and agent grants are separate from a portable backup.
 
 Only the signed-in client can publish selected fields to agents. A stale publication pauses access. The Worker can decrypt that selection when serving an authorised agent. Agent proposals require a decision from the account owner. Avoid sharing token values in diagnostics. Provider calls can use API credits.
+
+## Web navigation, captions and PiP
+
+- [PR #135](https://github.com/charlietaylorco/video-controls-chrome/pull/135) moves sync and account access to the bottom of View settings. Old web bookmarks for Recent saves and YT Lists lead to Summaries. The iOS bridge still opens the original tools. Preserve the shared records when changing backups.
+- Normal overlay saves keep available captions before web key setup. For older saves, Generate summary offers one confirmed caption read for that video. Reload the extension and reopen existing tabs to use the new companion scripts.
+- Browser focus events from the extension distinguish tab changes from window switches even while YouTube has keyboard focus. Checked actual Chromium PiP with synthetic video and both mixed preference combinations. Tested caption recovery and second-device sync with simulated generation.
+- An offline edit survived the live change from `238ce4183d115400` to `97eb749ee0b8a11d` and reached a second browser. Previous Workers were Library `5d4965fd-271c-4c72-9f4c-67b5374b804a` and Player `dc89bff4-c498-429b-a069-8ad510d1b04b`.
 
 ## Overlay destinations and web summaries
 

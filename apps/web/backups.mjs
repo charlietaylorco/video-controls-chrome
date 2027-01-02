@@ -59,7 +59,7 @@ export function backupActions(app) {
       const info=MVSBackup.describe(data);
       const counts=node('dl',undefined,'wl-counts');
       for(const [key,label] of Object.entries({videos:'Videos',transcripts:'Transcripts',notes:'Scratchpads',
-          chats:'Chats',visits:'Viewing sessions',saves:'Recent saves'})) {
+          chats:'Chats',visits:'Viewing sessions',saves:'Reader records'})) {
         counts.append(node('dt',label),node('dd',info[key].toLocaleString()));
       }
       d.heading.textContent='Check your backup';

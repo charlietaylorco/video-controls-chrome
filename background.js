@@ -8,6 +8,23 @@ const lunaStore = globalThis.MVSLuna?.storage(indexedDB, activity => {
 });
 const luna = globalThis.MVSLuna?.create(chrome, lunaStore);
 
+// A focused YouTube iframe can absorb the library window's blur event.
+// Relay only the library's own focus state, never another tab's identity.
+async function libraryFocus(query, state) {
+  const url='https://watchlater-library.charlie-36f.workers.dev/summaries.html*';
+  const tabs=await chrome.tabs.query({url,...query});
+  for (const tab of tabs) {
+    if (tab.incognito || tab.discarded) continue;
+    void chrome.tabs.sendMessage(tab.id,{type:'watchlater-focus',state:state(tab)},{frameId:0}).catch(()=>{});
+  }
+}
+chrome.tabs?.onActivated?.addListener(({windowId,tabId})=>{
+  void libraryFocus({windowId,lastFocusedWindow:true},tab=>tab.id===tabId?'back':'tab').catch(()=>{});
+});
+chrome.windows?.onFocusChanged?.addListener(windowId=>{
+  void libraryFocus({active:true},tab=>tab.windowId===windowId?'back':'window').catch(()=>{});
+});
+
 let restoring = false, activeRequests = 0;
 let readerPanelService, readerWatchStore, readerWatchService, watchRevision = 0, watchAuthRevision = 0;
 chrome.storage?.onChanged?.addListener((changes, area) => {

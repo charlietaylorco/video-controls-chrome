@@ -498,8 +498,9 @@
       retry.title = 'Read captions and generate a summary · Uses API credits';
     }
     retry.textContent = row.status === 'saved' ? 'Generate summary' : row.status === 'failed' ? 'Retry' : 'Regenerate';
-    const regenerate = () => {
+    const regenerate = event => {
       if (busy || retry.disabled) return;
+      if (event?.isTrusted && globalThis.Watchlater) event.currentTarget.dataset.captionRetry = row.id;
       retry.disabled = true;
       if (inline) inline.disabled = true;
       void change('retry',row);
